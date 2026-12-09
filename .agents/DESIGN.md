@@ -256,5 +256,5 @@ Hai nhánh màu thương hiệu tách biệt hoàn toàn về thị giác:
 ## Constraints
 
 - Không dùng đường kẻ phân cách (`divider`, `<hr>`).
-- Không dùng emoji hoặc hình minh họa phức tạp.
+- Không dùng emoji hoặc hình minh họa phức tạp nếu cần thì dùng svg.
 - Không dùng dấu gạch ngang dài (em dash) trong chuỗi giao diện.
