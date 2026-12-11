@@ -1,0 +1,796 @@
+// prisma/schema.prisma
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// I. DANH SÁCH 33 ENUM CHUẨN HÓA (POSTGRESQL NATIVE ENUM)
+// ============================================================================
+
+enum UserRole {
+  USER
+  PARTNER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum SecurityActionType {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  ACCOUNT_LOCKED
+  PASSWORD_CHANGED
+  ABAC_DENIED
+  WALLET_TOPUP
+  WALLET_DEDUCT
+  WALLET_REFUND
+  APPROVE_VENUE
+  SUSPEND_VENUE
+  APPROVE_SHOP
+  SUSPEND_SHOP
+  UPDATE_COMMISSION
+  HIDE_REVIEW
+}
+
+enum SeverityLevel {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum ChatType {
+  VENUE_SUPPORT
+  SHOP_SUPPORT
+  AI_ASSISTANT
+}
+
+enum ChatStatus {
+  OPEN
+  CLOSED
+}
+
+enum SenderType {
+  CUSTOMER
+  PARTNER
+  AI_BOT
+  SYSTEM
+}
+
+enum VenueStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REJECTED
+}
+
+enum SportType {
+  FOOTBALL
+  BADMINTON
+  PICKLEBALL
+  TENNIS
+  BASKETBALL
+  VOLLEYBALL
+}
+
+enum CourtStatus {
+  AVAILABLE
+  MAINTENANCE
+  INACTIVE
+}
+
+enum TimeSlotCategory {
+  OFF_PEAK
+  STANDARD
+  PEAK_HOUR
+}
+
+enum PaymentMode {
+  FULL_PAYMENT
+  SPLIT_MATCH
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum BookingStatus {
+  PENDING_HOLD
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+}
+
+enum SkillLevel {
+  NEWBIE
+  INTERMEDIATE
+  ADVANCED
+  ALL_LEVELS
+}
+
+enum MatchStatus {
+  WAITING_OPPONENT
+  MATCHED
+  EXPIRED
+  CANCELLED
+}
+
+enum TeamSide {
+  HOST_TEAM
+  GUEST_TEAM
+}
+
+enum TransactionType {
+  PAYMENT
+  WALLET_TOPUP
+  WALLET_REFUND
+}
+
+enum PaymentProvider {
+  VIETQR
+  VNPAY
+  MOMO
+  INTERNAL_WALLET
+}
+
+enum ShopType {
+  VENUE_SHOP
+  STANDALONE_SHOP
+}
+
+enum ShopStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum ProductBusinessType {
+  SALE_ONLY
+  RENTAL_ONLY
+  BOTH
+}
+
+enum ProductStatus {
+  ACTIVE
+  OUT_OF_STOCK
+  HIDDEN
+}
+
+enum FulfillmentType {
+  DELIVERY
+  PICKUP_AT_VENUE
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  SHIPPING
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderItemType {
+  SALE
+  RENTAL
+}
+
+enum RentalReturnStatus {
+  NOT_APPLICABLE
+  IN_USE
+  RETURNED
+  DAMAGED
+  LOST
+}
+
+enum VoucherCategory {
+  NEW_USER
+  MATCH_INVITE
+  OFF_PEAK
+  REFERRAL_REWARD
+  GENERAL
+  SHOP_ONLY
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum ReferralStatus {
+  REGISTERED
+  FIRST_ORDER_PAID
+  REWARDED
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum EventType {
+  PAGE_VIEW
+  SEARCH_VENUE
+  VIEW_VENUE
+  VIEW_PRODUCT
+  CLICK_REFERRAL
+  ADD_TO_CART
+  CHECKOUT
+}
+
+enum DeviceType {
+  MOBILE
+  DESKTOP
+  TABLET
+}
+
+// ============================================================================
+// II. PHÂN HỆ 1: NGƯỜI DÙNG, BẢO MẬT & TƯƠNG TÁC (4 BẢNG)
+// ============================================================================
+
+model User {
+  id               Int        @id @default(autoincrement())
+  role             UserRole   @default(USER)
+  fullName         String     @db.VarChar(150)
+  email            String     @unique @db.VarChar(255)
+  phoneNumber      String     @db.VarChar(20)
+  passwordHash     String     @db.VarChar(255)
+  avatarUrl        String?    @db.VarChar(500)
+  walletBalance    Decimal    @default(0) @db.Decimal(12, 2)
+  addresses        Json       @default("[]")
+  tokenVersion     Int        @default(1)
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?
+  status           UserStatus @default(ACTIVE)
+  createdAt        DateTime   @default(now())
+
+  // Relations
+  securityAuditLogs   SecurityAuditLog[]
+  chats               Chat[]
+  sentMessages        Message[]
+  ownedVenues         Venue[]
+  ownedShops          Shop[]
+  cart                Cart?
+  bookings            Booking[]
+  guestMatches        TeamMatch[]
+  orders              Order[]
+  paymentTransactions PaymentTransaction[]
+  reviews             Review[]
+  referralLink        ReferralLink?
+  referralRecord      ReferralRecord?
+  seoArticles         SeoArticle[]
+  trafficEventLogs    TrafficEventLog[]
+
+  @@index([role, status])
+}
+
+model SecurityAuditLog {
+  id           BigInt             @id @default(autoincrement())
+  userId       Int?
+  actionType   SecurityActionType
+  ipAddress    String             @db.VarChar(45)
+  userAgent    String             @db.VarChar(500)
+  targetEntity String             @db.VarChar(100)
+  targetId     Int?
+  details      String             @db.Text
+  severity     SeverityLevel
+  createdAt    DateTime           @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc), severity])
+  @@index([userId, actionType])
+}
+
+model Chat {
+  id        Int        @id @default(autoincrement())
+  userId    Int
+  venueId   Int?
+  shopId    Int?
+  chatType  ChatType
+  status    ChatStatus @default(OPEN)
+  startedAt DateTime   @default(now())
+  endedAt   DateTime?
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue    Venue?    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  shop     Shop?     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, status])
+  @@index([venueId, status])
+  @@index([shopId, status])
+}
+
+model Message {
+  id         BigInt     @id @default(autoincrement())
+  chatId     Int
+  senderId   Int?
+  senderType SenderType
+  content    String     @db.Text
+  metadata   Json?
+  sendDate   DateTime   @default(now())
+  isRead     Boolean    @default(false)
+
+  chat   Chat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender User? @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([chatId, sendDate])
+}
+
+// ============================================================================
+// III. PHÂN HỆ 2: ĐẶT SÂN THỂ THAO O2O (3 BẢNG)
+// ============================================================================
+
+model Venue {
+  id            Int         @id @default(autoincrement())
+  ownerId       Int
+  name          String      @db.VarChar(200)
+  slug          String      @unique @db.VarChar(220)
+  description   String      @db.Text
+  phoneNumber   String      @db.VarChar(20)
+  province      String      @db.VarChar(100)
+  district      String      @db.VarChar(100)
+  fullAddress   String      @db.VarChar(300)
+  latitude      Decimal     @db.Decimal(10, 7)
+  longitude     Decimal     @db.Decimal(10, 7)
+  openTime      DateTime    @db.Time(0)
+  closeTime     DateTime    @db.Time(0)
+  amenities     Json        @default("[]")
+  imageUrls     Json        @default("[]")
+  averageRating Decimal     @default(0) @db.Decimal(3, 2)
+  reviewCount   Int         @default(0)
+  seoMetadata   Json        @default("{}")
+  status        VenueStatus @default(PENDING)
+  createdAt     DateTime    @default(now())
+
+  owner   User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  courts  Court[]
+  shop    Shop?
+  reviews Review[]
+  chats   Chat[]
+
+  @@index([district, status])
+  @@index([ownerId])
+  @@index([latitude, longitude])
+}
+
+model Court {
+  id               Int         @id @default(autoincrement())
+  venueId          Int
+  sportType        SportType
+  name             String      @db.VarChar(150)
+  surfaceType      String      @db.VarChar(100)
+  isIndoor         Boolean     @default(false)
+  basePricePerHour Decimal     @db.Decimal(12, 2)
+  pricingRules     Json        @default("{}")
+  status           CourtStatus @default(AVAILABLE)
+
+  venue    Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([venueId, sportType, status])
+}
+
+model Booking {
+  id                 Int              @id @default(autoincrement())
+  bookingCode        String           @unique @db.VarChar(50)
+  userId             Int
+  courtId            Int
+  voucherCode        String?          @db.VarChar(50)
+  district           String           @db.VarChar(100) // Phi chuẩn hóa có chủ đích (đồng bộ qua Trigger)
+  bookingDate        DateTime         @db.Date
+  startTime          DateTime         @db.Time(0)
+  endTime            DateTime         @db.Time(0)
+  slotCategory       TimeSlotCategory
+  courtPrice         Decimal          @db.Decimal(12, 2)
+  voucherDiscount    Decimal          @default(0) @db.Decimal(12, 2)
+  platformCommission Decimal          @default(0) @db.Decimal(12, 2)
+  finalAmount        Decimal          @db.Decimal(12, 2)
+  paymentMode        PaymentMode
+  paymentStatus      PaymentStatus    @default(PENDING)
+  status             BookingStatus    @default(PENDING_HOLD)
+  ticketInfo         Json?
+  utmTracking        Json?
+  cancelReason       String?          @db.VarChar(500)
+  customerNote       String?          @db.VarChar(500)
+  createdAt          DateTime         @default(now())
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  court               Court                @relation(fields: [courtId], references: [id], onDelete: Restrict)
+  teamMatch           TeamMatch?
+  orders              Order[]
+  paymentTransactions PaymentTransaction[]
+
+  // Lưu ý: Partial Unique Index chống trùng lịch (WHERE status != 'CANCELLED') được tạo trong file SQL bổ sung bên dưới
+  @@index([courtId, bookingDate, status])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([district, createdAt])
+}
+
+// ============================================================================
+// IV. PHÂN HỆ 3: GHÉP ĐỘI & THANH TOÁN VIETQR (3 BẢNG)
+// ============================================================================
+
+model TeamMatch {
+  id              Int         @id @default(autoincrement())
+  bookingId       Int         @unique
+  hostTeamName    String      @db.VarChar(150)
+  guestUserId     Int?
+  guestTeamName   String?     @db.VarChar(150)
+  sportType       SportType
+  skillLevel      SkillLevel
+  splitRatioHost  Int         @default(50)
+  splitRatioGuest Int         @default(50)
+  inviteCode      String      @unique @db.VarChar(50)
+  isPublic        Boolean     @default(true)
+  matchDeadline   DateTime
+  status          MatchStatus @default(WAITING_OPPONENT)
+  createdAt       DateTime    @default(now())
+
+  booking     Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  guestUser   User?               @relation(fields: [guestUserId], references: [id], onDelete: SetNull)
+  splitShares SplitPaymentShare[]
+
+  @@index([sportType, skillLevel, status, isPublic])
+  @@index([matchDeadline, status])
+}
+
+model SplitPaymentShare {
+  id              Int           @id @default(autoincrement())
+  teamMatchId     Int
+  voucherCode     String?       @db.VarChar(50)
+  discountAmount  Decimal       @default(0) @db.Decimal(12, 2)
+  teamSide        TeamSide
+  shareAmount     Decimal       @db.Decimal(12, 2)
+  qrCodeUrl       String        @db.VarChar(500)
+  transferContent String        @unique @db.VarChar(100)
+  status          PaymentStatus @default(PENDING)
+  paidAt          DateTime?
+  expiresAt       DateTime
+
+  teamMatch           TeamMatch            @relation(fields: [teamMatchId], references: [id], onDelete: Cascade)
+  paymentTransactions PaymentTransaction[]
+
+  @@unique([teamMatchId, teamSide])
+  @@index([status, expiresAt])
+}
+
+model PaymentTransaction {
+  id                Int             @id @default(autoincrement())
+  userId            Int
+  bookingId         Int?
+  orderId           Int?
+  splitShareId      Int?
+  transactionType   TransactionType
+  provider          PaymentProvider
+  providerTransId   String          @db.VarChar(120)
+  amount            Decimal         @db.Decimal(12, 2)
+  checksumSignature String          @db.VarChar(255)
+  rawWebhookPayload String          @db.Text
+  errorCode         String?         @db.VarChar(50)
+  status            PaymentStatus   @default(PENDING)
+  createdAt         DateTime        @default(now())
+
+  user       User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  booking    Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  order      Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  splitShare SplitPaymentShare? @relation(fields: [splitShareId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerTransId]) // Chống xử lý trùng lặp Webhook (Idempotency)
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+}
+
+// ============================================================================
+// V. PHÂN HỆ 4: SÀN THƯƠNG MẠI ĐIỆN TỬ B2C & CHO THUÊ (7 BẢNG)
+// ============================================================================
+
+model Shop {
+  id             Int        @id @default(autoincrement())
+  ownerId        Int
+  venueId        Int?       @unique
+  name           String     @db.VarChar(200)
+  slug           String     @unique @db.VarChar(220)
+  shopType       ShopType
+  commissionRate Decimal    @db.Decimal(5, 2)
+  phoneNumber    String     @db.VarChar(20)
+  province       String     @db.VarChar(100)
+  district       String     @db.VarChar(100)
+  fullAddress    String     @db.VarChar(300)
+  latitude       Decimal    @db.Decimal(10, 7)
+  longitude      Decimal    @db.Decimal(10, 7)
+  openTime       DateTime   @db.Time(0)
+  closeTime      DateTime   @db.Time(0)
+  logoUrl        String     @db.VarChar(500)
+  reviewCount    Int        @default(0)
+  averageRating  Decimal    @default(0) @db.Decimal(3, 2)
+  seoMetadata    Json       @default("{}")
+  status         ShopStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now())
+
+  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  venue    Venue?    @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  products Product[]
+  orders   Order[]
+  vouchers Voucher[]
+  chats    Chat[]
+
+  @@index([district, status])
+  @@index([ownerId])
+}
+
+model Category {
+  id        Int     @id @default(autoincrement())
+  parentId  Int?
+  name      String  @db.VarChar(150)
+  slug      String  @unique @db.VarChar(180)
+  iconUrl   String? @db.VarChar(500)
+  isVisible Boolean @default(true)
+
+  parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryHierarchy")
+  products Product[]
+
+  @@index([parentId, isVisible])
+}
+
+model Product {
+  id            Int                 @id @default(autoincrement())
+  shopId        Int
+  categoryId    Int
+  brandName     String              @db.VarChar(100)
+  sportType     SportType?
+  name          String              @db.VarChar(250)
+  slug          String              @unique @db.VarChar(270)
+  businessType  ProductBusinessType
+  description   String              @db.Text
+  thumbnailUrl  String              @db.VarChar(500)
+  imageUrls     Json                @default("[]")
+  averageRating Decimal             @default(0) @db.Decimal(3, 2)
+  reviewCount   Int                 @default(0)
+  seoMetadata   Json                @default("{}")
+  status        ProductStatus       @default(ACTIVE)
+  createdAt     DateTime            @default(now())
+
+  shop     Shop             @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  category Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants ProductVariant[]
+  reviews  Review[]
+
+  @@index([shopId, categoryId, status])
+  @@index([sportType, status])
+}
+
+model ProductVariant {
+  id                 Int     @id @default(autoincrement())
+  productId          Int
+  sku                String  @unique @db.VarChar(80)
+  variantName        String  @db.VarChar(150)
+  salePrice          Decimal @db.Decimal(12, 2)
+  rentalPricePerSlot Decimal @db.Decimal(12, 2)
+  depositAmount      Decimal @db.Decimal(12, 2)
+  saleStockQty       Int     @default(0)
+  totalRentalQty     Int     @default(0)
+  availableRentalQty Int     @default(0)
+  weightGram         Int
+  imageUrl           String? @db.VarChar(500)
+  version            Int     @default(1) // Optimistic Locking chống trừ âm kho
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([productId])
+}
+
+model Cart {
+  id                      Int       @id @default(autoincrement())
+  userId                  Int?      @unique
+  sessionId               String    @unique @db.VarChar(120)
+  items                   Json      @default("[]")
+  abandonedReminderSentAt DateTime?
+  updatedAt               DateTime  @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([updatedAt, abandonedReminderSentAt])
+}
+
+model Order {
+  id                 Int             @id @default(autoincrement())
+  orderCode          String          @unique @db.VarChar(50)
+  userId             Int
+  shopId             Int
+  bookingId          Int?
+  voucherCode        String?         @db.VarChar(50)
+  fulfillmentType    FulfillmentType
+  shippingDistrict   String?         @db.VarChar(100)
+  itemsSubTotal      Decimal         @db.Decimal(12, 2)
+  shippingFee        Decimal         @default(0) @db.Decimal(12, 2)
+  voucherDiscount    Decimal         @default(0) @db.Decimal(12, 2)
+  platformCommission Decimal         @default(0) @db.Decimal(12, 2)
+  finalTotal         Decimal         @db.Decimal(12, 2)
+  paymentStatus      PaymentStatus   @default(PENDING)
+  status             OrderStatus     @default(PENDING)
+  deliveryInfo       Json?
+  pickupInfo         Json?
+  utmTracking        Json?
+  cancelReason       String?         @db.VarChar(500)
+  customerNote       String?         @db.VarChar(500)
+  createdAt          DateTime        @default(now())
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  shop                Shop                 @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  booking             Booking?             @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  items               OrderItem[]
+  paymentTransactions PaymentTransaction[]
+
+  @@index([shopId, status, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([bookingId])
+}
+
+model OrderItem {
+  id                 Int                @id @default(autoincrement())
+  orderId            Int
+  productVariantId   Int
+  itemType           OrderItemType
+  productName        String             @db.VarChar(250) // Snapshot lúc mua
+  skuCode            String             @db.VarChar(80)  // Snapshot lúc mua
+  variantName        String             @db.VarChar(150) // Snapshot lúc mua
+  unitPrice          Decimal            @db.Decimal(12, 2)
+  depositAmount      Decimal            @default(0) @db.Decimal(12, 2)
+  quantity           Int
+  rentalReturnStatus RentalReturnStatus @default(NOT_APPLICABLE)
+  returnedAt         DateTime?
+
+  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productVariantId])
+}
+
+// ============================================================================
+// VI. PHÂN HỆ 5: ĐÁNH GIÁ, KHUYẾN MÃI & TIẾP THỊ GIỚI THIỆU (4 BẢNG)
+// ============================================================================
+
+model Review {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  venueId      Int?
+  productId    Int?
+  rating       Int
+  content      String   @db.Text
+  courtName    String?  @db.VarChar(150)
+  mediaUrls    Json     @default("[]")
+  partnerReply String?  @db.Text
+  isHidden     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  venue   Venue?   @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([venueId, isHidden, createdAt(sort: Desc)])
+  @@index([productId, isHidden, createdAt(sort: Desc)])
+}
+
+model Voucher {
+  id                  Int             @id @default(autoincrement())
+  shopId              Int?
+  code                String          @unique @db.VarChar(50)
+  voucherCategory     VoucherCategory
+  discountType        DiscountType
+  discountValue       Decimal         @db.Decimal(12, 2)
+  minOrderValue       Decimal         @db.Decimal(12, 2)
+  maxDiscountAmt      Decimal?        @db.Decimal(12, 2)
+  applicableStartTime DateTime?       @db.Time(0)
+  applicableEndTime   DateTime?       @db.Time(0)
+  totalUsageLimit     Int
+  usedCount           Int             @default(0)
+  userUsageLimit      Int             @default(1)
+  startDate           DateTime
+  endDate             DateTime
+  version             Int             @default(1) // Optimistic Locking chống vượt quota
+  isActive            Boolean         @default(true)
+
+  shop           Shop?           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  referralRecord ReferralRecord?
+
+  @@index([isActive, startDate, endDate])
+  @@index([shopId, isActive])
+}
+
+model ReferralLink {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @unique
+  code       String   @unique @db.VarChar(50)
+  clickCount Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  records ReferralRecord[]
+}
+
+model ReferralRecord {
+  id              Int            @id @default(autoincrement())
+  referralLinkId  Int
+  referredUserId  Int            @unique
+  firstTxType     String?        @db.VarChar(20)
+  firstTxCode     String?        @db.VarChar(50)
+  rewardVoucherId Int?           @unique
+  status          ReferralStatus @default(REGISTERED)
+  convertedAt     DateTime?
+  createdAt       DateTime       @default(now())
+
+  referralLink  ReferralLink @relation(fields: [referralLinkId], references: [id], onDelete: Restrict)
+  referredUser  User         @relation(fields: [referredUserId], references: [id], onDelete: Restrict)
+  rewardVoucher Voucher?     @relation(fields: [rewardVoucherId], references: [id], onDelete: SetNull)
+
+  @@index([referralLinkId, status])
+}
+
+// ============================================================================
+// VII. PHÂN HỆ 6: SEO & PHÂN TÍCH PHỄU CHUYỂN ĐỔI (2 BẢNG)
+// ============================================================================
+
+model SeoArticle {
+  id             Int           @id @default(autoincrement())
+  authorId       Int
+  sportType      SportType?
+  title          String        @db.VarChar(250)
+  slug           String        @unique @db.VarChar(270)
+  targetDistrict String        @db.VarChar(100)
+  content        String        @db.Text
+  thumbnailUrl   String        @db.VarChar(500)
+  seoMetadata    Json          @default("{}")
+  viewCount      Int           @default(0)
+  status         ArticleStatus @default(DRAFT)
+  publishedAt    DateTime?
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([status, targetDistrict, sportType])
+}
+
+model TrafficEventLog {
+  id                BigInt     @id @default(autoincrement())
+  userId            Int?
+  sessionId         String     @db.VarChar(120)
+  eventType         EventType
+  pageUrl           String     @db.VarChar(500)
+  targetEntityType  String?    @db.VarChar(50)
+  targetEntityId    Int?
+  utmSource         String?    @db.VarChar(100)
+  utmMedium         String?    @db.VarChar(100)
+  utmCampaign       String?    @db.VarChar(150)
+  deviceType        DeviceType
+  ipAddress         String     @db.VarChar(45)
+  userLatitude      Decimal?   @db.Decimal(10, 7)
+  userLongitude     Decimal?   @db.Decimal(10, 7)
+  searchDistrict    String?    @db.VarChar(100)
+  isSuspiciousClick Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt, utmSource, isSuspiciousClick])
+  @@index([ipAddress, createdAt])
+  @@index([eventType, searchDistrict])
+}

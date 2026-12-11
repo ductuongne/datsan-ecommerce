@@ -1,0 +1,24 @@
+export const PAGINATION_DEFAULT = {
+  PAGE: 1,
+  LIMIT: 12,
+  MAX_LIMIT: 100,
+} as const
+
+export const BOOKING_CONSTANTS = {
+  HOLD_MINUTES: 10, // Giữ chỗ sân 10 phút chờ thanh toán VietQR
+  DEFAULT_COMMISSION_RATE: 0.1, // 10% hoa hồng sàn mặc định
+  MAX_SEARCH_RADIUS_KM: 30,
+} as const
+
+export const SECURITY_CONSTANTS = {
+  MAX_FAILED_LOGIN_ATTEMPTS: 5,
+  ACCOUNT_LOCK_MINUTES: 15,
+  OTP_TTL_SECONDS: 600, // 10 phút
+  OTP_COOLDOWN_SECONDS: 60,
+  SUSPICIOUS_CLICK_THRESHOLD_PER_MIN: 20, // Ngưỡng gắn cờ click ảo trên TrafficEventLog
+} as const
+
+export const CART_CONSTANTS = {
+  MAX_ITEM_QUANTITY: 50,
+  ABANDONED_THRESHOLD_MINUTES: 60,
+} as const
