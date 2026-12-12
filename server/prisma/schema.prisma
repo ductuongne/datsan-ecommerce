@@ -144,11 +144,6 @@ enum PaymentProvider {
   INTERNAL_WALLET
 }
 
-enum ShopType {
-  VENUE_SHOP
-  STANDALONE_SHOP
-}
-
 enum ShopStatus {
   PENDING
   ACTIVE
@@ -158,12 +153,6 @@ enum ShopStatus {
 enum ProductBusinessType {
   SALE_ONLY
   RENTAL_ONLY
-  BOTH
-}
-
-enum ListingScope {
-  VENUE_ONLY
-  MARKETPLACE
   BOTH
 }
 
@@ -195,15 +184,6 @@ enum OrderStatus {
 enum OrderItemType {
   SALE
   RENTAL
-}
-
-enum RentalReturnStatus {
-  NOT_APPLICABLE
-  RESERVED
-  IN_USE
-  RETURNED
-  DAMAGED
-  LOST
 }
 
 enum VoucherCategory {
@@ -274,7 +254,7 @@ model User {
   chats               Chat[]
   sentMessages        Message[]
   ownedVenues         Venue[]
-  ownedShops          Shop[]
+  ownedShop           Shop?
   cart                Cart?
   bookings            Booking[]
   guestMatches        TeamMatch[]
@@ -374,9 +354,10 @@ model Venue {
 
   owner    User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   courts   Court[]
-  shop     Shop?
-  reviews  Review[]
-  chats    Chat[]
+  reviews       Review[]
+  chats         Chat[]
+  venueProducts VenueProduct[]
+  orders        Order[]
 
   @@index([district, status])
   @@index([ownerId])
@@ -526,11 +507,9 @@ model PaymentTransaction {
 
 model Shop {
   id             Int        @id @default(autoincrement())
-  ownerId        Int
-  venueId        Int?       @unique
+  ownerId        Int        @unique
   name           String     @db.VarChar(200)
   slug           String     @unique @db.VarChar(220)
-  shopType       ShopType
   commissionRate Decimal    @db.Decimal(5, 2)
   allowDelivery  Boolean    @default(false)
   phoneNumber    String     @db.VarChar(20)
@@ -547,14 +526,12 @@ model Shop {
   createdAt      DateTime   @default(now())
 
   owner    User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  venue    Venue?    @relation(fields: [venueId], references: [id], onDelete: SetNull)
   products Product[]
   orders   Order[]
   vouchers Voucher[]
   chats    Chat[]
 
   @@index([district, status])
-  @@index([ownerId])
   @@index([latitude, longitude])
 }
 
@@ -581,8 +558,11 @@ model Product {
   sportType     SportType?
   name          String              @db.VarChar(250)
   slug          String              @unique @db.VarChar(270)
+  specs         String?             @db.VarChar(150)
   businessType  ProductBusinessType
-  listingScope  ListingScope        @default(MARKETPLACE)
+  salePrice      BigInt             @default(0) @db.BigInt
+  onlineStockQty Int                @default(0)
+  isSellOnline   Boolean            @default(true)
   description   String              @db.Text
   thumbnailUrl  String              @db.VarChar(500)
   imageUrls     Json                @default("[]")
@@ -592,35 +572,32 @@ model Product {
   status        ProductStatus       @default(ACTIVE)
   createdAt     DateTime            @default(now())
 
-  shop     Shop             @relation(fields: [shopId], references: [id], onDelete: Restrict)
-  category Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  variants ProductVariant[]
-  reviews  Review[]
+  shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  venueProducts VenueProduct[]
+  orderItems    OrderItem[]
+  reviews       Review[]
 
   @@index([shopId, categoryId, status])
   @@index([sportType, status])
-  @@index([listingScope, status, sportType])
+  @@index([isSellOnline, status, sportType])
 }
 
-model ProductVariant {
+model VenueProduct {
   id                 Int     @id @default(autoincrement())
+  venueId            Int
   productId          Int
-  sku                String  @unique @db.VarChar(80)
-  variantName        String  @db.VarChar(150)
-  salePrice          BigInt  @default(0) @db.BigInt
-  rentalPricePerSlot BigInt  @default(0) @db.BigInt
-  depositAmount      BigInt  @default(0) @db.BigInt
-  saleStockQty       Int     @default(0)
-  totalRentalQty     Int     @default(0)
-  availableRentalQty Int     @default(0)
-  weightGram         Int     @default(0)
-  imageUrl           String? @db.VarChar(500)
-  version            Int     @default(1)
+  venueStockQty      Int     @default(0)
+  rentalStockQty     Int     @default(0)
+  venueSalePrice     BigInt? @db.BigInt
+  rentalPricePerSlot BigInt? @db.BigInt
+  isAvailable        Boolean @default(true)
 
-  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  orderItems OrderItem[]
+  venue   Venue   @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  @@index([productId])
+  @@unique([venueId, productId])
+  @@index([venueId, isAvailable])
 }
 
 model Cart {
@@ -641,6 +618,7 @@ model Order {
   orderCode          String          @unique @db.VarChar(50)
   userId             Int
   shopId             Int
+  venueId            Int?
   bookingId          Int?
   channel            OrderChannel
   voucherCode        String?         @db.VarChar(50)
@@ -648,7 +626,6 @@ model Order {
   shippingDistrict   String?         @db.VarChar(100)
   itemsSubTotal      BigInt          @db.BigInt
   shippingFee        BigInt          @default(0) @db.BigInt
-  depositTotal       BigInt          @default(0) @db.BigInt
   voucherDiscount    BigInt          @default(0) @db.BigInt
   platformCommission BigInt          @default(0) @db.BigInt
   finalTotal         BigInt          @db.BigInt
@@ -666,6 +643,7 @@ model Order {
 
   user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   shop                Shop                 @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  venue               Venue?               @relation(fields: [venueId], references: [id], onDelete: SetNull)
   booking             Booking?             @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   items               OrderItem[]
   paymentTransactions PaymentTransaction[]
@@ -673,33 +651,28 @@ model Order {
 
   @@index([shopId, status, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
+  @@index([venueId, createdAt])
   @@index([bookingId])
   @@index([channel, createdAt])
   @@index([utmSource, createdAt])
 }
 
 model OrderItem {
-  id                 Int                @id @default(autoincrement())
-  orderId            Int
-  productVariantId   Int
-  itemType           OrderItemType
-  productName        String             @db.VarChar(250)
-  skuCode            String             @db.VarChar(80)
-  variantName        String             @db.VarChar(150)
-  unitPrice          BigInt             @db.BigInt
-  depositAmount      BigInt             @default(0) @db.BigInt
-  quantity           Int
-  rentalSlots        Int                @default(1)
-  rentalReturnStatus RentalReturnStatus @default(NOT_APPLICABLE)
-  returnedAt         DateTime?
+  id          Int           @id @default(autoincrement())
+  orderId     Int
+  productId   Int
+  itemType    OrderItemType
+  productName String        @db.VarChar(250)
+  unitPrice   BigInt        @db.BigInt
+  quantity    Int
+  rentalSlots Int           @default(1)
 
-  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productVariant ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
-  review         Review?
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  review  Review?
 
   @@index([orderId])
-  @@index([productVariantId])
-  @@index([rentalReturnStatus])
+  @@index([productId])
 }
 
 // ============================================================================

@@ -51,57 +51,45 @@ CREATE TRIGGER booking_sync_denorm
   FOR EACH ROW EXECUTE FUNCTION sync_booking_denorm();
 
 -- ============================================================================
--- 2. SHOP ↔ VENUE
+-- 2. VENUE PRODUCT (tồn kho & giá tại sân)
 -- ============================================================================
-ALTER TABLE "Shop" ADD CONSTRAINT shop_type_venue_chk CHECK (
-  ("shopType" = 'VENUE_SHOP'      AND "venueId" IS NOT NULL) OR
-  ("shopType" = 'STANDALONE_SHOP' AND "venueId" IS NULL)
-);
+ALTER TABLE "VenueProduct" ADD CONSTRAINT venueproduct_stock_chk
+  CHECK ("venueStockQty" >= 0 AND "rentalStockQty" >= 0);
 
-CREATE OR REPLACE FUNCTION check_venue_shop_owner() RETURNS trigger AS $$
-BEGIN
-  IF NEW."venueId" IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM "Venue" WHERE "id" = NEW."venueId" AND "ownerId" = NEW."ownerId"
-  ) THEN
-    RAISE EXCEPTION 'Owner của VENUE_SHOP phải trùng owner của Venue (venueId=%)', NEW."venueId";
-  END IF;
-  RETURN NEW;
-END $$ LANGUAGE plpgsql;
-
-CREATE TRIGGER shop_check_owner
-  BEFORE INSERT OR UPDATE OF "venueId", "ownerId" ON "Shop"
-  FOR EACH ROW EXECUTE FUNCTION check_venue_shop_owner();
+ALTER TABLE "VenueProduct" ADD CONSTRAINT venueproduct_rental_price_chk
+  CHECK ("rentalStockQty" = 0 OR "rentalPricePerSlot" IS NOT NULL);
 
 -- ============================================================================
 -- 3. SẢN PHẨM & KHO
 -- ============================================================================
-ALTER TABLE "Product" ADD CONSTRAINT product_rental_scope_chk
-  CHECK ("businessType" <> 'RENTAL_ONLY' OR "listingScope" = 'VENUE_ONLY');
+ALTER TABLE "Product" ADD CONSTRAINT product_rental_online_chk
+  CHECK ("businessType" <> 'RENTAL_ONLY' OR "isSellOnline" = false);
 
-ALTER TABLE "ProductVariant" ADD CONSTRAINT variant_stock_chk
-  CHECK ("saleStockQty" >= 0);
-
-ALTER TABLE "ProductVariant" ADD CONSTRAINT variant_rental_qty_chk
-  CHECK ("availableRentalQty" BETWEEN 0 AND "totalRentalQty");
+ALTER TABLE "Product" ADD CONSTRAINT product_stock_chk
+  CHECK ("onlineStockQty" >= 0);
 
 -- ============================================================================
 -- 4. ORDER
 -- ============================================================================
 ALTER TABLE "Order" ADD CONSTRAINT order_total_chk CHECK (
-  "finalTotal" = "itemsSubTotal" + "shippingFee" + "depositTotal" - "voucherDiscount"
+  "finalTotal" = "itemsSubTotal" + "shippingFee" - "voucherDiscount"
   AND "finalTotal" >= 0
 );
 
 ALTER TABLE "Order" ADD CONSTRAINT order_pickup_ship_chk
   CHECK ("fulfillmentType" = 'DELIVERY' OR "shippingFee" = 0);
 
+ALTER TABLE "Order" ADD CONSTRAINT order_pickup_venue_chk
+  CHECK ("fulfillmentType" <> 'PICKUP_AT_VENUE' OR "venueId" IS NOT NULL);
+
+ALTER TABLE "Order" ADD CONSTRAINT order_delivery_venue_chk
+  CHECK ("fulfillmentType" <> 'DELIVERY' OR "venueId" IS NULL);
+
 ALTER TABLE "OrderItem" ADD CONSTRAINT orderitem_qty_chk
   CHECK ("quantity" > 0 AND "rentalSlots" >= 1);
 
-ALTER TABLE "OrderItem" ADD CONSTRAINT orderitem_type_chk CHECK (
-  ("itemType" = 'SALE'   AND "rentalReturnStatus" = 'NOT_APPLICABLE' AND "rentalSlots" = 1) OR
-  ("itemType" = 'RENTAL' AND "rentalReturnStatus" <> 'NOT_APPLICABLE')
-);
+ALTER TABLE "OrderItem" ADD CONSTRAINT orderitem_type_chk
+  CHECK ("itemType" = 'RENTAL' OR "rentalSlots" = 1);
 
 -- ============================================================================
 -- 5. REVIEW
