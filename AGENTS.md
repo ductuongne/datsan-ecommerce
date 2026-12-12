@@ -33,7 +33,7 @@ Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên 
 - Không chắc về nghiệp vụ thì hỏi lại, đừng tự suy diễn.
 
 ## Tài liệu chi tiết
-- `DESIGN.md` — hệ thống giao diện, màu sắc, typography và layout.
+- `.agents/DESIGN.md` — hệ thống giao diện, màu sắc, typography và layout.
 - `.agents/plan-summary.md` — tổng quan nghiệp vụ, 24 bảng dữ liệu, phạm vi và lộ trình.
 - `.agents/docs/decisions.md` — các quyết định kiến trúc & nghiệp vụ đã chốt.
 - `.agents/docs/progress.md` — tiến độ hiện tại theo từng phân hệ.
