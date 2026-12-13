@@ -1,0 +1,86 @@
+import type { ApiErrorResponse, ApiSuccessResponse } from '@/types/api'
+
+export class ApiClientError extends Error {
+  public readonly statusCode: number
+  public readonly code: string
+  public readonly details?: Record<string, string[] | undefined>
+
+  constructor(
+    statusCode: number,
+    code: string,
+    message: string,
+    details?: Record<string, string[] | undefined>,
+  ) {
+    super(message)
+    this.name = 'ApiClientError'
+    this.statusCode = statusCode
+    this.code = code
+    this.details = details
+  }
+}
+
+export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
+  body?: unknown
+  /** Forwarded Cookie header when calling from Next.js Server Components */
+  cookie?: string
+}
+
+function getApiBaseUrl(): string {
+  if (typeof window === 'undefined') {
+    const internalOrigin = (process.env.API_INTERNAL_URL || 'http://localhost:4000').replace(
+      /\/$/,
+      '',
+    )
+    return `${internalOrigin}/api/v1`
+  }
+  return (process.env.NEXT_PUBLIC_API_URL || '/api/v1').replace(/\/$/, '')
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiSuccessResponse<T>> {
+  const { body, cookie, headers, ...rest } = options
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const url = `${getApiBaseUrl()}${normalizedPath}`
+
+  const requestHeaders = new Headers(headers)
+  if (body !== undefined && !(body instanceof FormData) && !requestHeaders.has('Content-Type')) {
+    requestHeaders.set('Content-Type', 'application/json')
+  }
+  if (cookie) {
+    requestHeaders.set('Cookie', cookie)
+  }
+
+  const response = await fetch(url, {
+    ...rest,
+    headers: requestHeaders,
+    credentials: 'include',
+    body:
+      body === undefined
+        ? undefined
+        : body instanceof FormData
+          ? body
+          : JSON.stringify(body),
+  })
+
+  if (response.status === 204) {
+    return { data: undefined as T }
+  }
+
+  const contentType = response.headers.get('content-type') || ''
+  const isJson = contentType.includes('application/json')
+  const payload = isJson ? await response.json().catch(() => null) : null
+
+  if (!response.ok) {
+    const errorPayload = payload as Partial<ApiErrorResponse> | null
+    throw new ApiClientError(
+      response.status,
+      errorPayload?.error?.code || 'REQUEST_FAILED',
+      errorPayload?.error?.message || 'Yêu cầu thất bại, vui lòng thử lại sau',
+      errorPayload?.error?.details,
+    )
+  }
+
+  return payload as ApiSuccessResponse<T>
+}

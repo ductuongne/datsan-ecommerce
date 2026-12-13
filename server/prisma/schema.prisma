@@ -52,7 +52,6 @@ enum ChatType {
   AI_ASSISTANT
 }
 
-// can check
 enum ChatStatus {
   OPEN
   CLOSED
@@ -65,7 +64,6 @@ enum SenderType {
   SYSTEM
 }
 
-// bo
 enum VenueStatus {
   PENDING
   ACTIVE

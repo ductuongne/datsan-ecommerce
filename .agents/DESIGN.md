@@ -196,7 +196,7 @@ components:
 
 ## Overview
 
-**Modern Athletic Clean** chỉ áp dụng Light mode, giao diện tĩnh (phản hồi tức thì, không chuyển động), phân lớp bằng khoảng cách và độ chênh mảng nền. Điều hướng duy nhất qua thanh ngang trên cùng (`navbar`).
+**Modern Athletic Clean** chỉ áp dụng Light mode, giao diện tĩnh (phản hồi tức thì, không chuyển động), phân lớp bằng khoảng cách và độ chênh mảng nền. Khu vực công khai (public) điều hướng qua thanh ngang trên cùng (`navbar`); các khu vực quản trị `(user)`, `(partner)`, `(admin)` dùng thêm thanh bên (`RoleSidebar`) đặt trên nền `surface` theo đúng bảng màu token.
 
 Hai nhánh màu thương hiệu tách biệt hoàn toàn về thị giác:
 
@@ -221,6 +221,7 @@ Hai nhánh màu thương hiệu tách biệt hoàn toàn về thị giác:
 - Ô nhập liệu giữ tối thiểu cỡ `body` (`16px`) để tránh tự phóng to trên thiết bị di động.
 - Số liệu (giá, mã, giờ, số lượng) dùng `body-bold` kèm căn thẳng hàng chữ số (`tabular-nums`).
 - Văn bản đọc dài giới hạn độ rộng tối đa tương đương `max-w-3xl`.
+- **Ngoại lệ hiển thị kỹ thuật:** Dùng font `JetBrains Mono` (kèm `tabular-nums`) cho mã giao dịch (`bookingCode`, `orderCode`, `inviteCode`), số tiền VND và đồng hồ đếm ngược giữ chỗ 10 phút.
 
 ## Layout & Spacing
 

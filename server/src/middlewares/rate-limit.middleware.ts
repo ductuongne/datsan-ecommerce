@@ -6,9 +6,10 @@ export const strictAuthLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: {
-    success: false,
-    statusCode: 429,
-    message: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau 15 phút.',
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau 15 phút.',
+    },
   },
 })
 
@@ -18,9 +19,10 @@ export const otpLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: {
-    success: false,
-    statusCode: 429,
-    message: 'Quá nhiều yêu cầu gửi mã OTP. Vui lòng thử lại sau 2 phút.',
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Quá nhiều yêu cầu gửi mã OTP. Vui lòng thử lại sau 2 phút.',
+    },
   },
 })
 
@@ -30,8 +32,9 @@ export const generalApiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: {
-    success: false,
-    statusCode: 429,
-    message: 'Tốc độ gửi yêu cầu quá nhanh. Vui lòng thử lại sau.',
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Tốc độ gửi yêu cầu quá nhanh. Vui lòng thử lại sau.',
+    },
   },
 })

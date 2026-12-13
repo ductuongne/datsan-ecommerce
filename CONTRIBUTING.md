@@ -30,4 +30,4 @@ Sử dụng tiếng Anh.
 ## 4. Xử lý Conflict
 1. Kéo `main` mới nhất rồi merge vào nhánh đang làm (`git merge main`). 
 2. Sửa conflict cẩn thận, đảm bảo không còn `<<<<<<<`, `=======`, `>>>>>>>`.
-3. Chạy lại `npx tsc --noEmit`, `npm run lint` và kiểm tra trên `npm run main` trước khi push.
+3. Chạy lại `npx tsc --noEmit`, `npm run lint` và kiểm tra trên `npm run dev` trước khi push.

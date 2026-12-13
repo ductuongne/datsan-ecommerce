@@ -12,9 +12,8 @@ export const validateRequest = (validators: RequestValidators) => {
     try {
       if (validators.params) {
         const parsedParams = await validators.params.parseAsync(req.params)
-        req.params = parsedParams as any
+        req.params = parsedParams as Request['params']
       }
-
       if (validators.query) {
         const parsedQuery = await validators.query.parseAsync(req.query)
         Object.defineProperty(req, 'query', {
@@ -24,20 +23,19 @@ export const validateRequest = (validators: RequestValidators) => {
           configurable: true,
         })
       }
-
       if (validators.body) {
         const parsedBody = await validators.body.parseAsync(req.body)
         req.body = parsedBody
       }
-
       return next()
     } catch (error) {
       if (error instanceof ZodError) {
         return res.status(422).json({
-          success: false,
-          statusCode: 422,
-          message: 'Dữ liệu đầu vào không hợp lệ',
-          errors: z.flattenError(error).fieldErrors,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Dữ liệu đầu vào không hợp lệ',
+            details: z.flattenError(error).fieldErrors,
+          },
         })
       }
       return next(error)

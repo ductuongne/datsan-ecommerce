@@ -5,20 +5,22 @@ import { prisma } from '@/database/prisma'
 import { UnauthorizedError, ForbiddenError } from '@/common/errors'
 import type { AccessTokenPayload } from '@/types/express'
 
-const extractBearerToken = (req: Request): string | null => {
-  const authHeader = req.headers.authorization
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null
+export const ACCESS_TOKEN_COOKIE = 'access_token'
+export const REFRESH_TOKEN_COOKIE = 'refresh_token'
+
+const extractAccessToken = (req: Request): string | null => {
+  const cookies = req.cookies as Record<string, unknown> | undefined
+  if (typeof cookies?.[ACCESS_TOKEN_COOKIE] === 'string' && cookies[ACCESS_TOKEN_COOKIE]) {
+    return cookies[ACCESS_TOKEN_COOKIE]
   }
-  return authHeader.slice(7).trim()
+  const authHeader = req.headers.authorization
+  if (authHeader?.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim()
+  }
+  return null
 }
 
-export const requireAuth = async (req: Request, _res: Response, next: NextFunction) => {
-  const token = extractBearerToken(req)
-  if (!token) {
-    throw new UnauthorizedError('Vui lòng đăng nhập để thực hiện thao tác này')
-  }
-
+async function resolveAuthenticatedUser(token: string) {
   let payload: AccessTokenPayload
   try {
     payload = jwt.verify(token, envConfig.ACCESS_TOKEN_SECRET) as AccessTokenPayload
@@ -45,42 +47,34 @@ export const requireAuth = async (req: Request, _res: Response, next: NextFuncti
     throw new UnauthorizedError('Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại')
   }
 
-  req.user = {
+  return {
     userId: user.id,
     role: user.role,
     tokenVersion: user.tokenVersion,
     email: user.email,
   }
+}
 
+export const requireAuth = async (req: Request, _res: Response, next: NextFunction) => {
+  const token = extractAccessToken(req)
+  if (!token) {
+    throw new UnauthorizedError('Vui lòng đăng nhập để thực hiện thao tác này')
+  }
+  req.user = await resolveAuthenticatedUser(token)
   next()
 }
 
 export const authGuard = requireAuth
 
 export const optionalAuth = async (req: Request, _res: Response, next: NextFunction) => {
-  const token = extractBearerToken(req)
+  const token = extractAccessToken(req)
   if (!token) {
     return next()
   }
-
   try {
-    const payload = jwt.verify(token, envConfig.ACCESS_TOKEN_SECRET) as AccessTokenPayload
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: { id: true, role: true, email: true, tokenVersion: true, status: true },
-    })
-
-    if (user && user.status === 'ACTIVE' && user.tokenVersion === payload.tokenVersion) {
-      req.user = {
-        userId: user.id,
-        role: user.role,
-        tokenVersion: user.tokenVersion,
-        email: user.email,
-      }
-    }
+    req.user = await resolveAuthenticatedUser(token)
   } catch {
-    // Khách vãng lai (Guest) — bỏ qua lỗi token để vẫn xem sân/giỏ hàng theo sessionId
+    // Guest request - continue without auth context
   }
-
   next()
 }
