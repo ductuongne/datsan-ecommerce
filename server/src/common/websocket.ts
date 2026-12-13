@@ -5,6 +5,7 @@ import Redis from 'ioredis'
 import jwt from 'jsonwebtoken'
 import { prisma } from '@/database/prisma'
 import { envConfig } from '@/config/env.config'
+import { ACCESS_TOKEN_COOKIE } from '@/middlewares/guards/auth.guard'
 import type { AccessTokenPayload } from '@/types/express'
 import { createLogger } from './logger'
 
@@ -14,6 +15,18 @@ let io: SocketIOServer | null = null
 let pubClient: Redis | null = null
 let subClient: Redis | null = null
 
+function parseCookieHeader(header?: string): Record<string, string> {
+  if (!header) return {}
+  return header.split(';').reduce<Record<string, string>>((acc, part) => {
+    const index = part.indexOf('=')
+    if (index === -1) return acc
+    const key = part.slice(0, index).trim()
+    const value = decodeURIComponent(part.slice(index + 1).trim())
+    acc[key] = value
+    return acc
+  }, {})
+}
+
 export function initWebSocket(httpServer: HttpServer): SocketIOServer {
   if (io) {
     return io
@@ -22,9 +35,7 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
   const redisOptions = {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
-    tls: envConfig.REDIS_URL.startsWith('rediss://')
-      ? { rejectUnauthorized: false }
-      : undefined,
+    tls: envConfig.REDIS_URL.startsWith('rediss://') ? { rejectUnauthorized: false } : undefined,
   }
 
   pubClient = new Redis(envConfig.REDIS_URL, redisOptions)
@@ -35,7 +46,7 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
 
   io = new SocketIOServer(httpServer, {
     cors: {
-      origin: envConfig.NODE_ENV === 'production' ? envConfig.CLIENT_URL : '*',
+      origin: envConfig.CLIENT_URL,
       methods: ['GET', 'POST'],
       credentials: true,
     },
@@ -45,10 +56,13 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
     adapter: createAdapter(pubClient, subClient),
   })
 
-  // Middleware xác thực JWT + tokenVersion cho Socket.IO
   io.use(async (socket, next) => {
-    const token = socket.handshake.auth?.token
-    if (typeof token !== 'string' || !token) {
+    const cookies = parseCookieHeader(socket.handshake.headers.cookie)
+    const token =
+      cookies[ACCESS_TOKEN_COOKIE] ??
+      (typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null)
+
+    if (!token) {
       return next(new Error('Authentication required'))
     }
 
@@ -79,9 +93,9 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
     if (role === 'ADMIN') {
       socket.join('admin')
     }
+
     logger.info({ socketId: socket.id, userId, role }, 'WebSocket client connected')
 
-    // Chủ sân vào phòng nhận tin nhắn & thông báo đặt sân của cụm sân mình sở hữu
     socket.on('join_venue', async (venueId: number) => {
       try {
         const venue = await prisma.venue.findUnique({
@@ -98,7 +112,6 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
       }
     })
 
-    // Chủ shop vào phòng nhận tin nhắn & đơn hàng mới của cửa hàng mình sở hữu
     socket.on('join_shop', async (shopId: number) => {
       try {
         const shop = await prisma.shop.findUnique({

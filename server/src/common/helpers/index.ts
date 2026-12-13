@@ -44,7 +44,10 @@ export function generateBusinessCode(prefix: string): string {
 }
 
 /** Sinh URL ảnh VietQR động theo cấu hình SePay */
-export function buildVietQrUrl(amount: number, transferContent: string): string {
+export function buildVietQrUrl(
+  amount: bigint | number | string,
+  transferContent: string,
+): string {
   const qrBaseUrl = envConfig.SEPAY_QR_BASE_URL || 'https://qr.sepay.vn/img'
   const accountNumber = envConfig.SEPAY_ACCOUNT_NUMBER
   const bankCode = envConfig.SEPAY_BANK_CODE
@@ -53,10 +56,13 @@ export function buildVietQrUrl(amount: number, transferContent: string): string 
     throw new Error('Chưa cấu hình SEPAY_ACCOUNT_NUMBER hoặc SEPAY_BANK_CODE trong .env')
   }
 
+  const normalizedAmount =
+    typeof amount === 'number' ? String(Math.round(amount)) : String(amount).trim()
+
   const url = new URL(qrBaseUrl)
   url.searchParams.set('acc', accountNumber)
   url.searchParams.set('bank', bankCode)
-  url.searchParams.set('amount', String(Math.round(amount)))
+  url.searchParams.set('amount', normalizedAmount)
   url.searchParams.set('des', transferContent)
   return url.toString()
 }
