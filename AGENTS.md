@@ -1,6 +1,6 @@
-# AGENTS.md — DatSanVN
+# AGENTS.md - DatSanVN
 
-Sàn đặt sân thể thao O2O + TMĐT & cho thuê dụng cụ tại TP.HCM. 3 vai trò: `USER`, `PARTNER`, `ADMIN`.
+Sàn đặt sân thể thao O2O + TMĐT & cho thuê dụng cụ toàn Việt Nam. 3 vai trò: `USER`, `PARTNER`, `ADMIN`.
 Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên biến, comment kỹ thuật và commit message bằng tiếng Anh.
 
 ## Lệnh
@@ -12,14 +12,14 @@ Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên 
 - Cài dependency mới (`npm install <tên>`) cần hỏi trước, nêu rõ lý do.
 
 ## Kiến trúc & Stack
-- **Monorepo 2 phần độc lập:** `client/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4) và `server/` (Modular Backend TypeScript, PostgreSQL 14+, Prisma 7 với 24 bảng).
-- Alias `@/*` → `./src/*` trong từng thư mục `client/` và `server/`. Không bật React Compiler, Cache Components, agent feedback.
+- **Monorepo 2 phần độc lập:** `client/` (Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4, Leaflet, ECharts, Socket.IO Client) và `server/` (Express 5 Modular Backend TypeScript, PostgreSQL 14+, Prisma 7 với 24 bảng, Redis, Socket.IO, `node-cron`).
+- Alias `@/*` -> `./src/*` trong từng thư mục `client/` và `server/`. Không bật React Compiler, Cache Components, agent feedback.
 
 ## Nguyên tắc cốt lõi & Bảo mật
-- Tách ranh giới `client/` và `server/`: `client/` chỉ xử lý giao diện; `server/` giữ toàn bộ nghiệp vụ, phân quyền và kết nối DB duy nhất qua `PrismaService`.
+- Tách ranh giới `client/` và `server/`: `client/` chỉ xử lý giao diện; `server/` giữ toàn bộ nghiệp vụ, phân quyền và kết nối DB duy nhất qua `prisma` tại `server/src/database/prisma.ts`.
 - Không tin dữ liệu từ client: giá, tồn kho, hoa hồng, quyền hạn và trạng thái thanh toán luôn tính và kiểm tra tại `server/`.
 - Tiền tệ VND lưu `BigInt` ở DB và truyền dạng chuỗi qua JSON API; luôn làm tròn nguyên và chặn âm.
-- Auth lưu trong cookie `HttpOnly` đặt từ server; cấm lưu token ở `localStorage`/`sessionStorage`.
+- Auth lưu trong cookie `HttpOnly` (`access_token`, `refresh_token`) đặt từ server; cấm lưu token ở `localStorage`/`sessionStorage`.
 
 ## Không được làm
 - Sửa `server/prisma/schema.prisma`, `server/prisma/custom-constraints.sql` hoặc tự ý đổi cấu trúc thư mục lớn khi chưa được đồng ý.
@@ -33,11 +33,12 @@ Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên 
 - Không chắc về nghiệp vụ thì hỏi lại, đừng tự suy diễn.
 
 ## Tài liệu chi tiết
-- `.agents/DESIGN.md` — hệ thống giao diện, màu sắc, typography và layout.
-- `.agents/plan-summary.md` — tổng quan nghiệp vụ, 24 bảng dữ liệu, phạm vi và lộ trình.
-- `.agents/docs/decisions.md` — các quyết định kiến trúc & nghiệp vụ đã chốt.
-- `.agents/docs/progress.md` — tiến độ hiện tại theo từng phân hệ.
-- `.agents/rules/frontend.md` — quy ước Next.js 16, Feature-based, SEO, Leaflet và ECharts.
-- `.agents/rules/backend.md` — quy ước Modular Backend, Prisma `BigInt`/Tx, Guard và Queue.
-- `openapi.yaml` — đặc tả REST API đồng bộ giữa `client/` và `server/`.
-- `CONTRIBUTING.md` — quy ước nhánh Git và tạo PR.
+- `.agents/DESIGN.md` - hệ thống giao diện, màu sắc, typography và layout.
+- `.agents/plan-summary.md` - tổng quan nghiệp vụ, 24 bảng dữ liệu, phạm vi và lộ trình.
+- `.agents/docs/architecture.md` - cây thư mục chuẩn của `client/` và `server/`.
+- `.agents/docs/decisions.md` - các quyết định kiến trúc & nghiệp vụ đã chốt.
+- `.agents/docs/progress.md` - tiến độ hiện tại theo từng phân hệ.
+- `.agents/rules/frontend.md` - quy ước Next.js 16, Feature-based, SEO, Leaflet, Socket.IO và ECharts.
+- `.agents/rules/backend.md` - quy ước Express 5, Prisma `BigInt`/Tx, Guard, Socket.IO và Cron Jobs.
+- `openapi.yaml` - đặc tả REST API đồng bộ giữa `client/` và `server/`.
+- `CONTRIBUTING.md` - quy ước nhánh Git và tạo PR.
