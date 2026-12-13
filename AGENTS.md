@@ -1,7 +1,7 @@
 # AGENTS.md - DatSanVN
 
 Sàn đặt sân thể thao O2O + TMĐT & cho thuê dụng cụ toàn Việt Nam. 3 vai trò: `USER`, `PARTNER`, `ADMIN`.
-Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên biến, comment kỹ thuật và commit message bằng tiếng Anh.
+Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên biến, commit message bằng tiếng Anh.
 
 ## Lệnh
 - Chỉ chạy `npm run dev` trong `client/` hoặc `server/` khi cần. Cấm `npm run build` và `npm run start` trừ khi được yêu cầu.
@@ -23,6 +23,7 @@ Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên 
 
 ## Không được làm
 - Sửa `server/prisma/schema.prisma`, `server/prisma/custom-constraints.sql` hoặc tự ý đổi cấu trúc thư mục lớn khi chưa được đồng ý.
+- Không cần viết nhiều comment giải thích, nếu cần thì chỉ cần nêu nó làm gì.
 - Hardcode secret, key, URL kết nối vào code; sửa `.next/`, `server/src/generated/`; sửa hoặc commit `.env*`.
 - Lách luật: làm giả kết quả, giấu lỗi, dùng `any`, `@ts-ignore` hay `eslint-disable` để né kiểm tra.
 
