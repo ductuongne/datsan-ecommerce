@@ -1,5 +1,6 @@
 datsan-ecommerce/
 ├── .agents/                                  # Ngữ cảnh & quy tắc dành riêng cho AI coding agent
+│   ├── DESIGN.md                             # Design System chuẩn google-labs-code/design.md
 │   ├── plan-summary.md                       # Tổng quan nghiệp vụ, 24 bảng Prisma & lộ trình 4 tuần
 │   ├── docs/
 │   │   ├── progress.md                       # Tiến độ thực hiện theo từng phân hệ
@@ -164,9 +165,9 @@ datsan-ecommerce/
 ├── server/                                   # BACKEND API (Modular Architecture + Prisma 24 bảng)
 │   ├── prisma/
 │   │   ├── schema.prisma                     # Định nghĩa 24 bảng vật lý PostgreSQL (generator prisma-client)
-│   │   ├── extra.sql                         # Trigger chống chồng giờ Booking & Index bổ sung
+│   │   ├── custom-constraints.sql            # Trigger chống chồng giờ Booking & Index bổ sung
 │   │   ├── migrations/                       # Lịch sử migration PostgreSQL
-│   │   └── README.md                         # Hướng dẫn migrate, chạy extra.sql & seed
+│   │   └── README.md                         # Hướng dẫn migrate, chạy custom-constraints.sql & seed
 │   ├── prisma.config.ts                      # Cấu hình Prisma trỏ seed về src/database/seeds/
 │   ├── test/                                 # Kiểm thử tự động (Chương 7 báo cáo)
 │   │   ├── e2e/                              # Luồng đặt sân, ghép kèo, Webhook VietQR, đặt đơn Shop/Venue
@@ -233,8 +234,6 @@ datsan-ecommerce/
 │
 ├── README.md                                 # Hướng dẫn cài đặt, chạy dev, biến môi trường & kiến trúc
 ├── AGENTS.md                                 # Hiến pháp gốc cho AI coding agent
-├── DESIGN.md                                 # Design System chuẩn google-labs-code/design.md
 ├── openapi.yaml                              # Đặc tả REST API giữa client/ và server/
 ├── CONTRIBUTING.md                           # Quy ước Git/PR nhóm 2 người
-├── .env.example
 └── .gitignore
