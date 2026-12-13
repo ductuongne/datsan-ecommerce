@@ -10,6 +10,7 @@ Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên 
   - `npx prisma validate` và `npx prisma generate` được chạy tự do.
   - `npx prisma migrate dev` phải hỏi trước: chạy `--create-only`, nối `server/prisma/custom-constraints.sql` vào cuối file `migration.sql` vừa sinh rồi mới apply.
 - Cài dependency mới (`npm install <tên>`) cần hỏi trước, nêu rõ lý do.
+- Sau khi xong nhiệm vụ, bắt buộc chạy `npx tsc --noEmit`, `npm run lint` và `npm test` tại `server/` (hoặc `npx tsc --noEmit` và `npm run lint` tại `client/`).
 
 ## Kiến trúc & Stack
 - **Monorepo 2 phần độc lập:** `client/` (Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4, Leaflet, ECharts, Socket.IO Client) và `server/` (Express 5 Modular Backend TypeScript, PostgreSQL 14+, Prisma 7 với 24 bảng, Redis, Socket.IO, `node-cron`).
@@ -31,6 +32,7 @@ Ngôn ngữ: giao tiếp với người dùng bằng tiếng Việt; code, tên 
 - Việc nhỏ: làm luôn, cuối cùng tóm tắt ngắn gọn đã sửa gì. Sau nhiệm vụ lớn, cập nhật `.agents/docs/progress.md` và `.agents/docs/decisions.md`.
 - Khi thêm/sửa/xóa endpoint hoặc DTO API, cập nhật `openapi.yaml` và `client/src/types/` trong cùng lượt sửa.
 - Không chắc về nghiệp vụ thì hỏi lại, đừng tự suy diễn.
+- Khi tạo mới hoặc sửa logic nghiệp vụ ở `server/`, bắt buộc viết hoặc cập nhật file unit test `*.test.ts` đi kèm trước khi hoàn tất nhiệm vụ.
 
 ## Tài liệu chi tiết
 - `.agents/DESIGN.md` - hệ thống giao diện, màu sắc, typography và layout.

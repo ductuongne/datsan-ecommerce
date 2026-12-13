@@ -9,6 +9,9 @@
     "build": "prisma generate && tsc && tsc-alias",
     "start": "node dist/server.js",
     "lint": "eslint src",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
@@ -52,6 +55,7 @@
     "@types/node-cron": "^3.0.11",
     "@types/pg": "^8.23.1",
     "@types/uuid": "^10.0.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "pino-pretty": "^13.2.0",
@@ -59,6 +63,8 @@
     "tsc-alias": "^1.9.7",
     "tsx": "^4.19.3",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^4.1.12"
   }
 }

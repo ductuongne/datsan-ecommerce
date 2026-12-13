@@ -19,7 +19,7 @@ Sử dụng tiếng Anh.
 1. Đồng bộ nhánh `main`: `git checkout main && git pull origin main`
 2. Tạo nhánh mới: `git checkout -b feature/ten-tinh-nang`
 3. Code, commit nhỏ và thường xuyên.
-4. Kiểm tra cục bộ trước khi push: `npx tsc --noEmit` và `npm run lint`.
+4. Kiểm tra cục bộ trước khi push: `npx tsc --noEmit`, `npm run lint` và `npm test` (tại `server/`).
 5. Push nhánh (`git push -u origin <tên-nhánh>`) và mở Pull Request vào `main`.
 6. Chờ thành viên còn lại review & approve → merge vào `main`;
 7. Nếu PR có sửa `prisma/schema.prisma`, báo đồng đội chạy `npx prisma migrate dev` và `npx prisma generate` sau khi pull.
