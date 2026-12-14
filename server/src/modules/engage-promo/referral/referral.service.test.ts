@@ -1,25 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ReferralStatus } from '@/generated/prisma/client'
-import { prisma } from '@/database/prisma'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+  DiscountType,
+  Prisma,
+  ReferralStatus,
+  VoucherAppliesTo,
+  VoucherCategory,
+} from '@/generated/prisma/client'
 import { NotFoundError } from '@/common/errors'
-import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
-import * as referralRepo from './referral.repo'
-import * as referralService from './referral.service'
 
-vi.mock('./referral.repo', () => ({
-  findLinkByUserId: vi.fn(),
-  findLinkByCode: vi.fn(),
-  createLink: vi.fn(),
-  incrementClickCountByCode: vi.fn(),
-  findRecordByReferredUserId: vi.fn(),
-  createRecord: vi.fn(),
-  listRecordsByLinkId: vi.fn(),
-  claimRecordForReward: vi.fn(),
-  createRewardVoucherAndMarkRewarded: vi.fn(),
-}))
-
-vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
-  notifyUser: vi.fn(),
+vi.mock('@/config/env.config', () => ({
+  envConfig: {
+    NODE_ENV: 'test',
+    CLIENT_URL: 'https://datsan.vn/',
+  },
 }))
 
 vi.mock('@/database/prisma', () => ({
@@ -28,164 +21,348 @@ vi.mock('@/database/prisma', () => ({
   },
 }))
 
-vi.mock('@/config/env.config', () => ({
-  envConfig: {
-    CLIENT_URL: 'http://localhost:3000/',
-  },
+vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
+  notifyUser: vi.fn(),
 }))
 
-describe('referral.service', () => {
-  const mockTx = {} as never
+vi.mock('./referral.repo')
 
+import { prisma } from '@/database/prisma'
+import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
+import * as referralRepo from './referral.repo'
+import * as referralService from './referral.service'
+
+type ReferralLinkRow = NonNullable<Awaited<ReturnType<typeof referralRepo.findLinkByUserId>>>
+type ReferralRecordDetail = NonNullable<
+  Awaited<ReturnType<typeof referralRepo.findRecordByReferredUserId>>
+>
+type ListRecordsResult = Awaited<ReturnType<typeof referralRepo.listRecordsByLinkId>>
+type CreatedVoucher = Awaited<ReturnType<typeof referralRepo.createRewardVoucherAndMarkRewarded>>
+
+const fakeTx = {} as unknown as Prisma.TransactionClient
+
+function makeReferralLink(overrides: Partial<ReferralLinkRow> = {}): ReferralLinkRow {
+  return {
+    id: 1,
+    userId: 10,
+    code: 'REF10ABC123',
+    clickCount: 20,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
+    ...overrides,
+  }
+}
+
+function makeReferralRecord(
+  overrides: Partial<ReferralRecordDetail> = {},
+): ReferralRecordDetail {
+  return {
+    id: 100,
+    referralLinkId: 1,
+    referredUserId: 25,
+    rewardVoucherId: null,
+    status: ReferralStatus.REGISTERED,
+    createdAt: new Date('2026-12-10T00:00:00.000Z'),
+    referralLink: { id: 1, userId: 10, code: 'REF10ABC123' },
+    ...overrides,
+  }
+}
+
+function makeRewardVoucher(overrides: Partial<CreatedVoucher> = {}): CreatedVoucher {
+  return {
+    id: 500,
+    shopId: null,
+    ownerUserId: 10,
+    code: 'REWARD-AABBCCDD',
+    voucherCategory: VoucherCategory.REFERRAL_REWARD,
+    appliesTo: VoucherAppliesTo.BOTH,
+    discountType: DiscountType.FIXED_AMOUNT,
+    discountValue: 50_000n,
+    minOrderValue: 150_000n,
+    maxDiscountAmt: null,
+    applicableStartTime: null,
+    applicableEndTime: null,
+    totalUsageLimit: 1,
+    usedCount: 0,
+    userUsageLimit: 1,
+    startDate: new Date('2026-12-14T00:00:00.000Z'),
+    endDate: new Date('2027-01-13T00:00:00.000Z'),
+    version: 1,
+    isActive: true,
+    ...overrides,
+  }
+}
+
+describe('referral.service', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation((async (
+      cb: (tx: Prisma.TransactionClient) => Promise<unknown>,
+    ) => cb(fakeTx)) as unknown as typeof prisma.$transaction)
   })
 
   describe('recordReferralOnRegister', () => {
-    it('does nothing when referralCode is blank', async () => {
-      await referralService.recordReferralOnRegister(mockTx, {
+    it('bỏ qua nếu referralCode chỉ chứa khoảng trắng', async () => {
+      await referralService.recordReferralOnRegister(fakeTx, {
         referralCode: '   ',
-        referredUserId: 10,
+        referredUserId: 25,
       })
 
       expect(referralRepo.findLinkByCode).not.toHaveBeenCalled()
+      expect(referralRepo.createRecord).not.toHaveBeenCalled()
     })
 
-    it('ignores self-referral', async () => {
-      vi.mocked(referralRepo.findLinkByCode).mockResolvedValue({
-        id: 1,
-        userId: 10,
-        code: 'REF10ABC',
-        clickCount: 0,
+    it('bỏ qua không báo lỗi nếu mã giới thiệu không tồn tại', async () => {
+      vi.mocked(referralRepo.findLinkByCode).mockResolvedValue(null)
+
+      await referralService.recordReferralOnRegister(fakeTx, {
+        referralCode: '  unknown  ',
+        referredUserId: 25,
       })
 
-      await referralService.recordReferralOnRegister(mockTx, {
-        referralCode: 'ref10abc',
-        referredUserId: 10,
+      expect(referralRepo.findLinkByCode).toHaveBeenCalledWith('UNKNOWN', fakeTx)
+      expect(referralRepo.createRecord).not.toHaveBeenCalled()
+    })
+
+    it('chặn tự giới thiệu chính mình (ownerUserId === referredUserId)', async () => {
+      vi.mocked(referralRepo.findLinkByCode).mockResolvedValue({
+        id: 1,
+        userId: 25,
+        code: 'REF25AAAA',
+        clickCount: 1,
+      })
+
+      await referralService.recordReferralOnRegister(fakeTx, {
+        referralCode: 'ref25aaaa',
+        referredUserId: 25,
       })
 
       expect(referralRepo.createRecord).not.toHaveBeenCalled()
     })
 
-    it('creates referral record when code is valid and user has no prior record', async () => {
+    it('không tạo trùng bản ghi nếu user đã có ReferralRecord trước đó', async () => {
       vi.mocked(referralRepo.findLinkByCode).mockResolvedValue({
-        id: 5,
-        userId: 2,
-        code: 'REF2ABC',
-        clickCount: 3,
+        id: 1,
+        userId: 10,
+        code: 'REF10ABC123',
+        clickCount: 5,
+      })
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
+
+      await referralService.recordReferralOnRegister(fakeTx, {
+        referralCode: 'REF10ABC123',
+        referredUserId: 25,
+      })
+
+      expect(referralRepo.createRecord).not.toHaveBeenCalled()
+    })
+
+    it('tạo ReferralRecord mới trong transaction khi mã hợp lệ', async () => {
+      vi.mocked(referralRepo.findLinkByCode).mockResolvedValue({
+        id: 1,
+        userId: 10,
+        code: 'REF10ABC123',
+        clickCount: 5,
       })
       vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(null)
-
-      await referralService.recordReferralOnRegister(mockTx, {
-        referralCode: 'ref2abc',
-        referredUserId: 10,
+      vi.mocked(referralRepo.createRecord).mockResolvedValue({
+        id: 100,
+        referralLinkId: 1,
+        referredUserId: 25,
+        rewardVoucherId: null,
+        status: ReferralStatus.REGISTERED,
+        createdAt: new Date(),
       })
 
-      expect(referralRepo.findLinkByCode).toHaveBeenCalledWith('REF2ABC', mockTx)
+      await referralService.recordReferralOnRegister(fakeTx, {
+        referralCode: ' ref10abc123 ',
+        referredUserId: 25,
+      })
+
       expect(referralRepo.createRecord).toHaveBeenCalledWith(
-        { referralLinkId: 5, referredUserId: 10 },
-        mockTx,
+        { referralLinkId: 1, referredUserId: 25 },
+        fakeTx,
       )
     })
   })
 
   describe('getMyReferralOverview', () => {
-    it('creates a referral link if none exists and computes stats', async () => {
-      const link = {
-        id: 1,
-        userId: 7,
-        code: 'REF7AABBCC',
-        clickCount: 10,
-        createdAt: new Date('2026-01-01T00:00:00Z'),
-      }
-      vi.mocked(referralRepo.findLinkByUserId).mockResolvedValue(null)
-      vi.mocked(referralRepo.createLink).mockResolvedValue(link as never)
+    it('trả về link hiện có, tỷ lệ chuyển đổi và phân trang chính xác', async () => {
+      const link = makeReferralLink({ id: 1, userId: 10, code: 'REF10ABC123', clickCount: 40 })
+      const statusGroups = [
+        { status: ReferralStatus.REGISTERED, _count: { _all: 3 } },
+        { status: ReferralStatus.REWARDED, _count: { _all: 2 } },
+      ] as unknown as ListRecordsResult['statusGroups']
+
+      vi.mocked(referralRepo.findLinkByUserId).mockResolvedValue(link)
       vi.mocked(referralRepo.listRecordsByLinkId).mockResolvedValue({
-        totalItems: 2,
+        totalItems: 5,
         records: [],
-        statusGroups: [
-          { status: ReferralStatus.REGISTERED, _count: { _all: 1 } },
-          { status: ReferralStatus.REWARDED, _count: { _all: 1 } },
-        ] as never,
+        statusGroups,
       })
 
-      const result = await referralService.getMyReferralOverview(7, { page: 1, limit: 12 })
+      const result = await referralService.getMyReferralOverview(10, { page: 2, limit: 2 })
 
-      expect(referralRepo.createLink).toHaveBeenCalledWith(7, expect.stringMatching(/^REF7/))
-      expect(result.link.shareUrl).toBe('http://localhost:3000/register?ref=REF7AABBCC')
+      expect(referralRepo.listRecordsByLinkId).toHaveBeenCalledWith(1, 2, 2)
+      expect(result.link.shareUrl).toBe('https://datsan.vn/register?ref=REF10ABC123')
       expect(result.stats).toEqual({
-        totalClicks: 10,
-        totalRegistered: 2,
-        totalRewarded: 1,
-        conversionRate: 20,
+        totalClicks: 40,
+        totalRegistered: 5,
+        totalRewarded: 2,
+        conversionRate: 12.5,
       })
+      expect(result.pagination).toEqual({
+        page: 2,
+        limit: 2,
+        totalItems: 5,
+        totalPages: 3,
+      })
+    })
+
+    it('tự khởi tạo ReferralLink nếu user chưa có và tính conversionRate=0 khi clickCount=0', async () => {
+      const createdLink = makeReferralLink({ id: 9, userId: 88, code: 'REF88FF00AA', clickCount: 0 })
+      vi.mocked(referralRepo.findLinkByUserId).mockResolvedValue(null)
+      vi.mocked(referralRepo.createLink).mockResolvedValue(createdLink)
+      vi.mocked(referralRepo.listRecordsByLinkId).mockResolvedValue({
+        totalItems: 0,
+        records: [],
+        statusGroups: [] as unknown as ListRecordsResult['statusGroups'],
+      })
+
+      const result = await referralService.getMyReferralOverview(88, { page: 1, limit: 12 })
+
+      expect(referralRepo.createLink).toHaveBeenCalledWith(
+        88,
+        expect.stringMatching(/^REF88[A-F0-9]{6}$/),
+      )
+      expect(result.stats.conversionRate).toBe(0)
+      expect(result.pagination.totalPages).toBe(1)
+    })
+
+    it('xử lý an toàn xung đột P2002 khi tạo link đồng thời bằng cách đọc lại từ DB', async () => {
+      const existingLink = makeReferralLink({ id: 9, userId: 88, clickCount: 0 })
+      const uniqueError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+      })
+      vi.mocked(referralRepo.findLinkByUserId)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(existingLink)
+      vi.mocked(referralRepo.createLink).mockRejectedValue(uniqueError)
+      vi.mocked(referralRepo.listRecordsByLinkId).mockResolvedValue({
+        totalItems: 0,
+        records: [],
+        statusGroups: [] as unknown as ListRecordsResult['statusGroups'],
+      })
+
+      const result = await referralService.getMyReferralOverview(88, { page: 1, limit: 10 })
+
+      expect(result.link.id).toBe(9)
+    })
+
+    it('ném NotFoundError nếu sau P2002 vẫn không tìm thấy link', async () => {
+      const uniqueError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+      })
+      vi.mocked(referralRepo.findLinkByUserId).mockResolvedValue(null)
+      vi.mocked(referralRepo.createLink).mockRejectedValue(uniqueError)
+
+      await expect(
+        referralService.getMyReferralOverview(88, { page: 1, limit: 10 }),
+      ).rejects.toThrow(NotFoundError)
+    })
+
+    it('ném lại lỗi gốc nếu createLink gặp lỗi DB khác P2002', async () => {
+      vi.mocked(referralRepo.findLinkByUserId).mockResolvedValue(null)
+      vi.mocked(referralRepo.createLink).mockRejectedValue(new Error('DB connection lost'))
+
+      await expect(
+        referralService.getMyReferralOverview(88, { page: 1, limit: 10 }),
+      ).rejects.toThrow('DB connection lost')
     })
   })
 
   describe('trackReferralClick', () => {
-    it('throws NotFoundError when referral code does not exist', async () => {
-      vi.mocked(referralRepo.incrementClickCountByCode).mockResolvedValue({ count: 0 })
-
-      await expect(referralService.trackReferralClick('unknown')).rejects.toThrow(NotFoundError)
-    })
-
-    it('normalizes code and returns tracked=true', async () => {
+    it('chuẩn hóa mã in hoa và ghi nhận lượt click thành công', async () => {
       vi.mocked(referralRepo.incrementClickCountByCode).mockResolvedValue({ count: 1 })
 
-      const result = await referralService.trackReferralClick(' ref123 ')
+      const result = await referralService.trackReferralClick('  ref10abc  ')
 
-      expect(referralRepo.incrementClickCountByCode).toHaveBeenCalledWith('REF123')
-      expect(result).toEqual({ code: 'REF123', tracked: true })
+      expect(referralRepo.incrementClickCountByCode).toHaveBeenCalledWith('REF10ABC')
+      expect(result).toEqual({ code: 'REF10ABC', tracked: true })
+    })
+
+    it('ném NotFoundError nếu mã giới thiệu không tồn tại', async () => {
+      vi.mocked(referralRepo.incrementClickCountByCode).mockResolvedValue({ count: 0 })
+
+      await expect(referralService.trackReferralClick('INVALID')).rejects.toThrow(NotFoundError)
     })
   })
 
   describe('processReferralRewardOnFirstPayment', () => {
-    it('returns null when record is not found or already rewarded', async () => {
-      vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(mockTx))
+    it('trả về null và không gửi thông báo nếu user không phải người được giới thiệu', async () => {
       vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(null)
 
-      const result = await referralService.processReferralRewardOnFirstPayment(20)
+      const result = await referralService.processReferralRewardOnFirstPayment(25)
 
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1)
       expect(result).toBeNull()
       expect(notifyUser).not.toHaveBeenCalled()
     })
 
-    it('returns null when concurrent claim fails (claimed !== 1)', async () => {
-      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue({
-        id: 11,
-        status: ReferralStatus.REGISTERED,
-        referralLink: { id: 5, userId: 2, code: 'REF2ABC' },
-      } as never)
-      vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(0)
+    it('trả về null nếu bản ghi đã ở trạng thái REWARDED trước đó', async () => {
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(
+        makeReferralRecord({ status: ReferralStatus.REWARDED, rewardVoucherId: 500 }),
+      )
 
-      const result = await referralService.processReferralRewardOnFirstPayment(20, mockTx)
+      const result = await referralService.processReferralRewardOnFirstPayment(25, fakeTx)
 
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+      expect(referralRepo.claimRecordForReward).not.toHaveBeenCalled()
       expect(result).toBeNull()
-      expect(referralRepo.createRewardVoucherAndMarkRewarded).not.toHaveBeenCalled()
     })
 
-    it('creates reward voucher and notifies referrer on first payment', async () => {
-      const voucher = { id: 88, code: 'REWARD-1234ABCD' }
-      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue({
-        id: 11,
-        status: ReferralStatus.REGISTERED,
-        referralLink: { id: 5, userId: 2, code: 'REF2ABC' },
-      } as never)
+    it('đảm bảo idempotent khi 2 webhook chạy song song (claimRecordForReward trả về 0)', async () => {
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
+      vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(0)
+
+      const result = await referralService.processReferralRewardOnFirstPayment(25, fakeTx)
+
+      expect(referralRepo.createRewardVoucherAndMarkRewarded).not.toHaveBeenCalled()
+      expect(notifyUser).not.toHaveBeenCalled()
+      expect(result).toBeNull()
+    })
+
+    it('cấp voucher thưởng 50.000đ cho người giới thiệu và bắn thông báo realtime khi thanh toán đầu tiên thành công', async () => {
+      const voucher = makeRewardVoucher()
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
       vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(1)
-      vi.mocked(referralRepo.createRewardVoucherAndMarkRewarded).mockResolvedValue(
-        voucher as never,
+      vi.mocked(referralRepo.createRewardVoucherAndMarkRewarded).mockResolvedValue(voucher)
+
+      const result = await referralService.processReferralRewardOnFirstPayment(25, fakeTx)
+
+      expect(referralRepo.createRewardVoucherAndMarkRewarded).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recordId: 100,
+          ownerUserId: 10,
+          voucherCode: expect.stringMatching(/^REWARD-[A-F0-9]{8}$/),
+          discountValue: 50_000n,
+          minOrderValue: 150_000n,
+          startDate: expect.any(Date),
+          endDate: expect.any(Date),
+        }),
+        fakeTx,
       )
-
-      const result = await referralService.processReferralRewardOnFirstPayment(20, mockTx)
-
-      expect(result).toEqual(voucher)
       expect(notifyUser).toHaveBeenCalledWith(
-        2,
+        10,
         expect.objectContaining({
           type: 'REFERRAL_REWARD_EARNED',
-          data: { voucherId: 88, voucherCode: 'REWARD-1234ABCD' },
+          data: {
+            voucherId: voucher.id,
+            voucherCode: voucher.code,
+          },
         }),
       )
+      expect(result).toEqual(voucher)
     })
   })
 })
