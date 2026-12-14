@@ -1,0 +1,202 @@
+import { Prisma, UserStatus } from '@/generated/prisma/client'
+import { prisma } from '@/database/prisma'
+
+type DbClient = Prisma.TransactionClient | typeof prisma
+
+export async function findCartByUserId(userId: number, db: DbClient = prisma) {
+  return db.cart.findUnique({
+    where: { userId },
+  })
+}
+
+export async function findCartBySessionId(sessionId: string, db: DbClient = prisma) {
+  return db.cart.findUnique({
+    where: { sessionId },
+  })
+}
+
+export async function createCart(
+  data: {
+    userId?: number
+    sessionId?: string
+    items?: Prisma.InputJsonValue
+  },
+  db: DbClient = prisma,
+) {
+  return db.cart.create({
+    data: {
+      ...(data.userId !== undefined ? { userId: data.userId } : {}),
+      ...(data.sessionId !== undefined ? { sessionId: data.sessionId } : {}),
+      items: data.items ?? [],
+    },
+  })
+}
+
+export async function updateCartItems(
+  cartId: number,
+  items: Prisma.InputJsonValue,
+  resetAbandonedReminder = true,
+  db: DbClient = prisma,
+) {
+  return db.cart.update({
+    where: { id: cartId },
+    data: {
+      items,
+      ...(resetAbandonedReminder ? { abandonedReminderSentAt: null } : {}),
+    },
+  })
+}
+
+export async function deleteCartById(cartId: number, db: DbClient = prisma) {
+  return db.cart.delete({
+    where: { id: cartId },
+  })
+}
+
+export async function findProductForCartById(productId: number, db: DbClient = prisma) {
+  return db.product.findUnique({
+    where: { id: productId },
+    select: {
+      id: true,
+      shopId: true,
+      name: true,
+      slug: true,
+      brandName: true,
+      specs: true,
+      businessType: true,
+      salePrice: true,
+      onlineStockQty: true,
+      isSellOnline: true,
+      thumbnailUrl: true,
+      status: true,
+      shop: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          allowDelivery: true,
+          status: true,
+        },
+      },
+    },
+  })
+}
+
+export async function findProductsForCartByIds(
+  productIds: number[],
+  db: DbClient = prisma,
+) {
+  if (productIds.length === 0) {
+    return []
+  }
+
+  return db.product.findMany({
+    where: { id: { in: productIds } },
+    select: {
+      id: true,
+      shopId: true,
+      name: true,
+      slug: true,
+      brandName: true,
+      specs: true,
+      businessType: true,
+      salePrice: true,
+      onlineStockQty: true,
+      isSellOnline: true,
+      thumbnailUrl: true,
+      status: true,
+      shop: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          allowDelivery: true,
+          status: true,
+        },
+      },
+    },
+  })
+}
+
+export async function findVenueProductForCart(
+  venueId: number,
+  productId: number,
+  db: DbClient = prisma,
+) {
+  return db.venueProduct.findUnique({
+    where: { venueId_productId: { venueId, productId } },
+    select: {
+      id: true,
+      venueId: true,
+      productId: true,
+      venueStockQty: true,
+      rentalStockQty: true,
+      venueSalePrice: true,
+      rentalPricePerSlot: true,
+      isAvailable: true,
+      venue: {
+        select: { id: true, name: true, slug: true, district: true },
+      },
+    },
+  })
+}
+
+export async function findVenueProductsForCartKeys(
+  keys: Array<{ venueId: number; productId: number }>,
+  db: DbClient = prisma,
+) {
+  if (keys.length === 0) {
+    return []
+  }
+
+  return db.venueProduct.findMany({
+    where: {
+      OR: keys.map((k) => ({ venueId: k.venueId, productId: k.productId })),
+    },
+    select: {
+      id: true,
+      venueId: true,
+      productId: true,
+      venueStockQty: true,
+      rentalStockQty: true,
+      venueSalePrice: true,
+      rentalPricePerSlot: true,
+      isAvailable: true,
+      venue: {
+        select: { id: true, name: true, slug: true, district: true },
+      },
+    },
+  })
+}
+
+export async function findAbandonedCartsBefore(cutoffDate: Date, take = 100) {
+  return prisma.cart.findMany({
+    where: {
+      userId: { not: null },
+      abandonedReminderSentAt: null,
+      updatedAt: { lte: cutoffDate },
+      user: {
+        status: UserStatus.ACTIVE,
+      },
+    },
+    take,
+    orderBy: { updatedAt: 'asc' },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+        },
+      },
+    },
+  })
+}
+
+export async function markAbandonedReminderSent(cartId: number, sentAt: Date) {
+  return prisma.cart.update({
+    where: { id: cartId },
+    data: { abandonedReminderSentAt: sentAt },
+    select: { id: true, abandonedReminderSentAt: true },
+  })
+}
