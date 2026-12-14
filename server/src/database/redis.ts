@@ -85,3 +85,16 @@ export async function deleteKeys(...keys: string[]): Promise<void> {
   }
   await redisClient.del(...keys)
 }
+
+export async function setWithTtl(
+  key: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<void> {
+  await redisClient.set(key, value, 'EX', ttlSeconds)
+}
+
+export async function existsKey(key: string): Promise<boolean> {
+  const count = await redisClient.exists(key)
+  return count > 0
+}

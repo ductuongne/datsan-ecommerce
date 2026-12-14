@@ -1,8 +1,11 @@
 import { Request, Response, NextFunction } from 'express'
 import { prisma } from '@/database/prisma'
 import { UnauthorizedError, ForbiddenError } from '@/common/errors'
+import {
+  isSessionRevoked,
+  verifyAccessJwt,
+} from '@/modules/identity/auth/helpers/token'
 import type { AccessTokenPayload } from '@/types/express'
-import { verifyAccessJwt } from '@/modules/identity/auth/helpers/token'
 
 export const ACCESS_TOKEN_COOKIE = 'access_token'
 export const REFRESH_TOKEN_COOKIE = 'refresh_token'
@@ -43,6 +46,9 @@ async function resolveAuthenticatedUser(token: string) {
     throw new ForbiddenError('Tài khoản của bạn đang bị tạm khóa hoặc vô hiệu hóa')
   }
   if (user.tokenVersion !== payload.tokenVersion) {
+    throw new UnauthorizedError('Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại')
+  }
+  if (typeof payload.sid === 'string' && payload.sid && (await isSessionRevoked(payload.sid))) {
     throw new UnauthorizedError('Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại')
   }
 

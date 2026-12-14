@@ -40,9 +40,11 @@ import {
 } from './helpers/password'
 import {
   type AuthTokens,
+  isSessionRevoked,
   issueAuthTokens,
   type RefreshTokenPayload,
   type ResetTokenPayload,
+  revokeSession,
   signResetToken,
   verifyRefreshJwt,
   verifyResetJwt,
@@ -289,12 +291,16 @@ export async function refreshToken(token: string | undefined): Promise<AuthToken
     throw new UnauthorizedError('Refresh token không đúng định dạng')
   }
 
+  if (payload.sid && (await isSessionRevoked(payload.sid))) {
+    throw new UnauthorizedError('Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi')
+  }
+
   const user = await authRepo.findUserForRefreshById(payload.userId)
   if (!user || user.status !== UserStatus.ACTIVE || user.tokenVersion !== payload.tokenVersion) {
     throw new UnauthorizedError('Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi')
   }
 
-  return issueAuthTokens(user)
+  return issueAuthTokens(user, payload.sid)
 }
 
 export async function logout(refreshTokenValue: string | undefined): Promise<void> {
@@ -306,7 +312,11 @@ export async function logout(refreshTokenValue: string | undefined): Promise<voi
     const payload = verifyRefreshJwt(refreshTokenValue)
 
     if (typeof payload.userId === 'number' && payload.type === 'refresh') {
-      await authRepo.incrementTokenVersionIfMatches(payload.userId, payload.tokenVersion)
+      if (typeof payload.sid === 'string' && payload.sid) {
+        await revokeSession(payload.sid, payload.exp)
+      } else {
+        await authRepo.incrementTokenVersionIfMatches(payload.userId, payload.tokenVersion)
+      }
     }
   } catch {
     // Ignore invalid/expired refresh token on logout and still clear cookies

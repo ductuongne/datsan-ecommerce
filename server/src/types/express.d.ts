@@ -5,6 +5,7 @@ export interface AccessTokenPayload {
   role: UserRole
   tokenVersion: number
   email?: string
+  sid?: string
 }
 
 declare global {
