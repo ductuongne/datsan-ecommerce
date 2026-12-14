@@ -1,114 +1,176 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getIO } from '@/common/websocket'
-import { sendAbandonedCartReminderEmail } from '@/common/service/mail.service'
-import * as notificationService from './notification.service'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { mockEmit, mockTo } = vi.hoisted(() => {
-  const emit = vi.fn()
-  const to = vi.fn(() => ({ emit }))
-  return { mockEmit: emit, mockTo: to }
-})
+const { loggerDebugMock } = vi.hoisted(() => ({
+  loggerDebugMock: vi.fn(),
+}))
+
+vi.mock('@/config/env.config', () => ({
+  envConfig: {
+    NODE_ENV: 'test',
+    CLIENT_URL: 'https://datsan.vn/',
+  },
+}))
+
+vi.mock('@/common/logger', () => ({
+  createLogger: () => ({
+    debug: loggerDebugMock,
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  }),
+}))
 
 vi.mock('@/common/websocket', () => ({
-  getIO: vi.fn(() => ({ to: mockTo })),
+  getIO: vi.fn(),
 }))
 
 vi.mock('@/common/service/mail.service', () => ({
   sendAbandonedCartReminderEmail: vi.fn(),
 }))
 
-vi.mock('@/config/env.config', () => ({
-  envConfig: {
-    CLIENT_URL: 'http://localhost:3000/',
-  },
-}))
+import { getIO } from '@/common/websocket'
+import { sendAbandonedCartReminderEmail } from '@/common/service/mail.service'
+import * as notificationService from './notification.service'
 
 describe('notification.service', () => {
+  const emitMock = vi.fn()
+  const toMock = vi.fn(() => ({ emit: emitMock }))
+
   beforeEach(() => {
-    vi.clearAllMocks()
-    vi.mocked(getIO).mockReturnValue({ to: mockTo } as never)
+    vi.mocked(getIO).mockReturnValue({ to: toMock } as unknown as ReturnType<typeof getIO>)
   })
 
-  it('notifyUser emits notification to user room with createdAt', () => {
-    notificationService.notifyUser(42, {
-      type: 'ORDER_STATUS_UPDATED',
-      title: 'Cập nhật đơn hàng',
-      message: 'Đơn hàng đang được giao',
-      data: { orderId: 10 },
-    })
-
-    expect(mockTo).toHaveBeenCalledWith('user:42')
-    expect(mockEmit).toHaveBeenCalledWith(
-      'notification',
-      expect.objectContaining({
+  describe('realtime room emitters', () => {
+    it('notifyUser emit vào room user:<id> và tự bổ sung createdAt ISO', () => {
+      notificationService.notifyUser(42, {
         type: 'ORDER_STATUS_UPDATED',
-        title: 'Cập nhật đơn hàng',
-        message: 'Đơn hàng đang được giao',
-        data: { orderId: 10 },
-        createdAt: expect.any(String),
-      }),
-    )
-  })
+        title: 'Đơn hàng đã xác nhận',
+        message: 'Đơn #ORD-001 đang được chuẩn bị',
+        data: { orderId: 1 },
+      })
 
-  it('notifyVenueOwner, notifyShopOwner, and notifyAdmins target respective rooms', () => {
-    notificationService.notifyVenueOwner(5, {
-      type: 'SYSTEM_ALERT',
-      title: 'Sân',
-      message: 'msg',
-    })
-    notificationService.notifyShopOwner(7, {
-      type: 'NEW_REVIEW_RECEIVED',
-      title: 'Shop',
-      message: 'msg',
-    })
-    notificationService.notifyAdmins({
-      type: 'SYSTEM_ALERT',
-      title: 'Admin',
-      message: 'msg',
+      expect(toMock).toHaveBeenCalledWith('user:42')
+      expect(emitMock).toHaveBeenCalledWith(
+        'notification',
+        expect.objectContaining({
+          type: 'ORDER_STATUS_UPDATED',
+          title: 'Đơn hàng đã xác nhận',
+          message: 'Đơn #ORD-001 đang được chuẩn bị',
+          data: { orderId: 1 },
+          createdAt: expect.any(String),
+        }),
+      )
     })
 
-    expect(mockTo).toHaveBeenNthCalledWith(1, 'venue:5')
-    expect(mockTo).toHaveBeenNthCalledWith(2, 'shop:7')
-    expect(mockTo).toHaveBeenNthCalledWith(3, 'admin')
-  })
+    it('giữ nguyên createdAt nếu caller đã truyền sẵn', () => {
+      const fixedIso = '2026-12-14T15:00:00.000Z'
 
-  it('swallows websocket errors when gateway is not active', () => {
-    vi.mocked(getIO).mockImplementation(() => {
-      throw new Error('Socket.IO not initialized')
+      notificationService.notifyVenueOwner(7, {
+        type: 'NEW_REVIEW_RECEIVED',
+        title: 'Đánh giá mới',
+        message: 'Khách vừa đánh giá 5 sao',
+        createdAt: fixedIso,
+      })
+
+      expect(toMock).toHaveBeenCalledWith('venue:7')
+      expect(emitMock).toHaveBeenCalledWith('notification', {
+        type: 'NEW_REVIEW_RECEIVED',
+        title: 'Đánh giá mới',
+        message: 'Khách vừa đánh giá 5 sao',
+        createdAt: fixedIso,
+      })
     })
 
-    expect(() =>
-      notificationService.notifyUser(1, {
+    it('notifyShopOwner và notifyAdmins emit đúng room tương ứng', () => {
+      notificationService.notifyShopOwner(12, {
+        type: 'ORDER_STATUS_UPDATED',
+        title: 'Đơn mới',
+        message: 'Bạn có đơn hàng mới',
+      })
+      notificationService.notifyAdmins({
         type: 'SYSTEM_ALERT',
-        title: 'Test',
-        message: 'Safe',
-      }),
-    ).not.toThrow()
-  })
+        title: 'Cảnh báo',
+        message: 'Phát hiện click ảo bất thường',
+      })
 
-  it('sendAbandonedCartNotification sends email and emits realtime notification', async () => {
-    vi.mocked(sendAbandonedCartReminderEmail).mockResolvedValue({ skipped: true } as never)
-
-    await notificationService.sendAbandonedCartNotification({
-      userId: 99,
-      email: 'player@example.com',
-      fullName: 'Nguyen Van A',
-      itemCount: 3,
+      expect(toMock).toHaveBeenNthCalledWith(1, 'shop:12')
+      expect(toMock).toHaveBeenNthCalledWith(2, 'admin')
+      expect(emitMock).toHaveBeenCalledTimes(2)
     })
 
-    expect(sendAbandonedCartReminderEmail).toHaveBeenCalledWith(
-      'player@example.com',
-      'Nguyen Van A',
-      3,
-      'http://localhost:3000/cart',
-    )
-    expect(mockTo).toHaveBeenCalledWith('user:99')
-    expect(mockEmit).toHaveBeenCalledWith(
-      'notification',
-      expect.objectContaining({
-        type: 'ABANDONED_CART_REMINDER',
-        data: { itemCount: 3 },
-      }),
-    )
+    it('không throw lỗi khi WebSocket chưa khởi tạo (ví dụ gọi từ cron worker)', () => {
+      vi.mocked(getIO).mockImplementation(() => {
+        throw new Error('WebSocket server has not been initialized')
+      })
+
+      expect(() =>
+        notificationService.notifyUser(1, {
+          type: 'SYSTEM_ALERT',
+          title: 'Test',
+          message: 'Safe fallback',
+        }),
+      ).not.toThrow()
+      expect(loggerDebugMock).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('sendAbandonedCartNotification', () => {
+    it('gửi email nhắc giỏ hàng với URL chuẩn hóa không bị lặp dấu / và emit socket cho user', async () => {
+      vi.mocked(sendAbandonedCartReminderEmail).mockResolvedValue({ skipped: false })
+
+      await notificationService.sendAbandonedCartNotification({
+        userId: 15,
+        email: 'player@example.com',
+        fullName: 'Nguyễn Văn A',
+        itemCount: 3,
+      })
+
+      expect(sendAbandonedCartReminderEmail).toHaveBeenCalledWith(
+        'player@example.com',
+        'Nguyễn Văn A',
+        3,
+        'https://datsan.vn/cart',
+      )
+      expect(toMock).toHaveBeenCalledWith('user:15')
+      expect(emitMock).toHaveBeenCalledWith(
+        'notification',
+        expect.objectContaining({
+          type: 'ABANDONED_CART_REMINDER',
+          data: { itemCount: 3 },
+        }),
+      )
+    })
+
+    it('vẫn hoàn tất thành công nếu email gửi xong nhưng WebSocket chưa khởi tạo', async () => {
+      vi.mocked(sendAbandonedCartReminderEmail).mockResolvedValue({ skipped: false })
+      vi.mocked(getIO).mockImplementation(() => {
+        throw new Error('WebSocket not ready')
+      })
+
+      await expect(
+        notificationService.sendAbandonedCartNotification({
+          userId: 15,
+          email: 'player@example.com',
+          fullName: 'Nguyễn Văn A',
+          itemCount: 2,
+        }),
+      ).resolves.toBeUndefined()
+    })
+
+    it('ném lỗi ra ngoài và không emit socket nếu gửi email Brevo thất bại', async () => {
+      vi.mocked(sendAbandonedCartReminderEmail).mockRejectedValue(
+        new Error('Brevo send failed (500)'),
+      )
+
+      await expect(
+        notificationService.sendAbandonedCartNotification({
+          userId: 15,
+          email: 'player@example.com',
+          fullName: 'Nguyễn Văn A',
+          itemCount: 2,
+        }),
+      ).rejects.toThrow('Brevo send failed (500)')
+      expect(toMock).not.toHaveBeenCalled()
+    })
   })
 })
