@@ -15,6 +15,7 @@ export const SECURITY_CONSTANTS = {
   ACCOUNT_LOCK_MINUTES: 15,
   OTP_TTL_SECONDS: 600, // 10 phút
   OTP_COOLDOWN_SECONDS: 60,
+  OTP_MAX_ATTEMPTS: 5,
   SUSPICIOUS_CLICK_THRESHOLD_PER_MIN: 20, // Ngưỡng gắn cờ click ảo trên TrafficEventLog
 } as const
 
