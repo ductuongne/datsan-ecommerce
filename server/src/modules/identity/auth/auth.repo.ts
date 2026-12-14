@@ -148,17 +148,93 @@ export async function createUser(
   return toSafeUserProfile(user)
 }
 
+export type CreateUserResult =
+  | { status: 'created'; user: SafeUserProfile }
+  | { status: 'conflict'; field: 'email' | 'phoneNumber' }
+
+export async function createUserInTransaction(
+  data: {
+    fullName: string
+    email: string
+    phoneNumber: string
+    passwordHash: string
+  },
+  onAfterCreate?: (
+    tx: Prisma.TransactionClient,
+    userId: number,
+  ) => Promise<void>,
+): Promise<CreateUserResult> {
+  try {
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await createUser(tx, data)
+      if (onAfterCreate) {
+        await onAfterCreate(tx, created.id)
+      }
+      return created
+    })
+    return { status: 'created', user }
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      const target = Array.isArray(error.meta?.target)
+        ? error.meta.target.map(String)
+        : [String(error.meta?.target ?? '')]
+      const isPhoneConflict = target.some(
+        (field) => field.includes('phoneNumber') || field.includes('phone_number'),
+      )
+      return {
+        status: 'conflict',
+        field: isPhoneConflict ? 'phoneNumber' : 'email',
+      }
+    }
+    throw error
+  }
+}
+
 export async function recordFailedLoginAttempt(
   userId: number,
-  failedLoginCount: number,
-  lockedUntil: Date | null,
-): Promise<void> {
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      failedLoginCount,
-      lockedUntil,
-    },
+  maxFailedAttempts: number,
+  lockMinutes: number,
+): Promise<{ failedLoginCount: number; lockedUntil: Date | null }> {
+  return prisma.$transaction(async (tx) => {
+    const now = new Date()
+    await tx.user.updateMany({
+      where: {
+        id: userId,
+        lockedUntil: { lte: now },
+      },
+      data: {
+        failedLoginCount: 0,
+        lockedUntil: null,
+      },
+    })
+
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: {
+        failedLoginCount: { increment: 1 },
+      },
+      select: {
+        failedLoginCount: true,
+        lockedUntil: true,
+      },
+    })
+
+    if (updated.failedLoginCount >= maxFailedAttempts) {
+      const lockedUntil = new Date(now.getTime() + lockMinutes * 60 * 1000)
+      return tx.user.update({
+        where: { id: userId },
+        data: { lockedUntil },
+        select: {
+          failedLoginCount: true,
+          lockedUntil: true,
+        },
+      })
+    }
+
+    return updated
   })
 }
 
@@ -169,6 +245,36 @@ export async function resetLoginAttempts(userId: number): Promise<void> {
       failedLoginCount: 0,
       lockedUntil: null,
     },
+  })
+}
+
+export async function updatePasswordIfTokenVersionMatches(
+  userId: number,
+  expectedTokenVersion: number,
+  passwordHash: string,
+): Promise<number> {
+  const result = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      tokenVersion: expectedTokenVersion,
+    },
+    data: {
+      passwordHash,
+      failedLoginCount: 0,
+      lockedUntil: null,
+      tokenVersion: { increment: 1 },
+    },
+  })
+  return result.count
+}
+
+export async function incrementTokenVersionIfMatches(
+  userId: number,
+  expectedTokenVersion: number,
+): Promise<void> {
+  await prisma.user.updateMany({
+    where: { id: userId, tokenVersion: expectedTokenVersion },
+    data: { tokenVersion: { increment: 1 } },
   })
 }
 

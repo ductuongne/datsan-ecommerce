@@ -1,7 +1,11 @@
 import { Router } from 'express'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
-import { otpLimiter, strictAuthLimiter } from '@/middlewares/rate-limit.middleware'
+import {
+  otpLimiter,
+  refreshLimiter,
+  strictAuthLimiter,
+} from '@/middlewares/rate-limit.middleware'
 import * as authController from './auth.controller'
 import {
   changePasswordSchema,
@@ -36,7 +40,7 @@ authRouter.post(
   authController.login,
 )
 
-authRouter.post('/refresh', strictAuthLimiter, authController.refresh)
+authRouter.post('/refresh', refreshLimiter, authController.refresh)
 
 authRouter.post('/logout', authController.logout)
 

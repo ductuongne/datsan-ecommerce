@@ -1,11 +1,10 @@
-import crypto from 'node:crypto'
-import bcrypt from 'bcryptjs'
-import jwt from 'jsonwebtoken'
-import type { CookieOptions, Request } from 'express'
-import { SecurityActionType, SeverityLevel, UserStatus } from '@/generated/prisma/client'
+import type { Request } from 'express'
+import {
+  SecurityActionType,
+  SeverityLevel,
+  UserStatus,
+} from '@/generated/prisma/client'
 import { envConfig } from '@/config/env.config'
-import { prisma } from '@/database/prisma'
-import { redisClient } from '@/database/redis'
 import {
   AppError,
   BadRequestError,
@@ -18,9 +17,36 @@ import { createLogger } from '@/common/logger'
 import { sendVerificationEmail } from '@/common/service/mail.service'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { recordReferralOnRegister } from '@/modules/engage-promo/referral/referral.service'
-import type { AccessTokenPayload } from '@/types/express'
 import * as authRepo from './auth.repo'
 import type { SafeUserProfile } from './auth.repo'
+import {
+  acquireOtpCooldown,
+  clearOtpChallenge,
+  consumeOtpChallenge,
+  forgotOtpKeys,
+  generateOtp,
+  hashOtp,
+  type PendingForgotOtp,
+  type PendingRegistration,
+  readOtpChallenge,
+  registerOtpKeys,
+  saveOtpChallenge,
+  verifyOtpWithLimit,
+} from './helpers/otp'
+import {
+  hashPassword,
+  verifyDummyPassword,
+  verifyPassword,
+} from './helpers/password'
+import {
+  type AuthTokens,
+  issueAuthTokens,
+  type RefreshTokenPayload,
+  type ResetTokenPayload,
+  signResetToken,
+  verifyRefreshJwt,
+  verifyResetJwt,
+} from './helpers/token'
 import type {
   ChangePasswordInput,
   ForgotPasswordInput,
@@ -33,126 +59,10 @@ import type {
 
 const logger = createLogger('AuthService')
 
-const BCRYPT_SALT_ROUNDS = 10
-const ACCESS_TOKEN_MAX_AGE_MS = 60 * 60 * 1000
-const REFRESH_TOKEN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
-const DUMMY_PASSWORD_HASH =
-  '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
-
-interface PendingRegistration {
-  fullName: string
-  email: string
-  phoneNumber: string
-  passwordHash: string
-  referralCode?: string
-  otpHash: string
-  attempts: number
-}
-
-interface PendingForgotOtp {
-  otpHash: string
-  attempts: number
-}
-
-interface RefreshTokenPayload {
-  userId: number
-  tokenVersion: number
-  type: 'refresh'
-}
-
-interface ResetTokenPayload {
-  userId: number
-  tokenVersion: number
-  purpose: 'PASSWORD_RESET'
-}
-
-export interface AuthTokens {
-  accessToken: string
-  refreshToken: string
-}
+export type { AuthTokens }
 
 export interface LoginResult extends AuthTokens {
   user: SafeUserProfile
-}
-
-const registerPendingKey = (email: string) => `auth:register:pending:${email}`
-const registerCooldownKey = (email: string) => `auth:register:cooldown:${email}`
-const forgotOtpKey = (email: string) => `auth:forgot:otp:${email}`
-const forgotCooldownKey = (email: string) => `auth:forgot:cooldown:${email}`
-
-function hashOtp(otp: string): string {
-  return crypto.createHash('sha256').update(otp).digest('hex')
-}
-
-function generateOtp(): string {
-  return String(crypto.randomInt(100000, 1000000))
-}
-
-function signAccessToken(payload: AccessTokenPayload): string {
-  return jwt.sign(payload, envConfig.ACCESS_TOKEN_SECRET, {
-    expiresIn: envConfig.ACCESS_TOKEN_EXPIRES_IN as jwt.SignOptions['expiresIn'],
-  })
-}
-
-function signRefreshToken(payload: RefreshTokenPayload): string {
-  return jwt.sign(payload, envConfig.REFRESH_TOKEN_SECRET, {
-    expiresIn: envConfig.REFRESH_TOKEN_EXPIRES_IN as jwt.SignOptions['expiresIn'],
-  })
-}
-
-function signResetToken(payload: ResetTokenPayload): string {
-  return jwt.sign(payload, envConfig.RESET_TOKEN_SECRET, {
-    expiresIn: '10m',
-  })
-}
-
-function issueAuthTokens(user: {
-  id: number
-  role: AccessTokenPayload['role']
-  tokenVersion: number
-  email: string
-}): AuthTokens {
-  const accessToken = signAccessToken({
-    userId: user.id,
-    role: user.role,
-    tokenVersion: user.tokenVersion,
-    email: user.email,
-  })
-  const refreshToken = signRefreshToken({
-    userId: user.id,
-    tokenVersion: user.tokenVersion,
-    type: 'refresh',
-  })
-  return { accessToken, refreshToken }
-}
-
-export function getAccessCookieOptions(): CookieOptions {
-  return {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: envConfig.NODE_ENV === 'production',
-    path: '/',
-    maxAge: ACCESS_TOKEN_MAX_AGE_MS,
-  }
-}
-
-export function getRefreshCookieOptions(): CookieOptions {
-  return {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: envConfig.NODE_ENV === 'production',
-    path: '/',
-    maxAge: REFRESH_TOKEN_MAX_AGE_MS,
-  }
-}
-
-export function getClearCookieOptions(): CookieOptions {
-  return {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: envConfig.NODE_ENV === 'production',
-    path: '/',
-  }
 }
 
 export async function requestRegisterOtp(
@@ -163,44 +73,43 @@ export async function requestRegisterOtp(
     throw new ConflictError('Email này đã được sử dụng')
   }
 
-  const cooldownExists = await redisClient.exists(registerCooldownKey(input.email))
-  if (cooldownExists) {
+  const { dataKey, cooldownKey, attemptsKey } = registerOtpKeys(input.email)
+
+  const acquired = await acquireOtpCooldown(cooldownKey)
+  if (!acquired) {
     throw new AppError(
       `Vui lòng đợi ${SECURITY_CONSTANTS.OTP_COOLDOWN_SECONDS} giây trước khi yêu cầu gửi lại mã OTP`,
       429,
     )
   }
 
-  const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS)
-  const otp = generateOtp()
-  const pendingPayload: PendingRegistration = {
-    fullName: input.fullName,
-    email: input.email,
-    phoneNumber: input.phoneNumber,
-    passwordHash,
-    referralCode: input.referralCode,
-    otpHash: hashOtp(otp),
-    attempts: 0,
+  try {
+    const passwordHash = await hashPassword(input.password)
+    const otp = generateOtp()
+    const pendingPayload: PendingRegistration = {
+      fullName: input.fullName,
+      email: input.email,
+      phoneNumber: input.phoneNumber,
+      passwordHash,
+      referralCode: input.referralCode,
+      otpHash: hashOtp(input.email, otp),
+    }
+
+    await saveOtpChallenge({
+      dataKey,
+      attemptsKey,
+      payload: pendingPayload,
+    })
+
+    if (envConfig.NODE_ENV === 'development') {
+      logger.info({ email: input.email, otp }, 'Dev registration OTP generated')
+    }
+
+    await sendVerificationEmail(input.email, otp)
+  } catch (error) {
+    await clearOtpChallenge(dataKey, cooldownKey, attemptsKey)
+    throw error
   }
-
-  await redisClient.set(
-    registerPendingKey(input.email),
-    JSON.stringify(pendingPayload),
-    'EX',
-    SECURITY_CONSTANTS.OTP_TTL_SECONDS,
-  )
-  await redisClient.set(
-    registerCooldownKey(input.email),
-    '1',
-    'EX',
-    SECURITY_CONSTANTS.OTP_COOLDOWN_SECONDS,
-  )
-
-  if (envConfig.NODE_ENV === 'development') {
-    logger.info({ email: input.email, otp }, 'Dev registration OTP generated')
-  }
-
-  await sendVerificationEmail(input.email, otp)
 
   return { message: 'Mã OTP xác thực đã được gửi đến email của bạn' }
 }
@@ -208,79 +117,128 @@ export async function requestRegisterOtp(
 export async function verifyRegisterOtp(
   input: VerifyRegisterOtpInput,
 ): Promise<SafeUserProfile> {
-  const pendingKey = registerPendingKey(input.email)
-  const rawPending = await redisClient.get(pendingKey)
-  if (!rawPending) {
-    throw new BadRequestError('Mã OTP đã hết hạn hoặc chưa được yêu cầu')
-  }
+  const { dataKey, cooldownKey, attemptsKey } = registerOtpKeys(input.email)
+  const expiredMessage = 'Mã OTP đã hết hạn hoặc chưa được yêu cầu'
 
-  const pending = JSON.parse(rawPending) as PendingRegistration
+  const pending = await readOtpChallenge<PendingRegistration>({
+    dataKey,
+    attemptsKey,
+    expiredMessage,
+  })
 
-  if (hashOtp(input.otp) !== pending.otpHash) {
-    const nextAttempts = pending.attempts + 1
-    if (nextAttempts >= SECURITY_CONSTANTS.MAX_FAILED_LOGIN_ATTEMPTS) {
-      await redisClient.del(pendingKey)
-      throw new BadRequestError('Bạn đã nhập sai OTP quá 5 lần. Vui lòng đăng ký lại')
-    }
-    await redisClient.set(
-      pendingKey,
-      JSON.stringify({ ...pending, attempts: nextAttempts }),
-      'KEEPTTL',
-    )
-    throw new BadRequestError('Mã OTP không chính xác')
-  }
+  await verifyOtpWithLimit({
+    email: pending.email,
+    otp: input.otp,
+    expectedHash: pending.otpHash,
+    dataKey,
+    attemptsKey,
+    exceededMessage: `Bạn đã nhập sai OTP quá ${SECURITY_CONSTANTS.OTP_MAX_ATTEMPTS} lần. Vui lòng đăng ký lại`,
+  })
+
+  await consumeOtpChallenge<PendingRegistration>({
+    dataKey,
+    attemptsKey,
+    expiredMessage,
+  })
 
   const emailExists = await authRepo.existsUserByEmail(pending.email)
   if (emailExists) {
-    await redisClient.del(pendingKey)
     throw new ConflictError('Email này đã được sử dụng')
   }
 
-  const createdUser = await prisma.$transaction(async (tx) => {
-    const user = await authRepo.createUser(tx, {
+  const referralCode = pending.referralCode
+  const result = await authRepo.createUserInTransaction(
+    {
       fullName: pending.fullName,
       email: pending.email,
       phoneNumber: pending.phoneNumber,
       passwordHash: pending.passwordHash,
-    })
+    },
+    referralCode
+      ? async (tx, userId) => {
+          await recordReferralOnRegister(tx, {
+            referralCode,
+            referredUserId: userId,
+          })
+        }
+      : undefined,
+  )
 
-    if (pending.referralCode) {
-      await recordReferralOnRegister(tx, {
-        referralCode: pending.referralCode,
-        referredUserId: user.id,
-      })
-    }
+  if (result.status === 'conflict') {
+    throw new ConflictError(
+      result.field === 'phoneNumber'
+        ? 'Số điện thoại này đã được sử dụng'
+        : 'Email này đã được sử dụng',
+    )
+  }
 
-    return user
-  })
+  await clearOtpChallenge(cooldownKey)
 
-  await redisClient.del(pendingKey, registerCooldownKey(input.email))
-
-  return createdUser
+  return result.user
 }
 
 export async function login(input: LoginInput, req: Request): Promise<LoginResult> {
   const user = await authRepo.findUserForAuthByEmail(input.email)
 
   if (!user) {
-    await bcrypt.compare(input.password, DUMMY_PASSWORD_HASH)
+    await verifyDummyPassword(input.password)
     await recordSecurityAuditLog({
       req,
       actionType: SecurityActionType.LOGIN_FAILED,
       targetEntity: 'User',
       targetId: null,
-      details: `Login failed: unknown email (${input.email})`,
+      details: 'Login failed: unknown email',
       severity: SeverityLevel.WARNING,
       userId: null,
     })
     throw new UnauthorizedError('Email hoặc mật khẩu không chính xác')
   }
 
-  if (user.status === UserStatus.BANNED) {
+  // So mật khẩu trước khi lộ trạng thái banned/locked.
+  const isPasswordValid = await verifyPassword(input.password, user.passwordHash)
+  const isBanned = user.status === UserStatus.BANNED
+  const isLocked = !!user.lockedUntil && user.lockedUntil > new Date()
+
+  if (!isPasswordValid) {
+    if (isBanned || isLocked) {
+      throw new UnauthorizedError('Email hoặc mật khẩu không chính xác')
+    }
+
+    const attemptResult = await authRepo.recordFailedLoginAttempt(
+      user.id,
+      SECURITY_CONSTANTS.MAX_FAILED_LOGIN_ATTEMPTS,
+      SECURITY_CONSTANTS.ACCOUNT_LOCK_MINUTES,
+    )
+
+    if (attemptResult.lockedUntil && attemptResult.lockedUntil > new Date()) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ACCOUNT_LOCKED,
+        targetEntity: 'User',
+        targetId: user.id,
+        details: `Account locked for ${SECURITY_CONSTANTS.ACCOUNT_LOCK_MINUTES} minutes after ${attemptResult.failedLoginCount} failed attempts`,
+        severity: SeverityLevel.CRITICAL,
+        userId: user.id,
+      })
+    } else {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.LOGIN_FAILED,
+        targetEntity: 'User',
+        targetId: user.id,
+        details: `Failed login attempt ${attemptResult.failedLoginCount}/${SECURITY_CONSTANTS.MAX_FAILED_LOGIN_ATTEMPTS}`,
+        severity: SeverityLevel.WARNING,
+        userId: user.id,
+      })
+    }
+    throw new UnauthorizedError('Email hoặc mật khẩu không chính xác')
+  }
+
+  if (isBanned) {
     throw new ForbiddenError('Tài khoản của bạn đã bị khóa vĩnh viễn')
   }
 
-  if (user.lockedUntil && user.lockedUntil > new Date()) {
+  if (isLocked && user.lockedUntil) {
     const remainingMinutes = Math.max(
       1,
       Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000),
@@ -290,43 +248,9 @@ export async function login(input: LoginInput, req: Request): Promise<LoginResul
     )
   }
 
-  const isPasswordValid = await bcrypt.compare(input.password, user.passwordHash)
-  if (!isPasswordValid) {
-    const nextFailedCount = user.failedLoginCount + 1
-
-    if (nextFailedCount >= SECURITY_CONSTANTS.MAX_FAILED_LOGIN_ATTEMPTS) {
-      const lockedUntil = new Date(
-        Date.now() + SECURITY_CONSTANTS.ACCOUNT_LOCK_MINUTES * 60 * 1000,
-      )
-      await authRepo.recordFailedLoginAttempt(user.id, nextFailedCount, lockedUntil)
-      await recordSecurityAuditLog({
-        req,
-        actionType: SecurityActionType.ACCOUNT_LOCKED,
-        targetEntity: 'User',
-        targetId: user.id,
-        details: `Account locked for ${SECURITY_CONSTANTS.ACCOUNT_LOCK_MINUTES} minutes after ${nextFailedCount} failed attempts`,
-        severity: SeverityLevel.CRITICAL,
-        userId: user.id,
-      })
-      throw new ForbiddenError(
-        `Bạn đã nhập sai mật khẩu quá nhiều lần. Tài khoản bị tạm khóa ${SECURITY_CONSTANTS.ACCOUNT_LOCK_MINUTES} phút`,
-      )
-    }
-
-    await authRepo.recordFailedLoginAttempt(user.id, nextFailedCount, null)
-    await recordSecurityAuditLog({
-      req,
-      actionType: SecurityActionType.LOGIN_FAILED,
-      targetEntity: 'User',
-      targetId: user.id,
-      details: `Failed login attempt ${nextFailedCount}/${SECURITY_CONSTANTS.MAX_FAILED_LOGIN_ATTEMPTS}`,
-      severity: SeverityLevel.WARNING,
-      userId: user.id,
-    })
-    throw new UnauthorizedError('Email hoặc mật khẩu không chính xác')
+  if (user.failedLoginCount > 0 || user.lockedUntil !== null) {
+    await authRepo.resetLoginAttempts(user.id)
   }
-
-  await authRepo.resetLoginAttempts(user.id)
   const tokens = issueAuthTokens(user)
 
   await recordSecurityAuditLog({
@@ -352,7 +276,7 @@ export async function refreshToken(token: string | undefined): Promise<AuthToken
 
   let payload: RefreshTokenPayload
   try {
-    payload = jwt.verify(token, envConfig.REFRESH_TOKEN_SECRET) as RefreshTokenPayload
+    payload = verifyRefreshJwt(token)
   } catch {
     throw new UnauthorizedError('Refresh token không hợp lệ hoặc đã hết hạn')
   }
@@ -371,6 +295,22 @@ export async function refreshToken(token: string | undefined): Promise<AuthToken
   }
 
   return issueAuthTokens(user)
+}
+
+export async function logout(refreshTokenValue: string | undefined): Promise<void> {
+  if (!refreshTokenValue) {
+    return
+  }
+
+  try {
+    const payload = verifyRefreshJwt(refreshTokenValue)
+
+    if (typeof payload.userId === 'number' && payload.type === 'refresh') {
+      await authRepo.incrementTokenVersionIfMatches(payload.userId, payload.tokenVersion)
+    }
+  } catch {
+    // Ignore invalid/expired refresh token on logout and still clear cookies
+  }
 }
 
 export async function getMe(userId: number): Promise<SafeUserProfile> {
@@ -393,35 +333,35 @@ export async function forgotPassword(
     return neutralResponse
   }
 
-  const cooldownExists = await redisClient.exists(forgotCooldownKey(input.email))
-  if (cooldownExists) {
+  const { dataKey, cooldownKey, attemptsKey } = forgotOtpKeys(input.email)
+
+  const acquired = await acquireOtpCooldown(cooldownKey)
+  if (!acquired) {
     return neutralResponse
   }
 
   const otp = generateOtp()
   const otpPayload: PendingForgotOtp = {
-    otpHash: hashOtp(otp),
-    attempts: 0,
+    otpHash: hashOtp(input.email, otp),
   }
 
-  await redisClient.set(
-    forgotOtpKey(input.email),
-    JSON.stringify(otpPayload),
-    'EX',
-    SECURITY_CONSTANTS.OTP_TTL_SECONDS,
-  )
-  await redisClient.set(
-    forgotCooldownKey(input.email),
-    '1',
-    'EX',
-    SECURITY_CONSTANTS.OTP_COOLDOWN_SECONDS,
-  )
+  await saveOtpChallenge({
+    dataKey,
+    attemptsKey,
+    payload: otpPayload,
+  })
 
   if (envConfig.NODE_ENV === 'development') {
     logger.info({ email: input.email, otp }, 'Dev forgot-password OTP generated')
   }
 
-  await sendVerificationEmail(input.email, otp)
+  void sendVerificationEmail(input.email, otp).catch(async (error: unknown) => {
+    logger.error(
+      { err: error, email: input.email },
+      'Failed to send forgot-password OTP email',
+    )
+    await clearOtpChallenge(dataKey, cooldownKey, attemptsKey)
+  })
 
   return neutralResponse
 }
@@ -429,28 +369,29 @@ export async function forgotPassword(
 export async function verifyForgotOtp(
   input: VerifyOtpInput,
 ): Promise<{ resetToken: string }> {
-  const key = forgotOtpKey(input.email)
-  const rawOtp = await redisClient.get(key)
-  if (!rawOtp) {
-    throw new BadRequestError('Mã OTP đã hết hạn hoặc không hợp lệ')
-  }
+  const { dataKey, attemptsKey } = forgotOtpKeys(input.email)
+  const expiredMessage = 'Mã OTP đã hết hạn hoặc không hợp lệ'
 
-  const stored = JSON.parse(rawOtp) as PendingForgotOtp
-  if (hashOtp(input.otp) !== stored.otpHash) {
-    const nextAttempts = stored.attempts + 1
-    if (nextAttempts >= SECURITY_CONSTANTS.MAX_FAILED_LOGIN_ATTEMPTS) {
-      await redisClient.del(key)
-      throw new BadRequestError('Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới')
-    }
-    await redisClient.set(
-      key,
-      JSON.stringify({ ...stored, attempts: nextAttempts }),
-      'KEEPTTL',
-    )
-    throw new BadRequestError('Mã OTP không chính xác')
-  }
+  const stored = await readOtpChallenge<PendingForgotOtp>({
+    dataKey,
+    attemptsKey,
+    expiredMessage,
+  })
 
-  await redisClient.del(key)
+  await verifyOtpWithLimit({
+    email: input.email,
+    otp: input.otp,
+    expectedHash: stored.otpHash,
+    dataKey,
+    attemptsKey,
+    exceededMessage: `Bạn đã nhập sai OTP quá ${SECURITY_CONSTANTS.OTP_MAX_ATTEMPTS} lần. Vui lòng yêu cầu mã mới`,
+  })
+
+  await consumeOtpChallenge<PendingForgotOtp>({
+    dataKey,
+    attemptsKey,
+    expiredMessage,
+  })
 
   const user = await authRepo.findUserForAuthByEmail(input.email)
   if (!user || user.status !== UserStatus.ACTIVE) {
@@ -472,7 +413,7 @@ export async function resetPassword(
 ): Promise<{ message: string }> {
   let payload: ResetTokenPayload
   try {
-    payload = jwt.verify(input.resetToken, envConfig.RESET_TOKEN_SECRET) as ResetTokenPayload
+    payload = verifyResetJwt(input.resetToken)
   } catch {
     throw new UnauthorizedError('Token đặt lại mật khẩu không hợp lệ hoặc đã hết hạn')
   }
@@ -489,12 +430,16 @@ export async function resetPassword(
   if (!user || user.status !== UserStatus.ACTIVE) {
     throw new UnauthorizedError('Tài khoản không hợp lệ')
   }
-  if (user.tokenVersion !== payload.tokenVersion) {
+
+  const newPasswordHash = await hashPassword(input.newPassword)
+  const updatedCount = await authRepo.updatePasswordIfTokenVersionMatches(
+    user.id,
+    payload.tokenVersion,
+    newPasswordHash,
+  )
+  if (updatedCount !== 1) {
     throw new UnauthorizedError('Token đặt lại mật khẩu đã được sử dụng hoặc không còn hiệu lực')
   }
-
-  const newPasswordHash = await bcrypt.hash(input.newPassword, BCRYPT_SALT_ROUNDS)
-  await authRepo.updatePasswordAndRevokeTokens(user.id, newPasswordHash)
 
   await recordSecurityAuditLog({
     req,
@@ -519,7 +464,7 @@ export async function changePassword(
     throw new UnauthorizedError('Tài khoản không tồn tại hoặc đã bị khóa')
   }
 
-  const isCurrentValid = await bcrypt.compare(input.currentPassword, user.passwordHash)
+  const isCurrentValid = await verifyPassword(input.currentPassword, user.passwordHash)
   if (!isCurrentValid) {
     throw new UnauthorizedError('Mật khẩu hiện tại không chính xác')
   }
@@ -528,7 +473,7 @@ export async function changePassword(
     throw new BadRequestError('Mật khẩu mới không được trùng với mật khẩu hiện tại')
   }
 
-  const newPasswordHash = await bcrypt.hash(input.newPassword, BCRYPT_SALT_ROUNDS)
+  const newPasswordHash = await hashPassword(input.newPassword)
   const updatedUser = await authRepo.updatePasswordAndRevokeTokens(user.id, newPasswordHash)
 
   await recordSecurityAuditLog({
