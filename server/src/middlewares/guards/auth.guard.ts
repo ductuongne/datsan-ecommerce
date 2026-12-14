@@ -1,8 +1,10 @@
 import { Request, Response, NextFunction } from 'express'
-import jwt from 'jsonwebtoken'
-import { envConfig } from '@/config/env.config'
 import { prisma } from '@/database/prisma'
 import { UnauthorizedError, ForbiddenError } from '@/common/errors'
+import {
+  isSessionRevoked,
+  verifyAccessJwt,
+} from '@/modules/identity/auth/helpers/token'
 import type { AccessTokenPayload } from '@/types/express'
 
 export const ACCESS_TOKEN_COOKIE = 'access_token'
@@ -23,7 +25,7 @@ const extractAccessToken = (req: Request): string | null => {
 async function resolveAuthenticatedUser(token: string) {
   let payload: AccessTokenPayload
   try {
-    payload = jwt.verify(token, envConfig.ACCESS_TOKEN_SECRET) as AccessTokenPayload
+    payload = verifyAccessJwt(token)
   } catch {
     throw new UnauthorizedError('Access token không hợp lệ hoặc đã hết hạn')
   }
@@ -44,6 +46,9 @@ async function resolveAuthenticatedUser(token: string) {
     throw new ForbiddenError('Tài khoản của bạn đang bị tạm khóa hoặc vô hiệu hóa')
   }
   if (user.tokenVersion !== payload.tokenVersion) {
+    throw new UnauthorizedError('Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại')
+  }
+  if (typeof payload.sid === 'string' && payload.sid && (await isSessionRevoked(payload.sid))) {
     throw new UnauthorizedError('Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại')
   }
 

@@ -77,3 +77,12 @@ export function extractClientIp(
   }
   return fallbackIp || '0.0.0.0'
 }
+
+/** Parse JSON an toàn, trả về null nếu chuỗi không hợp lệ */
+export function parseJson<T>(raw: string): T | null {
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return null
+  }
+}

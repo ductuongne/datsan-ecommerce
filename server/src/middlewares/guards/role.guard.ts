@@ -16,4 +16,5 @@ export const roleGuard = (...allowedRoles: UserRole[]) => {
 
 export const requireRole = roleGuard
 export const requireAdmin = roleGuard(UserRole.ADMIN)
+export const requirePartner = roleGuard(UserRole.PARTNER)
 export const requirePartnerOrAdmin = roleGuard(UserRole.PARTNER, UserRole.ADMIN)

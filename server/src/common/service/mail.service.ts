@@ -47,18 +47,36 @@ export const sendVerificationEmail = async (to: string, code: string) => {
   return sendViaBrevo(to, `Mã xác thực OTP – ${mailConfig.senderName}`, html)
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+function sanitizeHttpUrl(url: string): string {
+  if (!url.startsWith('https://') && !url.startsWith('http://')) {
+    throw new Error('Invalid checkout URL protocol')
+  }
+  return escapeHtml(url)
+}
+
 export const sendAbandonedCartReminderEmail = async (
   to: string,
   fullName: string,
   itemCount: number,
   checkoutUrl: string,
 ) => {
+  const safeFullName = escapeHtml(fullName)
+  const safeCheckoutUrl = sanitizeHttpUrl(checkoutUrl)
   const html = `
     <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e5e7eb;border-radius:8px">
-      <h2 style="color:#0f172a">Xin chào ${fullName},</h2>
+      <h2 style="color:#0f172a">Xin chào ${safeFullName},</h2>
       <p style="color:#334155">Bạn vẫn còn <strong>${itemCount} dụng cụ thể thao</strong> đang chờ trong giỏ hàng.</p>
       <p style="margin:20px 0">
-        <a href="${checkoutUrl}" style="background:#059669;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:6px;font-weight:bold">
+        <a href="${safeCheckoutUrl}" style="background:#059669;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:6px;font-weight:bold">
           Hoàn tất đơn hàng ngay
         </a>
       </p>

@@ -1,0 +1,596 @@
+openapi: 3.0.3
+info:
+  title: DatSanVN API
+  version: 1.0.0
+  description: REST API specification for DatSanVN (O2O sports venue booking, e-commerce, and equipment rental).
+
+servers:
+  - url: http://localhost:4000
+    description: Local development server
+
+tags:
+  - name: Auth
+    description: Identity authentication, session cookies, and password recovery endpoints
+
+paths:
+  /api/v1/identity/auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Request registration OTP
+      description: Validates registration payload, checks email uniqueness, stores pending registration + 6-digit OTP hash in Redis (TTL 600s, cooldown 60s), and sends verification email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: OTP sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/auth/register/verify:
+    post:
+      tags:
+        - Auth
+      summary: Verify registration OTP and create user
+      description: Verifies the 6-digit OTP (max 5 failed attempts), creates the User with role USER inside a transaction, triggers referral recording if referralCode is present, and returns the SafeUserProfile.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRegisterOtpRequest'
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Login with email and password
+      description: Authenticates user credentials, enforces brute-force lockout (5 failed attempts -> 15 min lock), logs security audit events, and sets HttpOnly access_token and refresh_token cookies.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful; sets HttpOnly cookies access_token and refresh_token
+          headers:
+            Set-Cookie:
+              description: HttpOnly cookies for access_token (1h) and refresh_token (7d)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Refresh JWT session cookies
+      description: Verifies the refresh_token HttpOnly cookie against DB status and tokenVersion, and issues renewed access_token and refresh_token HttpOnly cookies.
+      security:
+        - refreshCookieAuth: []
+      responses:
+        '200':
+          description: Session refreshed; sets renewed HttpOnly cookies
+          headers:
+            Set-Cookie:
+              description: Renewed HttpOnly cookies for access_token and refresh_token
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Logout current session
+      description: Clears access_token and refresh_token HttpOnly cookies.
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+
+  /api/v1/identity/auth/me:
+    get:
+      tags:
+        - Auth
+      summary: Get current authenticated user profile
+      description: Returns the latest SafeUserProfile for the authenticated user from the database.
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/identity/auth/forgot-password:
+    post:
+      tags:
+        - Auth
+      summary: Request password reset OTP
+      description: Generates a 6-digit OTP stored in Redis (TTL 600s, cooldown 60s) and sends it via email if the account exists and is ACTIVE. Always returns 200 to prevent email enumeration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+      responses:
+        '200':
+          description: Neutral response returned regardless of email existence
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/auth/verify-otp:
+    post:
+      tags:
+        - Auth
+      summary: Verify password reset OTP
+      description: Verifies the forgot-password OTP (max 5 failed attempts), deletes the OTP key, and returns a short-lived resetToken JWT (10m).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyOtpRequest'
+      responses:
+        '200':
+          description: OTP verified; returns short-lived resetToken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyOtpResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/auth/reset-password:
+    post:
+      tags:
+        - Auth
+      summary: Reset password using resetToken
+      description: Verifies resetToken (purpose PASSWORD_RESET and tokenVersion match), updates passwordHash, resets lockout counters, increments tokenVersion, clears cookies, and logs PASSWORD_CHANGED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Password reset successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/auth/change-password:
+    post:
+      tags:
+        - Auth
+      summary: Change password for authenticated user
+      description: Verifies currentPassword, updates passwordHash, increments tokenVersion (revoking other sessions), re-issues HttpOnly cookies for the current session, and logs PASSWORD_CHANGED.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Password changed successfully; renews HttpOnly cookies
+          headers:
+            Set-Cookie:
+              description: Renewed HttpOnly cookies for access_token and refresh_token
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: access_token
+    refreshCookieAuth:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+
+  schemas:
+    UserRole:
+      type: string
+      enum:
+        - USER
+        - PARTNER
+        - ADMIN
+
+    UserStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - BANNED
+
+    UserAddress:
+      type: object
+      required:
+        - id
+        - recipientName
+        - phoneNumber
+        - street
+        - ward
+        - district
+        - province
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        recipientName:
+          type: string
+        phoneNumber:
+          type: string
+        street:
+          type: string
+        ward:
+          type: string
+        district:
+          type: string
+        province:
+          type: string
+        isDefault:
+          type: boolean
+
+    UserProfile:
+      type: object
+      required:
+        - id
+        - role
+        - fullName
+        - email
+        - phoneNumber
+        - avatarUrl
+        - walletBalance
+        - addresses
+        - status
+        - createdAt
+      properties:
+        id:
+          type: integer
+        role:
+          $ref: '#/components/schemas/UserRole'
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        walletBalance:
+          type: string
+          description: VND balance stored as BigInt in DB and serialized as string in JSON
+          example: '0'
+        addresses:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserAddress'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          type: string
+          format: date-time
+
+    RegisterRequest:
+      type: object
+      required:
+        - fullName
+        - email
+        - phoneNumber
+        - password
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        phoneNumber:
+          type: string
+          pattern: '^(0|\+84)(3|5|7|8|9)[0-9]{8}$'
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+        referralCode:
+          type: string
+          maxLength: 50
+
+    VerifyRegisterOtpRequest:
+      type: object
+      required:
+        - email
+        - otp
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        otp:
+          type: string
+          pattern: '^\d{6}$'
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 1
+          maxLength: 72
+
+    ForgotPasswordRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+
+    VerifyOtpRequest:
+      type: object
+      required:
+        - email
+        - otp
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        otp:
+          type: string
+          pattern: '^\d{6}$'
+
+    ResetPasswordRequest:
+      type: object
+      required:
+        - resetToken
+        - newPassword
+      properties:
+        resetToken:
+          type: string
+          minLength: 1
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 72
+
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 72
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 72
+
+    MessageData:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+
+    MessageResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/MessageData'
+
+    UserProfileResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/UserProfile'
+
+    RefreshData:
+      type: object
+      required:
+        - refreshed
+      properties:
+        refreshed:
+          type: boolean
+
+    RefreshResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/RefreshData'
+
+    VerifyOtpData:
+      type: object
+      required:
+        - resetToken
+      properties:
+        resetToken:
+          type: string
+
+    VerifyOtpResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/VerifyOtpData'
+
+    ApiErrorDetail:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+    ApiErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ApiErrorDetail'
+
+  responses:
+    BadRequestError:
+      description: Bad request (e.g., invalid/expired OTP or same password)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    UnauthorizedError:
+      description: Unauthorized (invalid credentials, missing/expired/revoked token)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    ForbiddenError:
+      description: Forbidden (account banned or temporarily locked)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    ConflictError:
+      description: Conflict (email already registered)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    ValidationError:
+      description: Request validation failed (Zod)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    TooManyRequestsError:
+      description: Rate limit or OTP cooldown exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
