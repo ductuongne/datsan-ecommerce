@@ -1,0 +1,612 @@
+import type { Request } from 'express'
+import {
+  BookingStatus,
+  FulfillmentType,
+  OrderItemType,
+  OrderStatus,
+  PaymentStatus,
+  Prisma,
+  ProductBusinessType,
+  ProductStatus,
+  SecurityActionType,
+  SeverityLevel,
+  ShopStatus,
+  UserRole,
+  VenueStatus,
+} from '@/generated/prisma/client'
+import { prisma } from '@/database/prisma'
+import {
+  isValidVietnamProvince,
+  normalizeLocationName,
+} from '@/common/constants/districts'
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '@/common/errors'
+import { generateBusinessCode } from '@/common/helpers'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
+import {
+  decrementOnlineStockInTx,
+  incrementOnlineStockInTx,
+} from '@/modules/marketplace/product/product.service'
+import {
+  decrementRentalStockInTx,
+  decrementVenueSaleStockInTx,
+  incrementRentalStockInTx,
+  incrementVenueSaleStockInTx,
+} from '@/modules/marketplace/venue-product/venue-product.service'
+import { removeItemsFromUserCartInTx } from '@/modules/marketplace/cart/cart.service'
+import {
+  applyVoucherInTx,
+  evaluateVoucherForUser,
+  releaseVoucherInTx,
+} from '@/modules/engage-promo/voucher/voucher.service'
+import {
+  notifyShopOwner,
+  notifyUser,
+} from '@/modules/engage-promo/notification/notification.service'
+import * as orderRepo from './order.repo'
+import type {
+  CancelOrderBodyInput,
+  CreateOrderBodyInput,
+  ListOrdersQueryInput,
+  UpdateOrderStatusBodyInput,
+} from './order.schema'
+
+export const FLAT_DELIVERY_SHIPPING_FEE = 30_000n
+
+const ALLOWED_RENTAL_BOOKING_STATUSES: ReadonlySet<BookingStatus> = new Set([
+  BookingStatus.CONFIRMED,
+  BookingStatus.CHECKED_IN,
+])
+
+const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  [OrderStatus.PENDING]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+  [OrderStatus.CONFIRMED]: [
+    OrderStatus.PREPARING,
+    OrderStatus.COMPLETED,
+    OrderStatus.CANCELLED,
+  ],
+  [OrderStatus.PREPARING]: [
+    OrderStatus.SHIPPING,
+    OrderStatus.COMPLETED,
+    OrderStatus.CANCELLED,
+  ],
+  [OrderStatus.SHIPPING]: [OrderStatus.COMPLETED],
+  [OrderStatus.COMPLETED]: [],
+  [OrderStatus.CANCELLED]: [],
+}
+
+export interface OrderActor {
+  userId: number
+  role: UserRole
+}
+
+function calculateBookingDurationSlots(startTime: Date, endTime: Date): number {
+  const startMinutes = startTime.getUTCHours() * 60 + startTime.getUTCMinutes()
+  const endMinutes = endTime.getUTCHours() * 60 + endTime.getUTCMinutes()
+  const diffMinutes = endMinutes - startMinutes
+  if (diffMinutes <= 0) {
+    return 0
+  }
+  return Math.ceil(diffMinutes / 60)
+}
+
+export function calculatePlatformCommission(
+  netItemsAmount: bigint,
+  commissionRate: Prisma.Decimal | number,
+): bigint {
+  if (netItemsAmount <= 0n) {
+    return 0n
+  }
+  const basisPoints = BigInt(Math.round(Number(commissionRate) * 100))
+  return (netItemsAmount * basisPoints) / 10_000n
+}
+
+export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor) {
+  const skip = (query.page - 1) * query.limit
+
+  if (query.scope === 'all') {
+    if (actor.role !== UserRole.ADMIN) {
+      throw new ForbiddenError('Chỉ quản trị viên mới có thể xem toàn bộ đơn hàng hệ thống')
+    }
+    const { totalItems, items } = await orderRepo.findOrders(
+      {
+        venueId: query.venueId,
+        status: query.status,
+        paymentStatus: query.paymentStatus,
+        channel: query.channel,
+        fulfillmentType: query.fulfillmentType,
+        search: query.search,
+      },
+      skip,
+      query.limit,
+    )
+    return { items, pagination: { page: query.page, limit: query.limit, totalItems } }
+  }
+
+  if (query.scope === 'shop') {
+    if (actor.role !== UserRole.PARTNER && actor.role !== UserRole.ADMIN) {
+      throw new ForbiddenError('Chỉ đối tác hoặc quản trị viên mới được xem đơn hàng của cửa hàng')
+    }
+    const partnerShop = await orderRepo.findShopByOwnerId(actor.userId)
+    if (!partnerShop) {
+      return { items: [], pagination: { page: query.page, limit: query.limit, totalItems: 0 } }
+    }
+    const { totalItems, items } = await orderRepo.findOrders(
+      {
+        shopId: partnerShop.id,
+        venueId: query.venueId,
+        status: query.status,
+        paymentStatus: query.paymentStatus,
+        channel: query.channel,
+        fulfillmentType: query.fulfillmentType,
+        search: query.search,
+      },
+      skip,
+      query.limit,
+    )
+    return { items, pagination: { page: query.page, limit: query.limit, totalItems } }
+  }
+
+  // Mặc định: đơn hàng cá nhân của người dùng đang đăng nhập
+  const { totalItems, items } = await orderRepo.findOrders(
+    {
+      userId: actor.userId,
+      venueId: query.venueId,
+      status: query.status,
+      paymentStatus: query.paymentStatus,
+      channel: query.channel,
+      fulfillmentType: query.fulfillmentType,
+      search: query.search,
+    },
+    skip,
+    query.limit,
+  )
+
+  return { items, pagination: { page: query.page, limit: query.limit, totalItems } }
+}
+
+export async function getOrderById(
+  orderId: number,
+  actor: OrderActor,
+  req: Request,
+) {
+  const order = await orderRepo.findOrderById(orderId)
+  if (!order) {
+    throw new NotFoundError('Đơn hàng không tồn tại')
+  }
+
+  const isAllowed =
+    actor.role === UserRole.ADMIN ||
+    order.userId === actor.userId ||
+    order.shop.ownerId === actor.userId
+
+  if (!isAllowed) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.ABAC_DENIED,
+      targetEntity: 'Order',
+      targetId: orderId,
+      details: `User #${actor.userId} attempted unauthorized read on Order #${orderId}`,
+      severity: SeverityLevel.WARNING,
+      userId: actor.userId,
+    })
+    throw new ForbiddenError('Bạn không có quyền xem đơn hàng này')
+  }
+
+  return order
+}
+
+export async function createOrder(userId: number, input: CreateOrderBodyInput) {
+  const createdOrder = await prisma.$transaction(async (tx) => {
+    // 1. Xác thực Shop & kênh nhận hàng
+    const shop = await orderRepo.findShopById(input.shopId, tx)
+    if (!shop || shop.status !== ShopStatus.ACTIVE) {
+      throw new NotFoundError('Cửa hàng không tồn tại hoặc đang tạm ngưng hoạt động')
+    }
+
+    if (input.fulfillmentType === FulfillmentType.DELIVERY && !shop.allowDelivery) {
+      throw new BadRequestError('Cửa hàng này hiện chưa hỗ trợ giao hàng tận nhà')
+    }
+
+    const venueId = input.fulfillmentType === FulfillmentType.PICKUP_AT_VENUE
+      ? (input.venueId ?? null)
+      : null
+
+    if (venueId !== null) {
+      const venue = await orderRepo.findVenueById(venueId, tx)
+      if (!venue || venue.status !== VenueStatus.ACTIVE) {
+        throw new NotFoundError('Cụm sân nhận hàng không tồn tại hoặc đang tạm ngưng hoạt động')
+      }
+    }
+
+    // 2. Chuẩn hóa & kiểm tra thông tin giao hàng nếu DELIVERY
+    let shippingDistrict: string | null = null
+    let normalizedDeliveryInfo: Prisma.InputJsonValue | undefined
+    if (input.fulfillmentType === FulfillmentType.DELIVERY) {
+      if (!input.deliveryInfo) {
+        throw new BadRequestError('Vui lòng cung cấp thông tin giao hàng')
+      }
+      const province = normalizeLocationName(input.deliveryInfo.province)
+      if (!isValidVietnamProvince(province)) {
+        throw new BadRequestError(`Tỉnh/Thành phố "${input.deliveryInfo.province}" không hợp lệ`)
+      }
+      shippingDistrict = normalizeLocationName(input.deliveryInfo.district)
+      normalizedDeliveryInfo = {
+        ...input.deliveryInfo,
+        province,
+        district: shippingDistrict,
+      }
+    }
+
+    // 3. Kiểm tra Booking nếu có đồ thuê (RENTAL) hoặc đơn có đính kèm bookingId
+    const hasRentalItem = input.items.some((item) => item.itemType === OrderItemType.RENTAL)
+    const bookingId = input.bookingId ?? null
+    let maxAllowedRentalSlots = 0
+
+    if (hasRentalItem && bookingId === null) {
+      throw new BadRequestError('Thuê dụng cụ (RENTAL) bắt buộc phải gắn với lịch đặt sân hợp lệ')
+    }
+
+    if (bookingId !== null) {
+      const booking = await orderRepo.findBookingForOrder(bookingId, tx)
+      if (!booking) {
+        throw new NotFoundError(`Lịch đặt sân #${bookingId} không tồn tại`)
+      }
+      if (booking.userId !== userId) {
+        throw new ForbiddenError('Lịch đặt sân này không thuộc về tài khoản của bạn')
+      }
+      if (venueId === null || booking.court.venueId !== venueId) {
+        throw new BadRequestError('Cụm sân trên đơn hàng phải trùng với cụm sân của lịch đặt sân')
+      }
+      if (hasRentalItem && !ALLOWED_RENTAL_BOOKING_STATUSES.has(booking.status)) {
+        throw new BadRequestError(
+          'Chỉ được thuê dụng cụ khi lịch đặt sân đã xác nhận (CONFIRMED) hoặc đã check-in (CHECKED_IN)',
+        )
+      }
+      maxAllowedRentalSlots = calculateBookingDurationSlots(booking.startTime, booking.endTime)
+    }
+
+    // 4. Tải sản phẩm & cấu hình sản phẩm tại sân theo batch
+    const uniqueProductIds = Array.from(new Set(input.items.map((item) => item.productId)))
+    const [products, venueProducts] = await Promise.all([
+      orderRepo.findProductsByIds(uniqueProductIds, tx),
+      venueId !== null
+        ? orderRepo.findVenueProductsByVenueAndProductIds(venueId, uniqueProductIds, tx)
+        : Promise.resolve([]),
+    ])
+
+    const productMap = new Map(products.map((p) => [p.id, p]))
+    const venueProductMap = new Map(venueProducts.map((vp) => [vp.productId, vp]))
+
+    // 5. Xác thực từng dòng, chốt giá BigInt và trừ kho atomic
+    let itemsSubTotal = 0n
+    const preparedItems: Array<{
+      productId: number
+      itemType: OrderItemType
+      productName: string
+      unitPrice: bigint
+      quantity: number
+      rentalSlots: number
+    }> = []
+
+    for (const reqItem of input.items) {
+      const product = productMap.get(reqItem.productId)
+      if (!product || product.status !== ProductStatus.ACTIVE) {
+        throw new NotFoundError(`Sản phẩm #${reqItem.productId} không tồn tại hoặc đã ngừng bán`)
+      }
+      if (product.shopId !== shop.id) {
+        throw new BadRequestError(
+          `Sản phẩm "${product.name}" không thuộc cửa hàng #${shop.id}. Mỗi đơn hàng chỉ thuộc một cửa hàng`,
+        )
+      }
+
+      if (reqItem.itemType === OrderItemType.RENTAL) {
+        if (product.businessType === ProductBusinessType.SALE_ONLY) {
+          throw new BadRequestError(`Sản phẩm "${product.name}" chỉ bán, không hỗ trợ cho thuê`)
+        }
+        if (reqItem.rentalSlots > maxAllowedRentalSlots) {
+          throw new BadRequestError(
+            `Số khung giờ thuê (${reqItem.rentalSlots}) vượt quá thời lượng lịch đặt sân (${maxAllowedRentalSlots} giờ)`,
+          )
+        }
+
+        const vp = venueProductMap.get(product.id)
+        if (!vp || !vp.isAvailable || vp.rentalPricePerSlot === null || vp.rentalPricePerSlot <= 0n) {
+          throw new BadRequestError(`Dụng cụ "${product.name}" hiện không sẵn sàng cho thuê tại sân`)
+        }
+
+        await decrementRentalStockInTx(tx, venueId!, product.id, reqItem.quantity)
+
+        const unitPrice = vp.rentalPricePerSlot
+        itemsSubTotal += unitPrice * BigInt(reqItem.quantity) * BigInt(reqItem.rentalSlots)
+        preparedItems.push({
+          productId: product.id,
+          itemType: OrderItemType.RENTAL,
+          productName: product.name,
+          unitPrice,
+          quantity: reqItem.quantity,
+          rentalSlots: reqItem.rentalSlots,
+        })
+        continue
+      }
+
+      // itemType === SALE
+      if (product.businessType === ProductBusinessType.RENTAL_ONLY) {
+        throw new BadRequestError(`Sản phẩm "${product.name}" chỉ cho thuê, không bán lẻ`)
+      }
+
+      if (input.fulfillmentType === FulfillmentType.DELIVERY) {
+        if (!product.isSellOnline || product.salePrice <= 0n) {
+          throw new BadRequestError(`Sản phẩm "${product.name}" không hỗ trợ bán giao tận nhà`)
+        }
+        await decrementOnlineStockInTx(tx, product.id, reqItem.quantity)
+
+        const unitPrice = product.salePrice
+        itemsSubTotal += unitPrice * BigInt(reqItem.quantity)
+        preparedItems.push({
+          productId: product.id,
+          itemType: OrderItemType.SALE,
+          productName: product.name,
+          unitPrice,
+          quantity: reqItem.quantity,
+          rentalSlots: 1,
+        })
+      } else {
+        const vp = venueProductMap.get(product.id)
+        if (!vp || !vp.isAvailable) {
+          throw new BadRequestError(`Sản phẩm "${product.name}" hiện không bán tại cụm sân đã chọn`)
+        }
+        const unitPrice = vp.venueSalePrice ?? product.salePrice
+        if (unitPrice <= 0n) {
+          throw new BadRequestError(`Sản phẩm "${product.name}" chưa có giá bán hợp lệ tại sân`)
+        }
+
+        await decrementVenueSaleStockInTx(tx, venueId!, product.id, reqItem.quantity)
+
+        itemsSubTotal += unitPrice * BigInt(reqItem.quantity)
+        preparedItems.push({
+          productId: product.id,
+          itemType: OrderItemType.SALE,
+          productName: product.name,
+          unitPrice,
+          quantity: reqItem.quantity,
+          rentalSlots: 1,
+        })
+      }
+    }
+
+    // 6. Tính phí ship, voucher và hoa hồng sàn (khớp DB CHECK)
+    const shippingFee =
+      input.fulfillmentType === FulfillmentType.DELIVERY ? FLAT_DELIVERY_SHIPPING_FEE : 0n
+
+    let voucherDiscount = 0n
+    let appliedVoucherCode: string | null = null
+
+    if (input.voucherCode) {
+      const preview = await evaluateVoucherForUser(
+        {
+          userId,
+          code: input.voucherCode,
+          targetType: 'ORDER',
+          orderAmount: itemsSubTotal,
+          shopId: shop.id,
+        },
+        tx,
+      )
+      voucherDiscount = preview.discountAmount
+      appliedVoucherCode = preview.code
+    }
+
+    const finalTotal = itemsSubTotal + shippingFee - voucherDiscount
+    const platformCommission = calculatePlatformCommission(
+      itemsSubTotal - voucherDiscount,
+      shop.commissionRate,
+    )
+
+    // 7. Lưu Order + OrderItem
+    const order = await orderRepo.createOrderWithItems(
+      {
+        orderCode: generateBusinessCode('ORD'),
+        userId,
+        shopId: shop.id,
+        venueId,
+        bookingId,
+        channel: input.channel,
+        voucherCode: appliedVoucherCode,
+        fulfillmentType: input.fulfillmentType,
+        shippingDistrict,
+        itemsSubTotal,
+        shippingFee,
+        voucherDiscount,
+        platformCommission,
+        finalTotal,
+        deliveryInfo: normalizedDeliveryInfo,
+        pickupInfo: input.pickupInfo as Prisma.InputJsonValue | undefined,
+        sessionId: input.sessionId ?? null,
+        utmSource: input.utmSource ?? null,
+        utmMedium: input.utmMedium ?? null,
+        utmCampaign: input.utmCampaign ?? null,
+        customerNote: input.customerNote ?? null,
+        items: preparedItems,
+      },
+      tx,
+    )
+
+    // 8. Chốt lượt dùng voucher bằng optimistic lock & gắn VoucherRedemption -> orderId
+    if (appliedVoucherCode) {
+      await applyVoucherInTx(tx, {
+        userId,
+        code: appliedVoucherCode,
+        targetType: 'ORDER',
+        orderAmount: itemsSubTotal,
+        shopId: shop.id,
+        target: { orderId: order.id },
+      })
+    }
+
+    // 9. Xóa đúng các item đã checkout khỏi giỏ hàng của user
+    if (input.clearFromCart) {
+      await removeItemsFromUserCartInTx(
+        tx,
+        userId,
+        preparedItems.map((item) => ({
+          productId: item.productId,
+          venueId,
+          type: item.itemType,
+        })),
+      )
+    }
+
+    return order
+  })
+
+  notifyShopOwner(createdOrder.shopId, {
+    type: 'ORDER_STATUS_UPDATED',
+    title: 'Đơn hàng mới',
+    message: `Bạn vừa nhận được đơn hàng ${createdOrder.orderCode}`,
+    data: { orderId: createdOrder.id },
+  })
+
+  return createdOrder
+}
+
+async function restoreOrderStockAndVoucherInTx(
+  tx: Prisma.TransactionClient,
+  order: NonNullable<Awaited<ReturnType<typeof orderRepo.findOrderById>>>,
+): Promise<void> {
+  for (const item of order.items) {
+    if (order.fulfillmentType === FulfillmentType.DELIVERY) {
+      await incrementOnlineStockInTx(tx, item.productId, item.quantity)
+    } else if (order.venueId !== null) {
+      if (item.itemType === OrderItemType.RENTAL) {
+        await incrementRentalStockInTx(tx, order.venueId, item.productId, item.quantity)
+      } else {
+        await incrementVenueSaleStockInTx(tx, order.venueId, item.productId, item.quantity)
+      }
+    }
+  }
+
+  if (order.voucherCode) {
+    await releaseVoucherInTx(tx, { orderId: order.id })
+  }
+}
+
+export async function cancelOrderByCustomer(
+  orderId: number,
+  actor: OrderActor,
+  input: CancelOrderBodyInput,
+  req: Request,
+) {
+  const cancelledOrder = await prisma.$transaction(async (tx) => {
+    const order = await orderRepo.findOrderById(orderId, tx)
+    if (!order) {
+      throw new NotFoundError('Đơn hàng không tồn tại')
+    }
+
+    if (actor.role !== UserRole.ADMIN && order.userId !== actor.userId) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Order',
+        targetId: orderId,
+        details: `User #${actor.userId} attempted unauthorized cancel on Order #${orderId}`,
+        severity: SeverityLevel.WARNING,
+        userId: actor.userId,
+      })
+      throw new ForbiddenError('Bạn không có quyền hủy đơn hàng này')
+    }
+
+    if (order.status === OrderStatus.CANCELLED || order.status === OrderStatus.COMPLETED) {
+      throw new BadRequestError('Đơn hàng đã kết thúc nên không thể hủy')
+    }
+
+    if (order.paymentStatus === PaymentStatus.PAID) {
+      throw new BadRequestError(
+        'Đơn hàng đã thanh toán không thể tự hủy. Vui lòng liên hệ cửa hàng hoặc quản trị viên',
+      )
+    }
+
+    if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.CONFIRMED) {
+      throw new BadRequestError('Đơn hàng đang được chuẩn bị hoặc giao nên bạn không thể tự hủy')
+    }
+
+    await restoreOrderStockAndVoucherInTx(tx, order)
+
+    return orderRepo.updateOrderStatus(
+      orderId,
+      {
+        status: OrderStatus.CANCELLED,
+        cancelReason: input.cancelReason ?? 'Khách hàng tự hủy đơn',
+      },
+      tx,
+    )
+  })
+
+  notifyShopOwner(cancelledOrder.shopId, {
+    type: 'ORDER_STATUS_UPDATED',
+    title: 'Đơn hàng đã bị hủy',
+    message: `Khách hàng vừa hủy đơn ${cancelledOrder.orderCode}`,
+    data: { orderId: cancelledOrder.id },
+  })
+
+  return cancelledOrder
+}
+
+export async function updateOrderStatus(
+  orderId: number,
+  input: UpdateOrderStatusBodyInput,
+) {
+  const updatedOrder = await prisma.$transaction(async (tx) => {
+    const order = await orderRepo.findOrderById(orderId, tx)
+    if (!order) {
+      throw new NotFoundError('Đơn hàng không tồn tại')
+    }
+
+    if (order.status === input.status) {
+      return order
+    }
+
+    const allowedNext = ALLOWED_STATUS_TRANSITIONS[order.status]
+    if (!allowedNext.includes(input.status)) {
+      throw new BadRequestError(
+        `Không thể chuyển trạng thái đơn hàng từ ${order.status} sang ${input.status}`,
+      )
+    }
+
+    if (
+      input.status === OrderStatus.SHIPPING &&
+      order.fulfillmentType === FulfillmentType.PICKUP_AT_VENUE
+    ) {
+      throw new BadRequestError('Đơn nhận tại sân (PICKUP_AT_VENUE) không có trạng thái SHIPPING')
+    }
+
+    if (input.status === OrderStatus.CANCELLED) {
+      // Đơn đã PAID chỉ đổi status = CANCELLED để thống kê (không gọi hoàn tiền ngân hàng),
+      // vẫn hoàn lại tồn kho và nhả lượt voucher.
+      await restoreOrderStockAndVoucherInTx(tx, order)
+    }
+
+    return orderRepo.updateOrderStatus(
+      orderId,
+      {
+        status: input.status,
+        ...(input.status === OrderStatus.CANCELLED
+          ? { cancelReason: input.cancelReason ?? 'Cửa hàng/Quản trị viên hủy đơn' }
+          : {}),
+      },
+      tx,
+    )
+  })
+
+  notifyUser(updatedOrder.userId, {
+    type: 'ORDER_STATUS_UPDATED',
+    title: 'Cập nhật trạng thái đơn hàng',
+    message: `Đơn hàng ${updatedOrder.orderCode} đã chuyển sang trạng thái ${updatedOrder.status}`,
+    data: { orderId: updatedOrder.id, status: updatedOrder.status },
+  })
+
+  return updatedOrder
+}
