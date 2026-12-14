@@ -14,7 +14,7 @@ export const strictAuthLimiter = rateLimit({
   limit: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  passOnStoreError: true,
+  passOnStoreError: false,
   store: createRedisStore('rl:strict-auth:'),
   message: {
     error: {
@@ -29,7 +29,7 @@ export const refreshLimiter = rateLimit({
   limit: 60,
   standardHeaders: true,
   legacyHeaders: false,
-  passOnStoreError: true,
+  passOnStoreError: false,
   store: createRedisStore('rl:refresh:'),
   message: {
     error: {
