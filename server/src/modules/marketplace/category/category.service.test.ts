@@ -1,187 +1,349 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { UserRole } from '@/generated/prisma/client'
 import { BadRequestError, ConflictError, NotFoundError } from '@/common/errors'
+
+vi.mock('@/config/env.config', () => ({
+  envConfig: {
+    NODE_ENV: 'test',
+    SEPAY_QR_BASE_URL: 'https://qr.sepay.vn/img',
+    SEPAY_ACCOUNT_NUMBER: '123456',
+    SEPAY_BANK_CODE: 'MB',
+  },
+}))
+
+vi.mock('./category.repo')
+
 import * as categoryRepo from './category.repo'
 import * as categoryService from './category.service'
 
-vi.mock('./category.repo', () => ({
-  findCategories: vi.fn(),
-  findCategoryById: vi.fn(),
-  findCategoryBySlug: vi.fn(),
-  findCategoryParentChain: vi.fn(),
-  createCategory: vi.fn(),
-  updateCategory: vi.fn(),
-  deleteCategory: vi.fn(),
-}))
+type CategoryRow = Awaited<ReturnType<typeof categoryRepo.findCategories>>[number]
+type CategoryDetail = NonNullable<Awaited<ReturnType<typeof categoryRepo.findCategoryById>>>
 
-const mockCategory = (overrides: Record<string, unknown> = {}) => ({
-  id: 1,
-  parentId: null,
-  name: 'Vợt Cầu Lông',
-  slug: 'vot-cau-long',
-  iconUrl: null,
-  isVisible: true,
-  createdAt: new Date('2026-01-01T00:00:00Z'),
-  updatedAt: new Date('2026-01-01T00:00:00Z'),
-  parent: null,
-  _count: { products: 0, children: 0 },
-  children: [],
-  ...overrides,
-})
+function makeCategoryRow(overrides: Partial<CategoryRow> = {}): CategoryRow {
+  return {
+    id: 1,
+    parentId: null,
+    name: 'Vợt cầu lông',
+    slug: 'vot-cau-long',
+    iconUrl: null,
+    isVisible: true,
+    parent: null,
+    _count: { products: 0, children: 0 },
+    ...overrides,
+  }
+}
+
+function makeCategoryDetail(overrides: Partial<CategoryDetail> = {}): CategoryDetail {
+  return {
+    ...makeCategoryRow(),
+    children: [],
+    ...overrides,
+  }
+}
 
 describe('category.service', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
   describe('listCategories', () => {
-    it('filters only visible categories for non-admin even when includeHidden is true', async () => {
-      vi.mocked(categoryRepo.findCategories).mockResolvedValue([])
+    it('chỉ lấy danh mục đang hiển thị (onlyVisible=true) cho guest hoặc USER kể cả khi truyền includeHidden=true', async () => {
+      const rows = [makeCategoryRow()]
+      vi.mocked(categoryRepo.findCategories).mockResolvedValue(rows)
 
-      await categoryService.listCategories({ includeHidden: true, rootOnly: true }, UserRole.USER)
-
-      expect(categoryRepo.findCategories).toHaveBeenCalledWith({
-        parentId: null,
-        onlyVisible: true,
-        search: undefined,
-      })
-    })
-
-    it('allows ADMIN to include hidden categories', async () => {
-      vi.mocked(categoryRepo.findCategories).mockResolvedValue([])
-
-      await categoryService.listCategories({ includeHidden: true }, UserRole.ADMIN)
+      const result = await categoryService.listCategories(
+        { includeHidden: true, search: 'vợt' },
+        UserRole.USER,
+      )
 
       expect(categoryRepo.findCategories).toHaveBeenCalledWith({
         parentId: undefined,
+        onlyVisible: true,
+        search: 'vợt',
+      })
+      expect(result).toEqual(rows)
+    })
+
+    it('cho phép ADMIN xem cả danh mục ẩn khi includeHidden=true và lọc rootOnly=true', async () => {
+      vi.mocked(categoryRepo.findCategories).mockResolvedValue([])
+
+      await categoryService.listCategories(
+        { includeHidden: true, rootOnly: true },
+        UserRole.ADMIN,
+      )
+
+      expect(categoryRepo.findCategories).toHaveBeenCalledWith({
+        parentId: null,
         onlyVisible: false,
         search: undefined,
       })
     })
 
-    it('builds nested tree when tree=true', async () => {
-      const root = mockCategory({ id: 1, parentId: null, name: 'Cầu Lông', slug: 'cau-long' })
-      const child = mockCategory({ id: 2, parentId: 1, name: 'Vợt', slug: 'vot' })
-      vi.mocked(categoryRepo.findCategories).mockResolvedValue([root, child] as never)
+    it('ưu tiên parentId hơn rootOnly khi truy vấn danh sách phẳng', async () => {
+      vi.mocked(categoryRepo.findCategories).mockResolvedValue([])
 
-      const result = (await categoryService.listCategories({ tree: true })) as categoryService.CategoryTreeNode[]
+      await categoryService.listCategories({ parentId: 5, rootOnly: true })
 
-      expect(result).toHaveLength(1)
-      expect(result[0].id).toBe(1)
-      expect(result[0].children).toHaveLength(1)
-      expect(result[0].children[0].id).toBe(2)
+      expect(categoryRepo.findCategories).toHaveBeenCalledWith({
+        parentId: 5,
+        onlyVisible: true,
+        search: undefined,
+      })
+    })
+
+    it('dựng đúng cây phân cấp khi tree=true, bao gồm node mồ côi đẩy lên root', async () => {
+      const root = makeCategoryRow({ id: 1, parentId: null, name: 'Cầu lông' })
+      const child = makeCategoryRow({ id: 2, parentId: 1, name: 'Vợt' })
+      const orphan = makeCategoryRow({ id: 3, parentId: 99, name: 'Danh mục con không có cha trong kết quả' })
+      vi.mocked(categoryRepo.findCategories).mockResolvedValue([root, child, orphan])
+
+      const tree = await categoryService.listCategories({ tree: true })
+
+      expect(categoryRepo.findCategories).toHaveBeenCalledWith({
+        onlyVisible: true,
+        search: undefined,
+      })
+      expect(tree).toEqual([
+        { ...root, children: [{ ...child, children: [] }] },
+        { ...orphan, children: [] },
+      ])
     })
   })
 
   describe('getCategoryById', () => {
-    it('throws NotFoundError when category is hidden and requester is not ADMIN', async () => {
-      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(
-        mockCategory({ isVisible: false }) as never,
-      )
+    it('trả về chi tiết danh mục đang hiển thị cho khách', async () => {
+      const detail = makeCategoryDetail({ id: 1, isVisible: true })
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(detail)
 
-      await expect(categoryService.getCategoryById(1, UserRole.USER)).rejects.toThrow(NotFoundError)
+      const result = await categoryService.getCategoryById(1)
+
+      expect(result).toEqual(detail)
     })
 
-    it('returns hidden category when requester is ADMIN', async () => {
-      const hidden = mockCategory({ isVisible: false })
-      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(hidden as never)
+    it('ném NotFoundError nếu danh mục không tồn tại', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(null)
 
-      const result = await categoryService.getCategoryById(1, UserRole.ADMIN)
+      await expect(categoryService.getCategoryById(999)).rejects.toThrow(NotFoundError)
+    })
+
+    it('ném NotFoundError nếu danh mục bị ẩn và người xem không phải ADMIN', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(
+        makeCategoryDetail({ id: 2, isVisible: false }),
+      )
+
+      await expect(categoryService.getCategoryById(2, UserRole.PARTNER)).rejects.toThrow(
+        NotFoundError,
+      )
+    })
+
+    it('cho phép ADMIN xem chi tiết danh mục bị ẩn', async () => {
+      const hidden = makeCategoryDetail({ id: 2, isVisible: false })
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(hidden)
+
+      const result = await categoryService.getCategoryById(2, UserRole.ADMIN)
+
       expect(result).toEqual(hidden)
     })
   })
 
   describe('createCategory', () => {
-    it('auto-generates slug and creates category', async () => {
+    it('tự sinh slug tiếng Việt chuẩn SEO và tạo danh mục thành công', async () => {
+      const created = makeCategoryRow({ id: 10, name: 'Giày Đá Bóng', slug: 'giay-da-bong' })
       vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue(null)
-      const created = mockCategory()
-      vi.mocked(categoryRepo.createCategory).mockResolvedValue(created as never)
+      vi.mocked(categoryRepo.createCategory).mockResolvedValue(created)
 
       const result = await categoryService.createCategory({
-        name: 'Vợt Cầu Lông',
+        name: 'Giày Đá Bóng',
         isVisible: true,
       })
 
-      expect(categoryRepo.findCategoryBySlug).toHaveBeenCalledWith('vot-cau-long')
+      expect(categoryRepo.findCategoryBySlug).toHaveBeenCalledWith('giay-da-bong')
       expect(categoryRepo.createCategory).toHaveBeenCalledWith({
         parentId: null,
-        name: 'Vợt Cầu Lông',
-        slug: 'vot-cau-long',
+        name: 'Giày Đá Bóng',
+        slug: 'giay-da-bong',
         iconUrl: null,
         isVisible: true,
       })
       expect(result).toEqual(created)
     })
 
-    it('throws ConflictError when slug already exists', async () => {
-      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue({ id: 2, slug: 'vot-cau-long' })
+    it('ném BadRequestError nếu tên chỉ chứa ký tự đặc biệt không sinh được slug', async () => {
+      await expect(
+        categoryService.createCategory({ name: '!!! @@@', isVisible: true }),
+      ).rejects.toThrow(BadRequestError)
+      expect(categoryRepo.createCategory).not.toHaveBeenCalled()
+    })
+
+    it('ném ConflictError khi slug đã tồn tại', async () => {
+      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue({
+        id: 1,
+        slug: 'vot-tennis',
+      })
 
       await expect(
-        categoryService.createCategory({ name: 'Vợt Cầu Lông', isVisible: true }),
+        categoryService.createCategory({
+          name: 'Vợt Tennis',
+          slug: 'vot-tennis',
+          isVisible: true,
+        }),
       ).rejects.toThrow(ConflictError)
     })
 
-    it('throws NotFoundError when parentId does not exist', async () => {
+    it('ném NotFoundError khi parentId không tồn tại', async () => {
       vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue(null)
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(null)
 
       await expect(
-        categoryService.createCategory({ name: 'Vợt Yonex', parentId: 99, isVisible: true }),
+        categoryService.createCategory({
+          name: 'Bóng Pickleball',
+          parentId: 77,
+          isVisible: true,
+        }),
       ).rejects.toThrow(NotFoundError)
+      expect(categoryRepo.createCategory).not.toHaveBeenCalled()
+    })
+
+    it('tạo danh mục con thành công khi parentId hợp lệ', async () => {
+      const created = makeCategoryRow({ id: 11, parentId: 3, slug: 'bong-pickleball' })
+      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue(null)
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 3 }))
+      vi.mocked(categoryRepo.createCategory).mockResolvedValue(created)
+
+      const result = await categoryService.createCategory({
+        name: 'Bóng Pickleball',
+        parentId: 3,
+        iconUrl: 'https://cdn.example.com/icon.png',
+        isVisible: false,
+      })
+
+      expect(categoryRepo.createCategory).toHaveBeenCalledWith({
+        parentId: 3,
+        name: 'Bóng Pickleball',
+        slug: 'bong-pickleball',
+        iconUrl: 'https://cdn.example.com/icon.png',
+        isVisible: false,
+      })
+      expect(result).toEqual(created)
     })
   })
 
   describe('updateCategory', () => {
-    it('throws BadRequestError on self-parenting', async () => {
-      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(mockCategory({ id: 1 }) as never)
+    it('ném NotFoundError khi danh mục cần sửa không tồn tại', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(null)
 
-      await expect(categoryService.updateCategory(1, { parentId: 1 })).rejects.toThrow(
-        BadRequestError,
+      await expect(categoryService.updateCategory(50, { name: 'Mới' })).rejects.toThrow(
+        NotFoundError,
       )
     })
 
-    it('throws BadRequestError on circular parent chain', async () => {
-      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(mockCategory({ id: 1 }) as never)
-      vi.mocked(categoryRepo.findCategoryParentChain)
-        .mockResolvedValueOnce({ id: 2, parentId: 1 })
+    it('tự cập nhật slug theo tên mới nếu không truyền slug và không trùng', async () => {
+      const existing = makeCategoryDetail({ id: 1, name: 'Cũ', slug: 'cu' })
+      const updated = makeCategoryRow({ id: 1, name: 'Áo Đấu', slug: 'ao-dau' })
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(existing)
+      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue(null)
+      vi.mocked(categoryRepo.updateCategory).mockResolvedValue(updated)
 
-      await expect(categoryService.updateCategory(1, { parentId: 2 })).rejects.toThrow(
-        BadRequestError,
-      )
+      const result = await categoryService.updateCategory(1, { name: 'Áo Đấu' })
+
+      expect(categoryRepo.updateCategory).toHaveBeenCalledWith(1, {
+        name: 'Áo Đấu',
+        slug: 'ao-dau',
+      })
+      expect(result).toEqual(updated)
     })
 
-    it('throws ConflictError if updated slug belongs to another category', async () => {
+    it('ném ConflictError khi slug mới trùng với danh mục khác', async () => {
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(
-        mockCategory({ id: 1, slug: 'old-slug' }) as never,
+        makeCategoryDetail({ id: 1, slug: 'cu' }),
       )
-      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue({ id: 2, slug: 'new-slug' })
+      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue({ id: 2, slug: 'moi' })
 
-      await expect(categoryService.updateCategory(1, { slug: 'new-slug' })).rejects.toThrow(
+      await expect(categoryService.updateCategory(1, { slug: 'moi' })).rejects.toThrow(
         ConflictError,
       )
+    })
+
+    it('ném BadRequestError khi gán parentId bằng chính id danh mục', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 5 }))
+
+      await expect(categoryService.updateCategory(5, { parentId: 5 })).rejects.toThrow(
+        BadRequestError,
+      )
+    })
+
+    it('ném BadRequestError khi phát hiện vòng lặp phân cấp cha-con (1 -> 2 -> 3, gắn cha của 1 là 3)', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 1 }))
+      vi.mocked(categoryRepo.findCategoryParentChain)
+        .mockResolvedValueOnce({ id: 3, parentId: 2 })
+        .mockResolvedValueOnce({ id: 2, parentId: 1 })
+
+      await expect(categoryService.updateCategory(1, { parentId: 3 })).rejects.toThrow(
+        BadRequestError,
+      )
+    })
+
+    it('ném NotFoundError khi parentId mới không tồn tại trong DB', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 1 }))
+      vi.mocked(categoryRepo.findCategoryParentChain).mockResolvedValueOnce(null)
+
+      await expect(categoryService.updateCategory(1, { parentId: 404 })).rejects.toThrow(
+        NotFoundError,
+      )
+    })
+
+    it('cập nhật parentId hợp lệ khi chuỗi cha không có vòng lặp', async () => {
+      const updated = makeCategoryRow({ id: 2, parentId: 1 })
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 2 }))
+      vi.mocked(categoryRepo.findCategoryParentChain).mockResolvedValueOnce({
+        id: 1,
+        parentId: null,
+      })
+      vi.mocked(categoryRepo.updateCategory).mockResolvedValue(updated)
+
+      const result = await categoryService.updateCategory(2, { parentId: 1, isVisible: false })
+
+      expect(categoryRepo.updateCategory).toHaveBeenCalledWith(2, {
+        parentId: 1,
+        isVisible: false,
+      })
+      expect(result).toEqual(updated)
     })
   })
 
   describe('deleteCategory', () => {
-    it('throws BadRequestError when category has products', async () => {
+    it('ném NotFoundError nếu danh mục không tồn tại', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(null)
+
+      await expect(categoryService.deleteCategory(99)).rejects.toThrow(NotFoundError)
+    })
+
+    it('ném BadRequestError nếu danh mục đang chứa sản phẩm', async () => {
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(
-        mockCategory({ _count: { products: 3, children: 0 } }) as never,
+        makeCategoryDetail({ id: 1, _count: { products: 3, children: 0 } }),
       )
 
       await expect(categoryService.deleteCategory(1)).rejects.toThrow(BadRequestError)
+      expect(categoryRepo.deleteCategory).not.toHaveBeenCalled()
     })
 
-    it('throws BadRequestError when category has children', async () => {
+    it('ném BadRequestError nếu danh mục đang chứa danh mục con', async () => {
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(
-        mockCategory({ _count: { products: 0, children: 2 } }) as never,
+        makeCategoryDetail({ id: 1, _count: { products: 0, children: 2 } }),
       )
 
       await expect(categoryService.deleteCategory(1)).rejects.toThrow(BadRequestError)
+      expect(categoryRepo.deleteCategory).not.toHaveBeenCalled()
     })
 
-    it('deletes category when it has no products or children', async () => {
-      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(mockCategory() as never)
-      vi.mocked(categoryRepo.deleteCategory).mockResolvedValue(mockCategory() as never)
+    it('xóa thành công khi danh mục không có sản phẩm và không có danh mục con', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(
+        makeCategoryDetail({ id: 1, _count: { products: 0, children: 0 } }),
+      )
+      vi.mocked(categoryRepo.deleteCategory).mockResolvedValue({
+        id: 1,
+        parentId: null,
+        name: 'Trống',
+        slug: 'trong',
+        iconUrl: null,
+        isVisible: true,
+      })
 
       const result = await categoryService.deleteCategory(1)
 

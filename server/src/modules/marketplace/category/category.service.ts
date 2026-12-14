@@ -96,7 +96,7 @@ export async function getCategoryById(id: number, requesterRole?: UserRole) {
 }
 
 export async function createCategory(input: CreateCategoryBodyInput) {
-  const slug = input.slug ? input.slug : toSlug(input.name)
+  const slug = input.slug ? input.slug : toSlug(input.name).replace(/^-+|-+$/g, '')
   if (!slug) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên danh mục')
   }
@@ -130,7 +130,10 @@ export async function updateCategory(id: number, input: UpdateCategoryBodyInput)
 
   let nextSlug: string | undefined = input.slug
   if (!nextSlug && input.name && input.name !== existing.name) {
-    nextSlug = toSlug(input.name)
+    nextSlug = toSlug(input.name).replace(/^-+|-+$/g, '')
+    if (!nextSlug) {
+      throw new BadRequestError('Không thể tạo slug hợp lệ từ tên danh mục')
+    }
   }
 
   if (nextSlug && nextSlug !== existing.slug) {
