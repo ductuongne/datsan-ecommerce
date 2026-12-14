@@ -1,9 +1,8 @@
 import { Request, Response, NextFunction } from 'express'
-import jwt from 'jsonwebtoken'
-import { envConfig } from '@/config/env.config'
 import { prisma } from '@/database/prisma'
 import { UnauthorizedError, ForbiddenError } from '@/common/errors'
 import type { AccessTokenPayload } from '@/types/express'
+import { verifyAccessJwt } from '@/modules/identity/auth/helpers/token'
 
 export const ACCESS_TOKEN_COOKIE = 'access_token'
 export const REFRESH_TOKEN_COOKIE = 'refresh_token'
@@ -23,7 +22,7 @@ const extractAccessToken = (req: Request): string | null => {
 async function resolveAuthenticatedUser(token: string) {
   let payload: AccessTokenPayload
   try {
-    payload = jwt.verify(token, envConfig.ACCESS_TOKEN_SECRET) as AccessTokenPayload
+    payload = verifyAccessJwt(token)
   } catch {
     throw new UnauthorizedError('Access token không hợp lệ hoặc đã hết hạn')
   }
