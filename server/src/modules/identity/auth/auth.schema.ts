@@ -11,6 +11,10 @@ const passwordSchema = z
   .string()
   .min(8, 'Mật khẩu phải có ít nhất 8 ký tự')
   .max(72, 'Mật khẩu tối đa 72 ký tự')
+  .refine(
+    (val) => Buffer.byteLength(val, 'utf8') <= 72,
+    'Mật khẩu tối đa 72 byte (UTF-8)',
+  )
 
 const otpSchema = z
   .string()
@@ -49,7 +53,11 @@ export const loginSchema = z.object({
   password: z
     .string()
     .min(1, 'Vui lòng nhập mật khẩu')
-    .max(72, 'Mật khẩu tối đa 72 ký tự'),
+    .max(72, 'Mật khẩu tối đa 72 ký tự')
+    .refine(
+      (val) => Buffer.byteLength(val, 'utf8') <= 72,
+      'Mật khẩu tối đa 72 byte (UTF-8)',
+    ),
 })
 
 export const forgotPasswordSchema = z.object({
@@ -70,7 +78,11 @@ export const changePasswordSchema = z.object({
   currentPassword: z
     .string()
     .min(1, 'Vui lòng nhập mật khẩu hiện tại')
-    .max(72, 'Mật khẩu tối đa 72 ký tự'),
+    .max(72, 'Mật khẩu tối đa 72 ký tự')
+    .refine(
+      (val) => Buffer.byteLength(val, 'utf8') <= 72,
+      'Mật khẩu tối đa 72 byte (UTF-8)',
+    ),
   newPassword: passwordSchema,
 })
 
