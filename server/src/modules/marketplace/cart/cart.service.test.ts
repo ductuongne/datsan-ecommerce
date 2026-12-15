@@ -296,7 +296,7 @@ describe('cart.service', () => {
       vi.mocked(cartRepo.findCartBySessionId).mockResolvedValue(guestCart)
       vi.mocked(cartRepo.findCartByUserId).mockResolvedValue(userCart)
       vi.mocked(cartRepo.updateCartItems).mockResolvedValue(mergedCart)
-      vi.mocked(cartRepo.deleteCartById).mockResolvedValue(guestCart)
+      vi.mocked(cartRepo.deleteCartById).mockResolvedValue({ count: 1 })
       vi.mocked(cartRepo.findProductsForCartByIds).mockResolvedValue([makeProduct()])
       vi.mocked(cartRepo.findVenueProductsForCartKeys).mockResolvedValue([])
 
@@ -341,6 +341,37 @@ describe('cart.service', () => {
       )
     })
 
+    it('idempotent khi request đồng thời đã xóa giỏ Guest trước khi lấy row lock', async () => {
+      const userCart = makeCartRow({
+        id: 1,
+        userId: 10,
+        items: [{ productId: 100, type: OrderItemType.SALE, quantity: 1, rentalSlots: 1 }],
+      })
+      const guestCart = makeCartRow({
+        id: 2,
+        userId: null,
+        sessionId: 'sess-guest',
+        items: [{ productId: 100, type: OrderItemType.SALE, quantity: 3, rentalSlots: 1 }],
+      })
+
+      vi.mocked(cartRepo.findCartBySessionId).mockResolvedValue(guestCart)
+      vi.mocked(cartRepo.findCartByUserId).mockResolvedValue(userCart)
+      vi.mocked(cartRepo.lockAndRefreshCart)
+        .mockResolvedValueOnce(userCart)
+        .mockResolvedValueOnce(null)
+      vi.mocked(cartRepo.findProductsForCartByIds).mockResolvedValue([makeProduct()])
+      vi.mocked(cartRepo.findVenueProductsForCartKeys).mockResolvedValue([])
+
+      const result = await cartService.mergeGuestCart(10, 'sess-guest')
+
+      expect(cartRepo.lockAndRefreshCart).toHaveBeenNthCalledWith(1, 1, fakeTx)
+      expect(cartRepo.lockAndRefreshCart).toHaveBeenNthCalledWith(2, 2, fakeTx)
+      expect(cartRepo.updateCartItems).not.toHaveBeenCalled()
+      expect(cartRepo.deleteCartById).not.toHaveBeenCalled()
+      expect(result.items).toHaveLength(1)
+      expect(result.items[0].quantity).toBe(1)
+    })
+
     it('findAbandonedCartsForReminder lọc bỏ giỏ rỗng và cộng đúng tổng số lượng sản phẩm', async () => {
       vi.mocked(cartRepo.findAbandonedCartsBefore).mockResolvedValue([
         {
@@ -377,6 +408,29 @@ describe('cart.service', () => {
           itemCount: 5,
         },
       ])
+    })
+
+    it('clearCart làm rỗng giỏ hàng và markAbandonedReminderSent cập nhật timestamp', async () => {
+      const existing = makeCartRow({
+        id: 1,
+        userId: 10,
+        items: [{ productId: 100, type: OrderItemType.SALE, quantity: 2, rentalSlots: 1 }],
+      })
+      vi.mocked(cartRepo.findCartByUserId).mockResolvedValueOnce(existing)
+      vi.mocked(cartRepo.updateCartItems).mockResolvedValueOnce(makeCartRow({ id: 1, items: [] }))
+
+      const cleared = await cartService.clearCart({ userId: 10 })
+      expect(cartRepo.updateCartItems).toHaveBeenCalledWith(1, [], true, fakeTx)
+      expect(cleared.items).toEqual([])
+
+      const sentAt = new Date('2026-12-15T10:00:00.000Z')
+      vi.mocked(cartRepo.markAbandonedReminderSent).mockResolvedValueOnce({
+        id: 1,
+        abandonedReminderSentAt: sentAt,
+      })
+      const marked = await cartService.markAbandonedReminderSent(1)
+      expect(cartRepo.markAbandonedReminderSent).toHaveBeenCalledWith(1, expect.any(Date))
+      expect(marked).toEqual({ id: 1, abandonedReminderSentAt: sentAt })
     })
   })
 })

@@ -154,15 +154,28 @@ async function mergeGuestCartRecords(
     cartRepo.findCartByUserId(userId, db),
   ])
 
-  const userCart = existingUserCart ?? (await cartRepo.createCart({ userId }, db))
+  const initialUserCart = existingUserCart ?? (await cartRepo.createCart({ userId }, db))
 
-  if (!guestCart || guestCart.id === userCart.id) {
+  if (!guestCart || guestCart.id === initialUserCart.id) {
+    return initialUserCart
+  }
+
+  // Khóa hàng tuần tự để tránh Lost Update / Race Condition khi gộp giỏ đồng thời
+  const userCart =
+    (await cartRepo.lockAndRefreshCart(initialUserCart.id, db as Prisma.TransactionClient)) ??
+    initialUserCart
+  const lockedGuestCart = await cartRepo.lockAndRefreshCart(
+    guestCart.id,
+    db as Prisma.TransactionClient,
+  )
+  const effectiveGuestCart = lockedGuestCart === undefined ? guestCart : lockedGuestCart
+  if (!effectiveGuestCart) {
     return userCart
   }
 
-  const guestItems = parseStoredCartItems(guestCart.items)
+  const guestItems = parseStoredCartItems(effectiveGuestCart.items)
   if (guestItems.length === 0) {
-    await cartRepo.deleteCartById(guestCart.id, db)
+    await cartRepo.deleteCartById(effectiveGuestCart.id, db)
     return userCart
   }
 
@@ -195,7 +208,7 @@ async function mergeGuestCartRecords(
     true,
     db,
   )
-  await cartRepo.deleteCartById(guestCart.id, db)
+  await cartRepo.deleteCartById(effectiveGuestCart.id, db)
 
   return updated
 }
@@ -440,7 +453,8 @@ export async function addCartItem(
   input: AddCartItemBodyInput,
 ): Promise<CartViewResponse> {
   return prisma.$transaction(async (tx) => {
-    const cart = await resolveOrCreateCart(owner, tx)
+    const resolved = await resolveOrCreateCart(owner, tx)
+    const cart = (await cartRepo.lockAndRefreshCart(resolved.id, tx)) ?? resolved
     const currentItems = parseStoredCartItems(cart.items)
 
     const venueId = input.venueId ?? undefined
@@ -511,7 +525,8 @@ export async function updateCartItem(
   input: UpdateCartItemBodyInput,
 ): Promise<CartViewResponse> {
   return prisma.$transaction(async (tx) => {
-    const cart = await resolveOrCreateCart(owner, tx)
+    const resolved = await resolveOrCreateCart(owner, tx)
+    const cart = (await cartRepo.lockAndRefreshCart(resolved.id, tx)) ?? resolved
     const currentItems = parseStoredCartItems(cart.items)
 
     const venueId = input.venueId ?? undefined
@@ -566,7 +581,8 @@ export async function removeCartItem(
   keyInput: CartItemKeyInput,
 ): Promise<CartViewResponse> {
   return prisma.$transaction(async (tx) => {
-    const cart = await resolveOrCreateCart(owner, tx)
+    const resolved = await resolveOrCreateCart(owner, tx)
+    const cart = (await cartRepo.lockAndRefreshCart(resolved.id, tx)) ?? resolved
     const currentItems = parseStoredCartItems(cart.items)
 
     const targetKey = buildItemKey({
@@ -592,7 +608,8 @@ export async function removeCartItem(
 
 export async function clearCart(owner: CartOwnerContext): Promise<CartViewResponse> {
   return prisma.$transaction(async (tx) => {
-    const cart = await resolveOrCreateCart(owner, tx)
+    const resolved = await resolveOrCreateCart(owner, tx)
+    const cart = (await cartRepo.lockAndRefreshCart(resolved.id, tx)) ?? resolved
     const updatedCart = await cartRepo.updateCartItems(cart.id, [], true, tx)
     return buildCartView(updatedCart, tx)
   })
@@ -625,11 +642,12 @@ export async function removeItemsFromUserCartInTx(
     return
   }
 
-  const cart = await cartRepo.findCartByUserId(userId, tx)
-  if (!cart) {
+  const existing = await cartRepo.findCartByUserId(userId, tx)
+  if (!existing) {
     return
   }
 
+  const cart = (await cartRepo.lockAndRefreshCart(existing.id, tx)) ?? existing
   const keysToRemove = new Set(purchasedItems.map((item) => buildItemKey(item)))
   const remainingItems = parseStoredCartItems(cart.items).filter(
     (item) => !keysToRemove.has(buildItemKey(item)),

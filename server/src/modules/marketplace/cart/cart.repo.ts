@@ -23,12 +23,42 @@ export async function createCart(
   },
   db: DbClient = prisma,
 ) {
+  if (data.userId !== undefined) {
+    return db.cart.upsert({
+      where: { userId: data.userId },
+      create: {
+        userId: data.userId,
+        items: data.items ?? [],
+      },
+      update: {},
+    })
+  }
+
+  if (data.sessionId !== undefined) {
+    return db.cart.upsert({
+      where: { sessionId: data.sessionId },
+      create: {
+        sessionId: data.sessionId,
+        items: data.items ?? [],
+      },
+      update: {},
+    })
+  }
+
   return db.cart.create({
     data: {
-      ...(data.userId !== undefined ? { userId: data.userId } : {}),
-      ...(data.sessionId !== undefined ? { sessionId: data.sessionId } : {}),
       items: data.items ?? [],
     },
+  })
+}
+
+export async function lockAndRefreshCart(
+  cartId: number,
+  tx: Prisma.TransactionClient,
+) {
+  await tx.$queryRaw`SELECT "id" FROM "Cart" WHERE "id" = ${cartId} FOR UPDATE`
+  return tx.cart.findUnique({
+    where: { id: cartId },
   })
 }
 
@@ -48,7 +78,7 @@ export async function updateCartItems(
 }
 
 export async function deleteCartById(cartId: number, db: DbClient = prisma) {
-  return db.cart.delete({
+  return db.cart.deleteMany({
     where: { id: cartId },
   })
 }
@@ -175,6 +205,9 @@ export async function findAbandonedCartsBefore(cutoffDate: Date, take = 100) {
       userId: { not: null },
       abandonedReminderSentAt: null,
       updatedAt: { lte: cutoffDate },
+      NOT: {
+        items: { equals: [] },
+      },
       user: {
         status: UserStatus.ACTIVE,
       },
