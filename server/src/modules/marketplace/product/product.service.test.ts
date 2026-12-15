@@ -279,6 +279,68 @@ describe('product.service', () => {
       ).rejects.toThrow(BadRequestError)
     })
 
+    it('getProductBySlug kiểm tra tồn tại và ẩn sản phẩm/shop không ACTIVE với khách thường', async () => {
+      vi.mocked(productRepo.findProductBySlug).mockResolvedValueOnce(null)
+      await expect(productService.getProductBySlug('missing')).rejects.toThrow(NotFoundError)
+
+      const inactiveShopProd = makeProduct({
+        status: ProductStatus.ACTIVE,
+        shop: {
+          id: 5,
+          ownerId: 20,
+          name: 'Shop A',
+          slug: 'shop-a',
+          district: 'Quận 7',
+          province: 'TP. Hồ Chí Minh',
+          allowDelivery: true,
+          status: ShopStatus.SUSPENDED,
+        },
+      })
+      vi.mocked(productRepo.findProductBySlug).mockResolvedValueOnce(inactiveShopProd)
+      await expect(productService.getProductBySlug('vot')).rejects.toThrow(NotFoundError)
+
+      const activeProd = makeProduct({ status: ProductStatus.ACTIVE })
+      vi.mocked(productRepo.findProductBySlug).mockResolvedValueOnce(activeProd)
+      await expect(productService.getProductBySlug('vot')).resolves.toEqual(activeProd)
+    })
+
+    it('chặn updateProduct đổi businessType nếu VenueProduct còn tồn kho xung đột và chặn slug rỗng', async () => {
+      vi.mocked(productRepo.findProductById).mockResolvedValueOnce(
+        makeProduct({
+          businessType: ProductBusinessType.BOTH,
+          isSellOnline: false,
+          onlineStockQty: 0,
+        }),
+      )
+      vi.mocked(productRepo.findVenueProductStockSummary).mockResolvedValueOnce({
+        _sum: { venueStockQty: 4, rentalStockQty: 0 },
+      } as never)
+
+      await expect(
+        productService.updateProduct(1, { businessType: ProductBusinessType.RENTAL_ONLY }),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(productRepo.findProductById).mockResolvedValueOnce(
+        makeProduct({
+          businessType: ProductBusinessType.BOTH,
+          isSellOnline: true,
+          onlineStockQty: 5,
+        }),
+      )
+      vi.mocked(productRepo.findVenueProductStockSummary).mockResolvedValueOnce({
+        _sum: { venueStockQty: 0, rentalStockQty: 3 },
+      } as never)
+
+      await expect(
+        productService.updateProduct(1, { businessType: ProductBusinessType.SALE_ONLY }),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(productRepo.findProductById).mockResolvedValueOnce(makeProduct())
+      await expect(productService.updateProduct(1, { name: '###' })).rejects.toThrow(
+        BadRequestError,
+      )
+    })
+
     it('chặn xóa sản phẩm đã phát sinh đơn hàng', async () => {
       vi.mocked(productRepo.findProductById).mockResolvedValue(
         makeProduct({ _count: { orderItems: 2, venueProducts: 0 } }),
@@ -302,6 +364,9 @@ describe('product.service', () => {
     it('trừ kho online atomic thành công khi count === 1', async () => {
       vi.mocked(productRepo.decrementOnlineStockAtomic).mockResolvedValue(1)
 
+      await expect(productService.decrementOnlineStockInTx(fakeTx, 1, 0)).rejects.toThrow(
+        BadRequestError,
+      )
       await expect(
         productService.decrementOnlineStockInTx(fakeTx, 1, 3),
       ).resolves.toBeUndefined()

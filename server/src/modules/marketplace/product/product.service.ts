@@ -251,9 +251,12 @@ export async function updateProduct(id: number, input: UpdateProductBodyInput) {
     }
   }
 
-  let nextSlug: string | undefined = input.slug
+  let nextSlug: string | undefined = input.slug?.trim()
   if (!nextSlug && input.name && input.name !== existing.name) {
     nextSlug = toSlug(input.name)
+  }
+  if (nextSlug !== undefined && !nextSlug) {
+    throw new BadRequestError('Không thể tạo slug hợp lệ từ tên sản phẩm')
   }
 
   if (nextSlug && nextSlug !== existing.slug) {
@@ -274,6 +277,29 @@ export async function updateProduct(id: number, input: UpdateProductBodyInput) {
     onlineStockQty: effectiveOnlineStockQty,
     salePrice: effectiveSalePrice,
   })
+
+  if (input.businessType !== undefined && input.businessType !== existing.businessType) {
+    const vpStocks = await productRepo.findVenueProductStockSummary(id)
+    const totalVenueStock = vpStocks._sum.venueStockQty ?? 0
+    const totalRentalStock = vpStocks._sum.rentalStockQty ?? 0
+
+    if (
+      effectiveBusinessType === ProductBusinessType.SALE_ONLY &&
+      totalRentalStock > 0
+    ) {
+      throw new BadRequestError(
+        'Không thể chuyển sang SALE_ONLY khi vẫn còn tồn kho cho thuê tại các cụm sân',
+      )
+    }
+    if (
+      effectiveBusinessType === ProductBusinessType.RENTAL_ONLY &&
+      totalVenueStock > 0
+    ) {
+      throw new BadRequestError(
+        'Không thể chuyển sang RENTAL_ONLY khi vẫn còn tồn kho bán tại quầy của các cụm sân',
+      )
+    }
+  }
 
   return productRepo.updateProduct(id, {
     ...(input.categoryId !== undefined ? { category: { connect: { id: input.categoryId } } } : {}),

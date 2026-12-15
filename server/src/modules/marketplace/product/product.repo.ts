@@ -195,6 +195,16 @@ export async function updateProduct(id: number, data: Prisma.ProductUpdateInput)
   })
 }
 
+export async function findVenueProductStockSummary(productId: number) {
+  return prisma.venueProduct.aggregate({
+    where: { productId },
+    _sum: {
+      venueStockQty: true,
+      rentalStockQty: true,
+    },
+  })
+}
+
 export async function deleteProduct(id: number) {
   return prisma.product.delete({
     where: { id },
