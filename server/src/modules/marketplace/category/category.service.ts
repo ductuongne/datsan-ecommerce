@@ -128,12 +128,12 @@ export async function updateCategory(id: number, input: UpdateCategoryBodyInput)
     throw new NotFoundError('Danh mục không tồn tại')
   }
 
-  let nextSlug: string | undefined = input.slug
+  let nextSlug: string | undefined = input.slug?.trim()
   if (!nextSlug && input.name && input.name !== existing.name) {
     nextSlug = toSlug(input.name).replace(/^-+|-+$/g, '')
-    if (!nextSlug) {
-      throw new BadRequestError('Không thể tạo slug hợp lệ từ tên danh mục')
-    }
+  }
+  if (nextSlug !== undefined && !nextSlug) {
+    throw new BadRequestError('Không thể tạo slug hợp lệ từ tên danh mục')
   }
 
   if (nextSlug && nextSlug !== existing.slug) {

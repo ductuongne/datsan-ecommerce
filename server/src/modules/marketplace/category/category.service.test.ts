@@ -305,6 +305,24 @@ describe('category.service', () => {
       })
       expect(result).toEqual(updated)
     })
+
+    it('chặn tên danh mục chỉ gồm ký tự đặc biệt khi updateCategory và hỗ trợ gỡ parentId = null', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValueOnce(
+        makeCategoryDetail({ id: 2, parentId: 1 }),
+      )
+      await expect(categoryService.updateCategory(2, { name: '@@@' })).rejects.toThrow(
+        BadRequestError,
+      )
+
+      const rootUpdated = makeCategoryRow({ id: 2, parentId: null })
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValueOnce(
+        makeCategoryDetail({ id: 2, parentId: 1 }),
+      )
+      vi.mocked(categoryRepo.updateCategory).mockResolvedValueOnce(rootUpdated)
+      const res = await categoryService.updateCategory(2, { parentId: null })
+      expect(categoryRepo.updateCategory).toHaveBeenLastCalledWith(2, { parentId: null })
+      expect(res.parentId).toBeNull()
+    })
   })
 
   describe('deleteCategory', () => {
