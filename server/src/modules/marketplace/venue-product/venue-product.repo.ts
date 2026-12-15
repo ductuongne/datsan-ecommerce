@@ -1,4 +1,6 @@
 import {
+  FulfillmentType,
+  OrderStatus,
   Prisma,
   ProductBusinessType,
   ProductStatus,
@@ -149,6 +151,29 @@ export async function updateVenueProduct(
     where: { id },
     data,
     include: venueProductDetailInclude,
+  })
+}
+
+export async function countActiveVenueOrdersForProduct(
+  venueId: number,
+  productId: number,
+): Promise<number> {
+  return prisma.order.count({
+    where: {
+      venueId,
+      fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+      status: {
+        in: [
+          OrderStatus.PENDING,
+          OrderStatus.CONFIRMED,
+          OrderStatus.PREPARING,
+          OrderStatus.SHIPPING,
+        ],
+      },
+      items: {
+        some: { productId },
+      },
+    },
   })
 }
 

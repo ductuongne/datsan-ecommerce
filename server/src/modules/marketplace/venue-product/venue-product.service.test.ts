@@ -397,10 +397,23 @@ describe('venue-product.service', () => {
       expect(recordSecurityAuditLog).toHaveBeenCalledTimes(2)
     })
 
-    it('xóa thành công khi là chủ sở hữu hoặc ADMIN', async () => {
+    it('xóa thành công khi là chủ sở hữu hoặc ADMIN và chặn xóa khi còn đơn tại sân đang xử lý', async () => {
       const vp = makeVenueProduct()
-      vi.mocked(venueProductRepo.findVenueProductById).mockResolvedValue(vp)
-      vi.mocked(venueProductRepo.deleteVenueProduct).mockResolvedValue(vp as never)
+      vi.mocked(venueProductRepo.findVenueProductById).mockResolvedValueOnce(vp)
+      vi.mocked(venueProductRepo.countActiveVenueOrdersForProduct).mockResolvedValueOnce(1)
+
+      await expect(
+        venueProductService.removeVenueProduct(
+          1,
+          { userId: 100, role: UserRole.PARTNER },
+          fakeReq,
+        ),
+      ).rejects.toThrow(BadRequestError)
+      expect(venueProductRepo.deleteVenueProduct).not.toHaveBeenCalled()
+
+      vi.mocked(venueProductRepo.findVenueProductById).mockResolvedValueOnce(vp)
+      vi.mocked(venueProductRepo.countActiveVenueOrdersForProduct).mockResolvedValueOnce(0)
+      vi.mocked(venueProductRepo.deleteVenueProduct).mockResolvedValueOnce(vp as never)
 
       const result = await venueProductService.removeVenueProduct(
         1,
@@ -410,6 +423,37 @@ describe('venue-product.service', () => {
 
       expect(venueProductRepo.deleteVenueProduct).toHaveBeenCalledWith(1)
       expect(result).toEqual({ message: 'Gỡ sản phẩm khỏi cụm sân thành công' })
+    })
+
+    it('updateVenueProduct cập nhật thành công và kiểm tra ràng buộc loại sản phẩm', async () => {
+      const existing = makeVenueProduct({
+        venueStockQty: 10,
+        rentalStockQty: 2,
+        rentalPricePerSlot: 50_000n,
+      })
+      const updated = makeVenueProduct({ venueStockQty: 25 })
+
+      vi.mocked(venueProductRepo.findVenueProductById).mockResolvedValueOnce(null)
+      await expect(
+        venueProductService.updateVenueProduct(
+          404,
+          { venueStockQty: 25 },
+          { userId: 100, role: UserRole.PARTNER },
+          fakeReq,
+        ),
+      ).rejects.toThrow(NotFoundError)
+
+      vi.mocked(venueProductRepo.findVenueProductById).mockResolvedValueOnce(existing)
+      vi.mocked(venueProductRepo.updateVenueProduct).mockResolvedValueOnce(updated)
+
+      const res = await venueProductService.updateVenueProduct(
+        1,
+        { venueStockQty: 25 },
+        { userId: 100, role: UserRole.PARTNER },
+        fakeReq,
+      )
+      expect(venueProductRepo.updateVenueProduct).toHaveBeenCalledWith(1, { venueStockQty: 25 })
+      expect(res).toEqual(updated)
     })
   })
 

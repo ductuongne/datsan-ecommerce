@@ -250,6 +250,16 @@ export async function removeVenueProduct(
     throw new ForbiddenError('Bạn không có quyền xóa sản phẩm tại cụm sân này')
   }
 
+  const activeOrderCount = await venueProductRepo.countActiveVenueOrdersForProduct(
+    existing.venueId,
+    existing.productId,
+  )
+  if (activeOrderCount > 0) {
+    throw new BadRequestError(
+      'Không thể gỡ sản phẩm khi vẫn còn đơn hàng nhận tại sân chưa hoàn tất',
+    )
+  }
+
   await venueProductRepo.deleteVenueProduct(id)
   return { message: 'Gỡ sản phẩm khỏi cụm sân thành công' }
 }
