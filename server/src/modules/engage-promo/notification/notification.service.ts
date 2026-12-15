@@ -56,7 +56,7 @@ export async function sendAbandonedCartNotification(params: {
   fullName: string
   itemCount: number
 }): Promise<void> {
-  const checkoutUrl = `${envConfig.CLIENT_URL.replace(/\/$/, '')}/cart`
+  const checkoutUrl = `${envConfig.CLIENT_URL.replace(/\/$/, '')}/shop/cart`
 
   await sendAbandonedCartReminderEmail(
     params.email,

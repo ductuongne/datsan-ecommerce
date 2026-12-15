@@ -129,7 +129,7 @@ describe('notification.service', () => {
         'player@example.com',
         'Nguyễn Văn A',
         3,
-        'https://datsan.vn/cart',
+        'https://datsan.vn/shop/cart',
       )
       expect(toMock).toHaveBeenCalledWith('user:15')
       expect(emitMock).toHaveBeenCalledWith(
