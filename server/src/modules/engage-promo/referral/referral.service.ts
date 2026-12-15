@@ -1,5 +1,11 @@
 import { randomBytes } from 'node:crypto'
-import { Prisma, ReferralStatus } from '@/generated/prisma/client'
+import {
+  DiscountType,
+  Prisma,
+  ReferralStatus,
+  VoucherAppliesTo,
+  VoucherCategory,
+} from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { envConfig } from '@/config/env.config'
 import { NotFoundError, isUniqueConstraintPrismaError } from '@/common/errors'
@@ -167,10 +173,16 @@ export async function processReferralRewardOnFirstPayment(
         recordId: record.id,
         ownerUserId: record.referralLink.userId,
         voucherCode: generateRewardVoucherCode(),
+        voucherCategory: VoucherCategory.REFERRAL_REWARD,
+        appliesTo: VoucherAppliesTo.BOTH,
+        discountType: DiscountType.FIXED_AMOUNT,
         discountValue: REFERRAL_REWARD_AMOUNT,
         minOrderValue: REFERRAL_REWARD_MIN_ORDER,
+        totalUsageLimit: 1,
+        userUsageLimit: 1,
         startDate: now,
         endDate,
+        isActive: true,
       },
       client,
     )
@@ -183,7 +195,7 @@ export async function processReferralRewardOnFirstPayment(
 
   const rewardResult = tx ? await execute(tx) : await prisma.$transaction(execute)
 
-  if (rewardResult) {
+  if (rewardResult && !tx) {
     notifyUser(rewardResult.referrerUserId, {
       type: 'REFERRAL_REWARD_EARNED',
       title: 'Bạn nhận được voucher thưởng giới thiệu!',

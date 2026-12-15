@@ -123,10 +123,16 @@ export async function createRewardVoucherAndMarkRewarded(
     recordId: number
     ownerUserId: number
     voucherCode: string
+    voucherCategory: VoucherCategory
+    appliesTo: VoucherAppliesTo
+    discountType: DiscountType
     discountValue: bigint
     minOrderValue: bigint
+    totalUsageLimit: number
+    userUsageLimit: number
     startDate: Date
     endDate: Date
+    isActive: boolean
   },
   tx: Prisma.TransactionClient,
 ) {
@@ -134,16 +140,16 @@ export async function createRewardVoucherAndMarkRewarded(
     data: {
       ownerUserId: params.ownerUserId,
       code: params.voucherCode,
-      voucherCategory: VoucherCategory.REFERRAL_REWARD,
-      appliesTo: VoucherAppliesTo.BOTH,
-      discountType: DiscountType.FIXED_AMOUNT,
+      voucherCategory: params.voucherCategory,
+      appliesTo: params.appliesTo,
+      discountType: params.discountType,
       discountValue: params.discountValue,
       minOrderValue: params.minOrderValue,
-      totalUsageLimit: 1,
-      userUsageLimit: 1,
+      totalUsageLimit: params.totalUsageLimit,
+      userUsageLimit: params.userUsageLimit,
       startDate: params.startDate,
       endDate: params.endDate,
-      isActive: true,
+      isActive: params.isActive,
     },
   })
 

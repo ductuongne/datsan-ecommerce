@@ -332,7 +332,7 @@ describe('referral.service', () => {
       expect(result).toBeNull()
     })
 
-    it('cấp voucher thưởng 50.000đ cho người giới thiệu và bắn thông báo realtime khi thanh toán đầu tiên thành công', async () => {
+    it('cấp voucher thưởng 50.000đ khi truyền tx từ ngoài mà không bắn thông báo trước khi commit', async () => {
       const voucher = makeRewardVoucher()
       vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
       vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(1)
@@ -345,13 +345,32 @@ describe('referral.service', () => {
           recordId: 100,
           ownerUserId: 10,
           voucherCode: expect.stringMatching(/^REWARD-[A-F0-9]{8}$/),
+          voucherCategory: VoucherCategory.REFERRAL_REWARD,
+          appliesTo: VoucherAppliesTo.BOTH,
+          discountType: DiscountType.FIXED_AMOUNT,
           discountValue: 50_000n,
           minOrderValue: 150_000n,
+          totalUsageLimit: 1,
+          userUsageLimit: 1,
           startDate: expect.any(Date),
           endDate: expect.any(Date),
+          isActive: true,
         }),
         fakeTx,
       )
+      expect(notifyUser).not.toHaveBeenCalled()
+      expect(result).toEqual(voucher)
+    })
+
+    it('tự mở prisma.$transaction và bắn thông báo realtime sau khi commit khi không truyền tx', async () => {
+      const voucher = makeRewardVoucher()
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
+      vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(1)
+      vi.mocked(referralRepo.createRewardVoucherAndMarkRewarded).mockResolvedValue(voucher)
+
+      const result = await referralService.processReferralRewardOnFirstPayment(25)
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1)
       expect(notifyUser).toHaveBeenCalledWith(
         10,
         expect.objectContaining({
