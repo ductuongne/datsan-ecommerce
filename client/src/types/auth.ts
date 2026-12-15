@@ -94,3 +94,25 @@ export interface CreateAddressRequest {
 }
 
 export type UpdateAddressRequest = Partial<CreateAddressRequest>
+
+export interface AdminUserItem extends UserProfile {
+  failedLoginCount: number
+  lockedUntil: string | null
+}
+
+export interface ListUsersQuery {
+  page?: number
+  limit?: number
+  role?: UserRole
+  status?: UserStatus
+  q?: string
+}
+
+export interface UpdateUserRoleRequest {
+  role: UserRole
+}
+
+export interface UpdateUserStatusRequest {
+  status: UserStatus
+  reason?: string
+}
