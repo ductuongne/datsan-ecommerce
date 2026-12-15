@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma, UserRole, UserStatus } from '@/generated/prisma/client'
-import { BadRequestError, NotFoundError } from '@/common/errors'
+import type { Request } from 'express'
+import {
+  Prisma,
+  SecurityActionType,
+  SeverityLevel,
+  UserRole,
+  UserStatus,
+} from '@/generated/prisma/client'
+import { BadRequestError, ForbiddenError, NotFoundError } from '@/common/errors'
 import { prisma } from '@/database/prisma'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as userRepo from './user.repo'
 import {
   MAX_USER_ADDRESSES,
@@ -9,15 +17,23 @@ import {
   deleteAddress,
   getMyAddresses,
   getMyProfile,
+  listUsers,
   parseStoredAddresses,
   setDefaultAddress,
+  unlockUser,
   updateAddress,
   updateMyProfile,
+  updateUserRole,
+  updateUserStatus,
 } from './user.service'
 import {
   createAddressSchema,
+  listUsersQuerySchema,
   updateAddressSchema,
   updateProfileSchema,
+  updateUserRoleSchema,
+  updateUserStatusSchema,
+  userIdParamSchema,
   type UpdateProfileInput,
   type UserAddress,
 } from './user.schema'
@@ -28,15 +44,37 @@ vi.mock('@/database/prisma', () => ({
   },
 }))
 
+vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
+  recordSecurityAuditLog: vi.fn(),
+}))
+
 vi.mock('./user.repo', () => ({
   findSafeUserById: vi.fn(),
   updateUserProfile: vi.fn(),
   findUserAddressesById: vi.fn(),
   lockAndGetUserAddresses: vi.fn(),
   updateUserAddresses: vi.fn(),
+  findUsersPaginated: vi.fn(),
+  findAdminUserById: vi.fn(),
+  updateUserRoleAndRevokeTokens: vi.fn(),
+  updateUserStatus: vi.fn(),
+  resetUserLockout: vi.fn(),
 }))
 
 const mockTx = {} as Prisma.TransactionClient
+const mockReq = {
+  headers: { 'user-agent': 'vitest' },
+  ip: '127.0.0.1',
+} as unknown as Request
+
+const makeAdminUser = (
+  overrides: Partial<userRepo.AdminUserItem> = {},
+): userRepo.AdminUserItem => ({
+  ...makeProfile(),
+  failedLoginCount: 0,
+  lockedUntil: null,
+  ...overrides,
+})
 
 const makeProfile = (
   overrides: Partial<userRepo.SafeUserProfile> = {},
@@ -378,5 +416,260 @@ describe('user.service - address book', () => {
     expect(afterDeleteLast).toEqual([])
 
     await expect(deleteAddress(1, 'missing-id')).rejects.toThrow(NotFoundError)
+  })
+})
+
+describe('user.schema - admin', () => {
+  it('listUsersQuerySchema applies defaults, coerces numbers, and normalizes blank q', () => {
+    const parsed = listUsersQuerySchema.parse({ page: '2', limit: '50', q: '   ' })
+    expect(parsed).toEqual({ page: 2, limit: 50, q: undefined })
+
+    const defaults = listUsersQuerySchema.parse({})
+    expect(defaults).toEqual({ page: 1, limit: 20 })
+
+    expect(listUsersQuerySchema.safeParse({ limit: 101 }).success).toBe(false)
+    expect(listUsersQuerySchema.safeParse({ role: 'SUPERADMIN' }).success).toBe(false)
+  })
+
+  it('userIdParamSchema, updateUserRoleSchema, updateUserStatusSchema validate strictly', () => {
+    expect(userIdParamSchema.parse({ id: '42' })).toEqual({ id: 42 })
+    expect(userIdParamSchema.safeParse({ id: '0' }).success).toBe(false)
+
+    expect(updateUserRoleSchema.safeParse({ role: UserRole.PARTNER }).success).toBe(true)
+    expect(
+      updateUserRoleSchema.safeParse({ role: UserRole.PARTNER, extra: 1 }).success,
+    ).toBe(false)
+
+    expect(
+      updateUserStatusSchema.safeParse({
+        status: UserStatus.BANNED,
+        reason: 'Spamming',
+      }).success,
+    ).toBe(true)
+    expect(
+      updateUserStatusSchema.safeParse({ status: 'DELETED' }).success,
+    ).toBe(false)
+  })
+})
+
+describe('user.service - admin user management', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('listUsers builds combined filter and pagination params', async () => {
+    const item = makeAdminUser({ id: 10, role: UserRole.PARTNER })
+    vi.mocked(userRepo.findUsersPaginated).mockResolvedValue({
+      items: [item],
+      totalItems: 1,
+    })
+
+    const result = await listUsers({
+      page: 2,
+      limit: 10,
+      role: UserRole.PARTNER,
+      status: UserStatus.ACTIVE,
+      q: 'nguyen',
+    })
+
+    expect(userRepo.findUsersPaginated).toHaveBeenCalledWith({
+      where: {
+        role: UserRole.PARTNER,
+        status: UserStatus.ACTIVE,
+        OR: [
+          { fullName: { contains: 'nguyen', mode: 'insensitive' } },
+          { email: { contains: 'nguyen', mode: 'insensitive' } },
+          { phoneNumber: { contains: 'nguyen', mode: 'insensitive' } },
+        ],
+      },
+      skip: 10,
+      take: 10,
+    })
+    expect(result).toEqual({
+      items: [item],
+      totalItems: 1,
+      page: 2,
+      limit: 10,
+    })
+  })
+
+  it('updateUserRole blocks self-role modification and logs ABAC_DENIED', async () => {
+    await expect(
+      updateUserRole(1, 1, { role: UserRole.USER }, mockReq),
+    ).rejects.toThrow(ForbiddenError)
+
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        severity: SeverityLevel.WARNING,
+        targetEntity: 'User',
+        targetId: 1,
+        userId: 1,
+      }),
+    )
+    expect(userRepo.updateUserRoleAndRevokeTokens).not.toHaveBeenCalled()
+  })
+
+  it('updateUserRole throws NotFoundError when target user does not exist', async () => {
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(null)
+
+    await expect(
+      updateUserRole(1, 999, { role: UserRole.PARTNER }, mockReq),
+    ).rejects.toThrow(NotFoundError)
+  })
+
+  it('updateUserRole revokes tokens and logs ACCOUNT_LOCKED when role changes', async () => {
+    const target = makeAdminUser({ id: 2, role: UserRole.USER })
+    const updated = makeAdminUser({ id: 2, role: UserRole.PARTNER })
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(target)
+    vi.mocked(userRepo.updateUserRoleAndRevokeTokens).mockResolvedValue(updated)
+
+    const result = await updateUserRole(
+      1,
+      2,
+      { role: UserRole.PARTNER },
+      mockReq,
+    )
+
+    expect(result).toEqual(updated)
+    expect(userRepo.updateUserRoleAndRevokeTokens).toHaveBeenCalledWith(
+      2,
+      UserRole.PARTNER,
+    )
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ACCOUNT_LOCKED,
+        severity: SeverityLevel.WARNING,
+        targetEntity: 'User',
+        targetId: 2,
+        details: expect.stringContaining('[ADMIN_UPDATE_ROLE]'),
+      }),
+    )
+  })
+
+  it('updateUserRole is idempotent when role is unchanged', async () => {
+    const target = makeAdminUser({ id: 2, role: UserRole.PARTNER })
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(target)
+
+    const result = await updateUserRole(
+      1,
+      2,
+      { role: UserRole.PARTNER },
+      mockReq,
+    )
+
+    expect(result).toEqual(target)
+    expect(userRepo.updateUserRoleAndRevokeTokens).not.toHaveBeenCalled()
+    expect(recordSecurityAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('updateUserStatus blocks self-ban and logs ABAC_DENIED', async () => {
+    await expect(
+      updateUserStatus(1, 1, { status: UserStatus.BANNED }, mockReq),
+    ).rejects.toThrow(ForbiddenError)
+
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        severity: SeverityLevel.WARNING,
+      }),
+    )
+    expect(userRepo.updateUserStatus).not.toHaveBeenCalled()
+  })
+
+  it('updateUserStatus bans user with token revocation and CRITICAL audit log', async () => {
+    const target = makeAdminUser({ id: 2, status: UserStatus.ACTIVE })
+    const banned = makeAdminUser({ id: 2, status: UserStatus.BANNED })
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(target)
+    vi.mocked(userRepo.updateUserStatus).mockResolvedValue(banned)
+
+    const result = await updateUserStatus(
+      1,
+      2,
+      { status: UserStatus.BANNED, reason: 'Fraud' },
+      mockReq,
+    )
+
+    expect(result).toEqual(banned)
+    expect(userRepo.updateUserStatus).toHaveBeenCalledWith(
+      2,
+      UserStatus.BANNED,
+      true,
+    )
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ACCOUNT_LOCKED,
+        severity: SeverityLevel.CRITICAL,
+        details: expect.stringContaining('[ADMIN_BAN_USER]'),
+      }),
+    )
+  })
+
+  it('updateUserStatus reactivates user without revoking tokens and is idempotent', async () => {
+    const target = makeAdminUser({ id: 2, status: UserStatus.BANNED })
+    const active = makeAdminUser({ id: 2, status: UserStatus.ACTIVE })
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(target)
+    vi.mocked(userRepo.updateUserStatus).mockResolvedValue(active)
+
+    const result = await updateUserStatus(
+      1,
+      2,
+      { status: UserStatus.ACTIVE },
+      mockReq,
+    )
+    expect(result).toEqual(active)
+    expect(userRepo.updateUserStatus).toHaveBeenCalledWith(
+      2,
+      UserStatus.ACTIVE,
+      false,
+    )
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ACCOUNT_LOCKED,
+        severity: SeverityLevel.INFO,
+        details: expect.stringContaining('[ADMIN_UNBAN_USER]'),
+      }),
+    )
+
+    vi.clearAllMocks()
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(active)
+    const idempotent = await updateUserStatus(
+      1,
+      2,
+      { status: UserStatus.ACTIVE },
+      mockReq,
+    )
+    expect(idempotent).toEqual(active)
+    expect(userRepo.updateUserStatus).not.toHaveBeenCalled()
+    expect(recordSecurityAuditLog).not.toHaveBeenCalled()
+  })
+
+  it('unlockUser resets lockout counters and logs INFO audit event', async () => {
+    const locked = makeAdminUser({
+      id: 2,
+      failedLoginCount: 5,
+      lockedUntil: new Date('2026-12-15T20:00:00.000Z'),
+    })
+    const unlocked = makeAdminUser({
+      id: 2,
+      failedLoginCount: 0,
+      lockedUntil: null,
+    })
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(locked)
+    vi.mocked(userRepo.resetUserLockout).mockResolvedValue(unlocked)
+
+    const result = await unlockUser(1, 2, mockReq)
+    expect(result).toEqual(unlocked)
+    expect(userRepo.resetUserLockout).toHaveBeenCalledWith(2)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ACCOUNT_LOCKED,
+        severity: SeverityLevel.INFO,
+        details: expect.stringContaining('[ADMIN_UNLOCK_USER]'),
+      }),
+    )
+
+    vi.mocked(userRepo.findAdminUserById).mockResolvedValue(null)
+    await expect(unlockUser(1, 999, mockReq)).rejects.toThrow(NotFoundError)
   })
 })
