@@ -97,6 +97,13 @@ export const createOrderBodySchema = z
     }
 
     if (data.fulfillmentType === FulfillmentType.DELIVERY) {
+      if (data.channel === OrderChannel.VENUE_PAGE) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['channel'],
+          message: 'Kênh đặt tại sân (VENUE_PAGE) không hỗ trợ giao tận nhà (DELIVERY)',
+        })
+      }
       if (data.venueId) {
         ctx.addIssue({
           code: 'custom',
@@ -154,6 +161,7 @@ export const listOrdersQuerySchema = z.object({
     .max(PAGINATION_DEFAULT.MAX_LIMIT)
     .default(PAGINATION_DEFAULT.LIMIT),
   scope: z.enum(['my', 'shop', 'all']).optional().default('my'),
+  shopId: z.coerce.number().int().positive().optional(),
   status: z.enum(OrderStatus).optional(),
   paymentStatus: z.enum(PaymentStatus).optional(),
   channel: z.enum(OrderChannel).optional(),

@@ -42,6 +42,7 @@ export async function create(req: Request, res: Response) {
   const data = await orderService.createOrder(
     req.user.userId,
     req.body as CreateOrderBodyInput,
+    req,
   )
   return sendSuccess(res, data, 201)
 }

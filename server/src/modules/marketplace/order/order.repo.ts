@@ -235,3 +235,25 @@ export async function updateOrderStatus(
     include: orderDetailInclude,
   })
 }
+
+export async function claimOrderStatusTransition(
+  id: number,
+  expectedStatuses: OrderStatus[],
+  nextStatus: OrderStatus,
+  cancelReason: string | null | undefined,
+  tx: Prisma.TransactionClient,
+  requireUnpaid = false,
+): Promise<number> {
+  const result = await tx.order.updateMany({
+    where: {
+      id,
+      status: { in: expectedStatuses },
+      ...(requireUnpaid ? { paymentStatus: { not: PaymentStatus.PAID } } : {}),
+    },
+    data: {
+      status: nextStatus,
+      ...(cancelReason !== undefined ? { cancelReason } : {}),
+    },
+  })
+  return result.count
+}

@@ -17,7 +17,7 @@ import {
   UserRole,
   VenueStatus,
 } from '@/generated/prisma/client'
-import { BadRequestError, ForbiddenError } from '@/common/errors'
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '@/common/errors'
 
 vi.mock('@/config/env.config', () => ({
   envConfig: {
@@ -288,6 +288,7 @@ describe('order.service', () => {
           code: 'SALE20K',
           target: { orderId: created.id },
         }),
+        undefined,
       )
       expect(removeItemsFromUserCartInTx).toHaveBeenCalledWith(fakeTx, 50, [
         { productId: 100, venueId: null, type: OrderItemType.SALE },
@@ -465,6 +466,62 @@ describe('order.service', () => {
         fakeTx,
       )
     })
+
+    it('sắp xếp các dòng sản phẩm theo thứ tự cố định trước khi trừ kho để tránh AB-BA deadlock', async () => {
+      vi.mocked(decrementOnlineStockInTx).mockClear()
+      vi.mocked(orderRepo.findShopById).mockResolvedValue({
+        id: 5,
+        ownerId: 10,
+        name: 'Shop A',
+        commissionRate: new Prisma.Decimal('10.00'),
+        allowDelivery: true,
+        status: ShopStatus.ACTIVE,
+      })
+      vi.mocked(orderRepo.findProductsByIds).mockResolvedValue([
+        {
+          id: 200,
+          shopId: 5,
+          name: 'Sản phẩm 200',
+          businessType: ProductBusinessType.SALE_ONLY,
+          salePrice: 50_000n,
+          onlineStockQty: 10,
+          isSellOnline: true,
+          status: ProductStatus.ACTIVE,
+        },
+        {
+          id: 100,
+          shopId: 5,
+          name: 'Sản phẩm 100',
+          businessType: ProductBusinessType.SALE_ONLY,
+          salePrice: 100_000n,
+          onlineStockQty: 10,
+          isSellOnline: true,
+          status: ProductStatus.ACTIVE,
+        },
+      ])
+      vi.mocked(orderRepo.createOrderWithItems).mockResolvedValue(makeOrder())
+
+      await orderService.createOrder(50, {
+        shopId: 5,
+        channel: OrderChannel.MARKETPLACE,
+        fulfillmentType: FulfillmentType.DELIVERY,
+        items: [
+          { productId: 200, itemType: OrderItemType.SALE, quantity: 1, rentalSlots: 1 },
+          { productId: 100, itemType: OrderItemType.SALE, quantity: 3, rentalSlots: 1 },
+        ],
+        deliveryInfo: {
+          receiverName: 'Khách A',
+          phoneNumber: '0909111222',
+          province: 'TP. Hồ Chí Minh',
+          district: 'Quận 7',
+          fullAddress: '123 Nguyễn Thị Thập',
+        },
+        clearFromCart: false,
+      })
+
+      expect(decrementOnlineStockInTx).toHaveBeenNthCalledWith(1, fakeTx, 100, 3)
+      expect(decrementOnlineStockInTx).toHaveBeenNthCalledWith(2, fakeTx, 200, 1)
+    })
   })
 
   describe('cancelOrderByCustomer & updateOrderStatus', () => {
@@ -490,8 +547,10 @@ describe('order.service', () => {
         voucherCode: 'SALE20K',
       })
       const cancelled = makeOrder({ status: OrderStatus.CANCELLED })
-      vi.mocked(orderRepo.findOrderById).mockResolvedValue(order)
-      vi.mocked(orderRepo.updateOrderStatus).mockResolvedValue(cancelled)
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(order)
+        .mockResolvedValueOnce(cancelled)
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
 
       await orderService.cancelOrderByCustomer(
         1,
@@ -500,6 +559,14 @@ describe('order.service', () => {
         fakeReq,
       )
 
+      expect(orderRepo.claimOrderStatusTransition).toHaveBeenCalledWith(
+        1,
+        [order.status],
+        OrderStatus.CANCELLED,
+        'Đặt nhầm sản phẩm',
+        fakeTx,
+        true,
+      )
       expect(incrementOnlineStockInTx).toHaveBeenCalledWith(fakeTx, 100, 2)
       expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { orderId: 1 })
     })
@@ -537,20 +604,102 @@ describe('order.service', () => {
           },
         ],
       })
-      vi.mocked(orderRepo.findOrderById).mockResolvedValue(pickupOrder)
-      vi.mocked(orderRepo.updateOrderStatus).mockResolvedValue({
-        ...pickupOrder,
-        status: OrderStatus.CANCELLED,
-      })
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(pickupOrder)
+        .mockResolvedValueOnce({
+          ...pickupOrder,
+          status: OrderStatus.CANCELLED,
+        })
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
 
       await orderService.updateOrderStatus(2, { status: OrderStatus.CANCELLED })
 
+      expect(orderRepo.claimOrderStatusTransition).toHaveBeenCalledWith(
+        2,
+        [OrderStatus.CONFIRMED],
+        OrderStatus.CANCELLED,
+        'Cửa hàng/Quản trị viên hủy đơn',
+        fakeTx,
+      )
       expect(incrementVenueSaleStockInTx).toHaveBeenCalledWith(fakeTx, 20, 100, 3)
       expect(incrementRentalStockInTx).toHaveBeenCalledWith(fakeTx, 20, 200, 1)
       expect(notifyUser).toHaveBeenCalledWith(
         50,
         expect.objectContaining({ type: 'ORDER_STATUS_UPDATED' }),
       )
+    })
+
+    it('ném ConflictError và không hoàn kho trùng khi hủy đồng thời (claimOrderStatusTransition = 0)', async () => {
+      vi.mocked(incrementOnlineStockInTx).mockClear()
+      vi.mocked(releaseVoucherInTx).mockClear()
+
+      const order = makeOrder({
+        id: 9,
+        userId: 50,
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.PENDING,
+        voucherCode: 'SALE20K',
+      })
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(order)
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(0)
+
+      await expect(
+        orderService.cancelOrderByCustomer(
+          9,
+          { userId: 50, role: UserRole.USER },
+          { cancelReason: 'Hủy đồng thời' },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ConflictError)
+
+      expect(incrementOnlineStockInTx).not.toHaveBeenCalled()
+      expect(releaseVoucherInTx).not.toHaveBeenCalled()
+    })
+
+    it('chặn người lạ hủy đơn và ghi SecurityAuditLog ABAC_DENIED ngoài transaction', async () => {
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockClear()
+      vi.mocked(recordSecurityAuditLog).mockClear()
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({ id: 10, userId: 50 }),
+      )
+
+      await expect(
+        orderService.cancelOrderByCustomer(
+          10,
+          { userId: 99, role: UserRole.USER },
+          { cancelReason: 'Hủy hộ' },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      expect(orderRepo.claimOrderStatusTransition).not.toHaveBeenCalled()
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Order',
+          targetId: 10,
+          severity: SeverityLevel.WARNING,
+          userId: 99,
+        }),
+      )
+    })
+
+    it('bỏ qua thông báo khi cập nhật trạng thái trùng với trạng thái hiện tại (no-op)', async () => {
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockClear()
+      vi.mocked(notifyUser).mockClear()
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({ id: 11, status: OrderStatus.CONFIRMED }),
+      )
+
+      const result = await orderService.updateOrderStatus(11, {
+        status: OrderStatus.CONFIRMED,
+      })
+
+      expect(orderRepo.claimOrderStatusTransition).not.toHaveBeenCalled()
+      expect(notifyUser).not.toHaveBeenCalled()
+      expect(result.status).toBe(OrderStatus.CONFIRMED)
     })
 
     it('chặn chuyển đơn PICKUP_AT_VENUE sang trạng thái SHIPPING và chặn chuyển sai state machine', async () => {
@@ -570,6 +719,179 @@ describe('order.service', () => {
       await expect(
         orderService.updateOrderStatus(1, { status: OrderStatus.CANCELLED }),
       ).rejects.toThrow(BadRequestError)
+    })
+
+    it('listOrders phân quyền scope my / shop / all và cho ADMIN lọc shopId khi scope=shop', async () => {
+      vi.mocked(orderRepo.findOrders).mockResolvedValue({ totalItems: 1, items: [makeOrder()] })
+
+      await expect(
+        orderService.listOrders(
+          { page: 1, limit: 10, scope: 'all' },
+          { userId: 50, role: UserRole.USER },
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      await orderService.listOrders(
+        { page: 1, limit: 10, scope: 'all', shopId: 12 },
+        { userId: 1, role: UserRole.ADMIN },
+      )
+      expect(orderRepo.findOrders).toHaveBeenLastCalledWith(
+        expect.objectContaining({ shopId: 12 }),
+        0,
+        10,
+      )
+
+      await orderService.listOrders(
+        { page: 1, limit: 10, scope: 'shop', shopId: 9 },
+        { userId: 1, role: UserRole.ADMIN },
+      )
+      expect(orderRepo.findOrders).toHaveBeenLastCalledWith(
+        expect.objectContaining({ shopId: 9 }),
+        0,
+        10,
+      )
+
+      vi.mocked(orderRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+      const emptyPartner = await orderService.listOrders(
+        { page: 1, limit: 10, scope: 'shop' },
+        { userId: 20, role: UserRole.PARTNER },
+      )
+      expect(emptyPartner).toEqual({
+        items: [],
+        pagination: { page: 1, limit: 10, totalItems: 0 },
+      })
+
+      await orderService.listOrders(
+        { page: 1, limit: 10, scope: 'my' },
+        { userId: 50, role: UserRole.USER },
+      )
+      expect(orderRepo.findOrders).toHaveBeenLastCalledWith(
+        expect.objectContaining({ userId: 50 }),
+        0,
+        10,
+      )
+    })
+
+    it('createOrder ghi SecurityAuditLog ABAC_DENIED khi gắn bookingId của người khác và getOrderById ném NotFoundError khi thiếu', async () => {
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(null)
+      await expect(
+        orderService.getOrderById(404, { userId: 50, role: UserRole.USER }, fakeReq),
+      ).rejects.toThrow(NotFoundError)
+
+      vi.mocked(orderRepo.findShopById).mockResolvedValueOnce({
+        id: 5,
+        ownerId: 10,
+        name: 'Shop Sân',
+        commissionRate: new Prisma.Decimal('10.00'),
+        allowDelivery: false,
+        status: ShopStatus.ACTIVE,
+      })
+      vi.mocked(orderRepo.findVenueById).mockResolvedValueOnce({
+        id: 20,
+        ownerId: 10,
+        name: 'Sân Phú Mỹ',
+        status: VenueStatus.ACTIVE,
+      })
+      vi.mocked(orderRepo.findBookingForOrder).mockResolvedValueOnce({
+        id: 77,
+        userId: 999,
+        status: BookingStatus.CONFIRMED,
+        startTime: new Date('1970-01-01T18:00:00.000Z'),
+        endTime: new Date('1970-01-01T20:00:00.000Z'),
+        court: { venueId: 20 },
+      })
+
+      await expect(
+        orderService.createOrder(
+          50,
+          {
+            shopId: 5,
+            venueId: 20,
+            bookingId: 77,
+            channel: OrderChannel.VENUE_PAGE,
+            fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+            items: [{ productId: 200, itemType: OrderItemType.RENTAL, quantity: 1, rentalSlots: 1 }],
+            clearFromCart: false,
+          },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Booking',
+          targetId: 77,
+          userId: 50,
+        }),
+      )
+    })
+
+    it('ném ConflictError nếu mức giảm giá từ applyVoucherInTx bị thay đổi so với bước preview khi checkout', async () => {
+      vi.mocked(orderRepo.findShopById).mockResolvedValueOnce({
+        id: 5,
+        ownerId: 10,
+        name: 'Shop A',
+        commissionRate: new Prisma.Decimal('10.00'),
+        allowDelivery: true,
+        status: ShopStatus.ACTIVE,
+      })
+      vi.mocked(orderRepo.findProductsByIds).mockResolvedValueOnce([
+        {
+          id: 100,
+          shopId: 5,
+          name: 'Giày Yonex',
+          businessType: ProductBusinessType.SALE_ONLY,
+          salePrice: 100_000n,
+          onlineStockQty: 10,
+          isSellOnline: true,
+          status: ProductStatus.ACTIVE,
+        },
+      ])
+      vi.mocked(evaluateVoucherForUser).mockResolvedValueOnce({
+        voucherId: 3,
+        code: 'SALE20K',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 20_000n,
+        discountAmount: 20_000n,
+        finalAmount: 80_000n,
+        voucher: {} as never,
+      })
+      vi.mocked(orderRepo.createOrderWithItems).mockResolvedValueOnce(makeOrder())
+      vi.mocked(applyVoucherInTx).mockResolvedValueOnce({
+        voucherId: 3,
+        code: 'SALE20K',
+        discountAmount: 10_000n,
+        finalAmount: 90_000n,
+        redemption: {} as never,
+      })
+
+      await expect(
+        orderService.createOrder(
+          50,
+          {
+            shopId: 5,
+            channel: OrderChannel.MARKETPLACE,
+            fulfillmentType: FulfillmentType.DELIVERY,
+            items: [{ productId: 100, itemType: OrderItemType.SALE, quantity: 1, rentalSlots: 1 }],
+            voucherCode: 'SALE20K',
+            deliveryInfo: {
+              receiverName: 'Khách A',
+              phoneNumber: '0909111222',
+              province: 'TP. Hồ Chí Minh',
+              district: 'Quận 7',
+              fullAddress: '123 Nguyễn Thị Thập',
+            },
+            clearFromCart: false,
+          },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ConflictError)
+      expect(evaluateVoucherForUser).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'SALE20K' }),
+        fakeTx,
+        fakeReq,
+      )
     })
   })
 })
