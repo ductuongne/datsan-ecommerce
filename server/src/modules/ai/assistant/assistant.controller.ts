@@ -11,7 +11,7 @@ export async function getSession(req: Request, res: Response) {
   if (!req.user) {
     throw new UnauthorizedError()
   }
-  const data = await assistantService.getActiveAiSession(req.user.userId)
+  const data = await assistantService.getActiveAiSession(req.user.userId, req)
   return sendSuccess(res, data)
 }
 
@@ -22,6 +22,7 @@ export async function ask(req: Request, res: Response) {
   const data = await assistantService.askAssistant(
     req.user.userId,
     req.body as AskAssistantBodyInput,
+    req,
   )
   return sendSuccess(res, data, 201)
 }

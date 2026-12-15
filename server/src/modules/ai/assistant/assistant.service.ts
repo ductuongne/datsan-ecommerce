@@ -1,3 +1,4 @@
+import type { Request } from 'express'
 import {
   DiscountType,
   Prisma,
@@ -160,12 +161,16 @@ function extractProductKeyword(rawText: string): string | undefined {
   return undefined
 }
 
-export async function getActiveAiSession(userId: number) {
-  return getOrCreateAiAssistantChat(userId)
+export async function getActiveAiSession(userId: number, req?: Request) {
+  return getOrCreateAiAssistantChat(userId, undefined, req)
 }
 
-export async function askAssistant(userId: number, input: AskAssistantBodyInput) {
-  const chat = await getOrCreateAiAssistantChat(userId, input.chatId)
+export async function askAssistant(
+  userId: number,
+  input: AskAssistantBodyInput,
+  req?: Request,
+) {
+  const chat = await getOrCreateAiAssistantChat(userId, input.chatId, req)
 
   const userMessage = await appendChatMessageAndEmit({
     chatId: chat.id,

@@ -67,6 +67,8 @@ describe('assistant.service', () => {
       expect(assistantService.detectSportType('Mua vợt cầu lông')).toBe(SportType.BADMINTON)
       expect(assistantService.detectSportType('Sân pickleball gần đây')).toBe(SportType.PICKLEBALL)
       expect(assistantService.detectSportType('Đặt sân quần vợt')).toBe(SportType.TENNIS)
+      expect(assistantService.detectSportType('Sân bóng rổ trong nhà')).toBe(SportType.BASKETBALL)
+      expect(assistantService.detectSportType('Thuê sân bóng chuyền')).toBe(SportType.VOLLEYBALL)
       expect(assistantService.detectSportType('Xin chào')).toBeUndefined()
     })
 
@@ -289,6 +291,32 @@ describe('assistant.service', () => {
         limit: 5,
       })
       expect(result).toEqual({ venues: [], products: [] })
+    })
+  })
+
+  describe('getActiveAiSession & các nhánh rỗng', () => {
+    it('getActiveAiSession gọi getOrCreateAiAssistantChat cho user đang đăng nhập', async () => {
+      const session = await assistantService.getActiveAiSession(50)
+
+      expect(getOrCreateAiAssistantChat).toHaveBeenCalledWith(50, undefined, undefined)
+      expect(session.id).toBe(99)
+    })
+
+    it('trả về thông báo gợi ý thay thế khi không tìm thấy sân, sản phẩm, voucher hoặc kèo phù hợp', async () => {
+      vi.mocked(assistantRepo.findRecommendedVenues).mockResolvedValue([])
+      vi.mocked(assistantRepo.findRecommendedProducts).mockResolvedValue([])
+      vi.mocked(assistantRepo.findActivePublicVouchers).mockResolvedValue([])
+      vi.mocked(assistantRepo.findOpenPublicMatches).mockResolvedValue([])
+
+      const venueEmpty = await assistantService.askAssistant(50, { message: 'Tìm sân bóng đá' })
+      const productEmpty = await assistantService.askAssistant(50, { message: 'Mua vợt' })
+      const voucherEmpty = await assistantService.askAssistant(50, { message: 'Mã giảm giá' })
+      const matchEmpty = await assistantService.askAssistant(50, { message: 'Tìm kèo tối nay' })
+
+      expect(venueEmpty.assistantMessage.content).toContain('Hiện chưa tìm thấy cụm sân phù hợp')
+      expect(productEmpty.assistantMessage.content).toContain('Mình chưa tìm thấy sản phẩm đúng với yêu cầu hiện tại')
+      expect(voucherEmpty.assistantMessage.content).toContain('Hiện tại chưa có mã khuyến mãi công khai nào đang mở')
+      expect(matchEmpty.assistantMessage.content).toContain('Hiện chưa có kèo ghép đội')
     })
   })
 })
