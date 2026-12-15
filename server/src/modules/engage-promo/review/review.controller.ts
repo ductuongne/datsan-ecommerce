@@ -42,6 +42,7 @@ export async function create(req: Request, res: Response) {
   const data = await reviewService.createReview(
     req.user.userId,
     req.body as CreateReviewBodyInput,
+    req,
   )
   return sendSuccess(res, data, 201)
 }

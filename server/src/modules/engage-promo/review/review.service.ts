@@ -13,6 +13,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  isUniqueConstraintPrismaError,
 } from '@/common/errors'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import {
@@ -44,6 +45,7 @@ async function recalculateTargetRatingInTx(
   tx: Prisma.TransactionClient,
   target: ReviewRatingTarget,
 ): Promise<{ averageRating: number; reviewCount: number }> {
+  await reviewRepo.lockRatingTarget(target, tx)
   const agg = await reviewRepo.aggregateVisibleRating(target, tx)
   const reviewCount = agg._count._all
   const averageRating =
@@ -158,7 +160,17 @@ export async function getReviewById(id: number, actor?: ReviewActor) {
   return review
 }
 
-export async function createReview(userId: number, input: CreateReviewBodyInput) {
+export async function createReview(
+  userId: number,
+  input: CreateReviewBodyInput,
+  req?: Request,
+) {
+  let abacDeniedInfo: {
+    targetEntity: 'Booking' | 'OrderItem'
+    targetId: number
+    details: string
+  } | null = null
+
   const createdResult = await prisma.$transaction(async (tx) => {
     // 1. Đánh giá cụm sân theo bookingId
     if (input.venueId !== undefined && input.bookingId !== undefined) {
@@ -167,7 +179,12 @@ export async function createReview(userId: number, input: CreateReviewBodyInput)
         throw new NotFoundError(`Lịch đặt sân #${input.bookingId} không tồn tại`)
       }
       if (booking.userId !== userId) {
-        throw new ForbiddenError('Bạn chỉ được đánh giá lịch đặt sân do chính mình đặt')
+        abacDeniedInfo = {
+          targetEntity: 'Booking',
+          targetId: input.bookingId,
+          details: `User #${userId} attempted to review Booking #${input.bookingId} owned by User #${booking.userId}`,
+        }
+        return null
       }
       if (booking.court.venueId !== input.venueId) {
         throw new BadRequestError('Lịch đặt sân không thuộc cụm sân bạn đang đánh giá')
@@ -183,20 +200,28 @@ export async function createReview(userId: number, input: CreateReviewBodyInput)
         throw new ConflictError('Bạn đã đánh giá cho lịch đặt sân này rồi')
       }
 
-      const review = await reviewRepo.createReview(
-        {
-          userId,
-          venueId: input.venueId,
-          productId: null,
-          bookingId: input.bookingId,
-          orderItemId: null,
-          rating: input.rating,
-          content: input.content,
-          courtName: booking.court.name,
-          mediaUrls: input.mediaUrls as Prisma.InputJsonValue,
-        },
-        tx,
-      )
+      let review
+      try {
+        review = await reviewRepo.createReview(
+          {
+            userId,
+            venueId: input.venueId,
+            productId: null,
+            bookingId: input.bookingId,
+            orderItemId: null,
+            rating: input.rating,
+            content: input.content,
+            courtName: booking.court.name,
+            mediaUrls: input.mediaUrls as Prisma.InputJsonValue,
+          },
+          tx,
+        )
+      } catch (error) {
+        if (isUniqueConstraintPrismaError(error)) {
+          throw new ConflictError('Bạn đã đánh giá cho lịch đặt sân này rồi')
+        }
+        throw error
+      }
 
       const ratingSummary = await recalculateTargetRatingInTx(tx, { venueId: input.venueId })
 
@@ -214,7 +239,12 @@ export async function createReview(userId: number, input: CreateReviewBodyInput)
         throw new NotFoundError(`Dòng đơn hàng #${input.orderItemId} không tồn tại`)
       }
       if (orderItem.order.userId !== userId) {
-        throw new ForbiddenError('Bạn chỉ được đánh giá sản phẩm từ đơn hàng của chính mình')
+        abacDeniedInfo = {
+          targetEntity: 'OrderItem',
+          targetId: input.orderItemId,
+          details: `User #${userId} attempted to review OrderItem #${input.orderItemId} owned by User #${orderItem.order.userId}`,
+        }
+        return null
       }
       if (orderItem.productId !== input.productId) {
         throw new BadRequestError('Dòng đơn hàng không khớp với sản phẩm bạn đang đánh giá')
@@ -230,20 +260,28 @@ export async function createReview(userId: number, input: CreateReviewBodyInput)
         throw new ConflictError('Bạn đã đánh giá sản phẩm này trong đơn hàng này rồi')
       }
 
-      const review = await reviewRepo.createReview(
-        {
-          userId,
-          venueId: null,
-          productId: input.productId,
-          bookingId: null,
-          orderItemId: input.orderItemId,
-          rating: input.rating,
-          content: input.content,
-          courtName: null,
-          mediaUrls: input.mediaUrls as Prisma.InputJsonValue,
-        },
-        tx,
-      )
+      let review
+      try {
+        review = await reviewRepo.createReview(
+          {
+            userId,
+            venueId: null,
+            productId: input.productId,
+            bookingId: null,
+            orderItemId: input.orderItemId,
+            rating: input.rating,
+            content: input.content,
+            courtName: null,
+            mediaUrls: input.mediaUrls as Prisma.InputJsonValue,
+          },
+          tx,
+        )
+      } catch (error) {
+        if (isUniqueConstraintPrismaError(error)) {
+          throw new ConflictError('Bạn đã đánh giá sản phẩm này trong đơn hàng này rồi')
+        }
+        throw error
+      }
 
       const ratingSummary = await recalculateTargetRatingInTx(tx, {
         productId: input.productId,
@@ -258,6 +296,34 @@ export async function createReview(userId: number, input: CreateReviewBodyInput)
 
     throw new BadRequestError('Dữ liệu đối tượng đánh giá không hợp lệ')
   })
+
+  if (!createdResult && abacDeniedInfo !== null) {
+    const denied: {
+      targetEntity: 'Booking' | 'OrderItem'
+      targetId: number
+      details: string
+    } = abacDeniedInfo
+    if (req) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: denied.targetEntity,
+        targetId: denied.targetId,
+        details: denied.details,
+        severity: SeverityLevel.WARNING,
+        userId,
+      })
+    }
+    throw new ForbiddenError(
+      denied.targetEntity === 'Booking'
+        ? 'Bạn chỉ được đánh giá lịch đặt sân do chính mình đặt'
+        : 'Bạn chỉ được đánh giá sản phẩm từ đơn hàng của chính mình',
+    )
+  }
+
+  if (!createdResult) {
+    throw new BadRequestError('Dữ liệu đối tượng đánh giá không hợp lệ')
+  }
 
   if (createdResult.notifyTarget.kind === 'venue') {
     notifyVenueOwner(createdResult.notifyTarget.id, {

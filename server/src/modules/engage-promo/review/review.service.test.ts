@@ -138,6 +138,22 @@ describe('review.service', () => {
         distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 2 },
       })
     })
+
+    it('getReviewById kiểm tra quyền xem đánh giá ẩn (chỉ chủ, chủ sân/shop hoặc ADMIN được xem)', async () => {
+      vi.mocked(reviewRepo.findReviewById).mockResolvedValueOnce(null)
+      await expect(reviewService.getReviewById(404)).rejects.toThrow(NotFoundError)
+
+      const hidden = makeReview({ id: 8, userId: 50, isHidden: true })
+      vi.mocked(reviewRepo.findReviewById).mockResolvedValueOnce(hidden)
+      await expect(
+        reviewService.getReviewById(8, { userId: 99, role: UserRole.USER }),
+      ).rejects.toThrow(NotFoundError)
+
+      vi.mocked(reviewRepo.findReviewById).mockResolvedValueOnce(hidden)
+      await expect(
+        reviewService.getReviewById(8, { userId: 20, role: UserRole.PARTNER }),
+      ).resolves.toEqual(hidden)
+    })
   })
 
   describe('createReview', () => {
@@ -182,6 +198,7 @@ describe('review.service', () => {
         }),
         fakeTx,
       )
+      expect(reviewRepo.lockRatingTarget).toHaveBeenCalledWith({ venueId: 10 }, fakeTx)
       expect(reviewRepo.updateVenueRatingSummary).toHaveBeenCalledWith(10, 4.75, 4, fakeTx)
       expect(notifyVenueOwner).toHaveBeenCalledWith(
         10,
@@ -199,14 +216,26 @@ describe('review.service', () => {
         court: { id: 3, name: 'Sân 5A', venueId: 10, venue: { id: 10, ownerId: 20, name: 'Sân A' } },
       })
       await expect(
-        reviewService.createReview(50, {
-          venueId: 10,
-          bookingId: 100,
-          rating: 5,
-          content: 'Nội dung đánh giá hợp lệ',
-          mediaUrls: [],
-        }),
+        reviewService.createReview(
+          50,
+          {
+            venueId: 10,
+            bookingId: 100,
+            rating: 5,
+            content: 'Nội dung đánh giá hợp lệ',
+            mediaUrls: [],
+          },
+          fakeReq,
+        ),
       ).rejects.toThrow(ForbiddenError)
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Booking',
+          targetId: 100,
+          userId: 50,
+        }),
+      )
 
       // Booking chưa check-in (mới CONFIRMED)
       vi.mocked(reviewRepo.findBookingForReview).mockResolvedValueOnce({
@@ -287,6 +316,7 @@ describe('review.service', () => {
         mediaUrls: [],
       })
 
+      expect(reviewRepo.lockRatingTarget).toHaveBeenCalledWith({ productId: 200 }, fakeTx)
       expect(reviewRepo.updateProductRatingSummary).toHaveBeenCalledWith(200, 5, 1, fakeTx)
       expect(notifyShopOwner).toHaveBeenCalledWith(
         7,
@@ -312,6 +342,40 @@ describe('review.service', () => {
           mediaUrls: [],
         }),
       ).rejects.toThrow(BadRequestError)
+    })
+
+    it('ném ConflictError khi lỗi unique constraint (P2002) xảy ra do đánh giá đồng thời cùng bookingId', async () => {
+      vi.mocked(reviewRepo.updateVenueRatingSummary).mockClear()
+      vi.mocked(reviewRepo.findBookingForReview).mockResolvedValueOnce({
+        id: 100,
+        userId: 50,
+        status: BookingStatus.COMPLETED,
+        court: {
+          id: 3,
+          name: 'Sân 5A',
+          venueId: 10,
+          venue: { id: 10, ownerId: 20, name: 'Sân Bóng Phú Mỹ' },
+        },
+      })
+      vi.mocked(reviewRepo.findReviewByBookingId).mockResolvedValueOnce(null)
+      vi.mocked(reviewRepo.createReview).mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      )
+
+      await expect(
+        reviewService.createReview(50, {
+          venueId: 10,
+          bookingId: 100,
+          rating: 5,
+          content: 'Sân đẹp, mặt cỏ êm và đèn sáng rõ!',
+          mediaUrls: [],
+        }),
+      ).rejects.toThrow(ConflictError)
+
+      expect(reviewRepo.updateVenueRatingSummary).not.toHaveBeenCalled()
     })
   })
 
@@ -400,6 +464,55 @@ describe('review.service', () => {
       await expect(
         reviewService.toggleReviewVisibility(404, { isHidden: true }, 1, fakeReq),
       ).rejects.toThrow(NotFoundError)
+    })
+
+    it('Admin hiện lại đánh giá sản phẩm (isHidden=false): tính lại rating Product và ghi log mức INFO', async () => {
+      const productReview = makeReview({
+        id: 6,
+        venueId: null,
+        productId: 200,
+        venue: null,
+        isHidden: true,
+        product: {
+          id: 200,
+          shopId: 7,
+          name: 'Bóng FIFA',
+          slug: 'bong-fifa',
+          shop: { id: 7, ownerId: 30, name: 'Shop A' },
+        },
+      })
+      const unhidden = makeReview({
+        ...productReview,
+        isHidden: false,
+      })
+      vi.mocked(reviewRepo.findReviewById).mockResolvedValue(productReview)
+      vi.mocked(reviewRepo.updateReviewVisibility).mockResolvedValue(unhidden)
+      vi.mocked(reviewRepo.aggregateVisibleRating).mockResolvedValue({
+        _avg: { rating: 4.5 },
+        _count: { _all: 2 },
+      })
+      vi.mocked(reviewRepo.updateProductRatingSummary).mockResolvedValue({
+        id: 200,
+        averageRating: new Prisma.Decimal('4.50'),
+        reviewCount: 2,
+      })
+
+      const result = await reviewService.toggleReviewVisibility(
+        6,
+        { isHidden: false },
+        1,
+        fakeReq,
+      )
+
+      expect(reviewRepo.updateProductRatingSummary).toHaveBeenCalledWith(200, 4.5, 2, fakeTx)
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.HIDE_REVIEW,
+          severity: SeverityLevel.INFO,
+          targetId: 6,
+        }),
+      )
+      expect(result.ratingSummary).toEqual({ averageRating: 4.5, reviewCount: 2 })
     })
   })
 })

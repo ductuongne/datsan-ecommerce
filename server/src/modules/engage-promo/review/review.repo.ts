@@ -163,6 +163,17 @@ export async function updateReviewVisibility(
   })
 }
 
+export async function lockRatingTarget(
+  target: ReviewRatingTarget,
+  tx: Prisma.TransactionClient,
+) {
+  if ('venueId' in target) {
+    await tx.$queryRaw`SELECT "id" FROM "Venue" WHERE "id" = ${target.venueId} FOR UPDATE`
+    return
+  }
+  await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${target.productId} FOR UPDATE`
+}
+
 export async function aggregateVisibleRating(
   target: ReviewRatingTarget,
   db: DbClient = prisma,
