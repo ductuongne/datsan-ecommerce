@@ -7,11 +7,6 @@ import { initWebSocket, closeWebSocket } from './common/websocket'
 import { startCartAbandonedCron } from './queues/cart-abandoned.queue'
 import { startFraudClickDetectorCron } from './queues/fraud-click-detector.queue'
 
-// Hỗ trợ serialize kiểu BigInt (id của SecurityAuditLog, Message, TrafficEventLog) khi trả JSON
-;(BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function () {
-  return this.toString()
-}
-
 async function bootstrap() {
   const app = createApp()
   const httpServer = createServer(app)
@@ -34,7 +29,12 @@ async function bootstrap() {
   })
 
   // Graceful Shutdown
+  let isShuttingDown = false
   const handleShutdown = async (signal: string) => {
+    if (isShuttingDown) {
+      return
+    }
+    isShuttingDown = true
     console.log(`\n🛑 Nhận tín hiệu ${signal}. Đang đóng server an toàn...`)
     for (const task of cronTasks) {
       task.stop()

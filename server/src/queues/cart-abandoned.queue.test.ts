@@ -147,16 +147,44 @@ describe('cart-abandoned.queue', () => {
         failedCount: 1,
       })
     })
+
+    it('trả về 0 giỏ khi không có giỏ hàng bỏ quên và vẫn giải phóng khóa Redis', async () => {
+      vi.mocked(setNxWithTtl).mockResolvedValue(true)
+      vi.mocked(findAbandonedCartsForReminder).mockResolvedValue([])
+
+      const result = await runCartAbandonedJob()
+
+      expect(result).toEqual({
+        skipped: false,
+        scannedCount: 0,
+        sentCount: 0,
+        failedCount: 0,
+      })
+      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:cart-abandoned')
+    })
+
+    it('vẫn giải phóng khóa Redis nếu findAbandonedCartsForReminder ném lỗi', async () => {
+      vi.mocked(setNxWithTtl).mockResolvedValue(true)
+      vi.mocked(findAbandonedCartsForReminder).mockRejectedValue(new Error('DB error'))
+
+      await expect(runCartAbandonedJob()).rejects.toThrow('DB error')
+      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:cart-abandoned')
+    })
   })
 
   describe('startCartAbandonedCron', () => {
-    it('đăng ký lịch cron mỗi 15 phút', () => {
+    it('đăng ký lịch cron mỗi 15 phút và chạy callback an toàn', async () => {
       const fakeTask = { stop: vi.fn() }
       scheduleMock.mockReturnValue(fakeTask)
+      vi.mocked(setNxWithTtl).mockResolvedValue(false)
 
       const task = startCartAbandonedCron()
+      const callback = scheduleMock.mock.calls[0]?.[1] as (() => void) | undefined
+      callback?.()
+      await Promise.resolve()
 
       expect(scheduleMock).toHaveBeenCalledWith('*/15 * * * *', expect.any(Function))
+      expect(setNxWithTtl).toHaveBeenCalled()
       expect(task).toBe(fakeTask)
     })
   })

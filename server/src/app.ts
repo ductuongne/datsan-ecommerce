@@ -1,4 +1,9 @@
 import express, { Express } from 'express'
+
+// Hỗ trợ serialize kiểu BigInt (salePrice, finalTotal, discountValue, Message.id...) khi trả JSON
+;(BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function () {
+  return this.toString()
+}
 import cors from 'cors'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'

@@ -98,16 +98,40 @@ describe('fraud-click-detector.queue', () => {
       })
       expect(deleteKeys).toHaveBeenCalledWith('cron:lock:fraud-click-detector')
     })
+
+    it('trả về flaggedEventCount=0 khi không phát hiện sự kiện nghi ngờ nào', async () => {
+      vi.mocked(setNxWithTtl).mockResolvedValue(true)
+      vi.mocked(scanAndFlagSuspiciousClicks).mockResolvedValue({
+        flaggedIpCount: 0,
+        flaggedEventCount: 0,
+        ips: [],
+      })
+
+      const result = await runFraudClickDetectorJob()
+
+      expect(result).toEqual({
+        skipped: false,
+        flaggedIpCount: 0,
+        flaggedEventCount: 0,
+        ips: [],
+      })
+      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:fraud-click-detector')
+    })
   })
 
   describe('startFraudClickDetectorCron', () => {
-    it('đăng ký lịch cron mỗi 5 phút', () => {
+    it('đăng ký lịch cron mỗi 5 phút và thực thi callback cron an toàn', async () => {
       const fakeTask = { stop: vi.fn() }
       scheduleMock.mockReturnValue(fakeTask)
+      vi.mocked(setNxWithTtl).mockResolvedValue(false)
 
       const task = startFraudClickDetectorCron()
+      const callback = scheduleMock.mock.calls[0]?.[1] as (() => void) | undefined
+      callback?.()
+      await Promise.resolve()
 
       expect(scheduleMock).toHaveBeenCalledWith('*/5 * * * *', expect.any(Function))
+      expect(setNxWithTtl).toHaveBeenCalled()
       expect(task).toBe(fakeTask)
     })
   })
