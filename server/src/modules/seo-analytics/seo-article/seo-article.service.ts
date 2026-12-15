@@ -217,9 +217,12 @@ export async function updateArticle(id: number, input: UpdateArticleBodyInput) {
     throw new NotFoundError('Bài viết không tồn tại')
   }
 
-  let nextSlug: string | undefined = input.slug
+  let nextSlug: string | undefined = input.slug?.trim()
   if (!nextSlug && input.title && input.title !== existing.title) {
     nextSlug = toSlug(input.title)
+  }
+  if (nextSlug !== undefined && !nextSlug) {
+    throw new BadRequestError('Không thể tạo slug hợp lệ từ tiêu đề bài viết')
   }
 
   if (nextSlug && nextSlug !== existing.slug) {

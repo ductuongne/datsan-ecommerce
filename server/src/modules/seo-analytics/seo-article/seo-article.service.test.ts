@@ -276,5 +276,58 @@ describe('seo-article.service', () => {
       const result = await seoArticleService.deleteArticle(1)
       expect(result).toEqual({ message: 'Xóa bài viết SEO thành công' })
     })
+
+    it('updateArticle cập nhật thành công: sanitize content, chuẩn hóa district, rebuild seoMetadata và chặn slug rỗng', async () => {
+      const existing = makeArticle({ id: 1, status: ArticleStatus.DRAFT, publishedAt: null })
+      const updated = makeArticle({
+        id: 1,
+        title: 'Bài mới',
+        slug: 'bai-moi',
+        status: ArticleStatus.PUBLISHED,
+      })
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValue(existing)
+      vi.mocked(seoArticleRepo.findArticleSlugOwner).mockResolvedValue(null)
+      vi.mocked(seoArticleRepo.updateArticle).mockResolvedValue(updated)
+
+      const result = await seoArticleService.updateArticle(1, {
+        title: 'Bài mới',
+        targetDistrict: '  Quận   1  ',
+        content: '<p>Nội dung chuẩn</p><script>bad()</script>',
+        status: ArticleStatus.PUBLISHED,
+      })
+
+      expect(seoArticleRepo.updateArticle).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          title: 'Bài mới',
+          slug: 'bai-moi',
+          targetDistrict: 'Quận 1',
+          content: '<p>Nội dung chuẩn</p>',
+          status: ArticleStatus.PUBLISHED,
+          publishedAt: expect.any(Date),
+        }),
+      )
+      expect(result).toEqual(updated)
+
+      await expect(
+        seoArticleService.updateArticle(1, { title: '!!!' }),
+      ).rejects.toThrow(BadRequestError)
+    })
+
+    it('getSitemapArticles trả về danh sách slug bài viết phục vụ sitemap', async () => {
+      const rows = [
+        {
+          slug: 'san-bong-q7',
+          targetDistrict: 'Quận 7',
+          sportType: SportType.FOOTBALL,
+          publishedAt: new Date('2026-12-01T00:00:00.000Z'),
+        },
+      ]
+      vi.mocked(seoArticleRepo.findPublishedSitemapEntries).mockResolvedValue(rows)
+
+      const result = await seoArticleService.getSitemapArticles()
+
+      expect(result).toEqual(rows)
+    })
   })
 })
