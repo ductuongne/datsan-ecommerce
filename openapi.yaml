@@ -13,6 +13,8 @@ tags:
     description: Identity authentication, session cookies, and password recovery endpoints
   - name: Users
     description: Authenticated user profile and address book management endpoints
+  - name: AuditLogs
+    description: Admin security audit log query endpoints
 
 paths:
   /api/v1/identity/auth/register:
@@ -267,6 +269,69 @@ paths:
           $ref: '#/components/responses/BadRequestError'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/audit-logs:
+    get:
+      tags:
+        - AuditLogs
+      summary: Query security audit logs (Admin only)
+      description: Returns paginated SecurityAuditLog entries sorted newest first, with optional filters for userId, actionType, severity, and date range (from/to).
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: userId
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: actionType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SecurityActionType'
+        - name: severity
+          in: query
+          schema:
+            $ref: '#/components/schemas/SeverityLevel'
+        - name: from
+          in: query
+          description: Start date/time (YYYY-MM-DD or ISO 8601)
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: End date/time (YYYY-MM-DD or ISO 8601)
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list of security audit logs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -1047,6 +1112,106 @@ paths:
           type: string
           minLength: 1
           maxLength: 300
+
+    SecurityActionType:
+      type: string
+      enum:
+        - LOGIN_SUCCESS
+        - LOGIN_FAILED
+        - ACCOUNT_LOCKED
+        - PASSWORD_CHANGED
+        - ABAC_DENIED
+        - WALLET_TOPUP
+        - WALLET_DEDUCT
+        - WALLET_REFUND
+        - APPROVE_VENUE
+        - SUSPEND_VENUE
+        - APPROVE_SHOP
+        - SUSPEND_SHOP
+        - UPDATE_COMMISSION
+        - HIDE_REVIEW
+
+    SeverityLevel:
+      type: string
+      enum:
+        - INFO
+        - WARNING
+        - CRITICAL
+
+    AuditLogActor:
+      type: object
+      required:
+        - id
+        - fullName
+        - email
+        - role
+      properties:
+        id:
+          type: integer
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    SecurityAuditLogItem:
+      type: object
+      required:
+        - id
+        - userId
+        - actionType
+        - ipAddress
+        - userAgent
+        - targetEntity
+        - targetId
+        - details
+        - severity
+        - createdAt
+        - user
+      properties:
+        id:
+          type: string
+          description: BigInt ID serialized as string
+        userId:
+          type: integer
+          nullable: true
+        actionType:
+          $ref: '#/components/schemas/SecurityActionType'
+        ipAddress:
+          type: string
+        userAgent:
+          type: string
+        targetEntity:
+          type: string
+        targetId:
+          type: integer
+          nullable: true
+        details:
+          type: string
+        severity:
+          $ref: '#/components/schemas/SeverityLevel'
+        createdAt:
+          type: string
+          format: date-time
+        user:
+          allOf:
+            - $ref: '#/components/schemas/AuditLogActor'
+          nullable: true
+
+    AuditLogListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityAuditLogItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
 
     RefreshData:
       type: object
