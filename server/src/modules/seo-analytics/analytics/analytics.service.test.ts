@@ -32,9 +32,14 @@ vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyAdmins: vi.fn(),
 }))
 
+vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
+  recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('./analytics.repo')
 
 import { incrWithTtl } from '@/database/redis'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
 import * as analyticsRepo from './analytics.repo'
 import * as analyticsService from './analytics.service'
@@ -46,17 +51,37 @@ const fakeReq = {
 
 describe('analytics.service', () => {
   describe('trackEvent', () => {
-    it('gắn cờ isSuspiciousClick=true khi số sự kiện trong 1 phút vượt ngưỡng 20 và chuẩn hóa searchDistrict', async () => {
-      vi.mocked(incrWithTtl).mockResolvedValue(21)
-      vi.mocked(analyticsRepo.createTrafficEventLog).mockResolvedValue({
-        id: 1n,
-        sessionId: 'sess-1234',
-        eventType: EventType.SEARCH_VENUE,
-        isSuspiciousClick: true,
-        createdAt: new Date('2026-12-14T10:00:00.000Z'),
-      })
+    it('gắn cờ isSuspiciousClick=true ngay từ mốc >= 20 sự kiện trong 1 phút và giữ false khi < 20', async () => {
+      vi.mocked(incrWithTtl).mockResolvedValueOnce(19).mockResolvedValueOnce(20)
+      vi.mocked(analyticsRepo.createTrafficEventLog)
+        .mockResolvedValueOnce({
+          id: 1n,
+          sessionId: 'sess-1234',
+          eventType: EventType.SEARCH_VENUE,
+          isSuspiciousClick: false,
+          createdAt: new Date('2026-12-14T10:00:00.000Z'),
+        })
+        .mockResolvedValueOnce({
+          id: 2n,
+          sessionId: 'sess-1234',
+          eventType: EventType.SEARCH_VENUE,
+          isSuspiciousClick: true,
+          createdAt: new Date('2026-12-14T10:00:05.000Z'),
+        })
 
-      const result = await analyticsService.trackEvent(
+      const normal = await analyticsService.trackEvent(
+        {
+          sessionId: 'sess-1234',
+          eventType: EventType.SEARCH_VENUE,
+          pageUrl: '/venues?district=quan-7',
+          searchDistrict: '  Quận   7 ',
+        },
+        fakeReq,
+        50,
+      )
+      expect(normal.isSuspiciousClick).toBe(false)
+
+      const flagged = await analyticsService.trackEvent(
         {
           sessionId: 'sess-1234',
           eventType: EventType.SEARCH_VENUE,
@@ -68,7 +93,7 @@ describe('analytics.service', () => {
         50,
       )
 
-      expect(analyticsRepo.createTrafficEventLog).toHaveBeenCalledWith(
+      expect(analyticsRepo.createTrafficEventLog).toHaveBeenLastCalledWith(
         expect.objectContaining({
           userId: 50,
           ipAddress: '203.0.113.10',
@@ -76,7 +101,7 @@ describe('analytics.service', () => {
           isSuspiciousClick: true,
         }),
       )
-      expect(result.isSuspiciousClick).toBe(true)
+      expect(flagged.isSuspiciousClick).toBe(true)
     })
 
     it('vẫn ghi nhận sự kiện bình thường (isSuspiciousClick=false) khi Redis lỗi tạm thời', async () => {
@@ -109,7 +134,7 @@ describe('analytics.service', () => {
   })
 
   describe('getOverview & Partner ABAC scoping', () => {
-    it('chặn PARTNER xem thống kê cụm sân không thuộc sở hữu của mình', async () => {
+    it('chặn PARTNER xem thống kê cụm sân không thuộc sở hữu của mình và ghi ABAC_DENIED khi có req', async () => {
       vi.mocked(analyticsRepo.findVenueOwnerById).mockResolvedValue({
         id: 10,
         ownerId: 999,
@@ -119,8 +144,18 @@ describe('analytics.service', () => {
         analyticsService.getOverview(
           { venueId: 10 },
           { userId: 20, role: UserRole.PARTNER },
+          fakeReq,
         ),
       ).rejects.toThrow(ForbiddenError)
+
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Venue',
+          targetId: 10,
+          userId: 20,
+        }),
+      )
     })
 
     it('ném NotFoundError nếu PARTNER lọc theo venueId không tồn tại', async () => {
@@ -195,7 +230,7 @@ describe('analytics.service', () => {
       })
     })
 
-    it('dựng đúng 5 tầng phễu chuyển đổi và tính step/overall conversion rate', async () => {
+    it('dựng đúng 5 tầng phễu chuyển đổi không cộng trùng session và tính step/overall conversion rate', async () => {
       vi.mocked(analyticsRepo.findFunnelEventCounts).mockResolvedValue([
         { eventType: EventType.PAGE_VIEW, uniqueSessions: 1000, totalEvents: 2400 },
         { eventType: EventType.VIEW_VENUE, uniqueSessions: 300, totalEvents: 500 },
@@ -205,6 +240,10 @@ describe('analytics.service', () => {
         { eventType: EventType.BOOKING_CREATED, uniqueSessions: 35, totalEvents: 35 },
         { eventType: EventType.PURCHASE, uniqueSessions: 25, totalEvents: 25 },
       ])
+      vi.mocked(analyticsRepo.findFunnelCombinedStageCounts).mockResolvedValue({
+        viewDetailSessions: 450,
+        conversionSessions: 55,
+      })
 
       const result = await analyticsService.getConversionFunnel({})
 
@@ -219,15 +258,15 @@ describe('analytics.service', () => {
         {
           stage: 'VIEW_DETAIL',
           label: 'Xem sân / sản phẩm',
-          sessions: 500,
-          stepConversionPercent: 50,
-          overallConversionPercent: 50,
+          sessions: 450,
+          stepConversionPercent: 45,
+          overallConversionPercent: 45,
         },
         {
           stage: 'ADD_TO_CART',
           label: 'Thêm vào giỏ hàng',
           sessions: 150,
-          stepConversionPercent: 30,
+          stepConversionPercent: 33.33,
           overallConversionPercent: 15,
         },
         {
@@ -240,11 +279,47 @@ describe('analytics.service', () => {
         {
           stage: 'CONVERSION',
           label: 'Đặt sân / Mua hàng thành công',
-          sessions: 60,
-          stepConversionPercent: 66.67,
-          overallConversionPercent: 6,
+          sessions: 55,
+          stepConversionPercent: 61.11,
+          overallConversionPercent: 5.5,
         },
       ])
+    })
+
+    it('getBookingHeatmap & getDistrictDensity trả về dữ liệu heatmap và mật độ theo quận/huyện', async () => {
+      vi.mocked(analyticsRepo.findBookingHeatmap).mockResolvedValue([
+        {
+          sportType: 'FOOTBALL' as never,
+          dayOfWeek: 6,
+          hour: 19,
+          bookings: 12,
+          revenue: '3600000',
+        },
+      ])
+      vi.mocked(analyticsRepo.findDistrictDensity).mockResolvedValue([
+        {
+          district: 'Quận 7',
+          bookingCount: 10,
+          courtRevenue: '3000000',
+          orderCount: 4,
+          orderRevenue: '1200000',
+        },
+      ])
+
+      const heatmapRes = await analyticsService.getBookingHeatmap(
+        {},
+        { userId: 1, role: UserRole.ADMIN },
+      )
+      const densityRes = await analyticsService.getDistrictDensity(
+        {},
+        { userId: 1, role: UserRole.ADMIN },
+      )
+
+      expect(heatmapRes.cells).toHaveLength(1)
+      expect(densityRes.districts[0]).toMatchObject({
+        district: 'Quận 7',
+        totalRevenue: '4200000',
+      })
     })
   })
 
@@ -347,6 +422,29 @@ describe('analytics.service', () => {
         flaggedEventCount: 30,
         ips: ['203.0.113.99'],
       })
+    })
+
+    it('trả về 0% an toàn khi mọi mẫu số ở getOperationalSafety bằng 0', async () => {
+      vi.mocked(analyticsRepo.findOperationalSafetyStats).mockResolvedValue({
+        paymentByStatus: [],
+        paymentErrorCodes: [],
+        auditByAction: [],
+        auditBySeverity: [],
+        topSuspiciousAuditIps: [],
+        totalBookings: 0,
+        cancelledBookings: 0,
+        totalOrders: 0,
+        cancelledOrders: 0,
+        totalTrafficEvents: 0,
+        suspiciousClickEvents: 0,
+        topFraudClickIps: [],
+      })
+
+      const result = await analyticsService.getOperationalSafety({})
+
+      expect(result.paymentHealth.failureRatePercent).toBe(0)
+      expect(result.cancellationMonitoring.bookingCancelRatePercent).toBe(0)
+      expect(result.clickFraudMonitoring.fraudRatePercent).toBe(0)
     })
   })
 })

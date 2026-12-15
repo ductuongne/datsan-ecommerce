@@ -149,6 +149,9 @@ export async function findOrderSummary(filter: AnalyticsScopeFilter) {
     ...(filter.venueId ? { venueId: filter.venueId } : {}),
     ...(filter.ownerId ? { shop: { ownerId: filter.ownerId } } : {}),
     ...(filter.utmSource ? { utmSource: filter.utmSource } : {}),
+    ...(filter.sportType
+      ? { items: { some: { product: { sportType: filter.sportType } } } }
+      : {}),
     ...(filter.district
       ? {
           OR: [
@@ -222,6 +225,9 @@ export async function findRevenueBreakdown(
   const orderDistrictClause = filter.district
     ? Prisma.sql`AND (LOWER(COALESCE(o."shippingDistrict", '')) = LOWER(${filter.district}) OR LOWER(COALESCE(ov."district", '')) = LOWER(${filter.district}))`
     : Prisma.empty
+  const orderSportClause = filter.sportType
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderItem" oi JOIN "Product" p ON p."id" = oi."productId" WHERE oi."orderId" = o."id" AND p."sportType" = ${filter.sportType}::"SportType")`
+    : Prisma.empty
   const orderUtmClause = filter.utmSource
     ? Prisma.sql`AND o."utmSource" = ${filter.utmSource}`
     : Prisma.empty
@@ -260,6 +266,7 @@ export async function findRevenueBreakdown(
         ${orderOwnerClause}
         ${orderVenueClause}
         ${orderDistrictClause}
+        ${orderSportClause}
         ${orderUtmClause}
       GROUP BY 1
     )
@@ -304,6 +311,7 @@ export async function findBookingHeatmap(
     JOIN "Court" c ON c."id" = b."courtId"
     JOIN "Venue" v ON v."id" = c."venueId"
     WHERE b."status" <> 'CANCELLED'
+      AND b."paymentStatus" = 'PAID'
       AND b."bookingDate" >= ${filter.from}::date
       AND b."bookingDate" <= ${filter.to}::date
       ${ownerClause}
@@ -328,12 +336,27 @@ export async function findDistrictDensity(
   const bookingSportClause = filter.sportType
     ? Prisma.sql`AND b."sportType" = ${filter.sportType}::"SportType"`
     : Prisma.empty
+  const bookingDistrictClause = filter.district
+    ? Prisma.sql`AND LOWER(b."district") = LOWER(${filter.district})`
+    : Prisma.empty
+  const bookingUtmClause = filter.utmSource
+    ? Prisma.sql`AND b."utmSource" = ${filter.utmSource}`
+    : Prisma.empty
 
   const orderOwnerClause = filter.ownerId
     ? Prisma.sql`AND s."ownerId" = ${filter.ownerId}`
     : Prisma.empty
   const orderVenueClause = filter.venueId
     ? Prisma.sql`AND o."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const orderDistrictClause = filter.district
+    ? Prisma.sql`AND (LOWER(COALESCE(o."shippingDistrict", '')) = LOWER(${filter.district}) OR LOWER(COALESCE(ov."district", '')) = LOWER(${filter.district}))`
+    : Prisma.empty
+  const orderSportClause = filter.sportType
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderItem" oi JOIN "Product" p ON p."id" = oi."productId" WHERE oi."orderId" = o."id" AND p."sportType" = ${filter.sportType}::"SportType")`
+    : Prisma.empty
+  const orderUtmClause = filter.utmSource
+    ? Prisma.sql`AND o."utmSource" = ${filter.utmSource}`
     : Prisma.empty
 
   return prisma.$queryRaw<DistrictDensityRow[]>`
@@ -350,7 +373,9 @@ export async function findDistrictDensity(
         AND b."createdAt" <= ${filter.to}
         ${bookingOwnerClause}
         ${bookingVenueClause}
+        ${bookingDistrictClause}
         ${bookingSportClause}
+        ${bookingUtmClause}
       GROUP BY 1
     ),
     o_dist AS (
@@ -366,6 +391,9 @@ export async function findDistrictDensity(
         AND o."createdAt" <= ${filter.to}
         ${orderOwnerClause}
         ${orderVenueClause}
+        ${orderDistrictClause}
+        ${orderSportClause}
+        ${orderUtmClause}
       GROUP BY 1
     )
     SELECT COALESCE(b_dist.district, o_dist.district) AS district,
@@ -406,10 +434,44 @@ export async function findFunnelEventCounts(params: {
   `
 }
 
+export async function findFunnelCombinedStageCounts(params: {
+  from: Date
+  to: Date
+  utmSource?: string
+  deviceType?: string
+}): Promise<{ viewDetailSessions: number; conversionSessions: number }> {
+  const utmClause = params.utmSource
+    ? Prisma.sql`AND "utmSource" = ${params.utmSource}`
+    : Prisma.empty
+  const deviceClause = params.deviceType
+    ? Prisma.sql`AND "deviceType" = ${params.deviceType}`
+    : Prisma.empty
+
+  const rows = await prisma.$queryRaw<
+    Array<{ viewDetailSessions: number; conversionSessions: number }>
+  >`
+    SELECT COUNT(DISTINCT CASE WHEN "eventType" IN ('VIEW_VENUE', 'VIEW_PRODUCT') THEN "sessionId" END)::int AS "viewDetailSessions",
+           COUNT(DISTINCT CASE WHEN "eventType" IN ('BOOKING_CREATED', 'PURCHASE') THEN "sessionId" END)::int AS "conversionSessions"
+    FROM "TrafficEventLog"
+    WHERE "isSuspiciousClick" = false
+      AND "createdAt" >= ${params.from}
+      AND "createdAt" <= ${params.to}
+      ${utmClause}
+      ${deviceClause}
+  `
+
+  return rows[0] ?? { viewDetailSessions: 0, conversionSessions: 0 }
+}
+
 export async function findUtmTrafficAttribution(
   from: Date,
   to: Date,
+  utmSource?: string,
 ): Promise<UtmTrafficRow[]> {
+  const utmClause = utmSource
+    ? Prisma.sql`AND "utmSource" = ${utmSource}`
+    : Prisma.empty
+
   return prisma.$queryRaw<UtmTrafficRow[]>`
     SELECT COALESCE(NULLIF(TRIM("utmSource"), ''), 'direct') AS source,
            COUNT(DISTINCT CASE WHEN "isSuspiciousClick" = false THEN "sessionId" END)::int AS sessions,
@@ -418,6 +480,7 @@ export async function findUtmTrafficAttribution(
     FROM "TrafficEventLog"
     WHERE "createdAt" >= ${from}
       AND "createdAt" <= ${to}
+      ${utmClause}
     GROUP BY 1
     ORDER BY sessions DESC
   `
@@ -431,6 +494,15 @@ export async function findUtmBookingAttribution(
     : Prisma.empty
   const venueClause = filter.venueId
     ? Prisma.sql`AND c."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const districtClause = filter.district
+    ? Prisma.sql`AND LOWER(b."district") = LOWER(${filter.district})`
+    : Prisma.empty
+  const sportClause = filter.sportType
+    ? Prisma.sql`AND b."sportType" = ${filter.sportType}::"SportType"`
+    : Prisma.empty
+  const utmClause = filter.utmSource
+    ? Prisma.sql`AND b."utmSource" = ${filter.utmSource}`
     : Prisma.empty
 
   return prisma.$queryRaw<UtmBookingRow[]>`
@@ -446,6 +518,9 @@ export async function findUtmBookingAttribution(
       AND b."createdAt" <= ${filter.to}
       ${ownerClause}
       ${venueClause}
+      ${districtClause}
+      ${sportClause}
+      ${utmClause}
     GROUP BY 1
     ORDER BY SUM(b."finalAmount") DESC
   `
@@ -460,6 +535,15 @@ export async function findUtmOrderAttribution(
   const venueClause = filter.venueId
     ? Prisma.sql`AND o."venueId" = ${filter.venueId}`
     : Prisma.empty
+  const districtClause = filter.district
+    ? Prisma.sql`AND (LOWER(COALESCE(o."shippingDistrict", '')) = LOWER(${filter.district}) OR LOWER(COALESCE(ov."district", '')) = LOWER(${filter.district}))`
+    : Prisma.empty
+  const sportClause = filter.sportType
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderItem" oi JOIN "Product" p ON p."id" = oi."productId" WHERE oi."orderId" = o."id" AND p."sportType" = ${filter.sportType}::"SportType")`
+    : Prisma.empty
+  const utmClause = filter.utmSource
+    ? Prisma.sql`AND o."utmSource" = ${filter.utmSource}`
+    : Prisma.empty
 
   return prisma.$queryRaw<UtmOrderRow[]>`
     SELECT COALESCE(NULLIF(TRIM(o."utmSource"), ''), 'direct') AS source,
@@ -467,12 +551,16 @@ export async function findUtmOrderAttribution(
            COALESCE(SUM(o."finalTotal"), 0)::bigint::text AS revenue
     FROM "Order" o
     JOIN "Shop" s ON s."id" = o."shopId"
+    LEFT JOIN "Venue" ov ON ov."id" = o."venueId"
     WHERE o."paymentStatus" = 'PAID'
       AND o."status" <> 'CANCELLED'
       AND o."createdAt" >= ${filter.from}
       AND o."createdAt" <= ${filter.to}
       ${ownerClause}
       ${venueClause}
+      ${districtClause}
+      ${sportClause}
+      ${utmClause}
     GROUP BY 1
     ORDER BY SUM(o."finalTotal") DESC
   `

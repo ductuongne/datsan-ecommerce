@@ -1,11 +1,18 @@
 import type { Request } from 'express'
-import { EventType, PaymentStatus, UserRole } from '@/generated/prisma/client'
+import {
+  EventType,
+  PaymentStatus,
+  SecurityActionType,
+  SeverityLevel,
+  UserRole,
+} from '@/generated/prisma/client'
 import { incrWithTtl } from '@/database/redis'
 import { SECURITY_CONSTANTS } from '@/common/constants'
 import { normalizeLocationName } from '@/common/constants/districts'
 import { ForbiddenError, NotFoundError } from '@/common/errors'
 import { extractClientIp } from '@/common/helpers'
 import { createLogger } from '@/common/logger'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
 import * as analyticsRepo from './analytics.repo'
 import type {
@@ -43,6 +50,7 @@ function toRatePercent(numerator: number, denominator: number): number {
 async function buildScopeFilter(
   query: DashboardFilterQueryInput,
   actor: AnalyticsActor,
+  req?: Request,
 ): Promise<analyticsRepo.AnalyticsScopeFilter> {
   const { from, to } = resolveDateRange(query.from, query.to)
   const district = query.district ? normalizeLocationName(query.district) : undefined
@@ -53,6 +61,17 @@ async function buildScopeFilter(
       throw new NotFoundError(`Cụm sân #${query.venueId} không tồn tại`)
     }
     if (venue.ownerId !== actor.userId) {
+      if (req) {
+        await recordSecurityAuditLog({
+          req,
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Venue',
+          targetId: query.venueId,
+          details: `Partner #${actor.userId} attempted unauthorized analytics access on Venue #${query.venueId} owned by User #${venue.ownerId}`,
+          severity: SeverityLevel.WARNING,
+          userId: actor.userId,
+        })
+      }
       throw new ForbiddenError('Bạn chỉ được xem thống kê cụm sân thuộc sở hữu của mình')
     }
   }
@@ -79,7 +98,7 @@ export async function trackEvent(
   try {
     const rateKey = `analytics:ip:events:${ipAddress}`
     const countInMinute = await incrWithTtl(rateKey, CLICK_RATE_WINDOW_SECONDS)
-    if (countInMinute > SECURITY_CONSTANTS.SUSPICIOUS_CLICK_THRESHOLD_PER_MIN) {
+    if (countInMinute >= SECURITY_CONSTANTS.SUSPICIOUS_CLICK_THRESHOLD_PER_MIN) {
       isSuspiciousClick = true
     }
   } catch (err) {
@@ -109,8 +128,12 @@ export async function trackEvent(
   })
 }
 
-export async function getOverview(query: DashboardFilterQueryInput, actor: AnalyticsActor) {
-  const filter = await buildScopeFilter(query, actor)
+export async function getOverview(
+  query: DashboardFilterQueryInput,
+  actor: AnalyticsActor,
+  req?: Request,
+) {
+  const filter = await buildScopeFilter(query, actor, req)
 
   const [bookingAgg, orderAgg, trafficSummary] = await Promise.all([
     analyticsRepo.findBookingSummary(filter),
@@ -156,8 +179,9 @@ export async function getOverview(query: DashboardFilterQueryInput, actor: Analy
 export async function getRevenueBreakdown(
   query: RevenueBreakdownQueryInput,
   actor: AnalyticsActor,
+  req?: Request,
 ) {
-  const filter = await buildScopeFilter(query, actor)
+  const filter = await buildScopeFilter(query, actor, req)
   const rows = await analyticsRepo.findRevenueBreakdown(filter, query.granularity)
 
   const series = rows.map((row) => {
@@ -185,8 +209,9 @@ export async function getRevenueBreakdown(
 export async function getBookingHeatmap(
   query: DashboardFilterQueryInput,
   actor: AnalyticsActor,
+  req?: Request,
 ) {
-  const filter = await buildScopeFilter(query, actor)
+  const filter = await buildScopeFilter(query, actor, req)
   const cells = await analyticsRepo.findBookingHeatmap(filter)
 
   return {
@@ -198,8 +223,9 @@ export async function getBookingHeatmap(
 export async function getDistrictDensity(
   query: DashboardFilterQueryInput,
   actor: AnalyticsActor,
+  req?: Request,
 ) {
-  const filter = await buildScopeFilter(query, actor)
+  const filter = await buildScopeFilter(query, actor, req)
   const rows = await analyticsRepo.findDistrictDensity(filter)
 
   const districts = rows.map((row) => {
@@ -223,12 +249,16 @@ export async function getDistrictDensity(
 
 export async function getConversionFunnel(query: FunnelQueryInput) {
   const { from, to } = resolveDateRange(query.from, query.to)
-  const rows = await analyticsRepo.findFunnelEventCounts({
+  const funnelFilter = {
     from,
     to,
     utmSource: query.utmSource,
     deviceType: query.deviceType,
-  })
+  }
+  const [rows, combinedStages] = await Promise.all([
+    analyticsRepo.findFunnelEventCounts(funnelFilter),
+    analyticsRepo.findFunnelCombinedStageCounts(funnelFilter),
+  ])
 
   const byType = new Map(rows.map((row) => [row.eventType, row]))
   const sessionsOf = (type: EventType) => byType.get(type)?.uniqueSessions ?? 0
@@ -242,7 +272,7 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     {
       stage: 'VIEW_DETAIL',
       label: 'Xem sân / sản phẩm',
-      sessions: sessionsOf(EventType.VIEW_VENUE) + sessionsOf(EventType.VIEW_PRODUCT),
+      sessions: combinedStages.viewDetailSessions,
     },
     {
       stage: 'ADD_TO_CART',
@@ -257,7 +287,7 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     {
       stage: 'CONVERSION',
       label: 'Đặt sân / Mua hàng thành công',
-      sessions: sessionsOf(EventType.BOOKING_CREATED) + sessionsOf(EventType.PURCHASE),
+      sessions: combinedStages.conversionSessions,
     },
   ]
 
@@ -282,12 +312,13 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
 export async function getUtmAttribution(
   query: DashboardFilterQueryInput,
   actor: AnalyticsActor,
+  req?: Request,
 ) {
-  const filter = await buildScopeFilter(query, actor)
+  const filter = await buildScopeFilter(query, actor, req)
 
   const [trafficRows, bookingRows, orderRows] = await Promise.all([
     actor.role === UserRole.ADMIN
-      ? analyticsRepo.findUtmTrafficAttribution(filter.from, filter.to)
+      ? analyticsRepo.findUtmTrafficAttribution(filter.from, filter.to, filter.utmSource)
       : Promise.resolve([]),
     analyticsRepo.findUtmBookingAttribution(filter),
     analyticsRepo.findUtmOrderAttribution(filter),

@@ -26,6 +26,7 @@ export async function overview(req: Request, res: Response) {
   const data = await analyticsService.getOverview(
     req.query as unknown as DashboardFilterQueryInput,
     { userId: req.user.userId, role: req.user.role },
+    req,
   )
   return sendSuccess(res, data)
 }
@@ -37,6 +38,7 @@ export async function revenueBreakdown(req: Request, res: Response) {
   const data = await analyticsService.getRevenueBreakdown(
     req.query as unknown as RevenueBreakdownQueryInput,
     { userId: req.user.userId, role: req.user.role },
+    req,
   )
   return sendSuccess(res, data)
 }
@@ -48,6 +50,7 @@ export async function heatmap(req: Request, res: Response) {
   const data = await analyticsService.getBookingHeatmap(
     req.query as unknown as DashboardFilterQueryInput,
     { userId: req.user.userId, role: req.user.role },
+    req,
   )
   return sendSuccess(res, data)
 }
@@ -59,6 +62,7 @@ export async function districts(req: Request, res: Response) {
   const data = await analyticsService.getDistrictDensity(
     req.query as unknown as DashboardFilterQueryInput,
     { userId: req.user.userId, role: req.user.role },
+    req,
   )
   return sendSuccess(res, data)
 }
@@ -77,6 +81,7 @@ export async function utmAttribution(req: Request, res: Response) {
   const data = await analyticsService.getUtmAttribution(
     req.query as unknown as DashboardFilterQueryInput,
     { userId: req.user.userId, role: req.user.role },
+    req,
   )
   return sendSuccess(res, data)
 }
