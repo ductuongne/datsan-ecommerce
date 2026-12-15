@@ -42,6 +42,7 @@ export async function validate(req: Request, res: Response) {
   const data = await voucherService.validateAndPreviewVoucher(
     req.user.userId,
     req.body as ValidateVoucherBodyInput,
+    req,
   )
   return sendSuccess(res, data)
 }

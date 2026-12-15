@@ -121,6 +121,24 @@ describe('voucher.service', () => {
   describe('evaluateVoucherForUser', () => {
     const fixedNow = new Date('2026-12-15T10:00:00.000Z')
 
+    it('export previewVoucherDiscount trỏ đúng tới evaluateVoucherForUser cho cross-module', async () => {
+      expect(voucherService.previewVoucherDiscount).toBe(voucherService.evaluateVoucherForUser)
+
+      vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValueOnce(makeVoucher())
+      vi.mocked(voucherRepo.countActiveUserRedemptions).mockResolvedValueOnce(0)
+
+      const preview = await voucherService.previewVoucherDiscount({
+        userId: 5,
+        code: 'OFFPEAK20',
+        targetType: 'BOOKING',
+        orderAmount: 200_000n,
+        now: fixedNow,
+      })
+
+      expect(preview.discountAmount).toBe(40_000n)
+      expect(preview.finalAmount).toBe(160_000n)
+    })
+
     it('ném NotFoundError nếu mã voucher không tồn tại', async () => {
       vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValue(null)
 
@@ -298,6 +316,19 @@ describe('voucher.service', () => {
         }),
       ).rejects.toThrow(BadRequestError)
 
+      // Giờ kết thúc <= giờ bắt đầu -> lỗi
+      await expect(
+        voucherService.evaluateVoucherForUser({
+          userId: 5,
+          code: 'OFFPEAK20',
+          targetType: 'BOOKING',
+          orderAmount: 200_000n,
+          slotStartTime: '11:00',
+          slotEndTime: '10:00',
+          now: fixedNow,
+        }),
+      ).rejects.toThrow(BadRequestError)
+
       // Đặt giờ vàng 18:00 - 19:30 -> ngoài khung thấp điểm
       await expect(
         voucherService.evaluateVoucherForUser({
@@ -324,6 +355,147 @@ describe('voucher.service', () => {
 
       expect(valid.discountAmount).toBe(40_000n)
       expect(valid.finalAmount).toBe(160_000n)
+
+      // Kiểm tra khung giờ ORDER theo giờ Việt Nam (UTC+7): 02:00 UTC = 09:00 VN -> hợp lệ
+      const orderValid = await voucherService.evaluateVoucherForUser({
+        userId: 5,
+        code: 'OFFPEAK20',
+        targetType: 'ORDER',
+        orderAmount: 200_000n,
+        now: new Date('2026-12-15T02:00:00.000Z'),
+      })
+      expect(orderValid.discountAmount).toBe(40_000n)
+
+      // 11:00 UTC = 18:00 VN -> ngoài khung 08:00 - 16:00
+      await expect(
+        voucherService.evaluateVoucherForUser({
+          userId: 5,
+          code: 'OFFPEAK20',
+          targetType: 'ORDER',
+          orderAmount: 200_000n,
+          now: new Date('2026-12-15T11:00:00.000Z'),
+        }),
+      ).rejects.toThrow(BadRequestError)
+    })
+
+    it('ghi SecurityAuditLog ABAC_DENIED khi truyền req và dùng voucher cá nhân của người khác', async () => {
+      vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValue(
+        makeVoucher({ id: 77, ownerUserId: 999 }),
+      )
+
+      await expect(
+        voucherService.evaluateVoucherForUser(
+          {
+            userId: 5,
+            code: 'PERSONAL',
+            targetType: 'ORDER',
+            orderAmount: 200_000n,
+            now: fixedNow,
+          },
+          undefined,
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Voucher',
+          targetId: 77,
+          userId: 5,
+        }),
+      )
+    })
+  })
+
+  describe('validateAndPreviewVoucher, listVouchers, listMyPersonalVouchers & getVoucherById', () => {
+    it('validateAndPreviewVoucher trả về bản tóm tắt mức giảm không lộ entity nội bộ', async () => {
+      vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValue(makeVoucher({ id: 9, code: 'SALE20' }))
+      vi.mocked(voucherRepo.countActiveUserRedemptions).mockResolvedValue(0)
+
+      const result = await voucherService.validateAndPreviewVoucher(
+        5,
+        {
+          code: 'SALE20',
+          targetType: 'ORDER',
+          orderAmount: 200_000n,
+        },
+        fakeReq,
+      )
+
+      expect(result).toEqual({
+        voucherId: 9,
+        code: 'SALE20',
+        discountType: DiscountType.PERCENTAGE,
+        discountValue: 20n,
+        discountAmount: 40_000n,
+        finalAmount: 160_000n,
+      })
+    })
+
+    it('listVouchers phân tách phạm vi ADMIN, PARTNER và người dùng công khai', async () => {
+      vi.mocked(voucherRepo.findVouchers).mockResolvedValue({ totalItems: 0, items: [] })
+      vi.mocked(voucherRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+
+      const noShopPartner = await voucherService.listVouchers(
+        { page: 1, limit: 10, includeAll: true },
+        { userId: 20, role: UserRole.PARTNER },
+      )
+      expect(noShopPartner).toEqual({
+        items: [],
+        pagination: { page: 1, limit: 10, totalItems: 0 },
+      })
+
+      await voucherService.listVouchers(
+        { page: 1, limit: 10, includeAll: true, isActive: false },
+        { userId: 1, role: UserRole.ADMIN },
+      )
+      expect(voucherRepo.findVouchers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ isActive: false }),
+        0,
+        10,
+      )
+
+      await voucherService.listVouchers({ page: 1, limit: 10 })
+      expect(voucherRepo.findVouchers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ isActive: true, onlyPublic: true }),
+        0,
+        10,
+      )
+    })
+
+    it('listMyPersonalVouchers trả về danh sách voucher cá nhân còn hiệu lực', async () => {
+      const personal = [makeVoucher({ id: 12, ownerUserId: 5 })]
+      vi.mocked(voucherRepo.findPersonalVouchers).mockResolvedValue(personal)
+
+      const result = await voucherService.listMyPersonalVouchers(5)
+
+      expect(voucherRepo.findPersonalVouchers).toHaveBeenCalledWith(5, expect.any(Date))
+      expect(result).toEqual(personal)
+    })
+
+    it('getVoucherById kiểm tra quyền xem theo ADMIN, chủ shop, ownerUserId và isActive', async () => {
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(null)
+      await expect(voucherService.getVoucherById(404)).rejects.toThrow(NotFoundError)
+
+      const inactive = makeVoucher({ id: 3, isActive: false })
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(inactive)
+      await expect(voucherService.getVoucherById(3)).rejects.toThrow(NotFoundError)
+
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(inactive)
+      await expect(
+        voucherService.getVoucherById(3, { userId: 1, role: UserRole.ADMIN }),
+      ).resolves.toEqual(inactive)
+
+      const personal = makeVoucher({ id: 4, ownerUserId: 5 })
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(personal)
+      await expect(
+        voucherService.getVoucherById(4, { userId: 9, role: UserRole.USER }),
+      ).rejects.toThrow(NotFoundError)
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(personal)
+      await expect(
+        voucherService.getVoucherById(4, { userId: 5, role: UserRole.USER }),
+      ).resolves.toEqual(personal)
     })
   })
 
@@ -599,6 +771,71 @@ describe('voucher.service', () => {
 
       expect(voucherRepo.deleteVoucher).toHaveBeenCalledWith(10)
       expect(result).toEqual({ message: 'Xóa voucher thành công' })
+    })
+
+    it('cập nhật voucher thành công cho PARTNER (tăng version và bỏ qua đổi shop/owner) và xử lý NotFoundError', async () => {
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(null)
+      await expect(
+        voucherService.updateVoucher(
+          404,
+          { isActive: false },
+          { userId: 1, role: UserRole.ADMIN },
+          fakeReq,
+        ),
+      ).rejects.toThrow(NotFoundError)
+
+      const existing = makeVoucher({
+        id: 11,
+        shopId: 15,
+        shop: { id: 15, ownerId: 20, name: 'My Shop', slug: 'my-shop' },
+      })
+      const updated = makeVoucher({ id: 11, isActive: false, version: 2 })
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(existing)
+      vi.mocked(voucherRepo.updateVoucher).mockResolvedValueOnce(updated)
+
+      const result = await voucherService.updateVoucher(
+        11,
+        { isActive: false, totalUsageLimit: 100 },
+        { userId: 20, role: UserRole.PARTNER },
+        fakeReq,
+      )
+
+      expect(voucherRepo.updateVoucher).toHaveBeenCalledWith(
+        11,
+        expect.objectContaining({
+          isActive: false,
+          totalUsageLimit: 100,
+          version: { increment: 1 },
+        }),
+      )
+      expect(result).toEqual(updated)
+    })
+
+    it('chặn PARTNER xóa voucher không thuộc shop mình và ghi ABAC_DENIED', async () => {
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(null)
+      await expect(
+        voucherService.deleteVoucher(404, { userId: 1, role: UserRole.ADMIN }, fakeReq),
+      ).rejects.toThrow(NotFoundError)
+
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(
+        makeVoucher({
+          id: 12,
+          shopId: 99,
+          shop: { id: 99, ownerId: 500, name: 'Other Shop', slug: 'other-shop' },
+        }),
+      )
+      await expect(
+        voucherService.deleteVoucher(12, { userId: 20, role: UserRole.PARTNER }, fakeReq),
+      ).rejects.toThrow(ForbiddenError)
+
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Voucher',
+          targetId: 12,
+          userId: 20,
+        }),
+      )
     })
   })
 })

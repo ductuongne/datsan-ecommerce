@@ -142,6 +142,9 @@ function assertTimeWindowValid(
     const slotStart = parseTimeInputToMinutes(params.slotStartTime)
     if (params.slotEndTime !== undefined) {
       const slotEnd = parseTimeInputToMinutes(params.slotEndTime)
+      if (slotEnd <= slotStart) {
+        throw new BadRequestError('Giờ kết thúc phải sau giờ bắt đầu')
+      }
       if (slotStart < windowStart || slotEnd > windowEnd) {
         throw new BadRequestError(
           `Voucher chỉ áp dụng cho khung giờ trong khoảng ${rangeLabel}`,
@@ -181,6 +184,7 @@ function assertTimeWindowValid(
 export async function evaluateVoucherForUser(
   params: EvaluateVoucherParams,
   db: DbClient = prisma,
+  req?: Request,
 ): Promise<VoucherDiscountResult> {
   const now = params.now ?? new Date()
   const normalizedCode = params.code.trim().toUpperCase()
@@ -207,6 +211,17 @@ export async function evaluateVoucherForUser(
   }
 
   if (voucher.ownerUserId !== null && voucher.ownerUserId !== params.userId) {
+    if (req) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Voucher',
+        targetId: voucher.id,
+        details: `User #${params.userId} attempted to use personal Voucher #${voucher.id} owned by User #${voucher.ownerUserId}`,
+        severity: SeverityLevel.WARNING,
+        userId: params.userId,
+      })
+    }
     throw new ForbiddenError('Mã voucher này chỉ dành riêng cho tài khoản được cấp')
   }
 
@@ -253,22 +268,29 @@ export async function evaluateVoucherForUser(
   }
 }
 
+export const previewVoucherDiscount = evaluateVoucherForUser
+
 /**
  * API công khai cho User đã đăng nhập xem trước số tiền giảm.
  */
 export async function validateAndPreviewVoucher(
   userId: number,
   input: ValidateVoucherBodyInput,
+  req?: Request,
 ) {
-  const result = await evaluateVoucherForUser({
-    userId,
-    code: input.code,
-    targetType: input.targetType,
-    orderAmount: input.orderAmount,
-    shopId: input.shopId,
-    slotStartTime: input.slotStartTime,
-    slotEndTime: input.slotEndTime,
-  })
+  const result = await evaluateVoucherForUser(
+    {
+      userId,
+      code: input.code,
+      targetType: input.targetType,
+      orderAmount: input.orderAmount,
+      shopId: input.shopId,
+      slotStartTime: input.slotStartTime,
+      slotEndTime: input.slotEndTime,
+    },
+    prisma,
+    req,
+  )
 
   return {
     voucherId: result.voucherId,
@@ -288,8 +310,9 @@ export async function validateAndPreviewVoucher(
 export async function applyVoucherInTx(
   tx: Prisma.TransactionClient,
   params: ApplyVoucherInTxParams,
+  req?: Request,
 ) {
-  const evaluation = await evaluateVoucherForUser(params, tx)
+  const evaluation = await evaluateVoucherForUser(params, tx, req)
 
   const updatedCount = await voucherRepo.incrementVoucherUsageOptimistic(
     evaluation.voucher.id,
