@@ -1,13 +1,18 @@
 import { Router } from 'express'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
+import { requireAdmin } from '@/middlewares/guards/role.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
 import * as userController from './user.controller'
 import {
   addressIdParamSchema,
   createAddressSchema,
+  listUsersQuerySchema,
   updateAddressSchema,
   updateProfileSchema,
+  updateUserRoleSchema,
+  updateUserStatusSchema,
+  userIdParamSchema,
 } from './user.schema'
 
 export const userRouter = Router()
@@ -59,4 +64,40 @@ userRouter.delete(
   requireAuth,
   validateRequest({ params: addressIdParamSchema }),
   userController.deleteAddress,
+)
+
+userRouter.get(
+  '/',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ query: listUsersQuerySchema }),
+  userController.listUsers,
+)
+
+userRouter.patch(
+  '/:id/role',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ params: userIdParamSchema, body: updateUserRoleSchema }),
+  userController.updateUserRole,
+)
+
+userRouter.patch(
+  '/:id/status',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ params: userIdParamSchema, body: updateUserStatusSchema }),
+  userController.updateUserStatus,
+)
+
+userRouter.post(
+  '/:id/unlock',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ params: userIdParamSchema }),
+  userController.unlockUser,
 )

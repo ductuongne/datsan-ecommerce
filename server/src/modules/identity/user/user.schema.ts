@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { UserRole, UserStatus } from '@/generated/prisma/client'
+import { PAGINATION_DEFAULT } from '@/common/constants'
 import {
   isValidVietnamProvince,
   normalizeLocationName,
@@ -101,8 +103,52 @@ export const addressIdParamSchema = z.object({
   addressId: z.string().trim().min(1, 'Mã địa chỉ không hợp lệ').max(100),
 })
 
+export const userIdParamSchema = z.object({
+  id: z.coerce.number().int().positive('ID người dùng phải là số nguyên dương'),
+})
+
+export const listUsersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(PAGINATION_DEFAULT.PAGE),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(PAGINATION_DEFAULT.MAX_LIMIT)
+    .default(20),
+  role: z.enum(UserRole).optional(),
+  status: z.enum(UserStatus).optional(),
+  q: z
+    .string()
+    .trim()
+    .max(150, 'Từ khóa tìm kiếm tối đa 150 ký tự')
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+})
+
+export const updateUserRoleSchema = z
+  .object({
+    role: z.enum(UserRole),
+  })
+  .strict()
+
+export const updateUserStatusSchema = z
+  .object({
+    status: z.enum(UserStatus),
+    reason: z
+      .string()
+      .trim()
+      .min(1, 'Lý do không được để trống')
+      .max(300, 'Lý do tối đa 300 ký tự')
+      .optional(),
+  })
+  .strict()
+
 export type UserAddress = z.infer<typeof userAddressSchema>
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>
 export type CreateAddressInput = z.infer<typeof createAddressSchema>
 export type UpdateAddressInput = z.infer<typeof updateAddressSchema>
 export type AddressIdParam = z.infer<typeof addressIdParamSchema>
+export type UserIdParam = z.infer<typeof userIdParamSchema>
+export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>
+export type UpdateUserRoleInput = z.infer<typeof updateUserRoleSchema>
+export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>

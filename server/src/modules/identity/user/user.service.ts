@@ -1,13 +1,31 @@
 import crypto from 'node:crypto'
-import { Prisma } from '@/generated/prisma/client'
+import type { Request } from 'express'
+import {
+  Prisma,
+  SecurityActionType,
+  SeverityLevel,
+  UserStatus,
+} from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
-import { BadRequestError, NotFoundError } from '@/common/errors'
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '@/common/errors'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as userRepo from './user.repo'
-import type { SafeUserProfile, UpdateUserProfileRepoData } from './user.repo'
+import type {
+  AdminUserItem,
+  SafeUserProfile,
+  UpdateUserProfileRepoData,
+} from './user.repo'
 import type {
   CreateAddressInput,
+  ListUsersQuery,
   UpdateAddressInput,
   UpdateProfileInput,
+  UpdateUserRoleInput,
+  UpdateUserStatusInput,
   UserAddress,
 } from './user.schema'
 
@@ -235,4 +253,170 @@ export async function deleteAddress(
     await userRepo.updateUserAddresses(tx, userId, remaining)
     return remaining
   })
+}
+
+export async function listUsers(query: ListUsersQuery): Promise<{
+  items: AdminUserItem[]
+  totalItems: number
+  page: number
+  limit: number
+}> {
+  const where: Prisma.UserWhereInput = {}
+  if (query.role !== undefined) {
+    where.role = query.role
+  }
+  if (query.status !== undefined) {
+    where.status = query.status
+  }
+  if (query.q !== undefined) {
+    where.OR = [
+      { fullName: { contains: query.q, mode: 'insensitive' } },
+      { email: { contains: query.q, mode: 'insensitive' } },
+      { phoneNumber: { contains: query.q, mode: 'insensitive' } },
+    ]
+  }
+
+  const { items, totalItems } = await userRepo.findUsersPaginated({
+    where,
+    skip: (query.page - 1) * query.limit,
+    take: query.limit,
+  })
+
+  return {
+    items,
+    totalItems,
+    page: query.page,
+    limit: query.limit,
+  }
+}
+
+export async function updateUserRole(
+  actorUserId: number,
+  targetUserId: number,
+  input: UpdateUserRoleInput,
+  req: Request,
+): Promise<AdminUserItem> {
+  if (actorUserId === targetUserId) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.ABAC_DENIED,
+      targetEntity: 'User',
+      targetId: targetUserId,
+      details: `[ADMIN_SELF_ACTION_BLOCKED] Admin #${actorUserId} attempted to modify own role`,
+      severity: SeverityLevel.WARNING,
+      userId: actorUserId,
+    })
+    throw new ForbiddenError('Không thể tự thay đổi vai trò của chính mình')
+  }
+
+  const target = await userRepo.findAdminUserById(targetUserId)
+  if (!target) {
+    throw new NotFoundError('Không tìm thấy người dùng')
+  }
+
+  if (target.role === input.role) {
+    return target
+  }
+
+  const updated = await userRepo.updateUserRoleAndRevokeTokens(
+    targetUserId,
+    input.role,
+  )
+  if (!updated) {
+    throw new NotFoundError('Không tìm thấy người dùng')
+  }
+
+  await recordSecurityAuditLog({
+    req,
+    actionType: SecurityActionType.ACCOUNT_LOCKED,
+    targetEntity: 'User',
+    targetId: targetUserId,
+    details: `[ADMIN_UPDATE_ROLE] Admin #${actorUserId} changed User #${targetUserId} role: ${target.role} -> ${input.role}`,
+    severity: SeverityLevel.WARNING,
+    userId: actorUserId,
+  })
+
+  return updated
+}
+
+export async function updateUserStatus(
+  actorUserId: number,
+  targetUserId: number,
+  input: UpdateUserStatusInput,
+  req: Request,
+): Promise<AdminUserItem> {
+  if (actorUserId === targetUserId) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.ABAC_DENIED,
+      targetEntity: 'User',
+      targetId: targetUserId,
+      details: `[ADMIN_SELF_ACTION_BLOCKED] Admin #${actorUserId} attempted to modify own status`,
+      severity: SeverityLevel.WARNING,
+      userId: actorUserId,
+    })
+    throw new ForbiddenError('Không thể tự thay đổi trạng thái tài khoản của chính mình')
+  }
+
+  const target = await userRepo.findAdminUserById(targetUserId)
+  if (!target) {
+    throw new NotFoundError('Không tìm thấy người dùng')
+  }
+
+  if (target.status === input.status) {
+    return target
+  }
+
+  const isBanning = input.status === UserStatus.BANNED
+  const updated = await userRepo.updateUserStatus(
+    targetUserId,
+    input.status,
+    isBanning,
+  )
+  if (!updated) {
+    throw new NotFoundError('Không tìm thấy người dùng')
+  }
+
+  const reasonSuffix = input.reason ? ` (reason: ${input.reason})` : ''
+  await recordSecurityAuditLog({
+    req,
+    actionType: SecurityActionType.ACCOUNT_LOCKED,
+    targetEntity: 'User',
+    targetId: targetUserId,
+    details: isBanning
+      ? `[ADMIN_BAN_USER] Admin #${actorUserId} banned User #${targetUserId}${reasonSuffix}`
+      : `[ADMIN_UNBAN_USER] Admin #${actorUserId} reactivated User #${targetUserId}${reasonSuffix}`,
+    severity: isBanning ? SeverityLevel.CRITICAL : SeverityLevel.INFO,
+    userId: actorUserId,
+  })
+
+  return updated
+}
+
+export async function unlockUser(
+  actorUserId: number,
+  targetUserId: number,
+  req: Request,
+): Promise<AdminUserItem> {
+  const target = await userRepo.findAdminUserById(targetUserId)
+  if (!target) {
+    throw new NotFoundError('Không tìm thấy người dùng')
+  }
+
+  const updated = await userRepo.resetUserLockout(targetUserId)
+  if (!updated) {
+    throw new NotFoundError('Không tìm thấy người dùng')
+  }
+
+  await recordSecurityAuditLog({
+    req,
+    actionType: SecurityActionType.ACCOUNT_LOCKED,
+    targetEntity: 'User',
+    targetId: targetUserId,
+    details: `[ADMIN_UNLOCK_USER] Admin #${actorUserId} cleared temporary lock for User #${targetUserId}`,
+    severity: SeverityLevel.INFO,
+    userId: actorUserId,
+  })
+
+  return updated
 }
