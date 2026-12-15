@@ -6,7 +6,9 @@ import {
   SecurityActionType,
   SenderType,
   SeverityLevel,
+  ShopStatus,
   UserRole,
+  VenueStatus,
 } from '@/generated/prisma/client'
 import {
   BadRequestError,
@@ -112,6 +114,9 @@ export async function openOrGetChat(userId: number, input: OpenChatBodyInput) {
     if (!venue) {
       throw new NotFoundError(`Cụm sân #${input.venueId} không tồn tại`)
     }
+    if (venue.status !== VenueStatus.ACTIVE) {
+      throw new BadRequestError('Cụm sân hiện không hoạt động nên chưa thể mở hội thoại hỗ trợ')
+    }
     if (venue.ownerId === userId) {
       throw new BadRequestError('Bạn không thể tự tạo hội thoại hỗ trợ với cụm sân của chính mình')
     }
@@ -120,6 +125,9 @@ export async function openOrGetChat(userId: number, input: OpenChatBodyInput) {
     const shop = await chatRepo.findShopById(input.shopId!)
     if (!shop) {
       throw new NotFoundError(`Cửa hàng #${input.shopId} không tồn tại`)
+    }
+    if (shop.status !== ShopStatus.ACTIVE) {
+      throw new BadRequestError('Cửa hàng hiện không hoạt động nên chưa thể mở hội thoại hỗ trợ')
     }
     if (shop.ownerId === userId) {
       throw new BadRequestError('Bạn không thể tự tạo hội thoại hỗ trợ với cửa hàng của chính mình')
@@ -247,6 +255,15 @@ export async function sendMessage(
   }
 
   if (chat.chatType === ChatType.AI_ASSISTANT && participant !== 'customer') {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.ABAC_DENIED,
+      targetEntity: 'Chat',
+      targetId: chatId,
+      details: `User #${actor.userId} (${actor.role}) attempted to send message to AI_ASSISTANT Chat #${chatId}`,
+      severity: SeverityLevel.WARNING,
+      userId: actor.userId,
+    })
     throw new ForbiddenError('Không thể gửi tin nhắn thủ công vào phiên trợ lý AI của người dùng khác')
   }
 
@@ -334,13 +351,28 @@ export async function closeConversation(chatId: number, actor: ChatActor, req: R
  * Cross-module hook (gọi từ ai/assistant):
  * Lấy hoặc khởi tạo phiên chat AI_ASSISTANT đang mở của người dùng.
  */
-export async function getOrCreateAiAssistantChat(userId: number, chatId?: number) {
+export async function getOrCreateAiAssistantChat(
+  userId: number,
+  chatId?: number,
+  req?: Request,
+) {
   if (chatId !== undefined) {
     const existing = await chatRepo.findChatById(chatId)
     if (!existing) {
       throw new NotFoundError('Phiên trò chuyện AI không tồn tại')
     }
     if (existing.userId !== userId || existing.chatType !== ChatType.AI_ASSISTANT) {
+      if (req) {
+        await recordSecurityAuditLog({
+          req,
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Chat',
+          targetId: chatId,
+          details: `User #${userId} attempted unauthorized access on AI_ASSISTANT Chat #${chatId}`,
+          severity: SeverityLevel.WARNING,
+          userId,
+        })
+      }
       throw new ForbiddenError('Bạn không có quyền sử dụng phiên trò chuyện AI này')
     }
     if (existing.status === ChatStatus.CLOSED) {

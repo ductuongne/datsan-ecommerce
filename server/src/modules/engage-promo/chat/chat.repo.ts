@@ -20,7 +20,7 @@ const chatDetailInclude = {
   },
   messages: {
     take: 1,
-    orderBy: { sendDate: 'desc' },
+    orderBy: [{ sendDate: 'desc' }, { id: 'desc' }],
     include: {
       sender: { select: { id: true, fullName: true, avatarUrl: true } },
     },
@@ -74,7 +74,7 @@ export async function findOpenChat(
       status: ChatStatus.OPEN,
     },
     include: chatDetailInclude,
-    orderBy: { startedAt: 'desc' },
+    orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
   })
 }
 

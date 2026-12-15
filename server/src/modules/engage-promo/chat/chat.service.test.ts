@@ -157,6 +157,90 @@ describe('chat.service', () => {
       })
       expect(result).toEqual(created)
     })
+
+    it('chặn mở chat khi cụm sân hoặc cửa hàng không ở trạng thái ACTIVE', async () => {
+      vi.mocked(chatRepo.findVenueById).mockResolvedValue({
+        id: 10,
+        ownerId: 20,
+        name: 'Sân Tạm Ngưng',
+        status: VenueStatus.SUSPENDED,
+      })
+      await expect(
+        chatService.openOrGetChat(50, { chatType: ChatType.VENUE_SUPPORT, venueId: 10 }),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(chatRepo.findShopById).mockResolvedValue({
+        id: 3,
+        ownerId: 30,
+        name: 'Shop Tạm Ngưng',
+        status: ShopStatus.SUSPENDED,
+      })
+      await expect(
+        chatService.openOrGetChat(50, { chatType: ChatType.SHOP_SUPPORT, shopId: 3 }),
+      ).rejects.toThrow(BadRequestError)
+    })
+  })
+
+  describe('listChats & getMessages', () => {
+    it('listChats phân quyền theo scope all / venue / shop / customer', async () => {
+      await expect(
+        chatService.listChats(
+          { page: 1, limit: 10, scope: 'all' },
+          { userId: 50, role: UserRole.USER },
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      await expect(
+        chatService.listChats(
+          { page: 1, limit: 10, scope: 'venue' },
+          { userId: 50, role: UserRole.USER },
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      vi.mocked(chatRepo.findChats).mockResolvedValue({ totalItems: 1, items: [makeChat()] })
+      const shopResult = await chatService.listChats(
+        { page: 1, limit: 10, scope: 'shop' },
+        { userId: 30, role: UserRole.PARTNER },
+      )
+      expect(chatRepo.findChats).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          shopOwnerId: 30,
+          chatType: ChatType.SHOP_SUPPORT,
+        }),
+        0,
+        10,
+      )
+      expect(shopResult.pagination.totalItems).toBe(1)
+
+      await chatService.listChats(
+        { page: 1, limit: 10, scope: 'customer' },
+        { userId: 50, role: UserRole.USER },
+      )
+      expect(chatRepo.findChats).toHaveBeenLastCalledWith(
+        expect.objectContaining({ userId: 50 }),
+        0,
+        10,
+      )
+    })
+
+    it('getMessages kiểm tra ABAC và trả về danh sách tin nhắn phân trang cursor', async () => {
+      vi.mocked(chatRepo.findChatById).mockResolvedValue(makeChat({ id: 1, userId: 50 }))
+      vi.mocked(chatRepo.findMessagesByChatId).mockResolvedValue({
+        items: [makeMessage({ id: 10n })],
+        nextCursor: '10',
+        hasMore: true,
+      })
+
+      const res = await chatService.getMessages(
+        1,
+        { limit: 20 },
+        { userId: 50, role: UserRole.USER },
+        fakeReq,
+      )
+
+      expect(chatRepo.findMessagesByChatId).toHaveBeenCalledWith(1, undefined, 20)
+      expect(res.pagination).toEqual({ limit: 20, nextCursor: '10', hasMore: true })
+    })
   })
 
   describe('sendMessage & ABAC', () => {
@@ -327,7 +411,17 @@ describe('chat.service', () => {
       vi.mocked(chatRepo.findChatById).mockResolvedValueOnce(
         makeChat({ id: 2, userId: 99, chatType: ChatType.AI_ASSISTANT, venueId: null, venue: null }),
       )
-      await expect(chatService.getOrCreateAiAssistantChat(50, 2)).rejects.toThrow(ForbiddenError)
+      await expect(chatService.getOrCreateAiAssistantChat(50, 2, fakeReq)).rejects.toThrow(
+        ForbiddenError,
+      )
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          targetEntity: 'Chat',
+          targetId: 2,
+          userId: 50,
+        }),
+      )
 
       vi.mocked(chatRepo.findChatById).mockResolvedValueOnce(
         makeChat({
