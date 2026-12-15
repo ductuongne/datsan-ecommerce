@@ -105,11 +105,11 @@ export async function findNearbyShopIds(params: {
   return prisma.$queryRaw<NearbyShopIdRow[]>`
     SELECT id, meters AS "distanceMeters" FROM (
       SELECT s."id",
-        6371000 * 2 * ASIN(SQRT(
+        6371000 * 2 * ASIN(SQRT(LEAST(1.0::float8,
           POWER(SIN(RADIANS(s."latitude"::float8 - ${params.lat}::float8) / 2), 2) +
           COS(RADIANS(${params.lat}::float8)) * COS(RADIANS(s."latitude"::float8)) *
           POWER(SIN(RADIANS(s."longitude"::float8 - ${params.lng}::float8) / 2), 2)
-        )) AS meters
+        ))) AS meters
       FROM "Shop" s
       WHERE s."status" = 'ACTIVE'
         AND s."latitude" BETWEEN ${params.minLat}::numeric AND ${params.maxLat}::numeric

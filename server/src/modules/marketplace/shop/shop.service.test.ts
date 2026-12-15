@@ -212,6 +212,40 @@ describe('shop.service', () => {
       })
       expect(asAdmin.id).toBe(5)
     })
+
+    it('getShopById ném NotFoundError khi không tồn tại và getMyShop trả về shop kèm rating', async () => {
+      vi.mocked(shopRepo.findShopById).mockResolvedValueOnce(null)
+      await expect(shopService.getShopById(999)).rejects.toThrow(NotFoundError)
+
+      vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+      await expect(shopService.getMyShop(10)).rejects.toThrow(NotFoundError)
+
+      const myShop = makeShop({ id: 2, ownerId: 10 })
+      vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValueOnce(myShop)
+      vi.mocked(shopRepo.findShopRatingsByShopIds).mockResolvedValueOnce([
+        { shopId: 2, averageRating: 4.8, reviewCount: 10 },
+      ])
+      const res = await shopService.getMyShop(10)
+      expect(res.averageRating).toBe(4.8)
+      expect(res.reviewCount).toBe(10)
+    })
+
+    it('getShopBySlug ẩn shop không ACTIVE với người lạ và cho chủ/ADMIN xem', async () => {
+      vi.mocked(shopRepo.findShopBySlug).mockResolvedValueOnce(null)
+      await expect(shopService.getShopBySlug('missing')).rejects.toThrow(NotFoundError)
+
+      const suspended = makeShop({ id: 7, ownerId: 20, slug: 'shop-7', status: ShopStatus.SUSPENDED })
+      vi.mocked(shopRepo.findShopBySlug).mockResolvedValueOnce(suspended)
+      await expect(shopService.getShopBySlug('shop-7')).rejects.toThrow(NotFoundError)
+
+      vi.mocked(shopRepo.findShopBySlug).mockResolvedValueOnce(suspended)
+      vi.mocked(shopRepo.findShopRatingsByShopIds).mockResolvedValueOnce([])
+      const asOwner = await shopService.getShopBySlug('shop-7', {
+        userId: 20,
+        role: UserRole.PARTNER,
+      })
+      expect(asOwner.id).toBe(7)
+    })
   })
 
   describe('createShop', () => {
@@ -294,6 +328,32 @@ describe('shop.service', () => {
       await expect(shopService.updateShop(1, { slug: 'trung-slug' })).rejects.toThrow(
         ConflictError,
       )
+    })
+
+    it('updateShop cập nhật thành công và chặn tên không tạo được slug hợp lệ', async () => {
+      const existing = makeShop({ id: 1, name: 'Shop Cũ', slug: 'shop-cu' })
+      const updated = makeShop({ id: 1, name: 'Shop Mới', slug: 'shop-moi', district: 'Quận 1' })
+      vi.mocked(shopRepo.findShopById).mockResolvedValueOnce(existing)
+      vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValueOnce(null)
+      vi.mocked(shopRepo.updateShop).mockResolvedValueOnce(updated)
+
+      const res = await shopService.updateShop(1, {
+        name: 'Shop Mới',
+        province: 'TP. Hồ Chí Minh',
+        district: '  Quận   1  ',
+      })
+      expect(shopRepo.updateShop).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          name: 'Shop Mới',
+          slug: 'shop-moi',
+          district: 'Quận 1',
+        }),
+      )
+      expect(res).toEqual(updated)
+
+      vi.mocked(shopRepo.findShopById).mockResolvedValueOnce(existing)
+      await expect(shopService.updateShop(1, { name: '!!!' })).rejects.toThrow(BadRequestError)
     })
 
     it('duyệt và đình chỉ shop kèm ghi đúng SecurityAuditLog (APPROVE_SHOP / SUSPEND_SHOP)', async () => {
