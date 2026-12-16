@@ -116,3 +116,52 @@ export interface UpdateUserStatusRequest {
   status: UserStatus
   reason?: string
 }
+
+export type SecurityActionType =
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'ACCOUNT_LOCKED'
+  | 'PASSWORD_CHANGED'
+  | 'ABAC_DENIED'
+  | 'WALLET_TOPUP'
+  | 'WALLET_DEDUCT'
+  | 'WALLET_REFUND'
+  | 'APPROVE_VENUE'
+  | 'SUSPEND_VENUE'
+  | 'APPROVE_SHOP'
+  | 'SUSPEND_SHOP'
+  | 'UPDATE_COMMISSION'
+  | 'HIDE_REVIEW'
+
+export type SeverityLevel = 'INFO' | 'WARNING' | 'CRITICAL'
+
+export interface AuditLogActor {
+  id: number
+  fullName: string
+  email: string
+  role: UserRole
+}
+
+export interface SecurityAuditLogItem {
+  id: string
+  userId: number | null
+  actionType: SecurityActionType
+  ipAddress: string
+  userAgent: string
+  targetEntity: string
+  targetId: number | null
+  details: string
+  severity: SeverityLevel
+  createdAt: string
+  user: AuditLogActor | null
+}
+
+export interface ListAuditLogsQuery {
+  page?: number
+  limit?: number
+  userId?: number
+  actionType?: SecurityActionType
+  severity?: SeverityLevel
+  from?: string
+  to?: string
+}
