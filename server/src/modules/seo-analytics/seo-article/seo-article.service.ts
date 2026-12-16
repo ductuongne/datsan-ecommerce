@@ -1,0 +1,308 @@
+import sanitizeHtml from 'sanitize-html'
+import { ArticleStatus, Prisma, UserRole } from '@/generated/prisma/client'
+import { normalizeLocationName } from '@/common/constants/districts'
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+} from '@/common/errors'
+import { toSlug } from '@/common/helpers'
+import * as seoArticleRepo from './seo-article.repo'
+import type {
+  CreateArticleBodyInput,
+  ListArticlesQueryInput,
+  SeoMetadataInput,
+  UpdateArticleBodyInput,
+} from './seo-article.schema'
+
+const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
+  allowedTags: [
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'p', 'br', 'hr', 'blockquote', 'pre', 'code',
+    'ul', 'ol', 'li',
+    'strong', 'b', 'em', 'i', 'u', 's', 'span', 'div',
+    'a', 'img', 'figure', 'figcaption',
+    'table', 'thead', 'tbody', 'tr', 'th', 'td',
+  ],
+  allowedAttributes: {
+    a: ['href', 'name', 'target', 'rel'],
+    img: ['src', 'alt', 'title', 'width', 'height', 'loading'],
+    '*': ['class'],
+  },
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowedSchemesByTag: {
+    img: ['http', 'https'],
+  },
+  transformTags: {
+    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }, true),
+  },
+}
+
+export function sanitizeArticleHtml(rawHtml: string): string {
+  return sanitizeHtml(rawHtml, SANITIZE_OPTIONS).trim()
+}
+
+function stripHtmlToPlainText(html: string): string {
+  return sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} })
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function buildSeoMetadata(params: {
+  title: string
+  sanitizedContent: string
+  thumbnailUrl: string
+  incoming?: SeoMetadataInput
+  existing?: Prisma.JsonValue
+}): Prisma.InputJsonObject {
+  const existingObj =
+    params.existing && typeof params.existing === 'object' && !Array.isArray(params.existing)
+      ? (params.existing as Record<string, unknown>)
+      : {}
+
+  const plainText = stripHtmlToPlainText(params.sanitizedContent)
+  const fallbackDescription = plainText.slice(0, 160)
+
+  const merged: Record<string, unknown> = {
+    ...existingObj,
+    ...(params.incoming ?? {}),
+  }
+
+  return {
+    metaTitle:
+      typeof merged.metaTitle === 'string' && merged.metaTitle.length > 0
+        ? merged.metaTitle
+        : params.title.slice(0, 160),
+    metaDescription:
+      typeof merged.metaDescription === 'string' && merged.metaDescription.length > 0
+        ? merged.metaDescription
+        : fallbackDescription,
+    ogTitle:
+      typeof merged.ogTitle === 'string' && merged.ogTitle.length > 0
+        ? merged.ogTitle
+        : params.title.slice(0, 160),
+    ogDescription:
+      typeof merged.ogDescription === 'string' && merged.ogDescription.length > 0
+        ? merged.ogDescription
+        : fallbackDescription,
+    ogImage:
+      typeof merged.ogImage === 'string' && merged.ogImage.length > 0
+        ? merged.ogImage
+        : params.thumbnailUrl,
+    ...(Array.isArray(merged.keywords) ? { keywords: merged.keywords } : {}),
+    ...(typeof merged.canonicalUrl === 'string' && merged.canonicalUrl.length > 0
+      ? { canonicalUrl: merged.canonicalUrl }
+      : {}),
+  } as Prisma.InputJsonObject
+}
+
+export async function listArticles(
+  query: ListArticlesQueryInput,
+  requesterRole?: UserRole,
+) {
+  const skip = (query.page - 1) * query.limit
+  const isAdmin = requesterRole === UserRole.ADMIN
+  const effectiveStatus = isAdmin
+    ? query.status ?? (query.includeAll ? undefined : ArticleStatus.PUBLISHED)
+    : ArticleStatus.PUBLISHED
+
+  const normalizedDistrict = query.targetDistrict
+    ? normalizeLocationName(query.targetDistrict)
+    : undefined
+
+  const { totalItems, items } = await seoArticleRepo.findArticles(
+    {
+      targetDistrict: normalizedDistrict,
+      sportType: query.sportType,
+      status: effectiveStatus,
+      search: query.search,
+    },
+    skip,
+    query.limit,
+  )
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      totalItems,
+    },
+  }
+}
+
+export async function getSitemapArticles() {
+  return seoArticleRepo.findPublishedSitemapEntries()
+}
+
+export async function getArticleById(id: number, requesterRole?: UserRole) {
+  const article = await seoArticleRepo.findArticleById(id)
+  if (!article) {
+    throw new NotFoundError('Bài viết không tồn tại')
+  }
+
+  if (article.status !== ArticleStatus.PUBLISHED && requesterRole !== UserRole.ADMIN) {
+    throw new NotFoundError('Bài viết không tồn tại')
+  }
+
+  return article
+}
+
+export async function getArticleBySlug(slug: string, requesterRole?: UserRole) {
+  const article = await seoArticleRepo.findArticleBySlug(slug)
+  if (!article) {
+    throw new NotFoundError('Bài viết không tồn tại')
+  }
+
+  if (article.status !== ArticleStatus.PUBLISHED) {
+    if (requesterRole !== UserRole.ADMIN) {
+      throw new NotFoundError('Bài viết không tồn tại')
+    }
+    return article
+  }
+
+  // Chỉ tăng lượt xem với bài đã xuất bản khi khách / người dùng truy cập
+  if (requesterRole !== UserRole.ADMIN) {
+    const updated = await seoArticleRepo.incrementViewCount(article.id)
+    return { ...article, viewCount: updated.viewCount }
+  }
+
+  return article
+}
+
+export async function createArticle(authorId: number, input: CreateArticleBodyInput) {
+  const slug = input.slug ? input.slug : toSlug(input.title)
+  if (!slug) {
+    throw new BadRequestError('Không thể tạo slug hợp lệ từ tiêu đề bài viết')
+  }
+
+  const existingSlug = await seoArticleRepo.findArticleSlugOwner(slug)
+  if (existingSlug) {
+    throw new ConflictError(`Slug "${slug}" đã tồn tại`)
+  }
+
+  const sanitizedContent = sanitizeArticleHtml(input.content)
+  if (stripHtmlToPlainText(sanitizedContent).length === 0) {
+    throw new BadRequestError('Nội dung bài viết không hợp lệ sau khi lọc mã độc HTML')
+  }
+
+  const targetDistrict = normalizeLocationName(input.targetDistrict)
+  const status = input.status ?? ArticleStatus.DRAFT
+  const publishedAt = status === ArticleStatus.PUBLISHED ? new Date() : null
+
+  const seoMetadata = buildSeoMetadata({
+    title: input.title,
+    sanitizedContent,
+    thumbnailUrl: input.thumbnailUrl,
+    incoming: input.seoMetadata,
+  })
+
+  return seoArticleRepo.createArticle({
+    authorId,
+    targetDistrict,
+    sportType: input.sportType ?? null,
+    title: input.title,
+    slug,
+    content: sanitizedContent,
+    thumbnailUrl: input.thumbnailUrl,
+    seoMetadata,
+    status,
+    publishedAt,
+  })
+}
+
+export async function updateArticle(id: number, input: UpdateArticleBodyInput) {
+  const existing = await seoArticleRepo.findArticleById(id)
+  if (!existing) {
+    throw new NotFoundError('Bài viết không tồn tại')
+  }
+
+  let nextSlug: string | undefined = input.slug?.trim()
+  if (!nextSlug && input.title && input.title !== existing.title) {
+    nextSlug = toSlug(input.title)
+  }
+  if (nextSlug !== undefined && !nextSlug) {
+    throw new BadRequestError('Không thể tạo slug hợp lệ từ tiêu đề bài viết')
+  }
+
+  if (nextSlug && nextSlug !== existing.slug) {
+    const duplicated = await seoArticleRepo.findArticleSlugOwner(nextSlug)
+    if (duplicated && duplicated.id !== id) {
+      throw new ConflictError(`Slug "${nextSlug}" đã tồn tại`)
+    }
+  }
+
+  let sanitizedContent: string | undefined
+  if (input.content !== undefined) {
+    sanitizedContent = sanitizeArticleHtml(input.content)
+    if (stripHtmlToPlainText(sanitizedContent).length === 0) {
+      throw new BadRequestError('Nội dung bài viết không hợp lệ sau khi lọc mã độc HTML')
+    }
+  }
+
+  const nextTitle = input.title ?? existing.title
+  const nextThumbnailUrl = input.thumbnailUrl ?? existing.thumbnailUrl
+  const nextContent = sanitizedContent ?? existing.content
+
+  const shouldRebuildSeo =
+    input.seoMetadata !== undefined ||
+    input.title !== undefined ||
+    input.thumbnailUrl !== undefined ||
+    sanitizedContent !== undefined
+
+  const seoMetadata = shouldRebuildSeo
+    ? buildSeoMetadata({
+        title: nextTitle,
+        sanitizedContent: nextContent,
+        thumbnailUrl: nextThumbnailUrl,
+        incoming: input.seoMetadata,
+        existing: existing.seoMetadata,
+      })
+    : undefined
+
+  let publishedAtUpdate: Date | undefined
+  if (input.status === ArticleStatus.PUBLISHED && existing.publishedAt === null) {
+    publishedAtUpdate = new Date()
+  }
+
+  return seoArticleRepo.updateArticle(id, {
+    ...(input.targetDistrict !== undefined
+      ? { targetDistrict: normalizeLocationName(input.targetDistrict) }
+      : {}),
+    ...(input.sportType !== undefined ? { sportType: input.sportType } : {}),
+    ...(input.title !== undefined ? { title: input.title } : {}),
+    ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
+    ...(sanitizedContent !== undefined ? { content: sanitizedContent } : {}),
+    ...(input.thumbnailUrl !== undefined ? { thumbnailUrl: input.thumbnailUrl } : {}),
+    ...(seoMetadata !== undefined ? { seoMetadata } : {}),
+    ...(input.status !== undefined ? { status: input.status } : {}),
+    ...(publishedAtUpdate !== undefined ? { publishedAt: publishedAtUpdate } : {}),
+  })
+}
+
+export async function updateArticleStatus(id: number, status: ArticleStatus) {
+  const existing = await seoArticleRepo.findArticleById(id)
+  if (!existing) {
+    throw new NotFoundError('Bài viết không tồn tại')
+  }
+
+  const publishedAt =
+    status === ArticleStatus.PUBLISHED && existing.publishedAt === null
+      ? new Date()
+      : existing.publishedAt
+
+  return seoArticleRepo.updateArticle(id, {
+    status,
+    publishedAt,
+  })
+}
+
+export async function deleteArticle(id: number) {
+  const existing = await seoArticleRepo.findArticleById(id)
+  if (!existing) {
+    throw new NotFoundError('Bài viết không tồn tại')
+  }
+
+  await seoArticleRepo.deleteArticle(id)
+  return { message: 'Xóa bài viết SEO thành công' }
+}
