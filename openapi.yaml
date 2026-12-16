@@ -11,6 +11,8 @@ servers:
 tags:
   - name: Auth
     description: Identity authentication, session cookies, and password recovery endpoints
+  - name: Users
+    description: Authenticated user profile and address book management endpoints
 
 paths:
   /api/v1/identity/auth/register:
@@ -270,7 +272,379 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
-components:
+  /api/v1/identity/users:
+    get:
+      tags:
+        - Users
+      summary: List users (Admin only)
+      description: Returns paginated users with optional filtering by role, status, and search query q (fullName, email, phoneNumber).
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/UserRole'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/UserStatus'
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 150
+      responses:
+        '200':
+          description: Paginated list of users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/users/{id}/role:
+    patch:
+      tags:
+        - Users
+      summary: Update user role (Admin only)
+      description: Changes a user's role, increments tokenVersion to revoke active sessions, and records a SecurityAuditLog entry. Blocks self-role modification.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRoleRequest'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserItemResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/users/{id}/status:
+    patch:
+      tags:
+        - Users
+      summary: Ban or reactivate user (Admin only)
+      description: Updates user status (ACTIVE or BANNED), increments tokenVersion when banning, and records a SecurityAuditLog entry. Blocks self-status modification.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserItemResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/users/{id}/unlock:
+    post:
+      tags:
+        - Users
+      summary: Clear temporary brute-force lockout (Admin only)
+      description: Resets lockedUntil to null and failedLoginCount to 0, and records a SecurityAuditLog entry.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Unlocked user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserItemResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/users/me:
+    get:
+      tags:
+        - Users
+      summary: Get current authenticated user profile
+      description: Returns the SafeUserProfile of the currently authenticated user.
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    patch:
+      tags:
+        - Users
+      summary: Update current user profile
+      description: Updates allowed profile fields (fullName, phoneNumber, avatarUrl) for the authenticated user.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/users/me/addresses:
+    get:
+      tags:
+        - Users
+      summary: List current user addresses
+      description: Returns the authenticated user's saved delivery addresses.
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: List of user addresses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - Users
+      summary: Add a new address to address book
+      description: Adds a new address (max 20) and maintains the invariant that at most one address is default.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAddressRequest'
+      responses:
+        '201':
+          description: Address added; returns updated address list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/users/me/addresses/{addressId}:
+    patch:
+      tags:
+        - Users
+      summary: Update an existing address
+      description: Updates fields of an address in the user's address book. Cannot unset isDefault directly on the current default address.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAddressRequest'
+      responses:
+        '200':
+          description: Address updated; returns updated address list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - Users
+      summary: Delete an address
+      description: Deletes an address from the user's address book. Automatically promotes the first remaining address to default if the deleted address was default.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Address deleted; returns updated address list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/identity/users/me/addresses/{addressId}/default:
+    patch:
+      tags:
+        - Users
+      summary: Set an address as default
+      description: Marks the specified address as default and demotes all other addresses.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Default address updated; returns updated address list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
   securitySchemes:
     cookieAuth:
       type: apiKey
@@ -305,6 +679,7 @@ components:
         - ward
         - district
         - province
+        - isDefault
       properties:
         id:
           type: string
@@ -500,6 +875,179 @@ components:
         data:
           $ref: '#/components/schemas/UserProfile'
 
+    AddressListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserAddress'
+
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 150
+        phoneNumber:
+          type: string
+          pattern: '^(0|\+84)(3|5|7|8|9)[0-9]{8}$'
+        avatarUrl:
+          type: string
+          format: uri
+          maxLength: 500
+          nullable: true
+
+    CreateAddressRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - recipientName
+        - phoneNumber
+        - street
+        - ward
+        - district
+        - province
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 50
+        recipientName:
+          type: string
+          minLength: 2
+          maxLength: 150
+        phoneNumber:
+          type: string
+          pattern: '^(0|\+84)(3|5|7|8|9)[0-9]{8}$'
+        street:
+          type: string
+          minLength: 2
+          maxLength: 200
+        ward:
+          type: string
+          minLength: 1
+          maxLength: 100
+        district:
+          type: string
+          minLength: 1
+          maxLength: 100
+        province:
+          type: string
+        isDefault:
+          type: boolean
+
+    UpdateAddressRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 50
+        recipientName:
+          type: string
+          minLength: 2
+          maxLength: 150
+        phoneNumber:
+          type: string
+          pattern: '^(0|\+84)(3|5|7|8|9)[0-9]{8}$'
+        street:
+          type: string
+          minLength: 2
+          maxLength: 200
+        ward:
+          type: string
+          minLength: 1
+          maxLength: 100
+        district:
+          type: string
+          minLength: 1
+          maxLength: 100
+        province:
+          type: string
+        isDefault:
+          type: boolean
+
+    PaginationMeta:
+      type: object
+      required:
+        - page
+        - limit
+        - totalItems
+        - totalPages
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalItems:
+          type: integer
+        totalPages:
+          type: integer
+
+    AdminUserItem:
+      allOf:
+        - $ref: '#/components/schemas/UserProfile'
+        - type: object
+          required:
+            - failedLoginCount
+            - lockedUntil
+          properties:
+            failedLoginCount:
+              type: integer
+            lockedUntil:
+              type: string
+              format: date-time
+              nullable: true
+
+    AdminUserItemResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/AdminUserItem'
+
+    AdminUserListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    UpdateUserRoleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - role
+      properties:
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    UpdateUserStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+
     RefreshData:
       type: object
       required:
@@ -572,6 +1120,12 @@ components:
             $ref: '#/components/schemas/ApiErrorResponse'
     ForbiddenError:
       description: Forbidden (account banned or temporarily locked)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    NotFoundError:
+      description: Resource not found
       content:
         application/json:
           schema:

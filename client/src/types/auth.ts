@@ -11,7 +11,7 @@ export interface UserAddress {
   ward: string
   district: string
   province: string
-  isDefault?: boolean
+  isDefault: boolean
 }
 
 export interface UserProfile {
@@ -74,4 +74,45 @@ export interface RefreshTokenResponse {
 
 export interface VerifyOtpResponse {
   resetToken: string
+}
+
+export interface UpdateProfileRequest {
+  fullName?: string
+  phoneNumber?: string
+  avatarUrl?: string | null
+}
+
+export interface CreateAddressRequest {
+  label?: string
+  recipientName: string
+  phoneNumber: string
+  street: string
+  ward: string
+  district: string
+  province: string
+  isDefault?: boolean
+}
+
+export type UpdateAddressRequest = Partial<CreateAddressRequest>
+
+export interface AdminUserItem extends UserProfile {
+  failedLoginCount: number
+  lockedUntil: string | null
+}
+
+export interface ListUsersQuery {
+  page?: number
+  limit?: number
+  role?: UserRole
+  status?: UserStatus
+  q?: string
+}
+
+export interface UpdateUserRoleRequest {
+  role: UserRole
+}
+
+export interface UpdateUserStatusRequest {
+  status: UserStatus
+  reason?: string
 }
