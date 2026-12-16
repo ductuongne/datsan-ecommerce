@@ -1,0 +1,396 @@
+import type { Request } from 'express'
+import {
+  DiscountType,
+  Prisma,
+  SenderType,
+  SportType,
+} from '@/generated/prisma/client'
+import { normalizeLocationName } from '@/common/constants/districts'
+import {
+  appendChatMessageAndEmit,
+  getOrCreateAiAssistantChat,
+} from '@/modules/engage-promo/chat/chat.service'
+import * as assistantRepo from './assistant.repo'
+import type {
+  AskAssistantBodyInput,
+  RecommendationsQueryInput,
+} from './assistant.schema'
+
+export type AssistantIntent =
+  | 'FIND_VENUE'
+  | 'FIND_PRODUCT'
+  | 'FIND_VOUCHER'
+  | 'FIND_MATCH'
+  | 'GENERAL_HELP'
+
+const DEFAULT_SUGGESTION_LIMIT = 4
+
+function normalizeVietnameseText(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export function detectSportType(rawText: string): SportType | undefined {
+  const text = normalizeVietnameseText(rawText)
+  if (/(bong da|da banh|san 5|san 7|san 11|futsal|football)/.test(text)) {
+    return SportType.FOOTBALL
+  }
+  if (/(cau long|badminton)/.test(text)) {
+    return SportType.BADMINTON
+  }
+  if (/(pickleball|pickle ball)/.test(text)) {
+    return SportType.PICKLEBALL
+  }
+  if (/(tennis|quan vot)/.test(text)) {
+    return SportType.TENNIS
+  }
+  if (/(bong ro|basketball)/.test(text)) {
+    return SportType.BASKETBALL
+  }
+  if (/(bong chuyen|volleyball)/.test(text)) {
+    return SportType.VOLLEYBALL
+  }
+  return undefined
+}
+
+export function detectBudgetVnd(rawText: string): bigint | undefined {
+  const text = normalizeVietnameseText(rawText)
+
+  const millionMatch = /(\d+(?:[.,]\d+)?)\s*(?:tr|trieu)\b/.exec(text)
+  if (millionMatch) {
+    const val = Number(millionMatch[1].replace(',', '.'))
+    if (Number.isFinite(val) && val > 0) {
+      return BigInt(Math.round(val * 1_000_000))
+    }
+  }
+
+  const thousandMatch = /(\d+(?:[.,]\d+)?)\s*(?:k|nghin|ngan)\b/.exec(text)
+  if (thousandMatch) {
+    const val = Number(thousandMatch[1].replace(',', '.'))
+    if (Number.isFinite(val) && val > 0) {
+      return BigInt(Math.round(val * 1_000))
+    }
+  }
+
+  const vndMatch = /(\d{2,3}(?:[.,]\d{3})+)\s*(?:d|vnd|dong)?\b/.exec(text)
+  if (vndMatch) {
+    const digits = vndMatch[1].replace(/[.,]/g, '')
+    if (/^\d+$/.test(digits)) {
+      const amount = BigInt(digits)
+      if (amount > 0n) return amount
+    }
+  }
+
+  return undefined
+}
+
+export function detectDistrict(rawText: string): string | undefined {
+  const text = normalizeVietnameseText(rawText)
+
+  const numberedDistrict = /\b(?:quan|q\.?)\s*(\d{1,2})\b/.exec(text)
+  if (numberedDistrict) {
+    const num = Number(numberedDistrict[1])
+    if (num >= 1 && num <= 12) {
+      return `Quận ${num}`
+    }
+  }
+
+  const knownDistricts: ReadonlyArray<{ pattern: RegExp; canonical: string }> = [
+    { pattern: /\bthu duc\b/, canonical: 'TP. Thủ Đức' },
+    { pattern: /\bbinh thanh\b/, canonical: 'Quận Bình Thạnh' },
+    { pattern: /\bgo vap\b/, canonical: 'Quận Gò Vấp' },
+    { pattern: /\btan binh\b/, canonical: 'Quận Tân Bình' },
+    { pattern: /\btan phu\b/, canonical: 'Quận Tân Phú' },
+    { pattern: /\bphu nhuan\b/, canonical: 'Quận Phú Nhuận' },
+    { pattern: /\bbinh tan\b/, canonical: 'Quận Bình Tân' },
+    { pattern: /\bcau giay\b/, canonical: 'Quận Cầu Giấy' },
+    { pattern: /\bdong da\b/, canonical: 'Quận Đống Đa' },
+    { pattern: /\bthanh xuan\b/, canonical: 'Quận Thanh Xuân' },
+    { pattern: /\bhai ba trung\b/, canonical: 'Quận Hai Bà Trưng' },
+    { pattern: /\bhoan kiem\b/, canonical: 'Quận Hoàn Kiếm' },
+    { pattern: /\bhong bang\b/, canonical: 'Quận Hồng Bàng' },
+    { pattern: /\bhai chau\b/, canonical: 'Quận Hải Châu' },
+  ]
+
+  for (const entry of knownDistricts) {
+    if (entry.pattern.test(text)) {
+      return entry.canonical
+    }
+  }
+
+  return undefined
+}
+
+export function classifyIntent(rawText: string): AssistantIntent {
+  const text = normalizeVietnameseText(rawText)
+
+  if (/(voucher|ma giam|khuyen mai|uu dai|giam gia|off peak|thap diem)/.test(text)) {
+    return 'FIND_VOUCHER'
+  }
+  if (/(ghep doi|tim doi|keo|chia tien|doi thu|cap keo|team match)/.test(text)) {
+    return 'FIND_MATCH'
+  }
+  if (/(?:\bmua\b|\bvot\b|\bgiay\b|\bbong\b(?!\s+(?:da|ro|chuyen|ban))|\bao dau\b|\bphu kien\b|\bdung cu\b|\bthue vot\b|\bshop\b|\bsan pham\b|cau long yonex|lining)/.test(text)) {
+    return 'FIND_PRODUCT'
+  }
+  if (/(san|dat san|khung gio|gan day|choi|bong da|cau long|pickleball|tennis|bong ro|bong chuyen)/.test(text)) {
+    return 'FIND_VENUE'
+  }
+
+  return 'GENERAL_HELP'
+}
+
+function formatVnd(amount: bigint): string {
+  return `${amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`
+}
+
+function extractProductKeyword(rawText: string): string | undefined {
+  const text = normalizeVietnameseText(rawText)
+  const brands = ['yonex', 'lining', 'victor', 'mizuno', 'nike', 'adidas', 'joola', 'kamito', 'asics']
+  for (const brand of brands) {
+    if (text.includes(brand)) {
+      return brand
+    }
+  }
+  return undefined
+}
+
+export async function getActiveAiSession(userId: number, req?: Request) {
+  return getOrCreateAiAssistantChat(userId, undefined, req)
+}
+
+export async function askAssistant(
+  userId: number,
+  input: AskAssistantBodyInput,
+  req?: Request,
+) {
+  const chat = await getOrCreateAiAssistantChat(userId, input.chatId, req)
+
+  const userMessage = await appendChatMessageAndEmit({
+    chatId: chat.id,
+    userId,
+    senderId: userId,
+    senderType: SenderType.CUSTOMER,
+    content: input.message,
+  })
+
+  const intent = classifyIntent(input.message)
+  const sportType = input.context?.sportType ?? detectSportType(input.message)
+  const districtRaw = input.context?.district ?? detectDistrict(input.message)
+  const district = districtRaw ? normalizeLocationName(districtRaw) : undefined
+  const maxPrice = input.context?.maxPrice ?? detectBudgetVnd(input.message)
+
+  let replyContent: string
+  let cards: Prisma.InputJsonValue = []
+  let quickReplies: string[]
+
+  if (intent === 'FIND_VENUE') {
+    const venues = await assistantRepo.findRecommendedVenues({
+      sportType,
+      district,
+      maxPricePerHour: maxPrice,
+      limit: DEFAULT_SUGGESTION_LIMIT,
+    })
+
+    const serialized = venues.map((venue) => {
+      const lowestPrice = venue.courts[0]?.basePricePerHour ?? null
+      return {
+        id: venue.id,
+        name: venue.name,
+        slug: venue.slug,
+        district: venue.district,
+        fullAddress: venue.fullAddress,
+        averageRating: Number(venue.averageRating),
+        reviewCount: venue.reviewCount,
+        minPricePerHour: lowestPrice !== null ? lowestPrice.toString() : null,
+      }
+    })
+    cards = serialized as Prisma.InputJsonValue
+
+    if (serialized.length === 0) {
+      replyContent =
+        'Hiện chưa tìm thấy cụm sân phù hợp với bộ lọc bạn yêu cầu. Bạn có thể mở rộng khu vực hoặc bỏ giới hạn giá để mình gợi ý thêm nhé.'
+      quickReplies = ['Gợi ý sân nổi bật', 'Xem voucher giảm giá', 'Tìm kèo ghép đội']
+    } else {
+      const lines = serialized.map(
+        (v, idx) =>
+          `${idx + 1}. ${v.name} (${v.district}) — ${v.averageRating}★${v.minPricePerHour ? `, từ ${formatVnd(BigInt(v.minPricePerHour))}/giờ` : ''}`,
+      )
+      replyContent = `Mình gợi ý cho bạn ${serialized.length} cụm sân phù hợp:\n${lines.join('\n')}`
+      quickReplies = ['Xem mã giảm giá đặt sân', 'Tìm dụng cụ thể thao', 'Tìm kèo ghép đội']
+    }
+  } else if (intent === 'FIND_PRODUCT') {
+    const keyword = extractProductKeyword(input.message)
+    const products = await assistantRepo.findRecommendedProducts({
+      sportType,
+      keyword,
+      maxPrice,
+      limit: DEFAULT_SUGGESTION_LIMIT,
+    })
+
+    const serialized = products.map((product) => ({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      brandName: product.brandName,
+      specs: product.specs,
+      salePrice: product.salePrice.toString(),
+      thumbnailUrl: product.thumbnailUrl,
+      averageRating: Number(product.averageRating),
+      shopName: product.shop.name,
+    }))
+    cards = serialized as Prisma.InputJsonValue
+
+    if (serialized.length === 0) {
+      replyContent =
+        'Mình chưa tìm thấy sản phẩm đúng với yêu cầu hiện tại. Bạn thử nêu rõ môn thể thao (cầu lông, bóng đá, pickleball...) hoặc tầm giá để mình lọc lại nhé.'
+      quickReplies = ['Vợt cầu lông dưới 2 triệu', 'Giày bóng đá', 'Xem voucher mua sắm']
+    } else {
+      const lines = serialized.map(
+        (p, idx) =>
+          `${idx + 1}. ${p.name} (${p.brandName}) — ${formatVnd(BigInt(p.salePrice))} tại ${p.shopName}`,
+      )
+      replyContent = `Mình tìm thấy ${serialized.length} sản phẩm phù hợp trên sàn:\n${lines.join('\n')}`
+      quickReplies = ['Xem mã giảm giá đơn hàng', 'Tìm sân gần Quận 7']
+    }
+  } else if (intent === 'FIND_VOUCHER') {
+    const rawVouchers = await assistantRepo.findActivePublicVouchers(
+      new Date(),
+      DEFAULT_SUGGESTION_LIMIT * 2,
+    )
+    const available = rawVouchers
+      .filter((v) => v.usedCount < v.totalUsageLimit)
+      .slice(0, DEFAULT_SUGGESTION_LIMIT)
+
+    const serialized = available.map((v) => ({
+      id: v.id,
+      code: v.code,
+      voucherCategory: v.voucherCategory,
+      appliesTo: v.appliesTo,
+      discountType: v.discountType,
+      discountValue: v.discountValue.toString(),
+      minOrderValue: v.minOrderValue.toString(),
+      maxDiscountAmt: v.maxDiscountAmt !== null ? v.maxDiscountAmt.toString() : null,
+      endDate: v.endDate.toISOString(),
+    }))
+    cards = serialized as Prisma.InputJsonValue
+
+    if (serialized.length === 0) {
+      replyContent =
+        'Hiện tại chưa có mã khuyến mãi công khai nào đang mở. Bạn có thể mời bạn bè qua link giới thiệu để nhận voucher thưởng 50.000đ nhé!'
+      quickReplies = ['Tìm sân gần tôi', 'Tìm dụng cụ thể thao']
+    } else {
+      const lines = serialized.map((v, idx) => {
+        const valueLabel =
+          v.discountType === DiscountType.PERCENTAGE
+            ? `giảm ${v.discountValue}%`
+            : `giảm ${formatVnd(BigInt(v.discountValue))}`
+        return `${idx + 1}. Mã ${v.code} — ${valueLabel} (đơn từ ${formatVnd(BigInt(v.minOrderValue))})`
+      })
+      replyContent = `Hiện có ${serialized.length} mã ưu đãi đang áp dụng:\n${lines.join('\n')}`
+      quickReplies = ['Tìm sân bóng đá Quận 7', 'Tìm dụng cụ thể thao']
+    }
+  } else if (intent === 'FIND_MATCH') {
+    const matches = await assistantRepo.findOpenPublicMatches({
+      sportType,
+      district,
+      now: new Date(),
+      limit: DEFAULT_SUGGESTION_LIMIT,
+    })
+
+    const serialized = matches.map((m) => ({
+      id: m.id,
+      hostTeamName: m.hostTeamName,
+      sportType: m.sportType,
+      skillLevel: m.skillLevel,
+      splitRatioHost: m.splitRatioHost,
+      splitRatioGuest: m.splitRatioGuest,
+      inviteCode: m.inviteCode,
+      district: m.booking.district,
+      venueName: m.booking.court.venue.name,
+      bookingDate: m.booking.bookingDate.toISOString(),
+      totalAmount: m.booking.finalAmount.toString(),
+    }))
+    cards = serialized as Prisma.InputJsonValue
+
+    if (serialized.length === 0) {
+      replyContent =
+        'Hiện chưa có kèo ghép đội công khai nào đúng tiêu chí của bạn. Bạn có thể tự đặt sân ở chế độ chia tiền kèo (SPLIT_MATCH) và gửi link mời đội khác tham gia nhé!'
+      quickReplies = ['Tìm sân bóng đá gần tôi', 'Xem voucher giảm giá']
+    } else {
+      const lines = serialized.map(
+        (m, idx) =>
+          `${idx + 1}. Đội ${m.hostTeamName} (${m.sportType} • ${m.skillLevel}) tại ${m.venueName} (${m.district}) — chia ${m.splitRatioHost}/${m.splitRatioGuest}`,
+      )
+      replyContent = `Có ${serialized.length} kèo đang tìm đối thủ:\n${lines.join('\n')}`
+      quickReplies = ['Xem voucher chia kèo', 'Tìm dụng cụ thuê tại sân']
+    }
+  } else {
+    replyContent =
+      'Xin chào! Mình là trợ lý AI của DatSanVN. Mình có thể giúp bạn tìm sân thể thao theo quận/giá, tìm kèo ghép đội chia tiền, gợi ý dụng cụ cầu lông/bóng đá/pickleball và tra cứu mã giảm giá đang mở. Bạn đang cần hỗ trợ gì nào?'
+    quickReplies = [
+      'Tìm sân bóng đá Quận 7 dưới 300k',
+      'Gợi ý vợt cầu lông Yonex',
+      'Xem mã giảm giá hôm nay',
+      'Tìm kèo ghép đội',
+    ]
+  }
+
+  const metadata: Prisma.InputJsonObject = {
+    intent,
+    detectedFilters: {
+      ...(sportType ? { sportType } : {}),
+      ...(district ? { district } : {}),
+      ...(maxPrice !== undefined ? { maxPrice: maxPrice.toString() } : {}),
+    },
+    cards,
+    quickReplies,
+  }
+
+  const assistantMessage = await appendChatMessageAndEmit({
+    chatId: chat.id,
+    userId,
+    senderId: null,
+    senderType: SenderType.AI_BOT,
+    content: replyContent,
+    metadata,
+  })
+
+  return {
+    chatId: chat.id,
+    intent,
+    userMessage,
+    assistantMessage,
+  }
+}
+
+export async function getRecommendations(query: RecommendationsQueryInput) {
+  const normalizedDistrict = query.district
+    ? normalizeLocationName(query.district)
+    : undefined
+
+  const [venues, products] = await Promise.all([
+    assistantRepo.findRecommendedVenues({
+      sportType: query.sportType,
+      district: normalizedDistrict,
+      maxPricePerHour: query.maxPrice,
+      limit: query.limit,
+    }),
+    assistantRepo.findRecommendedProducts({
+      sportType: query.sportType,
+      maxPrice: query.maxPrice,
+      limit: query.limit,
+    }),
+  ])
+
+  return {
+    venues,
+    products,
+  }
+}
