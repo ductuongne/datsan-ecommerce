@@ -1,6 +1,6 @@
 import { Router } from 'express'
-import { cartRouter } from './cart/cart.routes'
+import { orderRouter } from './order/order.routes'
 
 export const marketplaceRouter = Router()
 
-marketplaceRouter.use('/cart', cartRouter)
+marketplaceRouter.use('/orders', orderRouter)
