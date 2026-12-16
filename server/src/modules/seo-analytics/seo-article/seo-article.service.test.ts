@@ -1,0 +1,333 @@
+import { describe, it, expect, vi } from 'vitest'
+import { ArticleStatus, SportType, UserRole } from '@/generated/prisma/client'
+import { BadRequestError, ConflictError, NotFoundError } from '@/common/errors'
+
+vi.mock('@/config/env.config', () => ({
+  envConfig: {
+    NODE_ENV: 'test',
+  },
+}))
+
+vi.mock('./seo-article.repo')
+
+import * as seoArticleRepo from './seo-article.repo'
+import * as seoArticleService from './seo-article.service'
+
+type ArticleDetail = NonNullable<Awaited<ReturnType<typeof seoArticleRepo.findArticleById>>>
+
+function makeArticle(overrides: Partial<ArticleDetail> = {}): ArticleDetail {
+  return {
+    id: 1,
+    authorId: 1,
+    targetDistrict: 'Quận 7',
+    sportType: SportType.FOOTBALL,
+    title: 'Top 10 sân bóng đá cỏ nhân tạo Quận 7',
+    slug: 'top-10-san-bong-da-co-nhan-tao-quan-7',
+    content: '<p>Danh sách các sân bóng đá chất lượng cao tại Quận 7.</p>',
+    thumbnailUrl: 'https://cdn.example.com/san-q7.jpg',
+    seoMetadata: {
+      metaTitle: 'Top 10 sân bóng đá cỏ nhân tạo Quận 7',
+      metaDescription: 'Danh sách các sân bóng đá chất lượng cao tại Quận 7.',
+      ogImage: 'https://cdn.example.com/san-q7.jpg',
+    },
+    viewCount: 10,
+    status: ArticleStatus.PUBLISHED,
+    publishedAt: new Date('2026-12-01T00:00:00.000Z'),
+    author: { id: 1, fullName: 'Admin', avatarUrl: null },
+    ...overrides,
+  }
+}
+
+describe('seo-article.service', () => {
+  describe('sanitizeArticleHtml', () => {
+    it('loại bỏ thẻ script, iframe và thuộc tính onerror chống XSS nhưng giữ thẻ định dạng hợp lệ', () => {
+      const dirty =
+        '<h2>Giới thiệu</h2><p>Sân đẹp <img src="https://cdn.example.com/a.jpg" onerror="alert(1)" /></p><script>stealCookie()</script><a href="javascript:alert(2)">Click</a>'
+      const clean = seoArticleService.sanitizeArticleHtml(dirty)
+
+      expect(clean).toContain('<h2>Giới thiệu</h2>')
+      expect(clean).toContain('https://cdn.example.com/a.jpg')
+      expect(clean).not.toContain('<script')
+      expect(clean).not.toContain('onerror')
+      expect(clean).not.toContain('javascript:')
+    })
+  })
+
+  describe('listArticles', () => {
+    it('ép chỉ lọc bài PUBLISHED cho guest/USER và chuẩn hóa khoảng trắng targetDistrict', async () => {
+      vi.mocked(seoArticleRepo.findArticles).mockResolvedValue({
+        totalItems: 0,
+        items: [],
+      })
+
+      const result = await seoArticleService.listArticles(
+        {
+          page: 2,
+          limit: 10,
+          targetDistrict: '  Quận   7  ',
+          sportType: SportType.FOOTBALL,
+          status: ArticleStatus.DRAFT,
+          includeAll: true,
+        },
+        UserRole.USER,
+      )
+
+      expect(seoArticleRepo.findArticles).toHaveBeenCalledWith(
+        {
+          targetDistrict: 'Quận 7',
+          sportType: SportType.FOOTBALL,
+          status: ArticleStatus.PUBLISHED,
+          search: undefined,
+        },
+        10,
+        10,
+      )
+      expect(result.pagination).toEqual({ page: 2, limit: 10, totalItems: 0 })
+    })
+
+    it('cho phép ADMIN xem tất cả trạng thái khi includeAll=true hoặc lọc theo status chỉ định', async () => {
+      vi.mocked(seoArticleRepo.findArticles).mockResolvedValue({
+        totalItems: 2,
+        items: [],
+      })
+
+      await seoArticleService.listArticles(
+        { page: 1, limit: 12, includeAll: true },
+        UserRole.ADMIN,
+      )
+
+      expect(seoArticleRepo.findArticles).toHaveBeenLastCalledWith(
+        {
+          targetDistrict: undefined,
+          sportType: undefined,
+          status: undefined,
+          search: undefined,
+        },
+        0,
+        12,
+      )
+
+      await seoArticleService.listArticles(
+        { page: 1, limit: 12, status: ArticleStatus.DRAFT },
+        UserRole.ADMIN,
+      )
+
+      expect(seoArticleRepo.findArticles).toHaveBeenLastCalledWith(
+        {
+          targetDistrict: undefined,
+          sportType: undefined,
+          status: ArticleStatus.DRAFT,
+          search: undefined,
+        },
+        0,
+        12,
+      )
+    })
+  })
+
+  describe('getArticleById & getArticleBySlug', () => {
+    it('chặn người dùng thường xem bài DRAFT theo ID hoặc Slug', async () => {
+      const draft = makeArticle({ status: ArticleStatus.DRAFT })
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValue(draft)
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValue(draft)
+
+      await expect(seoArticleService.getArticleById(1, UserRole.USER)).rejects.toThrow(
+        NotFoundError,
+      )
+      await expect(
+        seoArticleService.getArticleBySlug(draft.slug, UserRole.USER),
+      ).rejects.toThrow(NotFoundError)
+      expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
+    })
+
+    it('cho phép ADMIN xem bài DRAFT mà không tăng viewCount', async () => {
+      const draft = makeArticle({ status: ArticleStatus.DRAFT, viewCount: 0 })
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValue(draft)
+
+      const result = await seoArticleService.getArticleBySlug(draft.slug, UserRole.ADMIN)
+
+      expect(result).toEqual(draft)
+      expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
+    })
+
+    it('tăng viewCount khi khách hoặc USER xem bài PUBLISHED qua slug', async () => {
+      const published = makeArticle({ id: 5, viewCount: 10, status: ArticleStatus.PUBLISHED })
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValue(published)
+      vi.mocked(seoArticleRepo.incrementViewCount).mockResolvedValue({ id: 5, viewCount: 11 })
+
+      const result = await seoArticleService.getArticleBySlug(published.slug)
+
+      expect(seoArticleRepo.incrementViewCount).toHaveBeenCalledWith(5)
+      expect(result.viewCount).toBe(11)
+    })
+  })
+
+  describe('createArticle', () => {
+    const baseInput = {
+      targetDistrict: '  Quận   Bình   Thạnh  ',
+      sportType: SportType.BADMINTON,
+      title: 'Kinh nghiệm đặt sân cầu lông Bình Thạnh',
+      content: '<p>Hướng dẫn chọn sân cầu lông đẹp</p><script>alert("xss")</script>',
+      thumbnailUrl: 'https://cdn.example.com/thumb.jpg',
+      status: ArticleStatus.PUBLISHED,
+    }
+
+    it('sanitize HTML, tự sinh slug, chuẩn hóa district, điền seoMetadata mặc định và gán publishedAt khi PUBLISHED', async () => {
+      const created = makeArticle({ id: 20 })
+      vi.mocked(seoArticleRepo.findArticleSlugOwner).mockResolvedValue(null)
+      vi.mocked(seoArticleRepo.createArticle).mockResolvedValue(created)
+
+      const result = await seoArticleService.createArticle(1, baseInput)
+
+      expect(seoArticleRepo.createArticle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          authorId: 1,
+          targetDistrict: 'Quận Bình Thạnh',
+          sportType: SportType.BADMINTON,
+          slug: 'kinh-nghiem-dat-san-cau-long-binh-thanh',
+          content: '<p>Hướng dẫn chọn sân cầu lông đẹp</p>',
+          publishedAt: expect.any(Date),
+          seoMetadata: expect.objectContaining({
+            metaTitle: 'Kinh nghiệm đặt sân cầu lông Bình Thạnh',
+            metaDescription: 'Hướng dẫn chọn sân cầu lông đẹp',
+            ogImage: 'https://cdn.example.com/thumb.jpg',
+          }),
+        }),
+      )
+      expect(result).toEqual(created)
+    })
+
+    it('ném ConflictError nếu slug bị trùng', async () => {
+      vi.mocked(seoArticleRepo.findArticleSlugOwner).mockResolvedValue({
+        id: 2,
+        slug: 'kinh-nghiem-dat-san-cau-long-binh-thanh',
+      })
+
+      await expect(seoArticleService.createArticle(1, baseInput)).rejects.toThrow(
+        ConflictError,
+      )
+    })
+
+    it('ném BadRequestError nếu nội dung sau khi sanitize bị rỗng hoàn toàn (toàn thẻ script)', async () => {
+      vi.mocked(seoArticleRepo.findArticleSlugOwner).mockResolvedValue(null)
+
+      await expect(
+        seoArticleService.createArticle(1, {
+          ...baseInput,
+          content: '<script>alert(1)</script><iframe src="https://evil.com"></iframe>',
+        }),
+      ).rejects.toThrow(BadRequestError)
+      expect(seoArticleRepo.createArticle).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('updateArticle, updateArticleStatus & deleteArticle', () => {
+    it('ném ConflictError khi cập nhật sang slug đã thuộc bài khác', async () => {
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValue(makeArticle({ id: 1 }))
+      vi.mocked(seoArticleRepo.findArticleSlugOwner).mockResolvedValue({
+        id: 9,
+        slug: 'slug-trung',
+      })
+
+      await expect(
+        seoArticleService.updateArticle(1, { slug: 'slug-trung' }),
+      ).rejects.toThrow(ConflictError)
+    })
+
+    it('tự động gán publishedAt khi chuyển từ DRAFT sang PUBLISHED', async () => {
+      const draft = makeArticle({ id: 3, status: ArticleStatus.DRAFT, publishedAt: null })
+      const published = makeArticle({ id: 3, status: ArticleStatus.PUBLISHED })
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValue(draft)
+      vi.mocked(seoArticleRepo.updateArticle).mockResolvedValue(published)
+
+      await seoArticleService.updateArticleStatus(3, ArticleStatus.PUBLISHED)
+
+      expect(seoArticleRepo.updateArticle).toHaveBeenCalledWith(3, {
+        status: ArticleStatus.PUBLISHED,
+        publishedAt: expect.any(Date),
+      })
+    })
+
+    it('giữ nguyên publishedAt cũ khi đổi trạng thái bài đã từng xuất bản', async () => {
+      const oldDate = new Date('2026-11-01T00:00:00.000Z')
+      const published = makeArticle({
+        id: 3,
+        status: ArticleStatus.PUBLISHED,
+        publishedAt: oldDate,
+      })
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValue(published)
+      vi.mocked(seoArticleRepo.updateArticle).mockResolvedValue(published)
+
+      await seoArticleService.updateArticleStatus(3, ArticleStatus.ARCHIVED)
+
+      expect(seoArticleRepo.updateArticle).toHaveBeenCalledWith(3, {
+        status: ArticleStatus.ARCHIVED,
+        publishedAt: oldDate,
+      })
+    })
+
+    it('xóa bài viết thành công và ném NotFoundError nếu bài viết không tồn tại', async () => {
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValueOnce(null)
+      await expect(seoArticleService.deleteArticle(404)).rejects.toThrow(NotFoundError)
+
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValueOnce(makeArticle({ id: 1 }))
+      vi.mocked(seoArticleRepo.deleteArticle).mockResolvedValue(makeArticle({ id: 1 }))
+
+      const result = await seoArticleService.deleteArticle(1)
+      expect(result).toEqual({ message: 'Xóa bài viết SEO thành công' })
+    })
+
+    it('updateArticle cập nhật thành công: sanitize content, chuẩn hóa district, rebuild seoMetadata và chặn slug rỗng', async () => {
+      const existing = makeArticle({ id: 1, status: ArticleStatus.DRAFT, publishedAt: null })
+      const updated = makeArticle({
+        id: 1,
+        title: 'Bài mới',
+        slug: 'bai-moi',
+        status: ArticleStatus.PUBLISHED,
+      })
+      vi.mocked(seoArticleRepo.findArticleById).mockResolvedValue(existing)
+      vi.mocked(seoArticleRepo.findArticleSlugOwner).mockResolvedValue(null)
+      vi.mocked(seoArticleRepo.updateArticle).mockResolvedValue(updated)
+
+      const result = await seoArticleService.updateArticle(1, {
+        title: 'Bài mới',
+        targetDistrict: '  Quận   1  ',
+        content: '<p>Nội dung chuẩn</p><script>bad()</script>',
+        status: ArticleStatus.PUBLISHED,
+      })
+
+      expect(seoArticleRepo.updateArticle).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          title: 'Bài mới',
+          slug: 'bai-moi',
+          targetDistrict: 'Quận 1',
+          content: '<p>Nội dung chuẩn</p>',
+          status: ArticleStatus.PUBLISHED,
+          publishedAt: expect.any(Date),
+        }),
+      )
+      expect(result).toEqual(updated)
+
+      await expect(
+        seoArticleService.updateArticle(1, { title: '!!!' }),
+      ).rejects.toThrow(BadRequestError)
+    })
+
+    it('getSitemapArticles trả về danh sách slug bài viết phục vụ sitemap', async () => {
+      const rows = [
+        {
+          slug: 'san-bong-q7',
+          targetDistrict: 'Quận 7',
+          sportType: SportType.FOOTBALL,
+          publishedAt: new Date('2026-12-01T00:00:00.000Z'),
+        },
+      ]
+      vi.mocked(seoArticleRepo.findPublishedSitemapEntries).mockResolvedValue(rows)
+
+      const result = await seoArticleService.getSitemapArticles()
+
+      expect(result).toEqual(rows)
+    })
+  })
+})
