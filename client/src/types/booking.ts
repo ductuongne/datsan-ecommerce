@@ -81,6 +81,8 @@ export interface VenueAvailabilityData {
   closeTime: string
   slotDurationMinutes: number
   courts: CourtAvailabilityItem[]
+}
+
 export type VenueStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED'
 
 export interface VenueSeoMetadata {
@@ -126,7 +128,9 @@ export interface VenueSummaryItem {
   distanceKm?: number
 }
 
-export type VenueDetailItem = VenueSummaryItem
+export interface VenueDetailItem extends VenueSummaryItem {
+  courts?: CourtItem[]
+}
 
 export interface ListVenuesQuery {
   page?: number
