@@ -1,0 +1,886 @@
+import { randomBytes } from 'node:crypto'
+import type { Request } from 'express'
+import {
+  BookingStatus,
+  MatchStatus,
+  PaymentMode,
+  PaymentStatus,
+  Prisma,
+  TeamSide,
+} from '@/generated/prisma/client'
+import { prisma } from '@/database/prisma'
+import { BOOKING_CONSTANTS } from '@/common/constants'
+import { normalizeLocationName } from '@/common/constants/districts'
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  isUniqueConstraintPrismaError,
+  NotFoundError,
+} from '@/common/errors'
+import { buildVietQrUrl, generateBusinessCode } from '@/common/helpers'
+import { getIO } from '@/common/websocket'
+import {
+  confirmBookingPaidInTx,
+  createBookingInTx,
+  extendBookingHoldInTx,
+} from '@/modules/booking-o2o/booking/booking.service'
+import {
+  applyVoucherInTx,
+  releaseVoucherInTx,
+} from '@/modules/engage-promo/voucher/voucher.service'
+import * as teamMatchRepo from './team-match.repo'
+import type {
+  ApplyShareVoucherBodyInput,
+  AttachBookingBodyInput,
+  CreateTeamMatchBodyInput,
+  JoinMatchBodyInput,
+  ListMyMatchesQueryInput,
+  ListPublicMatchesQueryInput,
+} from './team-match.schema'
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000
+
+function parseIsoDateToUtcMidnight(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d))
+}
+
+function parseTimeStringToUtcDate(timeStr: string): Date {
+  const [h, m] = timeStr.trim().split(':').map(Number)
+  return new Date(Date.UTC(1970, 0, 1, h ?? 0, m ?? 0, 0))
+}
+
+function formatDateTimeToHHMM(dt: Date): string {
+  return `${String(dt.getUTCHours()).padStart(2, '0')}:${String(dt.getUTCMinutes()).padStart(2, '0')}`
+}
+
+function generateShareTransferContent(bookingId: number, userId: number): string {
+  const rand4 = randomBytes(2).toString('hex').toUpperCase()
+  return `SPS${bookingId}U${userId}${rand4}`
+}
+
+function buildOptionalVietQrUrl(amount: bigint, transferContent: string): string | null {
+  if (amount <= 0n) {
+    return null
+  }
+  return buildVietQrUrl(amount, transferContent)
+}
+
+function safeEmitToUser(userId: number, event: string, payload: unknown): void {
+  try {
+    getIO().to(`user:${userId}`).emit(event, payload)
+  } catch {
+    // WebSocket server might not be initialized in unit tests
+  }
+}
+
+function safeEmitCourtSlotUpdated(
+  venueId: number,
+  payload: {
+    courtId: number
+    bookingDate: string
+    startTime: string
+    endTime: string
+    status: BookingStatus
+  },
+): void {
+  try {
+    getIO().to(`venue:${venueId}`).emit('court_slot_updated', payload)
+  } catch {
+    // WebSocket server might not be initialized in unit tests
+  }
+}
+
+export function computeSplitShareAmounts(params: {
+  totalAmount: bigint
+  targetSlots: number
+  hostUserId: number
+  hostSlots: number
+  members: Array<{ userId: number; slots: number }>
+}) {
+  const target = BigInt(params.targetSlots)
+  let membersSum = 0n
+
+  const memberShares = params.members.map((m) => {
+    const shareAmount = (params.totalAmount * BigInt(m.slots)) / target
+    membersSum += shareAmount
+    return {
+      userId: m.userId,
+      slots: m.slots,
+      teamSide: TeamSide.GUEST_TEAM,
+      shareAmount,
+    }
+  })
+
+  const hostShareAmount = params.totalAmount - membersSum
+  return [
+    {
+      userId: params.hostUserId,
+      slots: params.hostSlots,
+      teamSide: TeamSide.HOST_TEAM,
+      shareAmount: hostShareAmount,
+    },
+    ...memberShares,
+  ]
+}
+
+export function computeExtendedSplitHoldDeadline(
+  now: Date,
+  bookingDate: Date,
+  startTime: Date,
+): Date | null {
+  const dateIso = bookingDate.toISOString().slice(0, 10)
+  const [y, m, d] = dateIso.split('-').map(Number)
+  const startUtcMs =
+    Date.UTC(y, m - 1, d, startTime.getUTCHours(), startTime.getUTCMinutes(), 0) -
+    VN_OFFSET_MS
+
+  const normalCapMs =
+    startUtcMs - BOOKING_CONSTANTS.SPLIT_MIN_BUFFER_BEFORE_START_MINUTES * 60_000
+  const normalExtendedMs =
+    now.getTime() + BOOKING_CONSTANTS.SPLIT_EXTENDED_HOLD_MINUTES * 60_000
+
+  const normalDeadlineMs = Math.min(normalExtendedMs, normalCapMs)
+  if (normalDeadlineMs > now.getTime()) {
+    return new Date(normalDeadlineMs)
+  }
+
+  const lastMinuteCapMs =
+    startUtcMs - BOOKING_CONSTANTS.SPLIT_LAST_MINUTE_BUFFER_MINUTES * 60_000
+  const lastMinuteExtendedMs =
+    now.getTime() + BOOKING_CONSTANTS.SPLIT_LAST_MINUTE_HOLD_MINUTES * 60_000
+  const fallbackMs = Math.min(lastMinuteExtendedMs, lastMinuteCapMs)
+
+  return fallbackMs > now.getTime() ? new Date(fallbackMs) : null
+}
+
+export async function createTeamMatch(
+  hostUserId: number,
+  input: CreateTeamMatchBodyInput,
+  now: Date = new Date(),
+) {
+  if (input.matchDeadline <= now) {
+    throw new BadRequestError('Hạn chót ghép đội phải ở tương lai')
+  }
+
+  return teamMatchRepo.createTeamMatch({
+    hostUserId,
+    hostTeamName: input.hostTeamName,
+    sportType: input.sportType,
+    skillLevel: input.skillLevel,
+    province: normalizeLocationName(input.province),
+    district: normalizeLocationName(input.district),
+    matchDate: parseIsoDateToUtcMidnight(input.matchDate),
+    preferredStartTime: parseTimeStringToUtcDate(input.preferredStartTime),
+    preferredEndTime: parseTimeStringToUtcDate(input.preferredEndTime),
+    hostSlots: input.hostSlots,
+    targetSlots: input.targetSlots,
+    currentSlots: input.hostSlots,
+    inviteCode: generateBusinessCode('MATCH'),
+    isPublic: input.isPublic,
+    matchDeadline: input.matchDeadline,
+    status: MatchStatus.WAITING_OPPONENT,
+  })
+}
+
+export async function listPublicMatches(
+  query: ListPublicMatchesQueryInput,
+  now: Date = new Date(),
+) {
+  const skip = (query.page - 1) * query.limit
+  const { totalItems, items } = await teamMatchRepo.listPublicMatches(
+    {
+      sportType: query.sportType,
+      skillLevel: query.skillLevel,
+      province: query.province ? normalizeLocationName(query.province) : undefined,
+      district: query.district ? normalizeLocationName(query.district) : undefined,
+      matchDate: query.date ? parseIsoDateToUtcMidnight(query.date) : undefined,
+      neededSlots: query.neededSlots,
+      now,
+    },
+    skip,
+    query.limit,
+  )
+
+  return {
+    items,
+    pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+export async function getMatchByInviteCode(inviteCode: string) {
+  const match = await teamMatchRepo.findMatchByInviteCode(inviteCode)
+  if (!match) {
+    throw new NotFoundError('Không tìm thấy phòng ghép đội với mã mời này')
+  }
+  return match
+}
+
+export async function listMyMatches(
+  userId: number,
+  query: ListMyMatchesQueryInput,
+) {
+  const skip = (query.page - 1) * query.limit
+  const { totalItems, items } = await teamMatchRepo.listMatchesOfUser(
+    userId,
+    skip,
+    query.limit,
+  )
+
+  return {
+    items,
+    pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+export async function joinMatch(
+  inviteCode: string,
+  userId: number,
+  input: JoinMatchBodyInput,
+  now: Date = new Date(),
+) {
+  const target = await teamMatchRepo.findMatchByInviteCode(inviteCode)
+  if (!target) {
+    throw new NotFoundError('Không tìm thấy phòng ghép đội với mã mời này')
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const locked = await teamMatchRepo.lockMatchForUpdate(target.id, tx)
+    if (!locked) {
+      throw new NotFoundError('Phòng ghép đội không tồn tại')
+    }
+
+    if (locked.hostUserId === userId) {
+      throw new BadRequestError('Chủ phòng không thể tự tham gia với tư cách thành viên')
+    }
+
+    if (locked.status !== MatchStatus.WAITING_OPPONENT) {
+      throw new BadRequestError('Phòng ghép đội đã đủ người hoặc không còn mở')
+    }
+
+    if (locked.matchDeadline <= now) {
+      throw new BadRequestError('Phòng ghép đội đã quá hạn tham gia')
+    }
+
+    const nextSlots = locked.currentSlots + input.slots
+    if (nextSlots > locked.targetSlots) {
+      throw new BadRequestError(
+        `Phòng chỉ còn trống ${locked.targetSlots - locked.currentSlots} suất`,
+      )
+    }
+
+    try {
+      await teamMatchRepo.addMatchMember(
+        { teamMatchId: locked.id, userId, slots: input.slots },
+        tx,
+      )
+    } catch (err) {
+      if (isUniqueConstraintPrismaError(err)) {
+        throw new ConflictError('Bạn đã tham gia phòng ghép đội này')
+      }
+      throw err
+    }
+
+    const nextStatus =
+      nextSlots === locked.targetSlots
+        ? MatchStatus.MATCHED
+        : MatchStatus.WAITING_OPPONENT
+
+    return teamMatchRepo.updateMatchSlotsAndStatus(
+      locked.id,
+      { currentSlots: nextSlots, status: nextStatus },
+      tx,
+    )
+  })
+
+  safeEmitToUser(updated.hostUserId, 'match_joined', {
+    matchId: updated.id,
+    userId,
+    slots: input.slots,
+    currentSlots: updated.currentSlots,
+    targetSlots: updated.targetSlots,
+    status: updated.status,
+  })
+
+  return updated
+}
+
+export async function leaveMatch(
+  matchId: number,
+  userId: number,
+  now: Date = new Date(),
+) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
+    if (!locked) {
+      throw new NotFoundError('Phòng ghép đội không tồn tại')
+    }
+
+    if (locked.hostUserId === userId) {
+      throw new BadRequestError('Chủ phòng không thể rời phòng; hãy dùng chức năng hủy phòng')
+    }
+
+    if (locked.bookingId !== null) {
+      throw new BadRequestError('Không thể rời phòng khi đang có lịch giữ sân')
+    }
+
+    const member = await teamMatchRepo.findMatchMember(matchId, userId, tx)
+    if (!member) {
+      throw new NotFoundError('Bạn không phải thành viên của phòng này')
+    }
+
+    await teamMatchRepo.removeMatchMember(matchId, userId, tx)
+
+    const nextSlots = Math.max(locked.hostSlots, locked.currentSlots - member.slots)
+    const nextStatus =
+      locked.status === MatchStatus.MATCHED && locked.matchDeadline > now
+        ? MatchStatus.WAITING_OPPONENT
+        : locked.status
+
+    return teamMatchRepo.updateMatchSlotsAndStatus(
+      matchId,
+      { currentSlots: nextSlots, status: nextStatus },
+      tx,
+    )
+  })
+}
+
+export async function cancelMatch(matchId: number, hostUserId: number) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
+    if (!locked) {
+      throw new NotFoundError('Phòng ghép đội không tồn tại')
+    }
+
+    if (locked.hostUserId !== hostUserId) {
+      throw new ForbiddenError('Chỉ chủ phòng mới có quyền hủy phòng ghép đội')
+    }
+
+    if (locked.bookingId !== null) {
+      throw new BadRequestError('Hãy hủy giữ sân trước khi hủy phòng ghép đội')
+    }
+
+    if (
+      locked.status === MatchStatus.CANCELLED ||
+      locked.status === MatchStatus.EXPIRED
+    ) {
+      throw new BadRequestError('Phòng ghép đội đã đóng')
+    }
+
+    return teamMatchRepo.updateMatchSlotsAndStatus(
+      matchId,
+      { status: MatchStatus.CANCELLED },
+      tx,
+    )
+  })
+}
+
+export async function attachBookingToMatch(
+  matchId: number,
+  hostUserId: number,
+  input: AttachBookingBodyInput,
+  req?: Request,
+  now: Date = new Date(),
+) {
+  const result = await prisma.$transaction(async (tx) => {
+    const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
+    if (!locked) {
+      throw new NotFoundError('Phòng ghép đội không tồn tại')
+    }
+
+    if (locked.hostUserId !== hostUserId) {
+      throw new ForbiddenError('Chỉ chủ phòng mới có quyền chọn sân cho phòng')
+    }
+
+    if (locked.status !== MatchStatus.MATCHED) {
+      throw new BadRequestError('Phòng ghép đội chưa đủ số thành viên (MATCHED)')
+    }
+
+    if (locked.bookingId !== null) {
+      throw new ConflictError('Phòng ghép đội đã gắn lịch giữ sân')
+    }
+
+    if (locked.matchDeadline <= now) {
+      throw new BadRequestError('Phòng ghép đội đã quá hạn đặt sân')
+    }
+
+    const matchDetail = await teamMatchRepo.findMatchById(matchId, tx)
+    if (!matchDetail) {
+      throw new NotFoundError('Phòng ghép đội không tồn tại')
+    }
+
+    const bookingDateStr =
+      input.bookingDate ?? locked.matchDate.toISOString().slice(0, 10)
+
+    const { booking, venueId } = await createBookingInTx(
+      tx,
+      {
+        userId: hostUserId,
+        courtId: input.courtId,
+        bookingDate: bookingDateStr,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        now,
+      },
+      req,
+    )
+
+    const attached = await teamMatchRepo.attachBookingConditional(
+      matchId,
+      booking.id,
+      tx,
+    )
+    if (attached !== 1) {
+      throw new ConflictError('Không thể gắn sân vào phòng ghép đội lúc này')
+    }
+
+    const shareDefs = computeSplitShareAmounts({
+      totalAmount: booking.finalAmount,
+      targetSlots: locked.targetSlots,
+      hostUserId,
+      hostSlots: locked.hostSlots,
+      members: matchDetail.members.map((m) => ({
+        userId: m.userId,
+        slots: m.slots,
+      })),
+    })
+
+    const expiresAt = booking.holdExpiresAt ?? new Date(now.getTime() + 10 * 60_000)
+    const rows: Prisma.SplitPaymentShareCreateManyInput[] = shareDefs.map((s) => {
+      const transferContent = generateShareTransferContent(booking.id, s.userId)
+      return {
+        teamMatchId: matchId,
+        bookingId: booking.id,
+        userId: s.userId,
+        slots: s.slots,
+        teamSide: s.teamSide,
+        shareAmount: s.shareAmount,
+        discountAmount: 0n,
+        qrCodeUrl: buildOptionalVietQrUrl(s.shareAmount, transferContent),
+        transferContent,
+        status: PaymentStatus.PENDING,
+        expiresAt,
+      }
+    })
+
+    const createdShares = await teamMatchRepo.createSplitShares(rows, tx)
+
+    if (input.hostVoucherCode) {
+      const hostShare = createdShares.find((s) => s.userId === hostUserId)
+      if (hostShare) {
+        const applied = await applyVoucherInTx(
+          tx,
+          {
+            userId: hostUserId,
+            code: input.hostVoucherCode,
+            targetType: 'SPLIT_SHARE',
+            orderAmount: hostShare.shareAmount,
+            slotStartTime: input.startTime,
+            slotEndTime: input.endTime,
+            now,
+            target: { splitShareId: hostShare.id },
+          },
+          req,
+        )
+
+        const payable =
+          hostShare.shareAmount > applied.discountAmount
+            ? hostShare.shareAmount - applied.discountAmount
+            : 0n
+
+        await teamMatchRepo.updateShareConditional(
+          hostShare.id,
+          { status: PaymentStatus.PENDING },
+          {
+            voucherCode: applied.code,
+            discountAmount: applied.discountAmount,
+            qrCodeUrl: buildOptionalVietQrUrl(payable, hostShare.transferContent),
+          },
+          tx,
+        )
+      }
+    }
+
+    const updatedMatch = await teamMatchRepo.findMatchById(matchId, tx)
+    return {
+      match: updatedMatch,
+      booking,
+      venueId,
+      bookingDateStr,
+      participantIds: [hostUserId, ...matchDetail.members.map((m) => m.userId)],
+    }
+  })
+
+  safeEmitCourtSlotUpdated(result.venueId, {
+    courtId: result.booking.courtId,
+    bookingDate: result.bookingDateStr,
+    startTime: input.startTime,
+    endTime: input.endTime,
+    status: BookingStatus.PENDING_HOLD,
+  })
+
+  for (const uid of result.participantIds) {
+    safeEmitToUser(uid, 'match_booking_attached', {
+      matchId,
+      bookingId: result.booking.id,
+      bookingCode: result.booking.bookingCode,
+      holdExpiresAt: result.booking.holdExpiresAt,
+    })
+  }
+
+  return result.match
+}
+
+export async function detachMatchBookingByHost(
+  matchId: number,
+  hostUserId: number,
+) {
+  const result = await prisma.$transaction(async (tx) => {
+    const match = await teamMatchRepo.findMatchById(matchId, tx)
+    if (!match) {
+      throw new NotFoundError('Phòng ghép đội không tồn tại')
+    }
+    if (match.hostUserId !== hostUserId) {
+      throw new ForbiddenError('Chỉ chủ phòng mới có quyền hủy giữ sân')
+    }
+    if (!match.bookingId || !match.booking) {
+      throw new BadRequestError('Phòng ghép đội hiện chưa gắn lịch giữ sân nào')
+    }
+    if (match.booking.status !== BookingStatus.PENDING_HOLD) {
+      throw new BadRequestError('Chỉ có thể hủy lịch đang giữ chỗ chưa xác nhận')
+    }
+
+    await tx.booking.updateMany({
+      where: { id: match.bookingId, status: BookingStatus.PENDING_HOLD },
+      data: {
+        status: BookingStatus.CANCELLED,
+        cancelReason: 'Host hủy giữ sân của phòng ghép đội',
+        holdExpiresAt: null,
+      },
+    })
+
+    await releaseMatchBookingInTx(tx, match.bookingId, 'Host hủy giữ sân')
+
+    const updatedMatch = await teamMatchRepo.findMatchById(matchId, tx)
+    return {
+      match: updatedMatch,
+      venueId: match.booking.court.venue.id,
+      courtId: match.booking.courtId,
+      bookingDate: match.booking.bookingDate.toISOString().slice(0, 10),
+      startTime: formatDateTimeToHHMM(match.booking.startTime),
+      endTime: formatDateTimeToHHMM(match.booking.endTime),
+      participantIds: [hostUserId, ...match.members.map((m) => m.userId)],
+    }
+  })
+
+  safeEmitCourtSlotUpdated(result.venueId, {
+    courtId: result.courtId,
+    bookingDate: result.bookingDate,
+    startTime: result.startTime,
+    endTime: result.endTime,
+    status: BookingStatus.CANCELLED,
+  })
+
+  for (const uid of result.participantIds) {
+    safeEmitToUser(uid, 'match_booking_detached', { matchId })
+  }
+
+  return result.match
+}
+
+export async function applyVoucherToMyShare(
+  matchId: number,
+  userId: number,
+  input: ApplyShareVoucherBodyInput,
+  req?: Request,
+  now: Date = new Date(),
+) {
+  return prisma.$transaction(async (tx) => {
+    const match = await teamMatchRepo.findMatchById(matchId, tx)
+    if (!match || !match.bookingId || !match.booking) {
+      throw new NotFoundError('Phòng ghép đội chưa có lịch giữ sân')
+    }
+
+    if (match.booking.status !== BookingStatus.PENDING_HOLD) {
+      throw new BadRequestError('Lịch giữ sân không còn ở trạng thái chờ thanh toán')
+    }
+
+    const share = await teamMatchRepo.findShareByBookingAndUser(
+      match.bookingId,
+      userId,
+      tx,
+    )
+    if (!share) {
+      throw new NotFoundError('Bạn không có phần chia tiền trong lịch đặt sân này')
+    }
+
+    if (share.status !== PaymentStatus.PENDING) {
+      throw new BadRequestError('Phần chia tiền của bạn không ở trạng thái chờ thanh toán')
+    }
+
+    if (share.voucherCode !== null) {
+      throw new BadRequestError('Phần chia tiền này đã được áp dụng voucher')
+    }
+
+    const applied = await applyVoucherInTx(
+      tx,
+      {
+        userId,
+        code: input.voucherCode,
+        targetType: 'SPLIT_SHARE',
+        orderAmount: share.shareAmount,
+        slotStartTime: formatDateTimeToHHMM(match.booking.startTime),
+        slotEndTime: formatDateTimeToHHMM(match.booking.endTime),
+        now,
+        target: { splitShareId: share.id },
+      },
+      req,
+    )
+
+    const payable =
+      share.shareAmount > applied.discountAmount
+        ? share.shareAmount - applied.discountAmount
+        : 0n
+    const nextQr = buildOptionalVietQrUrl(payable, share.transferContent)
+
+    const count = await teamMatchRepo.updateShareConditional(
+      share.id,
+      { status: PaymentStatus.PENDING, voucherCode: null },
+      {
+        voucherCode: applied.code,
+        discountAmount: applied.discountAmount,
+        qrCodeUrl: nextQr,
+      },
+      tx,
+    )
+
+    if (count !== 1) {
+      throw new ConflictError('Không thể cập nhật voucher cho phần chia tiền')
+    }
+
+    return {
+      ...share,
+      voucherCode: applied.code,
+      discountAmount: applied.discountAmount,
+      qrCodeUrl: nextQr,
+    }
+  })
+}
+
+export async function markSplitSharePaidInTx(
+  tx: Prisma.TransactionClient,
+  shareId: number,
+  now: Date = new Date(),
+) {
+  const share = await teamMatchRepo.findShareById(shareId, tx)
+  if (!share) {
+    return { updated: false, bookingConfirmed: false, extendedHoldUntil: null as Date | null }
+  }
+
+  const count = await teamMatchRepo.updateShareConditional(
+    shareId,
+    { status: PaymentStatus.PENDING },
+    { status: PaymentStatus.PAID, paidAt: now },
+    tx,
+  )
+
+  if (count !== 1) {
+    return { updated: false, bookingConfirmed: false, extendedHoldUntil: null as Date | null }
+  }
+
+  const allShares = await teamMatchRepo.findSharesByBooking(share.bookingId, tx)
+  const allPaid = allShares.every((s) => s.id === shareId || s.status === PaymentStatus.PAID)
+
+  if (allPaid) {
+    await confirmBookingPaidInTx(tx, share.bookingId, now)
+    return { updated: true, bookingConfirmed: true, extendedHoldUntil: null as Date | null }
+  }
+
+  let extendedHoldUntil: Date | null = null
+  if (
+    share.teamSide === TeamSide.HOST_TEAM &&
+    share.booking.status === BookingStatus.PENDING_HOLD
+  ) {
+    const candidate = computeExtendedSplitHoldDeadline(
+      now,
+      share.booking.bookingDate,
+      share.booking.startTime,
+    )
+    if (
+      candidate &&
+      (!share.booking.holdExpiresAt || candidate > share.booking.holdExpiresAt)
+    ) {
+      const extended = await extendBookingHoldInTx(tx, share.bookingId, candidate)
+      if (extended) {
+        await teamMatchRepo.extendPendingSharesExpiry(share.bookingId, candidate, tx)
+        extendedHoldUntil = candidate
+      }
+    }
+  }
+
+  return { updated: true, bookingConfirmed: false, extendedHoldUntil }
+}
+
+export async function markRemainingSharesPaidByHostInTx(
+  tx: Prisma.TransactionClient,
+  matchId: number,
+  hostUserId: number,
+  now: Date = new Date(),
+) {
+  const match = await teamMatchRepo.findMatchById(matchId, tx)
+  if (!match || !match.bookingId || !match.booking) {
+    throw new NotFoundError('Phòng ghép đội chưa gắn lịch giữ sân')
+  }
+
+  if (match.hostUserId !== hostUserId) {
+    throw new ForbiddenError('Chỉ chủ phòng mới có quyền trả bù phần còn thiếu')
+  }
+
+  const pendingShares = (await teamMatchRepo.findSharesByBooking(match.bookingId, tx)).filter(
+    (s) => s.status === PaymentStatus.PENDING,
+  )
+
+  for (const s of pendingShares) {
+    await teamMatchRepo.updateShareConditional(
+      s.id,
+      { status: PaymentStatus.PENDING },
+      { status: PaymentStatus.PAID, paidAt: now },
+      tx,
+    )
+  }
+
+  await confirmBookingPaidInTx(tx, match.bookingId, now)
+  return { bookingId: match.bookingId, paidShareCount: pendingShares.length }
+}
+
+export async function releaseMatchBookingInTx(
+  tx: Prisma.TransactionClient,
+  bookingId: number,
+  reason = 'Hết thời gian giữ chỗ sân',
+) {
+  const match = await teamMatchRepo.findMatchByBookingId(bookingId, tx)
+  const shares = await teamMatchRepo.findSharesByBooking(bookingId, tx)
+
+  for (const share of shares) {
+    if (share.status === PaymentStatus.PENDING) {
+      const count = await teamMatchRepo.updateShareConditional(
+        share.id,
+        { status: PaymentStatus.PENDING },
+        { status: PaymentStatus.FAILED },
+        tx,
+      )
+      if (count === 1) {
+        await releaseVoucherInTx(tx, { splitShareId: share.id })
+      }
+    } else if (share.status === PaymentStatus.PAID) {
+      const count = await teamMatchRepo.updateShareConditional(
+        share.id,
+        { status: PaymentStatus.PAID },
+        { status: PaymentStatus.REFUNDED },
+        tx,
+      )
+      if (count === 1) {
+        const refundAmount =
+          share.shareAmount > share.discountAmount
+            ? share.shareAmount - share.discountAmount
+            : 0n
+        await teamMatchRepo.refundShareToWalletInTx(
+          {
+            userId: share.userId,
+            bookingId,
+            shareId: share.id,
+            refundAmount,
+            reason,
+          },
+          tx,
+        )
+        await releaseVoucherInTx(tx, { splitShareId: share.id })
+      }
+    }
+  }
+
+  if (match) {
+    await teamMatchRepo.detachBooking(match.id, bookingId, tx)
+  }
+}
+
+export async function expireMatchInTx(
+  tx: Prisma.TransactionClient,
+  matchId: number,
+  now: Date = new Date(),
+) {
+  const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
+  if (!locked) {
+    return { expired: false }
+  }
+
+  if (
+    locked.status !== MatchStatus.WAITING_OPPONENT &&
+    locked.status !== MatchStatus.MATCHED
+  ) {
+    return { expired: false }
+  }
+
+  if (locked.matchDeadline >= now) {
+    return { expired: false }
+  }
+
+  if (locked.bookingId !== null) {
+    const booking = await tx.booking.findUnique({
+      where: { id: locked.bookingId },
+      select: { id: true, status: true, holdExpiresAt: true },
+    })
+    if (
+      booking &&
+      (booking.status === BookingStatus.CONFIRMED ||
+        booking.status === BookingStatus.CHECKED_IN ||
+        booking.status === BookingStatus.COMPLETED ||
+        (booking.status === BookingStatus.PENDING_HOLD &&
+          booking.holdExpiresAt !== null &&
+          booking.holdExpiresAt > now))
+    ) {
+      return { expired: false }
+    }
+
+    if (booking && booking.status === BookingStatus.PENDING_HOLD) {
+      await tx.booking.updateMany({
+        where: { id: booking.id, status: BookingStatus.PENDING_HOLD },
+        data: {
+          status: BookingStatus.CANCELLED,
+          cancelReason: 'Phòng ghép đội hết hạn tìm thành viên',
+          holdExpiresAt: null,
+        },
+      })
+      await releaseMatchBookingInTx(tx, booking.id, 'Phòng ghép đội hết hạn')
+    }
+  }
+
+  await teamMatchRepo.updateMatchSlotsAndStatus(
+    matchId,
+    { status: MatchStatus.EXPIRED },
+    tx,
+  )
+
+  return { expired: true }
+}
+
+export async function expireSplitShareInTx(
+  tx: Prisma.TransactionClient,
+  shareId: number,
+) {
+  const count = await teamMatchRepo.updateShareConditional(
+    shareId,
+    { status: PaymentStatus.PENDING },
+    { status: PaymentStatus.FAILED },
+    tx,
+  )
+
+  if (count !== 1) {
+    return { expired: false }
+  }
+
+  await releaseVoucherInTx(tx, { splitShareId: shareId })
+  return { expired: true }
+}
