@@ -15,6 +15,8 @@ tags:
     description: Authenticated user profile and address book management endpoints
   - name: AuditLogs
     description: Admin security audit log query endpoints
+  - name: Venues
+    description: Sports venue search, partner management, and admin moderation endpoints
 
 paths:
   /api/v1/identity/auth/register:
@@ -710,6 +712,217 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/booking-o2o/venues:
+    get:
+      tags:
+        - Venues
+      summary: Search and filter public venues (including GPS radius search)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: province
+          in: query
+          schema:
+            type: string
+        - name: district
+          in: query
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: lat
+          in: query
+          schema:
+            type: number
+        - name: lng
+          in: query
+          schema:
+            type: number
+        - name: radiusMeters
+          in: query
+          schema:
+            type: number
+            maximum: 30000
+            default: 5000
+      responses:
+        '200':
+          description: Paginated list of venues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueListResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags:
+        - Venues
+      summary: Create a new venue (Partner/Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVenueRequest'
+      responses:
+        '201':
+          description: Venue created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueDetailResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/venues/mine:
+    get:
+      tags:
+        - Venues
+      summary: List venues owned by current partner
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/VenueStatus'
+      responses:
+        '200':
+          description: Paginated list of partner venues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/booking-o2o/venues/{slug}:
+    get:
+      tags:
+        - Venues
+      summary: Get venue detail by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Venue detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/venues/{id}:
+    patch:
+      tags:
+        - Venues
+      summary: Update venue details (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVenueRequest'
+      responses:
+        '200':
+          description: Venue updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueDetailResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/venues/{id}/status:
+    patch:
+      tags:
+        - Venues
+      summary: Approve, suspend, or reject a venue (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminVenueStatusRequest'
+      responses:
+        '200':
+          description: Venue status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueDetailResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+components:
   securitySchemes:
     cookieAuth:
       type: apiKey
@@ -1269,6 +1482,246 @@ paths:
       properties:
         error:
           $ref: '#/components/schemas/ApiErrorDetail'
+
+    SportType:
+      type: string
+      enum:
+        - FOOTBALL
+        - BADMINTON
+        - PICKLEBALL
+        - TENNIS
+        - BASKETBALL
+        - VOLLEYBALL
+
+    VenueStatus:
+      type: string
+      enum:
+        - PENDING
+        - ACTIVE
+        - SUSPENDED
+        - REJECTED
+
+    VenueSeoMetadata:
+      type: object
+      properties:
+        metaTitle:
+          type: string
+        metaDescription:
+          type: string
+        keywords:
+          type: array
+          items:
+            type: string
+        ogImage:
+          type: string
+
+    VenueOwnerBrief:
+      type: object
+      required:
+        - id
+        - fullName
+        - avatarUrl
+      properties:
+        id:
+          type: integer
+        fullName:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+
+    VenueSummaryItem:
+      type: object
+      required:
+        - id
+        - ownerId
+        - name
+        - slug
+        - province
+        - district
+        - fullAddress
+        - status
+      properties:
+        id:
+          type: integer
+        ownerId:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        province:
+          type: string
+        district:
+          type: string
+        fullAddress:
+          type: string
+        latitude:
+          type: string
+        longitude:
+          type: string
+        openTime:
+          type: string
+        closeTime:
+          type: string
+        averageRating:
+          type: string
+        reviewCount:
+          type: integer
+        status:
+          $ref: '#/components/schemas/VenueStatus'
+        distanceMeters:
+          type: integer
+        distanceKm:
+          type: number
+        owner:
+          $ref: '#/components/schemas/VenueOwnerBrief'
+
+    VenueDetailItem:
+      allOf:
+        - $ref: '#/components/schemas/VenueSummaryItem'
+        - type: object
+          properties:
+            description:
+              type: string
+            phoneNumber:
+              type: string
+            amenities:
+              type: array
+              items:
+                type: string
+            imageUrls:
+              type: array
+              items:
+                type: string
+            commissionRate:
+              type: string
+            seoMetadata:
+              $ref: '#/components/schemas/VenueSeoMetadata'
+
+    CreateVenueRequest:
+      type: object
+      required:
+        - name
+        - description
+        - phoneNumber
+        - province
+        - district
+        - fullAddress
+        - latitude
+        - longitude
+        - openTime
+        - closeTime
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        phoneNumber:
+          type: string
+        province:
+          type: string
+        district:
+          type: string
+        fullAddress:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        openTime:
+          type: string
+          example: '06:00'
+        closeTime:
+          type: string
+          example: '22:00'
+        amenities:
+          type: array
+          items:
+            type: string
+        imageUrls:
+          type: array
+          items:
+            type: string
+        seoMetadata:
+          $ref: '#/components/schemas/VenueSeoMetadata'
+        enableServiceCounter:
+          type: boolean
+
+    UpdateVenueRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        phoneNumber:
+          type: string
+        province:
+          type: string
+        district:
+          type: string
+        fullAddress:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        openTime:
+          type: string
+        closeTime:
+          type: string
+        amenities:
+          type: array
+          items:
+            type: string
+        imageUrls:
+          type: array
+          items:
+            type: string
+        seoMetadata:
+          $ref: '#/components/schemas/VenueSeoMetadata'
+        enableServiceCounter:
+          type: boolean
+
+    AdminVenueStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+            - REJECTED
+        reason:
+          type: string
+
+    VenueListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VenueSummaryItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    VenueDetailResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/VenueDetailItem'
 
   responses:
     BadRequestError:
