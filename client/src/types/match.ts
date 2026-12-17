@@ -108,3 +108,54 @@ export interface AttachMatchBookingRequest {
 export interface ApplyShareVoucherRequest {
   voucherCode: string
 }
+
+export type TransactionType = 'PAYMENT' | 'WALLET_TOPUP' | 'WALLET_REFUND'
+
+export type PaymentProvider = 'VIETQR' | 'INTERNAL_WALLET'
+
+export interface PaymentTargetRequest {
+  bookingId?: number
+  orderId?: number
+  splitShareId?: number
+  coverRemainingMatchId?: number
+}
+
+export interface WalletTopupRequest {
+  amount: string
+}
+
+export interface VietQrPaymentData {
+  amount: string
+  transferContent: string
+  qrCodeUrl: string | null
+  bookingId?: number | null
+  orderId?: number | null
+  splitShareId?: number | null
+}
+
+export interface WalletBalanceData {
+  id: number
+  walletBalance: string
+}
+
+export interface PaymentTransactionItem {
+  id: number
+  userId: number
+  bookingId: number | null
+  orderId: number | null
+  splitShareId: number | null
+  transactionType: TransactionType
+  provider: PaymentProvider
+  providerTransId: string
+  amount: string
+  errorCode: string | null
+  status: PaymentStatus
+  createdAt: string
+}
+
+export interface ListMyTransactionsQuery {
+  page?: number
+  limit?: number
+  transactionType?: TransactionType
+  status?: PaymentStatus
+}
