@@ -21,6 +21,8 @@ tags:
     description: Sports venue search, partner management, and admin moderation endpoints
   - name: Bookings
     description: O2O court booking hold, cancellation, and QR check-in endpoints
+  - name: TeamMatches
+    description: Group matchmaking lobby, slot joining, and split-payment share endpoints
 
 paths:
   /api/v1/identity/auth/register:
@@ -1289,6 +1291,256 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+  /api/v1/match-payment/team-matches:
+    post:
+      tags:
+        - TeamMatches
+      summary: Create a group matchmaking lobby
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTeamMatchRequest'
+      responses:
+        '201':
+          description: TeamMatch lobby created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags:
+        - TeamMatches
+      summary: List public open matchmaking lobbies
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: skillLevel
+          in: query
+          schema:
+            $ref: '#/components/schemas/SkillLevel'
+        - name: province
+          in: query
+          schema:
+            type: string
+        - name: district
+          in: query
+          schema:
+            type: string
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: neededSlots
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Paginated list of public lobbies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchListResponse'
+
+  /api/v1/match-payment/team-matches/mine:
+    get:
+      tags:
+        - TeamMatches
+      summary: List lobbies hosted or joined by current user
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated list of user lobbies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchListResponse'
+
+  /api/v1/match-payment/team-matches/invite/{inviteCode}:
+    get:
+      tags:
+        - TeamMatches
+      summary: Get lobby detail by invite code
+      parameters:
+        - name: inviteCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: TeamMatch detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/match-payment/team-matches/invite/{inviteCode}/join:
+    post:
+      tags:
+        - TeamMatches
+      summary: Join a matchmaking lobby with slot count
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: inviteCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinMatchRequest'
+      responses:
+        '200':
+          description: Joined lobby
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchResponse'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /api/v1/match-payment/team-matches/{id}/leave:
+    post:
+      tags:
+        - TeamMatches
+      summary: Leave a lobby before court booking is attached
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Left lobby
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchResponse'
+
+  /api/v1/match-payment/team-matches/{id}/cancel:
+    patch:
+      tags:
+        - TeamMatches
+      summary: Cancel lobby by host
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Lobby cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchResponse'
+
+  /api/v1/match-payment/team-matches/{id}/booking:
+    post:
+      tags:
+        - TeamMatches
+      summary: Attach a SPLIT_MATCH court booking to a MATCHED lobby (Host)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachMatchBookingRequest'
+      responses:
+        '201':
+          description: Court attached and split shares generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchResponse'
+    delete:
+      tags:
+        - TeamMatches
+      summary: Detach unpaid booking hold by host and refund paid shares
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Booking detached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMatchResponse'
+
+  /api/v1/match-payment/team-matches/{id}/my-share/voucher:
+    post:
+      tags:
+        - TeamMatches
+      summary: Apply a voucher to current user's pending split share
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyShareVoucherRequest'
+      responses:
+        '200':
+          description: Voucher applied to split share
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitPaymentShareResponse'
+components:
   securitySchemes:
     cookieAuth:
       type: apiKey
@@ -2477,6 +2729,263 @@ paths:
             $ref: '#/components/schemas/BookingItem'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+
+    SkillLevel:
+      type: string
+      enum:
+        - NEWBIE
+        - INTERMEDIATE
+        - ADVANCED
+        - ALL_LEVELS
+
+    MatchStatus:
+      type: string
+      enum:
+        - WAITING_OPPONENT
+        - MATCHED
+        - EXPIRED
+        - CANCELLED
+
+    TeamSide:
+      type: string
+      enum:
+        - HOST_TEAM
+        - GUEST_TEAM
+
+    TeamMatchMemberItem:
+      type: object
+      required:
+        - id
+        - teamMatchId
+        - userId
+        - slots
+        - joinedAt
+      properties:
+        id:
+          type: integer
+        teamMatchId:
+          type: integer
+        userId:
+          type: integer
+        slots:
+          type: integer
+        joinedAt:
+          type: string
+
+    SplitPaymentShareItem:
+      type: object
+      required:
+        - id
+        - teamMatchId
+        - bookingId
+        - userId
+        - slots
+        - teamSide
+        - shareAmount
+        - discountAmount
+        - transferContent
+        - status
+        - expiresAt
+      properties:
+        id:
+          type: integer
+        teamMatchId:
+          type: integer
+        bookingId:
+          type: integer
+        userId:
+          type: integer
+        slots:
+          type: integer
+        voucherCode:
+          type: string
+          nullable: true
+        discountAmount:
+          type: string
+        teamSide:
+          $ref: '#/components/schemas/TeamSide'
+        shareAmount:
+          type: string
+        qrCodeUrl:
+          type: string
+          nullable: true
+        transferContent:
+          type: string
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        paidAt:
+          type: string
+          nullable: true
+        expiresAt:
+          type: string
+
+    TeamMatchItem:
+      type: object
+      required:
+        - id
+        - hostUserId
+        - hostTeamName
+        - sportType
+        - skillLevel
+        - province
+        - district
+        - matchDate
+        - hostSlots
+        - targetSlots
+        - currentSlots
+        - inviteCode
+        - isPublic
+        - matchDeadline
+        - status
+      properties:
+        id:
+          type: integer
+        bookingId:
+          type: integer
+          nullable: true
+        hostUserId:
+          type: integer
+        hostTeamName:
+          type: string
+        sportType:
+          $ref: '#/components/schemas/SportType'
+        skillLevel:
+          $ref: '#/components/schemas/SkillLevel'
+        province:
+          type: string
+        district:
+          type: string
+        matchDate:
+          type: string
+        hostSlots:
+          type: integer
+        targetSlots:
+          type: integer
+        currentSlots:
+          type: integer
+        inviteCode:
+          type: string
+        isPublic:
+          type: boolean
+        matchDeadline:
+          type: string
+        status:
+          $ref: '#/components/schemas/MatchStatus'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMatchMemberItem'
+
+    CreateTeamMatchRequest:
+      type: object
+      required:
+        - hostTeamName
+        - sportType
+        - skillLevel
+        - province
+        - district
+        - matchDate
+        - preferredStartTime
+        - preferredEndTime
+        - hostSlots
+        - targetSlots
+        - matchDeadline
+      properties:
+        hostTeamName:
+          type: string
+        sportType:
+          $ref: '#/components/schemas/SportType'
+        skillLevel:
+          $ref: '#/components/schemas/SkillLevel'
+        province:
+          type: string
+        district:
+          type: string
+        matchDate:
+          type: string
+          format: date
+        preferredStartTime:
+          type: string
+          example: '19:00'
+        preferredEndTime:
+          type: string
+          example: '20:30'
+        hostSlots:
+          type: integer
+        targetSlots:
+          type: integer
+        isPublic:
+          type: boolean
+        matchDeadline:
+          type: string
+          format: date-time
+
+    JoinMatchRequest:
+      type: object
+      required:
+        - slots
+      properties:
+        slots:
+          type: integer
+          minimum: 1
+
+    AttachMatchBookingRequest:
+      type: object
+      required:
+        - courtId
+        - startTime
+        - endTime
+      properties:
+        courtId:
+          type: integer
+        bookingDate:
+          type: string
+          format: date
+        startTime:
+          type: string
+          example: '19:00'
+        endTime:
+          type: string
+          example: '20:30'
+        hostVoucherCode:
+          type: string
+
+    ApplyShareVoucherRequest:
+      type: object
+      required:
+        - voucherCode
+      properties:
+        voucherCode:
+          type: string
+
+    TeamMatchResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/TeamMatchItem'
+
+    TeamMatchListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMatchItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SplitPaymentShareResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/SplitPaymentShareItem'
 
   responses:
     BadRequestError:
