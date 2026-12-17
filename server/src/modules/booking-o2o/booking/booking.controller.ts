@@ -1,0 +1,94 @@
+import { Request, Response } from 'express'
+import { UnauthorizedError } from '@/common/errors'
+import {
+  sendPaginated,
+  sendSuccess,
+} from '@/middlewares/interceptors/transform.interceptor'
+import * as bookingService from './booking.service'
+import type {
+  CancelBookingBodyInput,
+  CheckinBodyInput,
+  CreateBookingBodyInput,
+  ListMyBookingsQueryInput,
+  ListVenueBookingsQueryInput,
+} from './booking.schema'
+
+export async function create(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await bookingService.createBooking(
+    req.user.userId,
+    req.body as CreateBookingBodyInput,
+    req,
+  )
+  return sendSuccess(res, data, 201)
+}
+
+export async function listMine(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const result = await bookingService.getMyBookings(
+    req.user.userId,
+    req.query as unknown as ListMyBookingsQueryInput,
+  )
+  return sendPaginated(res, result.items, result.pagination)
+}
+
+export async function getDetail(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await bookingService.getBookingDetail(
+    Number(req.params.id),
+    { userId: req.user.userId, role: req.user.role },
+    req,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function cancel(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await bookingService.cancelBooking(
+    Number(req.params.id),
+    req.user.userId,
+    req.body as CancelBookingBodyInput,
+    req,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function checkIn(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await bookingService.checkInBooking(
+    req.body as CheckinBodyInput,
+    { userId: req.user.userId, role: req.user.role },
+    req,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function complete(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await bookingService.completeBooking(
+    Number(req.params.id),
+    { userId: req.user.userId, role: req.user.role },
+    req,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function listByVenue(req: Request, res: Response) {
+  const result = await bookingService.listVenueBookings(
+    Number(req.params.venueId),
+    req.query as unknown as ListVenueBookingsQueryInput,
+  )
+  return sendPaginated(res, result.items, result.pagination)
+}
