@@ -26,6 +26,33 @@ tags:
   - name: Payments
     description: Internal wallet, VietQR generation, and SePay webhook endpoints
 
+  - name: 'Marketplace - Categories'
+    description: Product category hierarchy management
+  - name: 'Marketplace - Shops'
+    description: 'Partner shops, nearby geo search, and admin governance'
+  - name: 'Marketplace - Products'
+    description: Catalog product CRUD and marketplace filtering
+  - name: 'Marketplace - Venue Products'
+    description: Venue counter sale and equipment rental stock allocation
+  - name: 'Marketplace - Cart'
+    description: Guest/User persistent shopping cart and guest merge
+  - name: 'Marketplace - Orders'
+    description: 'Single-shop order checkout, cancellation, and fulfillment'
+  - name: 'Engage - Referrals'
+    description: 'Referral links, click tracking, and referral records'
+  - name: 'Engage - Vouchers'
+    description: Shared voucher management and discount preview/validation
+  - name: 'Engage - Reviews'
+    description: 'Venue & product reviews, rating summaries, partner replies, moderation'
+  - name: 'Engage - Chats'
+    description: Realtime support chat (Venue/Shop/AI) and message history
+  - name: 'AI - Assistant'
+    description: AI sports assistant chat and venue/product recommendations
+  - name: 'SEO - Articles'
+    description: 'SEO blog articles, HTML sanitization, and sitemap'
+  - name: 'Analytics - BI'
+    description: 'Traffic tracking, Partner/Admin BI dashboards, funnel, UTM & safety'
+
 paths:
   /api/v1/identity/auth/register:
     post:
@@ -1646,6 +1673,3329 @@ paths:
       responses:
         '200':
           description: Webhook acknowledged
+  /api/v1/marketplace/categories:
+    get:
+      tags:
+        - 'Marketplace - Categories'
+      summary: List product categories
+      parameters:
+        - name: parentId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: rootOnly
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: includeHidden
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: tree
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 150
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Marketplace - Categories'
+      summary: Create product category (Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/categories/{categoryId}:
+    get:
+      tags:
+        - 'Marketplace - Categories'
+      summary: Get category by ID
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    put:
+      tags:
+        - 'Marketplace - Categories'
+      summary: Update category (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCategoryRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - 'Marketplace - Categories'
+      summary: Delete category (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/shops:
+    get:
+      tags:
+        - 'Marketplace - Shops'
+      summary: List shops
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: province
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: allowDelivery
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ShopStatus'
+        - name: includeAll
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Marketplace - Shops'
+      summary: Create shop (Partner/Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShopRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/shops/nearby:
+    get:
+      tags:
+        - 'Marketplace - Shops'
+      summary: Find nearby shops by Bounding Box + Haversine
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: radiusMeters
+          in: query
+          required: false
+          schema:
+            type: number
+            default: 5000
+        - name: allowDelivery
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/shops/me:
+    get:
+      tags:
+        - 'Marketplace - Shops'
+      summary: 'Get current partner''s shop'
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/shops/slug/{slug}:
+    get:
+      tags:
+        - 'Marketplace - Shops'
+      summary: Get shop by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/shops/{shopId}:
+    get:
+      tags:
+        - 'Marketplace - Shops'
+      summary: Get shop by ID
+      parameters:
+        - name: shopId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    put:
+      tags:
+        - 'Marketplace - Shops'
+      summary: Update shop (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: shopId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateShopRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/shops/{shopId}/status:
+    patch:
+      tags:
+        - 'Marketplace - Shops'
+      summary: Approve or suspend shop (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: shopId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateShopStatusRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/shops/{shopId}/commission:
+    patch:
+      tags:
+        - 'Marketplace - Shops'
+      summary: Update shop commission rate (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: shopId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateShopCommissionRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/products:
+    get:
+      tags:
+        - 'Marketplace - Products'
+      summary: List products
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: shopId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: categoryId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: businessType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ProductBusinessType'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ProductStatus'
+        - name: brandName
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: minPrice
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: maxPrice
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - newest
+              - price_asc
+              - price_desc
+              - rating_desc
+            default: newest
+        - name: includeAll
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Marketplace - Products'
+      summary: Create product (Partner/Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/products/slug/{slug}:
+    get:
+      tags:
+        - 'Marketplace - Products'
+      summary: Get product by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/products/{productId}:
+    get:
+      tags:
+        - 'Marketplace - Products'
+      summary: Get product by ID
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    put:
+      tags:
+        - 'Marketplace - Products'
+      summary: Update product (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - 'Marketplace - Products'
+      summary: Delete product (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/venue-products/venues/{venueId}:
+    get:
+      tags:
+        - 'Marketplace - Venue Products'
+      summary: List products available at a venue
+      parameters:
+        - name: venueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: businessType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ProductBusinessType'
+        - name: includeUnavailable
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/venue-products:
+    post:
+      tags:
+        - 'Marketplace - Venue Products'
+      summary: Assign product to venue (Owner/Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignVenueProductRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/venue-products/{venueProductId}:
+    put:
+      tags:
+        - 'Marketplace - Venue Products'
+      summary: Update venue product configuration (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: venueProductId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVenueProductRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - 'Marketplace - Venue Products'
+      summary: Remove product from venue (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: venueProductId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/cart/merge:
+    post:
+      tags:
+        - 'Marketplace - Cart'
+      summary: 'Merge guest session cart into logged-in user cart'
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/cart:
+    get:
+      tags:
+        - 'Marketplace - Cart'
+      summary: 'Get current cart (User cookie or x-session-id header)'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - 'Marketplace - Cart'
+      summary: Clear cart
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/cart/items:
+    post:
+      tags:
+        - 'Marketplace - Cart'
+      summary: Add item to cart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCartItemRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    patch:
+      tags:
+        - 'Marketplace - Cart'
+      summary: Update item quantity or rental slots
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCartItemRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - 'Marketplace - Cart'
+      summary: Remove item from cart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartItemKeyRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/orders:
+    get:
+      tags:
+        - 'Marketplace - Orders'
+      summary: List orders (my / shop / all)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - my
+              - shop
+              - all
+            default: my
+        - name: shopId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: paymentStatus
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PaymentStatus'
+        - name: channel
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/OrderChannel'
+        - name: fulfillmentType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FulfillmentType'
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Marketplace - Orders'
+      summary: Create order (atomic stock + voucher)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/orders/{orderId}:
+    get:
+      tags:
+        - 'Marketplace - Orders'
+      summary: Get order by ID (Owner/ShopOwner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/orders/{orderId}/cancel:
+    post:
+      tags:
+        - 'Marketplace - Orders'
+      summary: Cancel unpaid order by customer or admin
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelOrderRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/orders/{orderId}/status:
+    patch:
+      tags:
+        - 'Marketplace - Orders'
+      summary: Update order fulfillment status (ShopOwner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrderStatusRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/referrals/me:
+    get:
+      tags:
+        - 'Engage - Referrals'
+      summary: 'Get my referral link, stats, and invited users'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/referrals/{code}/click:
+    post:
+      tags:
+        - 'Engage - Referrals'
+      summary: Track referral link click
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/vouchers:
+    get:
+      tags:
+        - 'Engage - Vouchers'
+      summary: List vouchers
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: shopId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: appliesTo
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/VoucherAppliesTo'
+        - name: voucherCategory
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/VoucherCategory'
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: includeAll
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Engage - Vouchers'
+      summary: Create voucher (Partner/Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVoucherRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/vouchers/my:
+    get:
+      tags:
+        - 'Engage - Vouchers'
+      summary: List my personal vouchers
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/vouchers/validate:
+    post:
+      tags:
+        - 'Engage - Vouchers'
+      summary: Validate and preview voucher discount
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateVoucherRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/vouchers/{voucherId}:
+    get:
+      tags:
+        - 'Engage - Vouchers'
+      summary: Get voucher by ID
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    put:
+      tags:
+        - 'Engage - Vouchers'
+      summary: Update voucher (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVoucherRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - 'Engage - Vouchers'
+      summary: Delete unused voucher (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/reviews/summary:
+    get:
+      tags:
+        - 'Engage - Reviews'
+      summary: Get rating summary for a venue or product
+      parameters:
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: productId
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/reviews:
+    get:
+      tags:
+        - 'Engage - Reviews'
+      summary: List reviews
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: productId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: rating
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: isHidden
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: includeHidden
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Engage - Reviews'
+      summary: Create review for completed booking or order item
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/reviews/{reviewId}:
+    get:
+      tags:
+        - 'Engage - Reviews'
+      summary: Get review by ID
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/reviews/{reviewId}/reply:
+    post:
+      tags:
+        - 'Engage - Reviews'
+      summary: Reply to review (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplyReviewRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/reviews/{reviewId}/visibility:
+    patch:
+      tags:
+        - 'Engage - Reviews'
+      summary: Hide or unhide review and recalculate rating (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToggleReviewVisibilityRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/chats/unread-count:
+    get:
+      tags:
+        - 'Engage - Chats'
+      summary: Get unread message summary
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/chats:
+    get:
+      tags:
+        - 'Engage - Chats'
+      summary: List conversations
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - customer
+              - venue
+              - shop
+              - all
+            default: customer
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: chatType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ChatType'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ChatStatus'
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Engage - Chats'
+      summary: Open or reuse an active conversation
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenChatRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/chats/{chatId}/messages:
+    get:
+      tags:
+        - 'Engage - Chats'
+      summary: Get messages with cursor pagination
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Engage - Chats'
+      summary: Send chat message
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/chats/{chatId}/read:
+    post:
+      tags:
+        - 'Engage - Chats'
+      summary: Mark conversation messages as read
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/chats/{chatId}/close:
+    post:
+      tags:
+        - 'Engage - Chats'
+      summary: Close conversation
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/ai/assistant/recommendations:
+    get:
+      tags:
+        - 'AI - Assistant'
+      summary: Get quick venue and product recommendations
+      parameters:
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: maxPrice
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 5
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/ai/assistant/session:
+    get:
+      tags:
+        - 'AI - Assistant'
+      summary: Get or create active AI assistant chat session
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/ai/assistant/ask:
+    post:
+      tags:
+        - 'AI - Assistant'
+      summary: Ask AI assistant and emit realtime reply
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskAssistantRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/articles/sitemap:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: Get published article slugs for sitemap
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+  /api/v1/seo-analytics/articles:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: List SEO articles
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+        - name: targetDistrict
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ArticleStatus'
+        - name: includeAll
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'SEO - Articles'
+      summary: Create SEO article (Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateArticleRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/articles/slug/{slug}:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: Get SEO article by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/articles/{articleId}:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: Get SEO article by ID
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    put:
+      tags:
+        - 'SEO - Articles'
+      summary: Update SEO article (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateArticleRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    delete:
+      tags:
+        - 'SEO - Articles'
+      summary: Delete SEO article (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/articles/{articleId}/status:
+    patch:
+      tags:
+        - 'SEO - Articles'
+      summary: Update SEO article status (Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateArticleStatusRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/events:
+    post:
+      tags:
+        - 'Analytics - BI'
+      summary: Track user behavior and UTM event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrackEventRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/overview:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: Get KPI overview (Partner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/revenue-breakdown:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: Get revenue breakdown time series (Partner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: granularity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - day
+              - month
+            default: month
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/heatmap:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: Get booking demand heatmap (Partner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/districts:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get district revenue & order density (Partner/Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/utm-attribution:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get UTM attribution across traffic, bookings, and orders (Partner/Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: venueId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/funnel:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get 5-stage conversion funnel (Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: deviceType
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/operational-safety:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get payment health, cancellation & click-fraud safety stats (Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
 components:
   securitySchemes:
     cookieAuth:
@@ -3227,6 +6577,850 @@ components:
             $ref: '#/components/schemas/PaymentTransactionItem'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+
+    GenericData:
+      type: object
+      additionalProperties: true
+    CreateCategoryRequest:
+      type: object
+      required:
+        - name
+      properties:
+        parentId:
+          type: integer
+          nullable: true
+        name:
+          type: string
+          minLength: 2
+          maxLength: 150
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 180
+        iconUrl:
+          type: string
+          format: uri
+          maxLength: 500
+          nullable: true
+        isVisible:
+          type: boolean
+          default: true
+    UpdateCategoryRequest:
+      type: object
+      properties:
+        parentId:
+          type: integer
+          nullable: true
+        name:
+          type: string
+          minLength: 2
+          maxLength: 150
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 180
+        iconUrl:
+          type: string
+          format: uri
+          maxLength: 500
+          nullable: true
+        isVisible:
+          type: boolean
+    ShopStatus:
+      type: string
+      enum:
+        - PENDING
+        - ACTIVE
+        - SUSPENDED
+    CreateShopRequest:
+      type: object
+      required:
+        - name
+        - phoneNumber
+        - province
+        - district
+        - fullAddress
+        - latitude
+        - longitude
+        - openTime
+        - closeTime
+        - logoUrl
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 200
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 220
+        allowDelivery:
+          type: boolean
+          default: true
+        phoneNumber:
+          type: string
+        province:
+          type: string
+          maxLength: 100
+        district:
+          type: string
+          maxLength: 100
+        fullAddress:
+          type: string
+          maxLength: 300
+        latitude:
+          type: number
+        longitude:
+          type: number
+        openTime:
+          type: string
+          example: '07:00'
+        closeTime:
+          type: string
+          example: '22:00'
+        logoUrl:
+          type: string
+          format: uri
+          maxLength: 500
+        seoMetadata:
+          $ref: '#/components/schemas/GenericData'
+    UpdateShopRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 200
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 220
+        allowDelivery:
+          type: boolean
+        phoneNumber:
+          type: string
+        province:
+          type: string
+        district:
+          type: string
+        fullAddress:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        openTime:
+          type: string
+        closeTime:
+          type: string
+        logoUrl:
+          type: string
+          format: uri
+        seoMetadata:
+          $ref: '#/components/schemas/GenericData'
+    UpdateShopStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+        reason:
+          type: string
+          maxLength: 300
+    UpdateShopCommissionRequest:
+      type: object
+      required:
+        - commissionRate
+      properties:
+        commissionRate:
+          type: number
+          minimum: 0
+          maximum: 100
+    ProductBusinessType:
+      type: string
+      enum:
+        - SALE_ONLY
+        - RENTAL_ONLY
+        - BOTH
+    ProductStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - HIDDEN
+    CreateProductRequest:
+      type: object
+      required:
+        - categoryId
+        - brandName
+        - name
+        - businessType
+        - description
+        - thumbnailUrl
+      properties:
+        shopId:
+          type: integer
+        categoryId:
+          type: integer
+        brandName:
+          type: string
+          maxLength: 100
+        sportType:
+          $ref: '#/components/schemas/SportType'
+          nullable: true
+        name:
+          type: string
+          minLength: 2
+          maxLength: 250
+        slug:
+          type: string
+          maxLength: 270
+        specs:
+          type: string
+          maxLength: 150
+          nullable: true
+        businessType:
+          $ref: '#/components/schemas/ProductBusinessType'
+        salePrice:
+          type: string
+          description: BigInt VND as string
+          default: '0'
+        onlineStockQty:
+          type: integer
+          minimum: 0
+          default: 0
+        isSellOnline:
+          type: boolean
+          default: true
+        description:
+          type: string
+          minLength: 5
+        thumbnailUrl:
+          type: string
+          format: uri
+        imageUrls:
+          type: array
+          items:
+            type: string
+            format: uri
+        seoMetadata:
+          $ref: '#/components/schemas/GenericData'
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+    UpdateProductRequest:
+      type: object
+      properties:
+        categoryId:
+          type: integer
+        brandName:
+          type: string
+        sportType:
+          $ref: '#/components/schemas/SportType'
+          nullable: true
+        name:
+          type: string
+        slug:
+          type: string
+        specs:
+          type: string
+          nullable: true
+        businessType:
+          $ref: '#/components/schemas/ProductBusinessType'
+        salePrice:
+          type: string
+        onlineStockQty:
+          type: integer
+          minimum: 0
+        isSellOnline:
+          type: boolean
+        description:
+          type: string
+        thumbnailUrl:
+          type: string
+          format: uri
+        imageUrls:
+          type: array
+          items:
+            type: string
+            format: uri
+        seoMetadata:
+          $ref: '#/components/schemas/GenericData'
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+    AssignVenueProductRequest:
+      type: object
+      required:
+        - venueId
+        - productId
+      properties:
+        venueId:
+          type: integer
+        productId:
+          type: integer
+        venueStockQty:
+          type: integer
+          minimum: 0
+          default: 0
+        rentalStockQty:
+          type: integer
+          minimum: 0
+          default: 0
+        venueSalePrice:
+          type: string
+          nullable: true
+        rentalPricePerSlot:
+          type: string
+          nullable: true
+        isAvailable:
+          type: boolean
+          default: true
+    UpdateVenueProductRequest:
+      type: object
+      properties:
+        venueStockQty:
+          type: integer
+          minimum: 0
+        rentalStockQty:
+          type: integer
+          minimum: 0
+        venueSalePrice:
+          type: string
+          nullable: true
+        rentalPricePerSlot:
+          type: string
+          nullable: true
+        isAvailable:
+          type: boolean
+    OrderItemType:
+      type: string
+      enum:
+        - SALE
+        - RENTAL
+    CartItemKeyRequest:
+      type: object
+      required:
+        - productId
+        - type
+      properties:
+        productId:
+          type: integer
+        venueId:
+          type: integer
+          nullable: true
+        type:
+          $ref: '#/components/schemas/OrderItemType'
+    AddCartItemRequest:
+      type: object
+      required:
+        - productId
+        - quantity
+      properties:
+        productId:
+          type: integer
+        venueId:
+          type: integer
+          nullable: true
+        type:
+          $ref: '#/components/schemas/OrderItemType'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 50
+        rentalSlots:
+          type: integer
+          minimum: 1
+          maximum: 12
+    UpdateCartItemRequest:
+      type: object
+      required:
+        - productId
+        - type
+        - quantity
+      properties:
+        productId:
+          type: integer
+        venueId:
+          type: integer
+          nullable: true
+        type:
+          $ref: '#/components/schemas/OrderItemType'
+        quantity:
+          type: integer
+          minimum: 0
+          maximum: 50
+        rentalSlots:
+          type: integer
+          minimum: 1
+          maximum: 12
+    OrderChannel:
+      type: string
+      enum:
+        - VENUE_PAGE
+        - MARKETPLACE
+    FulfillmentType:
+      type: string
+      enum:
+        - PICKUP_AT_VENUE
+        - DELIVERY
+    OrderStatus:
+      type: string
+      enum:
+        - PENDING
+        - CONFIRMED
+        - PREPARING
+        - SHIPPING
+        - COMPLETED
+        - CANCELLED
+    CreateOrderRequest:
+      type: object
+      required:
+        - shopId
+        - channel
+        - fulfillmentType
+        - items
+      properties:
+        shopId:
+          type: integer
+        venueId:
+          type: integer
+          nullable: true
+        bookingId:
+          type: integer
+          nullable: true
+        channel:
+          $ref: '#/components/schemas/OrderChannel'
+        fulfillmentType:
+          $ref: '#/components/schemas/FulfillmentType'
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+              - productId
+              - itemType
+              - quantity
+            properties:
+              productId:
+                type: integer
+              itemType:
+                $ref: '#/components/schemas/OrderItemType'
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 50
+              rentalSlots:
+                type: integer
+                minimum: 1
+                maximum: 12
+                default: 1
+        voucherCode:
+          type: string
+          maxLength: 50
+        deliveryInfo:
+          $ref: '#/components/schemas/GenericData'
+        pickupInfo:
+          $ref: '#/components/schemas/GenericData'
+        sessionId:
+          type: string
+          maxLength: 120
+        utmSource:
+          type: string
+          maxLength: 100
+        utmMedium:
+          type: string
+          maxLength: 100
+        utmCampaign:
+          type: string
+          maxLength: 150
+        customerNote:
+          type: string
+          maxLength: 500
+        clearFromCart:
+          type: boolean
+          default: true
+    CancelOrderRequest:
+      type: object
+      properties:
+        cancelReason:
+          type: string
+          minLength: 3
+          maxLength: 500
+    UpdateOrderStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        cancelReason:
+          type: string
+          maxLength: 500
+    VoucherCategory:
+      type: string
+      enum:
+        - GENERAL
+        - OFF_PEAK
+        - SHOP_ONLY
+        - REFERRAL_REWARD
+    VoucherAppliesTo:
+      type: string
+      enum:
+        - BOOKING
+        - ORDER
+        - BOTH
+    DiscountType:
+      type: string
+      enum:
+        - FIXED_AMOUNT
+        - PERCENTAGE
+    CreateVoucherRequest:
+      type: object
+      required:
+        - code
+        - voucherCategory
+        - discountType
+        - discountValue
+        - totalUsageLimit
+        - startDate
+        - endDate
+      properties:
+        shopId:
+          type: integer
+          nullable: true
+        ownerUserId:
+          type: integer
+          nullable: true
+        code:
+          type: string
+          minLength: 3
+          maxLength: 50
+        voucherCategory:
+          $ref: '#/components/schemas/VoucherCategory'
+        appliesTo:
+          $ref: '#/components/schemas/VoucherAppliesTo'
+        discountType:
+          $ref: '#/components/schemas/DiscountType'
+        discountValue:
+          type: string
+        minOrderValue:
+          type: string
+          default: '0'
+        maxDiscountAmt:
+          type: string
+          nullable: true
+        applicableStartTime:
+          type: string
+          nullable: true
+        applicableEndTime:
+          type: string
+          nullable: true
+        totalUsageLimit:
+          type: integer
+          minimum: 1
+        userUsageLimit:
+          type: integer
+          minimum: 1
+          default: 1
+        startDate:
+          type: string
+          format: 'date-time'
+        endDate:
+          type: string
+          format: 'date-time'
+        isActive:
+          type: boolean
+          default: true
+    UpdateVoucherRequest:
+      type: object
+      properties:
+        voucherCategory:
+          $ref: '#/components/schemas/VoucherCategory'
+        appliesTo:
+          $ref: '#/components/schemas/VoucherAppliesTo'
+        discountType:
+          $ref: '#/components/schemas/DiscountType'
+        discountValue:
+          type: string
+        minOrderValue:
+          type: string
+        maxDiscountAmt:
+          type: string
+          nullable: true
+        applicableStartTime:
+          type: string
+          nullable: true
+        applicableEndTime:
+          type: string
+          nullable: true
+        totalUsageLimit:
+          type: integer
+          minimum: 1
+        userUsageLimit:
+          type: integer
+          minimum: 1
+        startDate:
+          type: string
+          format: 'date-time'
+        endDate:
+          type: string
+          format: 'date-time'
+        isActive:
+          type: boolean
+    ValidateVoucherRequest:
+      type: object
+      required:
+        - code
+        - targetType
+        - orderAmount
+      properties:
+        code:
+          type: string
+          maxLength: 50
+        targetType:
+          type: string
+          enum:
+            - BOOKING
+            - ORDER
+            - SPLIT_SHARE
+        orderAmount:
+          type: string
+        shopId:
+          type: integer
+        slotStartTime:
+          type: string
+          example: '09:00'
+        slotEndTime:
+          type: string
+          example: '11:00'
+    CreateReviewRequest:
+      type: object
+      required:
+        - rating
+        - content
+      properties:
+        venueId:
+          type: integer
+        productId:
+          type: integer
+        bookingId:
+          type: integer
+        orderItemId:
+          type: integer
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        content:
+          type: string
+          minLength: 5
+          maxLength: 2000
+        mediaUrls:
+          type: array
+          items:
+            type: string
+            format: uri
+    ReplyReviewRequest:
+      type: object
+      required:
+        - partnerReply
+      properties:
+        partnerReply:
+          type: string
+          minLength: 2
+          maxLength: 1500
+    ToggleReviewVisibilityRequest:
+      type: object
+      required:
+        - isHidden
+      properties:
+        isHidden:
+          type: boolean
+        reason:
+          type: string
+          maxLength: 300
+    ChatType:
+      type: string
+      enum:
+        - VENUE_SUPPORT
+        - SHOP_SUPPORT
+        - AI_ASSISTANT
+    ChatStatus:
+      type: string
+      enum:
+        - OPEN
+        - CLOSED
+    OpenChatRequest:
+      type: object
+      required:
+        - chatType
+      properties:
+        chatType:
+          $ref: '#/components/schemas/ChatType'
+        venueId:
+          type: integer
+          nullable: true
+        shopId:
+          type: integer
+          nullable: true
+    SendMessageRequest:
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        metadata:
+          $ref: '#/components/schemas/GenericData'
+    AskAssistantRequest:
+      type: object
+      required:
+        - message
+      properties:
+        chatId:
+          type: integer
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        context:
+          type: object
+          properties:
+            district:
+              type: string
+              maxLength: 100
+            sportType:
+              $ref: '#/components/schemas/SportType'
+            maxPrice:
+              type: string
+    ArticleStatus:
+      type: string
+      enum:
+        - DRAFT
+        - PUBLISHED
+        - ARCHIVED
+    CreateArticleRequest:
+      type: object
+      required:
+        - targetDistrict
+        - title
+        - content
+        - thumbnailUrl
+      properties:
+        targetDistrict:
+          type: string
+          minLength: 2
+          maxLength: 100
+        sportType:
+          $ref: '#/components/schemas/SportType'
+          nullable: true
+        title:
+          type: string
+          minLength: 5
+          maxLength: 250
+        slug:
+          type: string
+          maxLength: 270
+        content:
+          type: string
+          minLength: 20
+        thumbnailUrl:
+          type: string
+          format: uri
+          maxLength: 500
+        seoMetadata:
+          $ref: '#/components/schemas/GenericData'
+        status:
+          $ref: '#/components/schemas/ArticleStatus'
+    UpdateArticleRequest:
+      type: object
+      properties:
+        targetDistrict:
+          type: string
+        sportType:
+          $ref: '#/components/schemas/SportType'
+          nullable: true
+        title:
+          type: string
+        slug:
+          type: string
+        content:
+          type: string
+        thumbnailUrl:
+          type: string
+          format: uri
+        seoMetadata:
+          $ref: '#/components/schemas/GenericData'
+        status:
+          $ref: '#/components/schemas/ArticleStatus'
+    UpdateArticleStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/ArticleStatus'
+    EventType:
+      type: string
+      enum:
+        - PAGE_VIEW
+        - SEARCH_VENUE
+        - VIEW_VENUE
+        - VIEW_PRODUCT
+        - ADD_TO_CART
+        - BEGIN_CHECKOUT
+        - BOOKING_CREATED
+        - JOIN_MATCH
+        - PURCHASE
+    TrackEventRequest:
+      type: object
+      required:
+        - sessionId
+        - eventType
+        - pageUrl
+      properties:
+        sessionId:
+          type: string
+          minLength: 4
+          maxLength: 120
+        eventType:
+          $ref: '#/components/schemas/EventType'
+        pageUrl:
+          type: string
+          maxLength: 500
+        targetEntityType:
+          type: string
+          maxLength: 50
+        targetEntityId:
+          type: integer
+        utmSource:
+          type: string
+          maxLength: 100
+        utmMedium:
+          type: string
+          maxLength: 100
+        utmCampaign:
+          type: string
+          maxLength: 150
+        deviceType:
+          type: string
+          enum:
+            - desktop
+            - mobile
+            - tablet
+            - other
+        userLatitude:
+          type: number
+        userLongitude:
+          type: number
+        searchDistrict:
+          type: string
+          maxLength: 100
 
   responses:
     BadRequestError:
