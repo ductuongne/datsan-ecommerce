@@ -60,6 +60,12 @@ interface ResolvedPayableTarget {
   transferContent: string
 }
 
+function safeJsonStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, val) =>
+    typeof val === 'bigint' ? val.toString() : val,
+  )
+}
+
 function safeEmitToUser(userId: number, event: string, payload: unknown): void {
   try {
     getIO().to(`user:${userId}`).emit(event, payload)
@@ -351,7 +357,7 @@ export async function payWithWallet(
         checksumSignature: createHash('sha256')
           .update(`wallet:${userId}:${target.transferContent}:${target.amount.toString()}`)
           .digest('hex'),
-        rawWebhookPayload: JSON.stringify({
+        rawWebhookPayload: safeJsonStringify({
           method: 'INTERNAL_WALLET',
           target,
         }),
@@ -486,7 +492,7 @@ export async function handleSepayWebhook(
     return { ignored: true, reason: 'DUPLICATE_TRANSACTION' }
   }
 
-  const rawText = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(payload)
+  const rawText = req.rawBody ? req.rawBody.toString('utf8') : safeJsonStringify(payload)
   const checksumSignature = computeWebhookChecksum(req, rawText)
   const contentText = payload.content || payload.description || ''
   const parsed = parseTransferContent(contentText)

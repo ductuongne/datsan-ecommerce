@@ -1,0 +1,379 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { Request } from 'express'
+import {
+  BookingStatus,
+  OrderStatus,
+  PaymentMode,
+  PaymentStatus,
+  Prisma,
+  SecurityActionType,
+} from '@/generated/prisma/client'
+import {
+  BadRequestError,
+  ForbiddenError,
+} from '@/common/errors'
+
+vi.mock('@/config/env.config', () => ({
+  envConfig: {
+    NODE_ENV: 'test',
+    SEPAY_ACCOUNT_NUMBER: '123456',
+    SEPAY_BANK_CODE: 'MB',
+  },
+}))
+
+vi.mock('@/database/prisma', () => ({
+  prisma: {
+    $transaction: vi.fn(),
+  },
+}))
+
+const mockEmit = vi.fn()
+const mockTo = vi.fn(() => ({ emit: mockEmit }))
+vi.mock('@/common/websocket', () => ({
+  getIO: vi.fn(() => ({ to: mockTo })),
+}))
+
+vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
+  recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
+  confirmBookingPaidInTx: vi.fn().mockResolvedValue({ updated: true, booking: {} }),
+}))
+
+vi.mock('@/modules/engage-promo/referral/referral.service', () => ({
+  processReferralRewardOnFirstPayment: vi.fn().mockResolvedValue(null),
+}))
+
+vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
+  markSplitSharePaidInTx: vi.fn().mockResolvedValue({
+    updated: true,
+    bookingConfirmed: false,
+    extendedHoldUntil: null,
+  }),
+  markRemainingSharesPaidByHostInTx: vi.fn().mockResolvedValue({
+    bookingId: 50,
+    paidShareCount: 2,
+  }),
+}))
+
+vi.mock('./payment.repo')
+
+import { prisma } from '@/database/prisma'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
+import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
+import { processReferralRewardOnFirstPayment } from '@/modules/engage-promo/referral/referral.service'
+import {
+  markRemainingSharesPaidByHostInTx,
+  markSplitSharePaidInTx,
+} from '@/modules/match-payment/team-match/team-match.service'
+import * as paymentRepo from './payment.repo'
+import * as paymentService from './payment.service'
+
+const fakeTx = {} as unknown as Prisma.TransactionClient
+const fakeReq = {
+  method: 'POST',
+  originalUrl: '/api/v1/match-payment/payments/wallet',
+  headers: {},
+  ip: '127.0.0.1',
+} as unknown as Request
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('payment.service - parseTransferContent', () => {
+  it('nhận diện đúng BK/ORD (kể cả mất dấu -), SPS, SPSA, GOPB, NAPVI và bỏ qua nội dung lạ', () => {
+    expect(paymentService.parseTransferContent('Thanh toan BK-20261218-AABB1122')).toEqual({
+      kind: 'BOOKING',
+      bookingCode: 'BK-20261218-AABB1122',
+    })
+    expect(paymentService.parseTransferContent('BK20261218AABB1122')).toEqual({
+      kind: 'BOOKING',
+      bookingCode: 'BK-20261218-AABB1122',
+    })
+    expect(paymentService.parseTransferContent('ORD20261218CCDD3344')).toEqual({
+      kind: 'ORDER',
+      orderCode: 'ORD-20261218-CCDD3344',
+    })
+    expect(paymentService.parseTransferContent('SPS50U12AB34')).toEqual({
+      kind: 'SPLIT_SHARE',
+      transferContent: 'SPS50U12AB34',
+    })
+    expect(paymentService.parseTransferContent('SPSA50FF00')).toEqual({
+      kind: 'COVER_REMAINING',
+      bookingId: 50,
+    })
+    expect(paymentService.parseTransferContent('GOPB50O88')).toEqual({
+      kind: 'COMBINED',
+      bookingId: 50,
+      orderId: 88,
+    })
+    expect(paymentService.parseTransferContent('NAPVI20XA1B2C3')).toEqual({
+      kind: 'WALLET_TOPUP',
+      userId: 20,
+    })
+    expect(paymentService.parseTransferContent('Chuyen khoan cafe')).toBeNull()
+  })
+})
+
+describe('payment.service - payWithWallet', () => {
+  const now = new Date('2026-12-18T08:00:00.000Z')
+
+  it('thanh toán Booking thành công, trừ ví atomic, thưởng giới thiệu, ghi audit và emit sau commit', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(paymentRepo.findBookingForPayment).mockResolvedValueOnce({
+      id: 50,
+      bookingCode: 'BK-20261218-AABB1122',
+      userId: 20,
+      courtId: 101,
+      finalAmount: 100_000n,
+      paymentMode: PaymentMode.FULL_PAYMENT,
+      paymentStatus: PaymentStatus.PENDING,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
+      court: { venueId: 1 },
+    })
+    vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(1)
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
+      id: 901,
+    } as never)
+
+    await paymentService.payWithWallet(20, { bookingId: 50 }, fakeReq, now)
+
+    expect(paymentRepo.deductWalletAtomic).toHaveBeenCalledWith(20, 100_000n, fakeTx)
+    expect(confirmBookingPaidInTx).toHaveBeenCalledWith(fakeTx, 50, now)
+    expect(processReferralRewardOnFirstPayment).toHaveBeenCalledWith(20, fakeTx)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actionType: SecurityActionType.WALLET_DEDUCT }),
+    )
+    expect(mockEmit).toHaveBeenCalledWith(
+      'payment_success',
+      expect.objectContaining({ transactionId: 901, bookingId: 50 }),
+    )
+  })
+
+  it('hỗ trợ đơn 0đ không trừ ví, chặn thiếu số dư, chặn ABAC, chặn SPLIT_MATCH booking', async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
+
+    vi.mocked(paymentRepo.findOrderForPayment).mockResolvedValueOnce({
+      id: 88,
+      orderCode: 'ORD-20261218-CCDD3344',
+      userId: 20,
+      shopId: 5,
+      bookingId: null,
+      finalTotal: 0n,
+      paymentStatus: PaymentStatus.PENDING,
+      status: OrderStatus.PENDING,
+    })
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
+      id: 902,
+    } as never)
+    await paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now)
+    expect(paymentRepo.deductWalletAtomic).not.toHaveBeenCalled()
+    expect(paymentRepo.markOrderPaymentPaid).toHaveBeenCalledWith(88, fakeTx)
+
+    vi.mocked(paymentRepo.findOrderForPayment).mockResolvedValueOnce({
+      id: 88,
+      orderCode: 'ORD-20261218-CCDD3344',
+      userId: 99,
+      shopId: 5,
+      bookingId: null,
+      finalTotal: 50_000n,
+      paymentStatus: PaymentStatus.PENDING,
+      status: OrderStatus.PENDING,
+    })
+    await expect(
+      paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actionType: SecurityActionType.ABAC_DENIED }),
+    )
+
+    vi.mocked(paymentRepo.findBookingForPayment).mockResolvedValueOnce({
+      id: 50,
+      bookingCode: 'BK-20261218-AABB1122',
+      userId: 20,
+      courtId: 101,
+      finalAmount: 100_000n,
+      paymentMode: PaymentMode.SPLIT_MATCH,
+      paymentStatus: PaymentStatus.PENDING,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
+      court: { venueId: 1 },
+    })
+    await expect(
+      paymentService.payWithWallet(20, { bookingId: 50 }, fakeReq, now),
+    ).rejects.toThrow(BadRequestError)
+
+    vi.mocked(paymentRepo.findOrderForPayment).mockResolvedValueOnce({
+      id: 88,
+      orderCode: 'ORD-20261218-CCDD3344',
+      userId: 20,
+      shopId: 5,
+      bookingId: null,
+      finalTotal: 50_000n,
+      paymentStatus: PaymentStatus.PENDING,
+      status: OrderStatus.PENDING,
+    })
+    vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(0)
+    await expect(
+      paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now),
+    ).rejects.toThrow(BadRequestError)
+  })
+
+  it('xử lý splitShareId kích hoạt match_hold_extended và coverRemainingMatchId', async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
+
+    vi.mocked(paymentRepo.findShareForPayment).mockResolvedValueOnce({
+      id: 501,
+      userId: 1,
+      bookingId: 50,
+      shareAmount: 100_000n,
+      discountAmount: 0n,
+      transferContent: 'SPS50U1AAAA',
+      status: PaymentStatus.PENDING,
+      expiresAt: new Date(now.getTime() + 5 * 60_000),
+      booking: {
+        id: 50,
+        courtId: 101,
+        status: BookingStatus.PENDING_HOLD,
+        holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
+        court: { venueId: 1 },
+      },
+      teamMatch: { id: 10, hostUserId: 1, bookingId: 50 },
+    } as never)
+    vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(1)
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({ id: 903 } as never)
+    const extendedUntil = new Date(now.getTime() + 120 * 60_000)
+    vi.mocked(markSplitSharePaidInTx).mockResolvedValueOnce({
+      updated: true,
+      bookingConfirmed: false,
+      extendedHoldUntil: extendedUntil,
+    })
+
+    await paymentService.payWithWallet(1, { splitShareId: 501 }, fakeReq, now)
+    expect(mockEmit).toHaveBeenCalledWith('match_hold_extended', {
+      bookingId: 50,
+      holdExpiresAt: extendedUntil,
+    })
+
+    vi.mocked(paymentRepo.findRemainingSharesOfMatchForHost).mockResolvedValueOnce({
+      id: 10,
+      hostUserId: 1,
+      bookingId: 50,
+      booking: {
+        id: 50,
+        courtId: 101,
+        status: BookingStatus.PENDING_HOLD,
+        holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
+        court: { venueId: 1 },
+        splitShares: [
+          { id: 502, shareAmount: 100_000n, discountAmount: 0n, expiresAt: extendedUntil },
+        ],
+      },
+    } as never)
+    vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(1)
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({ id: 904 } as never)
+
+    await paymentService.payWithWallet(1, { coverRemainingMatchId: 10 }, fakeReq, now)
+    expect(markRemainingSharesPaidByHostInTx).toHaveBeenCalledWith(fakeTx, 10, 1, now)
+  })
+})
+
+describe('payment.service - VietQR & handleSepayWebhook', () => {
+  const now = new Date('2026-12-18T08:00:00.000Z')
+
+  it('createWalletTopup sinh mã NAPVI<userId>X<rand6>', async () => {
+    const res = await paymentService.createWalletTopup(20, { amount: 50_000n })
+    expect(res.transferContent).toMatch(/^NAPVI20X[0-9A-F]{6}$/)
+    expect(res.qrCodeUrl).toContain('amount=50000')
+  })
+
+  it('handleSepayWebhook bỏ qua transferType!=in, trùng providerTransId và nội dung lạ không ghi DB', async () => {
+    const outRes = await paymentService.handleSepayWebhook(
+      { id: '1', transferType: 'out', transferAmount: 100_000n, content: 'BK20261218AABB1122' },
+      fakeReq,
+      now,
+    )
+    expect(outRes).toEqual({ ignored: true, reason: 'NON_INBOUND_TRANSFER' })
+
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce({ id: 1 } as never)
+    const dupRes = await paymentService.handleSepayWebhook(
+      { id: '2', transferType: 'in', transferAmount: 100_000n, content: 'BK20261218AABB1122' },
+      fakeReq,
+      now,
+    )
+    expect(dupRes).toEqual({ ignored: true, reason: 'DUPLICATE_TRANSACTION' })
+
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    const unknownRes = await paymentService.handleSepayWebhook(
+      { id: '3', transferType: 'in', transferAmount: 100_000n, content: 'cafe sang' },
+      fakeReq,
+      now,
+    )
+    expect(unknownRes).toEqual({ ignored: true, reason: 'UNMATCHED_CONTENT' })
+    expect(paymentRepo.createPaymentTransaction).not.toHaveBeenCalled()
+  })
+
+  it('handleSepayWebhook ghi FAILED khi thiếu tiền và nạp ví thành công + audit WALLET_TOPUP', async () => {
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    vi.mocked(paymentRepo.findBookingByCode).mockResolvedValueOnce({
+      id: 50,
+      bookingCode: 'BK-20261218-AABB1122',
+      userId: 20,
+      courtId: 101,
+      finalAmount: 100_000n,
+      paymentMode: PaymentMode.FULL_PAYMENT,
+      paymentStatus: PaymentStatus.PENDING,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
+      court: { venueId: 1 },
+    })
+
+    const underpaid = await paymentService.handleSepayWebhook(
+      { id: '4', transferType: 'in', transferAmount: 50_000n, content: 'BK-20261218-AABB1122' },
+      fakeReq,
+      now,
+    )
+    expect(underpaid).toEqual({
+      processed: false,
+      status: PaymentStatus.FAILED,
+      errorCode: 'UNDERPAID_AMOUNT',
+    })
+    expect(paymentRepo.createPaymentTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({ status: PaymentStatus.FAILED, errorCode: 'UNDERPAID_AMOUNT' }),
+    )
+
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    vi.mocked(paymentRepo.findUserById).mockResolvedValueOnce({
+      id: 20,
+      walletBalance: 0n,
+      status: 'ACTIVE' as never,
+    })
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({ id: 905 } as never)
+
+    const topupRes = await paymentService.handleSepayWebhook(
+      { id: '5', transferType: 'in', transferAmount: 200_000n, content: 'NAPVI20XA1B2C3' },
+      fakeReq,
+      now,
+    )
+    expect(topupRes).toEqual({
+      processed: true,
+      status: PaymentStatus.PAID,
+      transactionId: 905,
+    })
+    expect(paymentRepo.creditWallet).toHaveBeenCalledWith(20, 200_000n, fakeTx)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.WALLET_TOPUP,
+        userId: 20,
+      }),
+    )
+    expect(mockEmit).toHaveBeenCalledWith(
+      'payment_success',
+      expect.objectContaining({ kind: 'WALLET_TOPUP', amount: '200000' }),
+    )
+  })
+})
