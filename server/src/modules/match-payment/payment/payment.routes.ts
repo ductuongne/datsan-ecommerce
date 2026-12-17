@@ -1,6 +1,55 @@
 import express, { Router } from 'express'
+import { requireAuth } from '@/middlewares/guards/auth.guard'
 import { vietQrWebhookGuard } from '@/middlewares/guards/vietqr-webhook.guard'
+import { validateRequest } from '@/middlewares/pipes/validate.pipe'
+import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
+import * as paymentController from './payment.controller'
+import {
+  createVietQrBodySchema,
+  listMyTransactionsQuerySchema,
+  payWithWalletBodySchema,
+  sepayWebhookBodySchema,
+  walletTopupBodySchema,
+} from './payment.schema'
 
 export const paymentRouter = Router()
 export const sepayWebhookRouter = Router()
+
 sepayWebhookRouter.use(express.raw({ type: 'application/json' }), vietQrWebhookGuard)
+sepayWebhookRouter.post(
+  '/',
+  validateRequest({ body: sepayWebhookBodySchema }),
+  paymentController.handleWebhook,
+)
+
+paymentRouter.use(generalApiLimiter)
+
+paymentRouter.post(
+  '/wallet',
+  requireAuth,
+  validateRequest({ body: payWithWalletBodySchema }),
+  paymentController.payWithWallet,
+)
+
+paymentRouter.post(
+  '/vietqr',
+  requireAuth,
+  validateRequest({ body: createVietQrBodySchema }),
+  paymentController.createVietQr,
+)
+
+paymentRouter.post(
+  '/wallet/topup',
+  requireAuth,
+  validateRequest({ body: walletTopupBodySchema }),
+  paymentController.createWalletTopup,
+)
+
+paymentRouter.get('/wallet', requireAuth, paymentController.getMyWallet)
+
+paymentRouter.get(
+  '/transactions',
+  requireAuth,
+  validateRequest({ query: listMyTransactionsQuerySchema }),
+  paymentController.listMyTransactions,
+)
