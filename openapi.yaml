@@ -19,6 +19,8 @@ tags:
     description: Sports court management and availability lookup endpoints
   - name: Venues
     description: Sports venue search, partner management, and admin moderation endpoints
+  - name: Bookings
+    description: O2O court booking hold, cancellation, and QR check-in endpoints
 
 paths:
   /api/v1/identity/auth/register:
@@ -1057,7 +1059,236 @@ paths:
           $ref: '#/components/responses/NotFoundError'
         '422':
           $ref: '#/components/responses/ValidationError'
-components:
+
+  /api/v1/booking-o2o/bookings:
+    post:
+      tags:
+        - Bookings
+      summary: Create a 10-minute court booking hold (FULL_PAYMENT)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+      responses:
+        '201':
+          description: Booking hold created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/bookings/mine:
+    get:
+      tags:
+        - Bookings
+      summary: List bookings of current user
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+      responses:
+        '200':
+          description: Paginated list of bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/booking-o2o/bookings/check-in:
+    post:
+      tags:
+        - Bookings
+      summary: Check in a confirmed booking using HMAC-SHA256 QR token (Partner/Admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckinBookingRequest'
+      responses:
+        '200':
+          description: Booking checked in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/bookings/{id}:
+    get:
+      tags:
+        - Bookings
+      summary: Get booking detail (Owner, Venue Owner, or Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Booking detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/bookings/{id}/cancel:
+    patch:
+      tags:
+        - Bookings
+      summary: Cancel an unpaid FULL_PAYMENT booking hold
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelBookingRequest'
+      responses:
+        '200':
+          description: Booking cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/bookings/{id}/complete:
+    patch:
+      tags:
+        - Bookings
+      summary: Mark a checked-in booking as completed (Partner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Booking completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/venues/{venueId}/bookings:
+    get:
+      tags:
+        - Bookings
+      summary: List bookings of a venue (Owner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: venueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: courtId
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Paginated list of venue bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
   securitySchemes:
     cookieAuth:
       type: apiKey
@@ -2084,6 +2315,168 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/VenueDetailItem'
+
+    PaymentMode:
+      type: string
+      enum:
+        - FULL_PAYMENT
+        - SPLIT_MATCH
+
+    PaymentStatus:
+      type: string
+      enum:
+        - PENDING
+        - PAID
+        - FAILED
+        - REFUNDED
+
+    BookingStatus:
+      type: string
+      enum:
+        - PENDING_HOLD
+        - CONFIRMED
+        - CHECKED_IN
+        - COMPLETED
+        - CANCELLED
+
+    BookingItem:
+      type: object
+      required:
+        - id
+        - bookingCode
+        - userId
+        - courtId
+        - district
+        - sportType
+        - bookingDate
+        - startTime
+        - endTime
+        - slotCategory
+        - courtPrice
+        - voucherDiscount
+        - platformCommission
+        - finalAmount
+        - paymentMode
+        - paymentStatus
+        - status
+      properties:
+        id:
+          type: integer
+        bookingCode:
+          type: string
+        userId:
+          type: integer
+        courtId:
+          type: integer
+        voucherCode:
+          type: string
+          nullable: true
+        district:
+          type: string
+        sportType:
+          $ref: '#/components/schemas/SportType'
+        bookingDate:
+          type: string
+        startTime:
+          type: string
+        endTime:
+          type: string
+        slotCategory:
+          $ref: '#/components/schemas/TimeSlotCategory'
+        courtPrice:
+          type: string
+        voucherDiscount:
+          type: string
+        platformCommission:
+          type: string
+        finalAmount:
+          type: string
+        paymentMode:
+          $ref: '#/components/schemas/PaymentMode'
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        holdExpiresAt:
+          type: string
+          nullable: true
+        ticketInfo:
+          type: object
+          nullable: true
+        cancelReason:
+          type: string
+          nullable: true
+        customerNote:
+          type: string
+          nullable: true
+
+    CreateBookingRequest:
+      type: object
+      required:
+        - courtId
+        - bookingDate
+        - startTime
+        - endTime
+      properties:
+        courtId:
+          type: integer
+        bookingDate:
+          type: string
+          format: date
+          example: '2026-12-18'
+        startTime:
+          type: string
+          example: '17:00'
+        endTime:
+          type: string
+          example: '18:00'
+        voucherCode:
+          type: string
+        customerNote:
+          type: string
+        sessionId:
+          type: string
+        utmSource:
+          type: string
+        utmMedium:
+          type: string
+        utmCampaign:
+          type: string
+
+    CancelBookingRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+
+    CheckinBookingRequest:
+      type: object
+      required:
+        - qrToken
+      properties:
+        qrToken:
+          type: string
+
+    BookingResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/BookingItem'
+
+    BookingListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
 
   responses:
     BadRequestError:

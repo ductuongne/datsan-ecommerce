@@ -176,3 +176,80 @@ export interface AdminVenueStatusRequest {
   status: 'ACTIVE' | 'SUSPENDED' | 'REJECTED'
   reason?: string
 }
+
+export type PaymentMode = 'FULL_PAYMENT' | 'SPLIT_MATCH'
+
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED'
+
+export type BookingStatus =
+  | 'PENDING_HOLD'
+  | 'CONFIRMED'
+  | 'CHECKED_IN'
+  | 'COMPLETED'
+  | 'CANCELLED'
+
+export interface BookingTicketInfo {
+  qrToken: string
+  issuedAt?: string
+}
+
+export interface BookingItem {
+  id: number
+  bookingCode: string
+  userId: number
+  courtId: number
+  voucherCode: string | null
+  district: string
+  sportType: SportType
+  bookingDate: string
+  startTime: string
+  endTime: string
+  slotCategory: TimeSlotCategory
+  courtPrice: string
+  voucherDiscount: string
+  platformCommission: string
+  finalAmount: string
+  paymentMode: PaymentMode
+  paymentStatus: PaymentStatus
+  status: BookingStatus
+  holdExpiresAt: string | null
+  ticketInfo: BookingTicketInfo | null
+  cancelReason: string | null
+  customerNote: string | null
+  createdAt: string
+}
+
+export interface CreateBookingRequest {
+  courtId: number
+  bookingDate: string
+  startTime: string
+  endTime: string
+  voucherCode?: string
+  customerNote?: string
+  sessionId?: string
+  utmSource?: string
+  utmMedium?: string
+  utmCampaign?: string
+}
+
+export interface CancelBookingRequest {
+  reason?: string
+}
+
+export interface CheckinBookingRequest {
+  qrToken: string
+}
+
+export interface ListMyBookingsQuery {
+  page?: number
+  limit?: number
+  status?: BookingStatus
+}
+
+export interface ListVenueBookingsQuery {
+  page?: number
+  limit?: number
+  date?: string
+  status?: BookingStatus
+  courtId?: number
+}
