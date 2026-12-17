@@ -15,6 +15,8 @@ tags:
     description: Authenticated user profile and address book management endpoints
   - name: AuditLogs
     description: Admin security audit log query endpoints
+  - name: Courts
+    description: Sports court management and availability lookup endpoints
   - name: Venues
     description: Sports venue search, partner management, and admin moderation endpoints
 
@@ -713,6 +715,11 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
+  /api/v1/booking-o2o/courts:
+    post:
+      tags:
+        - Courts
+      summary: Create a court inside a venue
   /api/v1/booking-o2o/venues:
     get:
       tags:
@@ -779,6 +786,14 @@ paths:
         content:
           application/json:
             schema:
+              $ref: '#/components/schemas/CreateCourtRequest'
+      responses:
+        '201':
+          description: Court created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourtResponse'
               $ref: '#/components/schemas/CreateVenueRequest'
       responses:
         '201':
@@ -791,6 +806,37 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/courts/{id}:
+    patch:
+      tags:
+        - Courts
+      summary: Update a court
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCourtRequest'
+      responses:
+        '200':
+          description: Court updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourtResponse'
         '409':
           $ref: '#/components/responses/ConflictError'
         '422':
@@ -829,6 +875,47 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/venues/{venueId}/courts:
+    get:
+      tags:
+        - Courts
+      summary: List courts of a venue
+      parameters:
+        - name: venueId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: includeInactive
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: List of courts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourtListResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/venues/{venueId}/availability:
+    get:
+      tags:
+        - Courts
+      summary: Get court availability and dynamic pricing for a date
+      parameters:
+        - name: venueId
 
   /api/v1/booking-o2o/venues/{slug}:
     get:
@@ -864,6 +951,30 @@ paths:
           required: true
           schema:
             type: integer
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: '2026-12-18'
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: slotDurationMinutes
+          in: query
+          schema:
+            type: integer
+            enum: [30, 60]
+            default: 60
+      responses:
+        '200':
+          description: Venue availability slots with dynamic pricing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueAvailabilityResponse'
       requestBody:
         required: true
         content:
@@ -1493,6 +1604,57 @@ components:
         - BASKETBALL
         - VOLLEYBALL
 
+    CourtStatus:
+      type: string
+      enum:
+        - AVAILABLE
+        - MAINTENANCE
+        - INACTIVE
+
+    TimeSlotCategory:
+      type: string
+      enum:
+        - OFF_PEAK
+        - STANDARD
+        - PEAK_HOUR
+
+    CourtPricingRule:
+      type: object
+      required:
+        - category
+        - startTime
+        - endTime
+        - pricePerHour
+      properties:
+        category:
+          $ref: '#/components/schemas/TimeSlotCategory'
+        dayOfWeek:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+        startTime:
+          type: string
+          example: '17:00'
+        endTime:
+          type: string
+          example: '21:00'
+        pricePerHour:
+          type: string
+          example: '180000'
+
+    CourtItem:
+      type: object
+      required:
+        - id
+        - venueId
+        - sportType
+        - name
+        - surfaceType
+        - isIndoor
+        - basePricePerHour
+        - pricingRules
     VenueStatus:
       type: string
       enum:
@@ -1544,6 +1706,171 @@ components:
       properties:
         id:
           type: integer
+        venueId:
+          type: integer
+        sportType:
+          $ref: '#/components/schemas/SportType'
+        name:
+          type: string
+        surfaceType:
+          type: string
+        isIndoor:
+          type: boolean
+        basePricePerHour:
+          type: string
+          example: '100000'
+        pricingRules:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtPricingRule'
+        status:
+          $ref: '#/components/schemas/CourtStatus'
+
+    CreateCourtRequest:
+      type: object
+      required:
+        - venueId
+        - sportType
+        - name
+        - surfaceType
+        - basePricePerHour
+      properties:
+        venueId:
+          type: integer
+        sportType:
+          $ref: '#/components/schemas/SportType'
+        name:
+          type: string
+        surfaceType:
+          type: string
+        isIndoor:
+          type: boolean
+        basePricePerHour:
+          type: string
+          example: '100000'
+        pricingRules:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtPricingRule'
+
+    UpdateCourtRequest:
+      type: object
+      properties:
+        sportType:
+          $ref: '#/components/schemas/SportType'
+        name:
+          type: string
+        surfaceType:
+          type: string
+        isIndoor:
+          type: boolean
+        basePricePerHour:
+          type: string
+        pricingRules:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtPricingRule'
+        status:
+          $ref: '#/components/schemas/CourtStatus'
+
+    CourtResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/CourtItem'
+
+    CourtListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtItem'
+
+    AvailabilitySlot:
+      type: object
+      required:
+        - startTime
+        - endTime
+        - isBooked
+        - price
+        - slotCategory
+      properties:
+        startTime:
+          type: string
+          example: '07:00'
+        endTime:
+          type: string
+          example: '08:00'
+        isBooked:
+          type: boolean
+        price:
+          type: string
+          example: '150000'
+        slotCategory:
+          $ref: '#/components/schemas/TimeSlotCategory'
+
+    CourtAvailabilityItem:
+      type: object
+      required:
+        - courtId
+        - name
+        - sportType
+        - surfaceType
+        - isIndoor
+        - basePricePerHour
+        - slots
+      properties:
+        courtId:
+          type: integer
+        name:
+          type: string
+        sportType:
+          $ref: '#/components/schemas/SportType'
+        surfaceType:
+          type: string
+        isIndoor:
+          type: boolean
+        basePricePerHour:
+          type: string
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilitySlot'
+
+    VenueAvailabilityData:
+      type: object
+      required:
+        - venueId
+        - venueName
+        - date
+        - openTime
+        - closeTime
+        - slotDurationMinutes
+        - courts
+      properties:
+        venueId:
+          type: integer
+        venueName:
+          type: string
+        date:
+          type: string
+        openTime:
+          type: string
+        closeTime:
+          type: string
+        slotDurationMinutes:
+          type: integer
+        courts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtAvailabilityItem'
+
+    VenueAvailabilityResponse:
         ownerId:
           type: integer
         name:
@@ -1721,6 +2048,7 @@ components:
         - data
       properties:
         data:
+          $ref: '#/components/schemas/VenueAvailabilityData'
           $ref: '#/components/schemas/VenueDetailItem'
 
   responses:
