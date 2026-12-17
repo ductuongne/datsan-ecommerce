@@ -6,6 +6,9 @@ import { redisClient } from './database/redis'
 import { initWebSocket, closeWebSocket } from './common/websocket'
 import { startCartAbandonedCron } from './queues/cart-abandoned.queue'
 import { startFraudClickDetectorCron } from './queues/fraud-click-detector.queue'
+import { startBookingHoldExpiryCron } from './queues/booking-hold-expiry.queue'
+import { startMatchAutoCancelCron } from './queues/match-auto-cancel.queue'
+import { startSplitShareExpiryCron } from './queues/split-share-expiry.queue'
 
 async function bootstrap() {
   const app = createApp()
@@ -17,12 +20,10 @@ async function bootstrap() {
   const cronTasks = [
     startCartAbandonedCron(),
     startFraudClickDetectorCron(),
+    startBookingHoldExpiryCron(),
+    startMatchAutoCancelCron(),
+    startSplitShareExpiryCron(),
   ]
-
-  // TODO (SV1 & SV3): Mở comment khi hoàn thiện cronjob/worker
-  // startBookingHoldExpiryCron()
-  // startTeamMatchExpiryCron()
-  // startVoucherReconciliationCron()
 
   const server = httpServer.listen(envConfig.PORT, () => {
     console.log(`🚀 Sports O2O & E-Commerce Server đang chạy tại: http://localhost:${envConfig.PORT}`)
