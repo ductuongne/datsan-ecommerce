@@ -128,9 +128,17 @@ ALTER TABLE "VoucherRedemption" ADD CONSTRAINT redemption_target_chk CHECK (
 -- ============================================================================
 -- 7. GHÉP ĐỘI & CHAT
 -- ============================================================================
-ALTER TABLE "TeamMatch" ADD CONSTRAINT teammatch_ratio_chk
-  CHECK ("splitRatioHost" + "splitRatioGuest" = 100
-         AND "splitRatioHost" BETWEEN 0 AND 100);
+ALTER TABLE "TeamMatch" ADD CONSTRAINT teammatch_slots_chk
+  CHECK ("hostSlots" >= 1 AND "targetSlots" > "hostSlots" AND "currentSlots" BETWEEN "hostSlots" AND "targetSlots");
+
+ALTER TABLE "TeamMatch" ADD CONSTRAINT teammatch_time_chk
+  CHECK ("preferredStartTime" < "preferredEndTime");
+
+ALTER TABLE "TeamMatchMember" ADD CONSTRAINT teammatchmember_slots_chk
+  CHECK ("slots" >= 1);
+
+ALTER TABLE "SplitPaymentShare" ADD CONSTRAINT splitshare_amount_chk
+  CHECK ("shareAmount" >= 0 AND "discountAmount" >= 0 AND "slots" >= 1);
 
 ALTER TABLE "Chat" ADD CONSTRAINT chat_target_chk CHECK (
   ("chatType" = 'VENUE_SUPPORT' AND "venueId" IS NOT NULL AND "shopId" IS NULL) OR

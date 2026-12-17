@@ -139,7 +139,7 @@ export async function findOpenPublicMatches(params: {
       matchDeadline: { gt: params.now },
       ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
       ...(params.district
-        ? { booking: { district: { contains: params.district, mode: 'insensitive' } } }
+        ? { district: { contains: params.district, mode: 'insensitive' } }
         : {}),
     },
     take: params.limit,
@@ -149,8 +149,14 @@ export async function findOpenPublicMatches(params: {
       hostTeamName: true,
       sportType: true,
       skillLevel: true,
-      splitRatioHost: true,
-      splitRatioGuest: true,
+      province: true,
+      district: true,
+      matchDate: true,
+      preferredStartTime: true,
+      preferredEndTime: true,
+      hostSlots: true,
+      targetSlots: true,
+      currentSlots: true,
       inviteCode: true,
       matchDeadline: true,
       booking: {
