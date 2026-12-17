@@ -23,6 +23,8 @@ tags:
     description: O2O court booking hold, cancellation, and QR check-in endpoints
   - name: TeamMatches
     description: Group matchmaking lobby, slot joining, and split-payment share endpoints
+  - name: Payments
+    description: Internal wallet, VietQR generation, and SePay webhook endpoints
 
 paths:
   /api/v1/identity/auth/register:
@@ -1540,6 +1542,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SplitPaymentShareResponse'
+
+  /api/v1/match-payment/payments/wallet:
+    post:
+      tags:
+        - Payments
+      summary: Pay a booking, order, split share, or remaining match shares using internal wallet
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentTargetRequest'
+      responses:
+        '200':
+          description: Payment completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentTransactionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    get:
+      tags:
+        - Payments
+      summary: Get current user wallet balance
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletBalanceResponse'
+
+  /api/v1/match-payment/payments/vietqr:
+    post:
+      tags:
+        - Payments
+      summary: Generate VietQR payment URL for a target
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentTargetRequest'
+      responses:
+        '200':
+          description: VietQR generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VietQrPaymentResponse'
+
+  /api/v1/match-payment/payments/wallet/topup:
+    post:
+      tags:
+        - Payments
+      summary: Generate VietQR URL for wallet top-up
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletTopupRequest'
+      responses:
+        '200':
+          description: Top-up VietQR generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VietQrPaymentResponse'
+
+  /api/v1/match-payment/payments/transactions:
+    get:
+      tags:
+        - Payments
+      summary: List current user payment transactions
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated list of payment transactions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentTransactionListResponse'
+
+  /api/v1/match-payment/payments/webhook:
+    post:
+      tags:
+        - Payments
+      summary: SePay/VietQR inbound transfer webhook
+      responses:
+        '200':
+          description: Webhook acknowledged
 components:
   securitySchemes:
     cookieAuth:
@@ -2986,6 +3092,141 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/SplitPaymentShareItem'
+
+    TransactionType:
+      type: string
+      enum:
+        - PAYMENT
+        - WALLET_TOPUP
+        - WALLET_REFUND
+
+    PaymentProvider:
+      type: string
+      enum:
+        - VIETQR
+        - INTERNAL_WALLET
+
+    PaymentTargetRequest:
+      type: object
+      properties:
+        bookingId:
+          type: integer
+        orderId:
+          type: integer
+        splitShareId:
+          type: integer
+        coverRemainingMatchId:
+          type: integer
+
+    WalletTopupRequest:
+      type: object
+      required:
+        - amount
+      properties:
+        amount:
+          type: string
+          example: '100000'
+
+    VietQrPaymentData:
+      type: object
+      required:
+        - amount
+        - transferContent
+        - qrCodeUrl
+      properties:
+        amount:
+          type: string
+        transferContent:
+          type: string
+        qrCodeUrl:
+          type: string
+          nullable: true
+
+    VietQrPaymentResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/VietQrPaymentData'
+
+    WalletBalanceData:
+      type: object
+      required:
+        - id
+        - walletBalance
+      properties:
+        id:
+          type: integer
+        walletBalance:
+          type: string
+
+    WalletBalanceResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/WalletBalanceData'
+
+    PaymentTransactionItem:
+      type: object
+      required:
+        - id
+        - userId
+        - transactionType
+        - provider
+        - providerTransId
+        - amount
+        - status
+        - createdAt
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        bookingId:
+          type: integer
+          nullable: true
+        orderId:
+          type: integer
+          nullable: true
+        splitShareId:
+          type: integer
+          nullable: true
+        transactionType:
+          $ref: '#/components/schemas/TransactionType'
+        provider:
+          $ref: '#/components/schemas/PaymentProvider'
+        providerTransId:
+          type: string
+        amount:
+          type: string
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        createdAt:
+          type: string
+
+    PaymentTransactionResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/PaymentTransactionItem'
+
+    PaymentTransactionListResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentTransactionItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
 
   responses:
     BadRequestError:
