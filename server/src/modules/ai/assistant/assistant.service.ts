@@ -309,26 +309,29 @@ export async function askAssistant(
       hostTeamName: m.hostTeamName,
       sportType: m.sportType,
       skillLevel: m.skillLevel,
-      splitRatioHost: m.splitRatioHost,
-      splitRatioGuest: m.splitRatioGuest,
+      hostSlots: m.hostSlots,
+      currentSlots: m.currentSlots,
+      targetSlots: m.targetSlots,
+      remainingSlots: m.targetSlots - m.currentSlots,
       inviteCode: m.inviteCode,
-      district: m.booking.district,
-      venueName: m.booking.court.venue.name,
-      bookingDate: m.booking.bookingDate.toISOString(),
-      totalAmount: m.booking.finalAmount.toString(),
+      province: m.province,
+      district: m.district,
+      matchDate: m.matchDate.toISOString(),
+      venueName: m.booking?.court.venue.name ?? null,
+      totalAmount: m.booking ? m.booking.finalAmount.toString() : null,
     }))
     cards = serialized as Prisma.InputJsonValue
 
     if (serialized.length === 0) {
       replyContent =
-        'Hiện chưa có kèo ghép đội công khai nào đúng tiêu chí của bạn. Bạn có thể tự đặt sân ở chế độ chia tiền kèo (SPLIT_MATCH) và gửi link mời đội khác tham gia nhé!'
+        'Hiện chưa có kèo ghép đội công khai nào đúng tiêu chí của bạn. Bạn có thể tự tạo phòng ghép đội và gửi link mời bạn bè tham gia nhé!'
       quickReplies = ['Tìm sân bóng đá gần tôi', 'Xem voucher giảm giá']
     } else {
       const lines = serialized.map(
         (m, idx) =>
-          `${idx + 1}. Đội ${m.hostTeamName} (${m.sportType} • ${m.skillLevel}) tại ${m.venueName} (${m.district}) — chia ${m.splitRatioHost}/${m.splitRatioGuest}`,
+          `${idx + 1}. Đội ${m.hostTeamName} (${m.sportType} • ${m.skillLevel}) tại ${m.venueName ?? m.district} — còn thiếu ${m.remainingSlots}/${m.targetSlots} suất`,
       )
-      replyContent = `Có ${serialized.length} kèo đang tìm đối thủ:\n${lines.join('\n')}`
+      replyContent = `Có ${serialized.length} kèo đang tìm thành viên:\n${lines.join('\n')}`
       quickReplies = ['Xem voucher chia kèo', 'Tìm dụng cụ thuê tại sân']
     }
   } else {
