@@ -1,0 +1,215 @@
+'use client'
+
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Pagination,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from '@/components/ui'
+import { ApiClientError } from '@/lib/api'
+import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
+import { useToast } from '@/providers/toast-provider'
+import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
+import { listOrders, updateOrderStatus } from '../services/order.service'
+import type { OrderDetailItem, OrderStatus } from '@/types/shop'
+
+function getNextStatus(order: OrderDetailItem): { status: OrderStatus; label: string } | null {
+  if (order.status === 'PENDING') return { status: 'CONFIRMED', label: 'Xác nhận đơn' }
+  if (order.status === 'CONFIRMED') return { status: 'PREPARING', label: 'Chuẩn bị hàng' }
+  if (order.status === 'PREPARING') {
+    if (order.fulfillmentType === 'PICKUP_AT_VENUE') {
+      return { status: 'COMPLETED', label: 'Đã giao tại sân' }
+    }
+    return { status: 'SHIPPING', label: 'Giao vận chuyển' }
+  }
+  if (order.status === 'SHIPPING') return { status: 'COMPLETED', label: 'Hoàn thành' }
+  return null
+}
+
+export function PartnerOrdersView() {
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
+  const [page, setPage] = useState(1)
+  const [cancelTarget, setCancelTarget] = useState<OrderDetailItem | null>(null)
+
+  const ordersQuery = useQuery({
+    queryKey: ['partner', 'orders', statusFilter, page],
+    queryFn: () =>
+      listOrders({
+        scope: 'shop',
+        status: statusFilter || undefined,
+        page,
+        limit: 15,
+      }),
+  })
+
+  const updateStatusMutation = useMutation({
+    mutationFn: ({ orderId, status }: { orderId: number; status: OrderStatus }) =>
+      updateOrderStatus(orderId, { status }),
+    onSuccess: () => {
+      setCancelTarget(null)
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'orders'] })
+      showToast('Đã cập nhật trạng thái đơn hàng', 'success')
+    },
+    onError: (err) => {
+      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật đơn hàng'
+      showToast(msg, 'error')
+    },
+  })
+
+  const orders = ordersQuery.data?.data ?? []
+  const meta = ordersQuery.data?.meta
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+        <div>
+          <h1 className="text-h2 font-bold text-primary">Quản lý đơn hàng Shop</h1>
+          <p className="mt-1 text-micro text-secondary">
+            Xử lý đơn đặt online và đơn nhận tại quầy dịch vụ sân.
+          </p>
+        </div>
+
+        <select
+          aria-label="Lọc theo trạng thái đơn"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as OrderStatus | '')
+            setPage(1)
+          }}
+          className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+        >
+          <option value="">Tất cả trạng thái</option>
+          {Object.entries(ORDER_STATUS_LABELS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </section>
+
+      {ordersQuery.isLoading ? (
+        <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : ordersQuery.isError ? (
+        <EmptyState
+          title="Không thể tải đơn hàng"
+          description={
+            ordersQuery.error instanceof ApiClientError
+              ? ordersQuery.error.message
+              : 'Vui lòng thử lại sau.'
+          }
+          action={
+            <Button variant="shop" onClick={() => void ordersQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
+      ) : orders.length === 0 ? (
+        <EmptyState
+          title="Chưa có đơn hàng nào"
+          description="Không có đơn hàng khớp bộ lọc hiện tại."
+        />
+      ) : (
+        <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Mã đơn</TableHeaderCell>
+                <TableHeaderCell>Hình thức</TableHeaderCell>
+                <TableHeaderCell>Tổng tiền</TableHeaderCell>
+                <TableHeaderCell>Trạng thái</TableHeaderCell>
+                <TableHeaderCell>Thời gian</TableHeaderCell>
+                <TableHeaderCell>Thao tác</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {orders.map((order) => {
+                const next = getNextStatus(order)
+                return (
+                  <TableRow key={order.id}>
+                    <TableCell className="font-mono font-bold tabular-nums">
+                      {order.orderCode}
+                    </TableCell>
+                    <TableCell>{FULFILLMENT_LABELS[order.fulfillmentType]}</TableCell>
+                    <TableCell className="font-mono font-bold tabular-nums text-shop">
+                      {formatVnd(order.finalTotal)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant={order.status === 'CANCELLED' ? 'error' : 'shop'}>
+                          {ORDER_STATUS_LABELS[order.status]}
+                        </Badge>
+                        <Badge variant={order.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
+                          {PAYMENT_STATUS_LABELS[order.paymentStatus]}
+                        </Badge>
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-mono tabular-nums text-secondary">
+                      {formatDateTimeVi(order.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-2">
+                        {next ? (
+                          <Button
+                            variant="shop"
+                            disabled={updateStatusMutation.isPending}
+                            onClick={() =>
+                              updateStatusMutation.mutate({
+                                orderId: order.id,
+                                status: next.status,
+                              })
+                            }
+                          >
+                            {next.label}
+                          </Button>
+                        ) : null}
+                        {order.status === 'PENDING' ? (
+                          <Button
+                            variant="danger"
+                            onClick={() => setCancelTarget(order)}
+                          >
+                            Hủy
+                          </Button>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+
+          {meta ? (
+            <Pagination page={meta.page} totalPages={meta.totalPages} onPageChange={setPage} />
+          ) : null}
+        </section>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={() => {
+          if (cancelTarget) {
+            updateStatusMutation.mutate({ orderId: cancelTarget.id, status: 'CANCELLED' })
+          }
+        }}
+        title="Hủy đơn hàng"
+        message={`Xác nhận hủy đơn ${cancelTarget?.orderCode ?? ''}?`}
+        confirmText="Hủy đơn"
+        isSubmitting={updateStatusMutation.isPending}
+      />
+    </div>
+  )
+}
