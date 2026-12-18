@@ -1,4 +1,4 @@
-import type { PaymentStatus, SportType } from './booking'
+import type { BookingItem, PaymentStatus, SportType } from './booking'
 
 export type SkillLevel = 'NEWBIE' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL_LEVELS'
 
@@ -43,6 +43,10 @@ export interface SplitPaymentShareItem {
   user?: MatchUserBrief
 }
 
+export interface TeamMatchBookingItem extends BookingItem {
+  splitShares?: SplitPaymentShareItem[]
+}
+
 export interface TeamMatchItem {
   id: number
   bookingId: number | null
@@ -65,6 +69,7 @@ export interface TeamMatchItem {
   createdAt: string
   host?: MatchUserBrief
   members?: TeamMatchMemberItem[]
+  booking?: TeamMatchBookingItem | null
 }
 
 export interface CreateTeamMatchRequest {

@@ -1,0 +1,431 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Input,
+  Modal,
+  Pagination,
+  Select,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Textarea,
+} from '@/components/ui'
+import { ApiClientError } from '@/lib/api'
+import { formatVnd } from '@/lib/format'
+import { uploadMediaFile } from '@/lib/upload'
+import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
+import { useToast } from '@/providers/toast-provider'
+import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
+import { listCategories } from '../services/category.service'
+import { createProduct, deleteProduct, listProducts, updateProduct } from '../services/product.service'
+import { getMyShop } from '../services/shop.service'
+import type { SportType } from '@/types/booking'
+import type { ProductBusinessType, ProductItem, ProductStatus } from '@/types/shop'
+
+export function PartnerProductsView() {
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+  const [page, setPage] = useState(1)
+
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<ProductItem | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ProductItem | null>(null)
+
+  const [name, setName] = useState('')
+  const [brandName, setBrandName] = useState('')
+  const [categoryId, setCategoryId] = useState('')
+  const [sportType, setSportType] = useState<SportType | ''>('')
+  const [businessType, setBusinessType] = useState<ProductBusinessType>('BOTH')
+  const [salePrice, setSalePrice] = useState('0')
+  const [onlineStockQty, setOnlineStockQty] = useState('10')
+  const [specs, setSpecs] = useState('')
+  const [description, setDescription] = useState('')
+  const [thumbnailUrl, setThumbnailUrl] = useState('/images/product-racket.png')
+  const [status, setStatus] = useState<ProductStatus>('ACTIVE')
+  const [uploading, setUploading] = useState(false)
+
+  const shopQuery = useQuery({
+    queryKey: ['partner', 'shop', 'me'],
+    queryFn: async () => {
+      try {
+        return await getMyShop()
+      } catch (err) {
+        if (err instanceof ApiClientError && err.statusCode === 404) return null
+        throw err
+      }
+    },
+  })
+
+  const shop = shopQuery.data
+
+  const categoriesQuery = useQuery({
+    queryKey: ['marketplace', 'categories'],
+    queryFn: () => listCategories(),
+  })
+
+  const productsQuery = useQuery({
+    queryKey: ['partner', 'products', shop?.id, page],
+    queryFn: () =>
+      listProducts({
+        shopId: shop!.id,
+        includeAll: true,
+        page,
+        limit: 12,
+      }),
+    enabled: Boolean(shop?.id),
+  })
+
+  const openCreate = () => {
+    setEditing(null)
+    setName('')
+    setBrandName('')
+    setCategoryId(String(categoriesQuery.data?.[0]?.id ?? ''))
+    setSportType('')
+    setBusinessType('BOTH')
+    setSalePrice('250000')
+    setOnlineStockQty('10')
+    setSpecs('')
+    setDescription('')
+    setThumbnailUrl('/images/product-racket.png')
+    setStatus('ACTIVE')
+    setModalOpen(true)
+  }
+
+  const openEdit = (p: ProductItem) => {
+    setEditing(p)
+    setName(p.name)
+    setBrandName(p.brandName)
+    setCategoryId(String(p.categoryId))
+    setSportType(p.sportType ?? '')
+    setBusinessType(p.businessType)
+    setSalePrice(p.salePrice)
+    setOnlineStockQty(String(p.onlineStockQty))
+    setSpecs(p.specs ?? '')
+    setDescription(p.description)
+    setThumbnailUrl(p.thumbnailUrl)
+    setStatus(p.status)
+    setModalOpen(true)
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
+        categoryId: Number(categoryId),
+        brandName: brandName.trim(),
+        sportType: sportType || null,
+        name: name.trim(),
+        specs: specs.trim() || null,
+        businessType,
+        salePrice: salePrice.trim(),
+        onlineStockQty: Number(onlineStockQty) || 0,
+        description: description.trim(),
+        thumbnailUrl,
+        status,
+      }
+      if (editing) {
+        return updateProduct(editing.id, payload)
+      }
+      return createProduct(payload)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'products'] })
+      setModalOpen(false)
+      showToast(editing ? 'Đã cập nhật sản phẩm' : 'Đã tạo sản phẩm mới', 'success')
+    },
+    onError: (err) => {
+      const msg = err instanceof ApiClientError ? err.message : 'Không thể lưu sản phẩm'
+      showToast(msg, 'error')
+    },
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => deleteProduct(id),
+    onSuccess: () => {
+      setDeleteTarget(null)
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'products'] })
+      showToast('Đã xóa sản phẩm', 'success')
+    },
+    onError: (err) => {
+      const msg = err instanceof ApiClientError ? err.message : 'Không thể xóa sản phẩm'
+      showToast(msg, 'error')
+    },
+  })
+
+  const handleUploadThumb = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploading(true)
+    try {
+      const res = await uploadMediaFile(file, 'products')
+      setThumbnailUrl(res.url)
+    } catch (err) {
+      const msg = err instanceof ApiClientError ? err.message : 'Tải ảnh thất bại'
+      showToast(msg, 'error')
+    } finally {
+      setUploading(false)
+      e.target.value = ''
+    }
+  }
+
+  if (shopQuery.isLoading) {
+    return <Skeleton className="h-64 w-full" rounded="lg" />
+  }
+
+  if (!shop) {
+    return (
+      <EmptyState
+        title="Bạn chưa khởi tạo gian hàng"
+        description="Vui lòng tạo gian hàng trước khi đăng bán sản phẩm."
+        action={
+          <Link href="/partner/shop">
+            <Button variant="shop">Tạo gian hàng</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
+  const products = productsQuery.data?.data ?? []
+  const meta = productsQuery.data?.meta
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+        <div>
+          <h1 className="text-h2 font-bold text-primary">Quản lý sản phẩm ({shop.name})</h1>
+          <p className="mt-1 text-micro text-secondary">
+            Đăng bán dụng cụ thể thao online hoặc phân bổ xuống từng cụm sân cho thuê.
+          </p>
+        </div>
+        <Button
+          variant="shop"
+          onClick={openCreate}
+          leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+        >
+          Thêm sản phẩm
+        </Button>
+      </section>
+
+      {productsQuery.isLoading ? (
+        <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : products.length === 0 ? (
+        <EmptyState
+          title="Chưa có sản phẩm nào"
+          description="Hãy thêm sản phẩm đầu tiên cho gian hàng của bạn."
+          action={
+            <Button variant="shop" onClick={openCreate}>
+              Thêm sản phẩm
+            </Button>
+          }
+        />
+      ) : (
+        <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Sản phẩm</TableHeaderCell>
+                <TableHeaderCell>Loại hình</TableHeaderCell>
+                <TableHeaderCell>Giá bán</TableHeaderCell>
+                <TableHeaderCell>Tồn kho</TableHeaderCell>
+                <TableHeaderCell>Trạng thái</TableHeaderCell>
+                <TableHeaderCell>Thao tác</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {products.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell>
+                    <p className="font-bold text-primary">{p.name}</p>
+                    <p className="text-micro text-secondary">{p.brandName}</p>
+                  </TableCell>
+                  <TableCell>{BUSINESS_TYPE_LABELS[p.businessType]}</TableCell>
+                  <TableCell className="font-mono font-bold tabular-nums text-shop">
+                    {formatVnd(p.salePrice)}
+                  </TableCell>
+                  <TableCell className="font-mono tabular-nums">{p.onlineStockQty}</TableCell>
+                  <TableCell>
+                    <Badge variant={p.status === 'ACTIVE' ? 'success' : 'neutral'}>
+                      {p.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={() => openEdit(p)}
+                        leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Sửa
+                      </Button>
+                      <Button
+                        variant="danger"
+                        onClick={() => setDeleteTarget(p)}
+                        leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Xóa
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          {meta ? (
+            <Pagination page={meta.page} totalPages={meta.totalPages} onPageChange={setPage} />
+          ) : null}
+        </section>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}
+        maxWidthClassName="max-w-2xl"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            saveMutation.mutate()
+          }}
+          className="flex flex-col gap-4"
+        >
+          <Input
+            label="Tên sản phẩm"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label="Thương hiệu"
+              value={brandName}
+              onChange={(e) => setBrandName(e.target.value)}
+              required
+            />
+            <Select
+              label="Danh mục"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              options={(categoriesQuery.data ?? []).map((c) => ({
+                value: String(c.id),
+                label: c.name,
+              }))}
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Select
+              label="Bộ môn"
+              value={sportType}
+              onChange={(e) => setSportType(e.target.value as SportType | '')}
+              options={[
+                { value: '', label: 'Chung' },
+                ...SPORT_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+              ]}
+            />
+            <Select
+              label="Loại hình"
+              value={businessType}
+              onChange={(e) => setBusinessType(e.target.value as ProductBusinessType)}
+              options={[
+                { value: 'BOTH', label: 'Bán & Cho thuê' },
+                { value: 'SALE_ONLY', label: 'Chỉ bán' },
+                { value: 'RENTAL_ONLY', label: 'Chỉ cho thuê' },
+              ]}
+            />
+            <Select
+              label="Trạng thái"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as ProductStatus)}
+              options={[
+                { value: 'ACTIVE', label: 'Đang bán' },
+                { value: 'OUT_OF_STOCK', label: 'Hết hàng' },
+                { value: 'HIDDEN', label: 'Ẩn' },
+              ]}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label="Giá bán (VND)"
+              type="number"
+              value={salePrice}
+              onChange={(e) => setSalePrice(e.target.value)}
+              required
+            />
+            <Input
+              label="Tồn kho online"
+              type="number"
+              value={onlineStockQty}
+              onChange={(e) => setOnlineStockQty(e.target.value)}
+              required
+            />
+          </div>
+
+          <Input
+            label="Quy cách / Thông số"
+            value={specs}
+            onChange={(e) => setSpecs(e.target.value)}
+            placeholder="Ví dụ: 4U G5, Carbon"
+          />
+
+          <Textarea
+            label="Mô tả sản phẩm"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            required
+          />
+
+          <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md bg-surface-muted px-3 py-2 text-label font-bold text-primary hover:bg-surface-muted-hover">
+            <Upload className="h-4 w-4" strokeWidth={1.75} />
+            <span>{uploading ? 'Đang tải...' : 'Tải ảnh đại diện sản phẩm'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={uploading}
+              onChange={(e) => void handleUploadThumb(e)}
+            />
+          </label>
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="shop" disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? 'Đang lưu...' : 'Lưu sản phẩm'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget.id)
+        }}
+        title="Xác nhận xóa sản phẩm"
+        message={`Bạn có chắc muốn xóa sản phẩm "${deleteTarget?.name ?? ''}"?`}
+        confirmText="Xóa"
+        isSubmitting={deleteMutation.isPending}
+      />
+    </div>
+  )
+}

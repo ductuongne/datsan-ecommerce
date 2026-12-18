@@ -1,10 +1,10 @@
-export default function PlaceholderPage() {
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <section className="rounded-lg bg-surface p-6">
-        <h1 className="text-h2 font-bold text-primary">Đang xây dựng</h1>
-        <p className="mt-2 text-micro text-secondary">client/src/app/(public)/keo/[inviteCode]/page.tsx</p>
-      </section>
-    </main>
-  )
+import { MatchDetailView } from '@/features/match-payment/components/match-detail-view'
+
+export default async function MatchDetailPage({
+  params,
+}: {
+  params: Promise<{ inviteCode: string }>
+}) {
+  const { inviteCode } = await params
+  return <MatchDetailView inviteCode={inviteCode} />
 }

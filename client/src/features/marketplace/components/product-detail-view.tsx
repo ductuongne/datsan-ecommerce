@@ -1,0 +1,184 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, ShoppingBag, Star, Store } from 'lucide-react'
+import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
+import { ApiClientError } from '@/lib/api'
+import { formatVnd } from '@/lib/format'
+import { trackEvent } from '@/lib/tracking'
+import { ReviewSection } from '@/features/engage-promo/components/review-section'
+import { SupportChatButton } from '@/features/engage-promo/components/support-chat-button'
+import { useAddToCart } from '../hooks/use-cart'
+import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
+import { getProductBySlug } from '../services/product.service'
+
+export function ProductDetailView({ slug }: { slug: string }) {
+  const trackedIdRef = useRef<number | null>(null)
+  const [quantity, setQuantity] = useState(1)
+  const addToCartMutation = useAddToCart()
+
+  const productQuery = useQuery({
+    queryKey: ['marketplace', 'product', slug],
+    queryFn: () => getProductBySlug(slug),
+  })
+
+  const product = productQuery.data
+
+  useEffect(() => {
+    if (!product || trackedIdRef.current === product.id) return
+    trackedIdRef.current = product.id
+    void trackEvent({
+      eventType: 'VIEW_PRODUCT',
+      pageUrl: `/shop/product/${slug}`,
+      targetEntityType: 'Product',
+      targetEntityId: product.id,
+    })
+  }, [product, slug])
+
+  if (productQuery.isLoading) {
+    return (
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
+        <Skeleton className="h-96 w-full" rounded="lg" />
+      </main>
+    )
+  }
+
+  if (productQuery.isError || !product) {
+    return (
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
+        <EmptyState
+          title="Không tìm thấy sản phẩm"
+          description={
+            productQuery.error instanceof ApiClientError
+              ? productQuery.error.message
+              : 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.'
+          }
+          action={
+            <Link href="/shop">
+              <Button variant="shop">Về cửa hàng</Button>
+            </Link>
+          }
+        />
+      </main>
+    )
+  }
+
+  const coverUrl = product.thumbnailUrl || '/images/product-racket.png'
+
+  return (
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
+      <div>
+        <Link
+          href="/shop"
+          className="inline-flex items-center gap-1.5 text-label font-bold text-secondary hover:text-primary"
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+          <span>Quay lại cửa hàng</span>
+        </Link>
+      </div>
+
+      <section className="grid grid-cols-1 gap-6 rounded-lg bg-surface p-6 lg:grid-cols-12">
+        <div className="relative aspect-square overflow-hidden rounded-lg bg-surface-subtle lg:col-span-5">
+          <Image
+            src={coverUrl}
+            alt={product.name}
+            fill
+            unoptimized={coverUrl.startsWith('http')}
+            sizes="(max-width: 1024px) 100vw, 40vw"
+            className="object-cover"
+          />
+        </div>
+
+        <div className="flex flex-col justify-between gap-5 lg:col-span-7">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="shop">{product.brandName}</Badge>
+              <Badge variant="neutral">{BUSINESS_TYPE_LABELS[product.businessType]}</Badge>
+              <span className="inline-flex items-center gap-1 font-mono text-micro font-bold tabular-nums text-primary">
+                <Star className="h-4 w-4 text-shop" strokeWidth={1.75} />
+                {Number(product.averageRating || 0).toFixed(1)} ({product.reviewCount} đánh giá)
+              </span>
+            </div>
+
+            <h1 className="text-h1 font-bold text-primary">{product.name}</h1>
+
+            <p className="font-mono text-h1 font-bold tabular-nums text-shop">
+              {formatVnd(product.salePrice)}
+            </p>
+
+            {product.specs ? (
+              <p className="rounded-md bg-surface-subtle p-3 text-micro text-primary">
+                Thông số: {product.specs}
+              </p>
+            ) : null}
+
+            <p className="text-body text-secondary">{product.description}</p>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-label font-bold text-primary">
+                <span>Số lượng</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, product.onlineStockQty)}
+                  value={quantity}
+                  onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
+                  className="h-11 w-20 rounded-md border border-outline bg-surface px-3 font-mono text-body tabular-nums text-primary"
+                />
+              </label>
+
+              <Button
+                variant="shop"
+                size="cta"
+                disabled={addToCartMutation.isPending || product.onlineStockQty <= 0}
+                onClick={() =>
+                  addToCartMutation.mutate({
+                    productId: product.id,
+                    type: 'SALE',
+                    quantity,
+                    pageUrl: `/shop/product/${slug}`,
+                  })
+                }
+                leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
+              >
+                {product.onlineStockQty > 0 ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}
+              </Button>
+            </div>
+
+            {product.shop ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-subtle p-4">
+                <div className="flex items-center gap-2">
+                  <Store className="h-5 w-5 text-shop" strokeWidth={1.75} />
+                  <div>
+                    <Link
+                      href={`/cua-hang/${product.shop.slug}`}
+                      className="text-body-bold font-bold text-primary hover:underline"
+                    >
+                      {product.shop.name}
+                    </Link>
+                    <p className="text-micro text-secondary">
+                      {product.shop.district}, {product.shop.province}
+                    </p>
+                  </div>
+                </div>
+
+                <SupportChatButton
+                  chatType="SHOP_SUPPORT"
+                  shopId={product.shopId}
+                  label="Chat với Shop"
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <ReviewSection productId={product.id} />
+    </main>
+  )
+}

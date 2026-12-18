@@ -17,9 +17,10 @@ export const VIETNAM_MAP_BOUNDS: [[number, number], [number, number]] = [
 ]
 
 export const MAP_TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+  process.env.NEXT_PUBLIC_MAP_TILE_URL?.trim() ||
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 export const MAP_TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>'
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 
 export const VIETNAM_PROVINCES: readonly VietnamProvince[] = [
   { slug: 'ho-chi-minh', name: 'TP. Hồ Chí Minh', lat: 10.7769, lng: 106.7009 },

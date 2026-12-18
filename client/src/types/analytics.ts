@@ -1,0 +1,250 @@
+import type { SportType } from './booking'
+import type { SecurityActionType, SeverityLevel } from './auth'
+import type { SeoMetadata } from './shop'
+
+export type ArticleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
+
+export interface SeoArticleItem {
+  id: number
+  authorId: number
+  targetDistrict: string
+  sportType: SportType | null
+  title: string
+  slug: string
+  content: string
+  thumbnailUrl: string
+  seoMetadata: SeoMetadata
+  viewCount: number
+  status: ArticleStatus
+  publishedAt: string | null
+  author?: {
+    id: number
+    fullName: string
+    avatarUrl: string | null
+  }
+}
+
+export interface CreateArticleRequest {
+  targetDistrict: string
+  sportType?: SportType | null
+  title: string
+  slug?: string
+  content: string
+  thumbnailUrl: string
+  seoMetadata?: SeoMetadata
+  status?: ArticleStatus
+}
+
+export type UpdateArticleRequest = Partial<CreateArticleRequest>
+
+export interface UpdateArticleStatusRequest {
+  status: ArticleStatus
+}
+
+export interface ListArticlesQuery {
+  page?: number
+  limit?: number
+  targetDistrict?: string
+  sportType?: SportType
+  status?: ArticleStatus
+  includeAll?: boolean
+  search?: string
+}
+
+export type EventType =
+  | 'PAGE_VIEW'
+  | 'SEARCH_VENUE'
+  | 'VIEW_VENUE'
+  | 'VIEW_PRODUCT'
+  | 'CLICK_REFERRAL'
+  | 'ADD_TO_CART'
+  | 'BEGIN_CHECKOUT'
+  | 'BOOKING_CREATED'
+  | 'PURCHASE'
+
+export type DeviceType = 'desktop' | 'mobile' | 'tablet' | 'other'
+
+export interface TrackEventRequest {
+  sessionId: string
+  eventType: EventType
+  pageUrl: string
+  targetEntityType?: string
+  targetEntityId?: number
+  utmSource?: string
+  utmMedium?: string
+  utmCampaign?: string
+  deviceType?: DeviceType
+  userLatitude?: number
+  userLongitude?: number
+  searchDistrict?: string
+}
+
+export type AnalyticsGranularity = 'day' | 'week' | 'month'
+
+export interface DashboardFilterQuery {
+  from?: string
+  to?: string
+  venueId?: number
+  district?: string
+  sportType?: SportType
+  utmSource?: string
+}
+
+export interface RevenueBreakdownQuery extends DashboardFilterQuery {
+  granularity?: AnalyticsGranularity
+}
+
+export interface FunnelQuery {
+  from?: string
+  to?: string
+  utmSource?: string
+  deviceType?: DeviceType
+}
+
+export interface SafetyFilterQuery {
+  from?: string
+  to?: string
+}
+
+export interface AnalyticsOverviewData {
+  period: {
+    from: string
+    to: string
+  }
+  kpis: {
+    totalRevenue: string
+    courtRevenue: string
+    orderRevenue: string
+    totalPlatformCommission: string
+    totalBookings: number
+    totalOrders: number
+    totalEvents?: number
+    validSessions?: number
+    suspiciousClicks?: number
+    conversionRatePercent?: number
+  }
+}
+
+export interface RevenueSeriesPoint {
+  period: string
+  courtRevenue: string
+  auxRevenue: string
+  marketplaceRevenue: string
+  totalRevenue: string
+  bookingCount: number
+  orderCount: number
+}
+
+export interface RevenueBreakdownData {
+  granularity: AnalyticsGranularity
+  period: {
+    from: string
+    to: string
+  }
+  series: RevenueSeriesPoint[]
+}
+
+export interface BookingHeatmapCell {
+  sportType: SportType
+  dayOfWeek: number
+  hour: number
+  bookings: number
+  revenue: string
+}
+
+export interface BookingHeatmapData {
+  period: {
+    from: string
+    to: string
+  }
+  cells: BookingHeatmapCell[]
+}
+
+export interface DistrictDensityItem {
+  district: string
+  bookingCount: number
+  courtRevenue: string
+  orderCount: number
+  orderRevenue: string
+  totalRevenue: string
+}
+
+export interface DistrictDensityData {
+  period: {
+    from: string
+    to: string
+  }
+  districts: DistrictDensityItem[]
+}
+
+export interface FunnelStageItem {
+  stage: string
+  label: string
+  sessions: number
+  stepConversionPercent: number
+  overallConversionPercent: number
+}
+
+export interface ConversionFunnelData {
+  period: {
+    from: string
+    to: string
+  }
+  stages: FunnelStageItem[]
+}
+
+export interface UtmAttributionItem {
+  source: string
+  sessions: number
+  events: number
+  suspiciousClicks: number
+  bookings: number
+  orders: number
+  bookingRevenue: string
+  orderRevenue: string
+  totalRevenue: string
+  conversionRatePercent: number
+}
+
+export interface UtmAttributionData {
+  period: {
+    from: string
+    to: string
+  }
+  sources: UtmAttributionItem[]
+}
+
+export interface OperationalSafetyData {
+  period: {
+    from: string
+    to: string
+  }
+  paymentHealth: {
+    totalTransactions: number
+    paidCount: number
+    failedCount: number
+    pendingCount: number
+    refundedCount: number
+    failureRatePercent: number
+    errorCodeBreakdown: Array<{ errorCode: string; count: number }>
+  }
+  securityAudit: {
+    byActionType: Array<{ actionType: SecurityActionType; count: number }>
+    bySeverity: Array<{ severity: SeverityLevel; count: number }>
+    topSuspiciousIps: Array<{ ipAddress: string; incidentCount: number }>
+  }
+  cancellationMonitoring: {
+    totalBookings: number
+    cancelledBookings: number
+    bookingCancelRatePercent: number
+    totalOrders: number
+    cancelledOrders: number
+    orderCancelRatePercent: number
+  }
+  clickFraudMonitoring: {
+    totalEvents: number
+    suspiciousClicks: number
+    fraudRatePercent: number
+    topFraudIps: Array<{ ipAddress: string; suspiciousCount: number }>
+  }
+}

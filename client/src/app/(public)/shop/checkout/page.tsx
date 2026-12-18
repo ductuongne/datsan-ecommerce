@@ -1,10 +1,11 @@
-export default function PlaceholderPage() {
+import { Suspense } from 'react'
+import { Skeleton } from '@/components/ui'
+import { CheckoutView } from '@/features/marketplace/components/checkout-view'
+
+export default function CheckoutPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <section className="rounded-lg bg-surface p-6">
-        <h1 className="text-h2 font-bold text-primary">Đang xây dựng</h1>
-        <p className="mt-2 text-micro text-secondary">client/src/app/(public)/shop/checkout/page.tsx</p>
-      </section>
-    </main>
+    <Suspense fallback={<Skeleton className="mx-auto my-6 h-96 w-full max-w-6xl" rounded="lg" />}>
+      <CheckoutView />
+    </Suspense>
   )
 }
