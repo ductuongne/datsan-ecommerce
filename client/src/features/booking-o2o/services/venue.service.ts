@@ -1,0 +1,29 @@
+import { apiFetch } from '@/lib/api'
+import type { ApiSuccessResponse } from '@/types/api'
+import type { ListVenuesQuery, VenueDetailItem, VenueSummaryItem } from '@/types/booking'
+
+export async function listVenues(
+  query: ListVenuesQuery = {},
+): Promise<ApiSuccessResponse<VenueSummaryItem[]>> {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.province) params.set('province', query.province)
+  if (query.district) params.set('district', query.district)
+  if (query.sportType) params.set('sportType', query.sportType)
+  if (query.search) params.set('search', query.search)
+  if (query.lat !== undefined) params.set('lat', String(query.lat))
+  if (query.lng !== undefined) params.set('lng', String(query.lng))
+  if (query.radiusMeters !== undefined) params.set('radiusMeters', String(query.radiusMeters))
+  if (query.status) params.set('status', query.status)
+  if (query.includeAll !== undefined) params.set('includeAll', String(query.includeAll))
+  const qs = params.toString()
+  return apiFetch<VenueSummaryItem[]>(`/booking-o2o/venues${qs ? `?${qs}` : ''}`)
+}
+
+export async function getVenueBySlug(slug: string): Promise<VenueDetailItem> {
+  const res = await apiFetch<VenueDetailItem>(
+    `/booking-o2o/venues/${encodeURIComponent(slug)}`,
+  )
+  return res.data
+}

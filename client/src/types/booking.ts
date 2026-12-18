@@ -217,6 +217,28 @@ export interface BookingItem {
   cancelReason: string | null
   customerNote: string | null
   createdAt: string
+  user?: {
+    id: number
+    fullName: string
+    phoneNumber: string | null
+    avatarUrl: string | null
+  }
+  court?: {
+    id: number
+    venueId: number
+    name: string
+    sportType: SportType
+    surfaceType: string
+    isIndoor: boolean
+    venue: {
+      id: number
+      ownerId: number
+      name: string
+      slug: string
+      district: string
+      fullAddress: string
+    }
+  }
 }
 
 export interface CreateBookingRequest {
