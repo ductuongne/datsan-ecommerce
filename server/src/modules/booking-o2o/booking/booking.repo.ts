@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  PaymentMode,
   PaymentStatus,
   Prisma,
 } from '@/generated/prisma/client'
@@ -209,5 +210,23 @@ export async function findBookingForRental(bookingId: number, db: DbClient = pri
         select: { venueId: true },
       },
     },
+  })
+}
+
+export async function findExpiredFullPaymentHoldsForCourtDate(
+  courtId: number,
+  bookingDate: Date,
+  now: Date,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.booking.findMany({
+    where: {
+      courtId,
+      bookingDate,
+      paymentMode: PaymentMode.FULL_PAYMENT,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: { lt: now },
+    },
+    select: { id: true },
   })
 }

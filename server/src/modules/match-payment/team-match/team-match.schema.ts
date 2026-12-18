@@ -162,11 +162,22 @@ export const attachBookingBodySchema = z
       .optional(),
   })
   .superRefine((data, ctx) => {
-    if (timeStringToMinutes(data.endTime) <= timeStringToMinutes(data.startTime)) {
+    const durationMin =
+      timeStringToMinutes(data.endTime) - timeStringToMinutes(data.startTime)
+    if (durationMin <= 0) {
       ctx.addIssue({
         code: 'custom',
         path: ['endTime'],
         message: 'Giờ kết thúc phải sau giờ bắt đầu',
+      })
+      return
+    }
+    if (durationMin < 30 || durationMin % 30 !== 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['endTime'],
+        message:
+          'Thời lượng đặt sân tối thiểu 30 phút và phải là bội số của 30 phút',
       })
     }
   })

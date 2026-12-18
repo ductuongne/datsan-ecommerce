@@ -53,7 +53,7 @@ export async function runSplitShareExpiryJob(
     for (const share of expiredShares) {
       try {
         const res = await prisma.$transaction((tx) =>
-          expireSplitShareInTx(tx, share.id),
+          expireSplitShareInTx(tx, share.id, now),
         )
         if (res.expired) {
           expiredCount += 1
