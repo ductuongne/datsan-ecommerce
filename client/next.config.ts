@@ -22,6 +22,10 @@ if (mediaHostname) {
 }
 
 const nextConfig: NextConfig = {
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   turbopack: {
     rules: {
       '*.css': {
