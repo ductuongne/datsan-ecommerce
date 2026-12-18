@@ -16,8 +16,13 @@ import {
   TableRow,
 } from '@/components/ui'
 import { apiFetch, ApiClientError } from '@/lib/api'
-import { cn } from '@/lib/cn'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import {
+  createPresetDateRange,
+  DashboardDateRangePicker,
+  resolveApiDateRange,
+  type DashboardDateRangeValue,
+} from './dashboard-date-range-picker'
 import {
   BookingHeatmapGrid,
   RevenueBreakdownBars,
@@ -30,18 +35,14 @@ import type {
 import type { VenueSummaryItem } from '@/types/booking'
 import type { OrderDetailItem } from '@/types/shop'
 
-function buildDateRange(days: number): { from: string; to: string } {
-  const to = new Date()
-  const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000)
-  return { from: from.toISOString(), to: to.toISOString() }
-}
-
 export function PartnerDashboardView() {
-  const [days, setDays] = useState<7 | 30 | 90>(30)
-  const { from, to } = buildDateRange(days)
+  const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
+    createPresetDateRange(30),
+  )
+  const { from, to, cacheKey, label } = resolveApiDateRange(dateRange)
 
   const overviewQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'overview', days],
+    queryKey: ['partner', 'analytics', 'overview', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<AnalyticsOverviewData>(
         `/seo-analytics/analytics/overview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -51,7 +52,7 @@ export function PartnerDashboardView() {
   })
 
   const revenueQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'revenue', days],
+    queryKey: ['partner', 'analytics', 'revenue', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<RevenueBreakdownData>(
         `/seo-analytics/analytics/revenue-breakdown?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&granularity=day`,
@@ -61,7 +62,7 @@ export function PartnerDashboardView() {
   })
 
   const heatmapQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'heatmap', days],
+    queryKey: ['partner', 'analytics', 'heatmap', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<BookingHeatmapData>(
         `/seo-analytics/analytics/heatmap?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -97,23 +98,7 @@ export function PartnerDashboardView() {
             Theo dõi doanh thu sân, đơn hàng phụ trợ tại sân và lịch đặt mới nhất.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {([7, 30, 90] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDays(d)}
-              className={cn(
-                'h-11 cursor-pointer rounded-md px-3.5 text-label font-bold',
-                days === d
-                  ? 'bg-booking text-on-brand'
-                  : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
-              )}
-            >
-              {d} ngày
-            </button>
-          ))}
-        </div>
+        <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
       </section>
 
       {overviewQuery.isLoading ? (
@@ -146,7 +131,7 @@ export function PartnerDashboardView() {
             <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
               {formatVnd(kpis?.courtRevenue ?? '0')}
             </p>
-            <p className="mt-1 text-micro text-secondary">{days} ngày gần nhất</p>
+            <p className="mt-1 text-micro text-secondary">{label}</p>
           </div>
 
           <div className="rounded-lg bg-surface p-6">

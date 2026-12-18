@@ -16,8 +16,13 @@ import {
   TableRow,
 } from '@/components/ui'
 import { apiFetch, ApiClientError } from '@/lib/api'
-import { cn } from '@/lib/cn'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import {
+  createPresetDateRange,
+  DashboardDateRangePicker,
+  resolveApiDateRange,
+  type DashboardDateRangeValue,
+} from './dashboard-date-range-picker'
 import {
   BookingHeatmapGrid,
   ConversionFunnelBars,
@@ -35,18 +40,14 @@ import type {
 } from '@/types/analytics'
 import type { SecurityAuditLogItem } from '@/types/auth'
 
-function buildDateRange(days: number): { from: string; to: string } {
-  const to = new Date()
-  const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000)
-  return { from: from.toISOString(), to: to.toISOString() }
-}
-
 export function AdminDashboardView() {
-  const [days, setDays] = useState<7 | 30 | 90>(30)
-  const { from, to } = buildDateRange(days)
+  const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
+    createPresetDateRange(30),
+  )
+  const { from, to, cacheKey } = resolveApiDateRange(dateRange)
 
   const overviewQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'overview', days],
+    queryKey: ['admin', 'analytics', 'overview', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<AnalyticsOverviewData>(
         `/seo-analytics/analytics/overview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -56,7 +57,7 @@ export function AdminDashboardView() {
   })
 
   const revenueQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'revenue', days],
+    queryKey: ['admin', 'analytics', 'revenue', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<RevenueBreakdownData>(
         `/seo-analytics/analytics/revenue-breakdown?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&granularity=day`,
@@ -66,7 +67,7 @@ export function AdminDashboardView() {
   })
 
   const districtsQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'districts', days],
+    queryKey: ['admin', 'analytics', 'districts', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<DistrictDensityData>(
         `/seo-analytics/analytics/districts?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -76,7 +77,7 @@ export function AdminDashboardView() {
   })
 
   const heatmapQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'heatmap', days],
+    queryKey: ['admin', 'analytics', 'heatmap', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<BookingHeatmapData>(
         `/seo-analytics/analytics/heatmap?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -86,7 +87,7 @@ export function AdminDashboardView() {
   })
 
   const funnelQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'funnel', days],
+    queryKey: ['admin', 'analytics', 'funnel', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<ConversionFunnelData>(
         `/seo-analytics/analytics/funnel?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -96,7 +97,7 @@ export function AdminDashboardView() {
   })
 
   const safetyQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'safety', days],
+    queryKey: ['admin', 'analytics', 'safety', cacheKey],
     queryFn: async () => {
       const res = await apiFetch<OperationalSafetyData>(
         `/seo-analytics/analytics/operational-safety?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -124,23 +125,7 @@ export function AdminDashboardView() {
             Tổng hợp doanh thu 3 nguồn, phễu chuyển đổi, mật độ khu vực và an toàn vận hành.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {([7, 30, 90] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDays(d)}
-              className={cn(
-                'h-11 cursor-pointer rounded-md px-3.5 text-label font-bold',
-                days === d
-                  ? 'bg-booking text-on-brand'
-                  : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
-              )}
-            >
-              {d} ngày
-            </button>
-          ))}
-        </div>
+        <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
       </section>
 
       {overviewQuery.isLoading ? (
