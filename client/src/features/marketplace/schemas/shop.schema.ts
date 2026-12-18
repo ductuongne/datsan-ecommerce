@@ -1,0 +1,50 @@
+import { z } from 'zod'
+import type {
+  FulfillmentType,
+  OrderStatus,
+  ProductBusinessType,
+} from '@/types/shop'
+
+export const RESERVED_SHOP_SLUGS = new Set(['cart', 'checkout', 'product'])
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING: 'Chờ xử lý',
+  CONFIRMED: 'Đã xác nhận',
+  PREPARING: 'Đang chuẩn bị',
+  SHIPPING: 'Đang giao hàng',
+  COMPLETED: 'Hoàn thành',
+  CANCELLED: 'Đã hủy',
+}
+
+export const BUSINESS_TYPE_LABELS: Record<ProductBusinessType, string> = {
+  SALE_ONLY: 'Chỉ bán',
+  RENTAL_ONLY: 'Chỉ cho thuê',
+  BOTH: 'Bán & Cho thuê',
+}
+
+export const FULFILLMENT_LABELS: Record<FulfillmentType, string> = {
+  DELIVERY: 'Giao tận nơi',
+  PICKUP_AT_VENUE: 'Nhận tại sân',
+}
+
+const VIETNAM_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
+
+export const deliveryInfoSchema = z.object({
+  receiverName: z.string().trim().min(2, 'Tên người nhận tối thiểu 2 ký tự').max(150),
+  phoneNumber: z
+    .string()
+    .trim()
+    .regex(VIETNAM_PHONE_REGEX, 'Số điện thoại Việt Nam không hợp lệ'),
+  province: z.string().trim().min(2, 'Vui lòng chọn Tỉnh/Thành phố').max(100),
+  district: z.string().trim().min(2, 'Vui lòng nhập Quận/Huyện').max(100),
+  fullAddress: z.string().trim().min(5, 'Địa chỉ giao hàng tối thiểu 5 ký tự').max(300),
+})
+
+export const pickupInfoSchema = z.object({
+  receiverName: z.string().trim().min(2, 'Tên người nhận tối thiểu 2 ký tự').max(150),
+  phoneNumber: z
+    .string()
+    .trim()
+    .regex(VIETNAM_PHONE_REGEX, 'Số điện thoại Việt Nam không hợp lệ'),
+  pickupNote: z.string().trim().max(300).optional(),
+})

@@ -1,0 +1,25 @@
+import { apiFetch } from '@/lib/api'
+import type { ApiSuccessResponse } from '@/types/api'
+import type { ListShopsQuery, ShopItem } from '@/types/shop'
+
+export async function listShops(
+  query: ListShopsQuery = {},
+): Promise<ApiSuccessResponse<ShopItem[]>> {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.province) params.set('province', query.province)
+  if (query.district) params.set('district', query.district)
+  if (query.allowDelivery !== undefined) params.set('allowDelivery', String(query.allowDelivery))
+  if (query.status) params.set('status', query.status)
+  if (query.search) params.set('search', query.search)
+  const qs = params.toString()
+  return apiFetch<ShopItem[]>(`/marketplace/shops${qs ? `?${qs}` : ''}`)
+}
+
+export async function getShopBySlug(slug: string): Promise<ShopItem> {
+  const res = await apiFetch<ShopItem>(
+    `/marketplace/shops/slug/${encodeURIComponent(slug)}`,
+  )
+  return res.data
+}
