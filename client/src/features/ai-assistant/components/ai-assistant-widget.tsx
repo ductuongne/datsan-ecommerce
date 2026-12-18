@@ -1,0 +1,227 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bot, Send, X } from 'lucide-react'
+import { Button, Skeleton } from '@/components/ui'
+import { ApiClientError } from '@/lib/api'
+import { cn } from '@/lib/cn'
+import { formatVnd } from '@/lib/format'
+import { useMe } from '@/features/identity/hooks/use-auth'
+import { getChatMessages } from '@/features/engage-promo/services/chat.service'
+import { useToast } from '@/providers/toast-provider'
+import { askAiAssistant, getAiRecommendations, getAiSession } from '../services/ai.service'
+
+const QUICK_PROMPTS = [
+  'Tìm sân bóng đá Quận 7 dưới 300k',
+  'Gợi ý vợt cầu lông Yonex',
+  'Xem mã giảm giá hôm nay',
+  'Tìm kèo ghép đội',
+] as const
+
+export function AiAssistantWidget() {
+  const [open, setOpen] = useState(false)
+  const [input, setInput] = useState('')
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
+  const { data: me } = useMe()
+
+  const recsQuery = useQuery({
+    queryKey: ['ai', 'recommendations'],
+    queryFn: () => getAiRecommendations({ limit: 3 }),
+    enabled: open && !me,
+  })
+
+  const sessionQuery = useQuery({
+    queryKey: ['ai', 'session', me?.id],
+    queryFn: getAiSession,
+    enabled: open && Boolean(me),
+  })
+
+  const chatId = sessionQuery.data?.id
+
+  const messagesQuery = useQuery({
+    queryKey: ['ai', 'messages', chatId],
+    queryFn: () => getChatMessages(chatId!),
+    enabled: open && Boolean(chatId),
+  })
+
+  const askMutation = useMutation({
+    mutationFn: (message: string) => askAiAssistant({ chatId, message }),
+    onSuccess: () => {
+      setInput('')
+      void queryClient.invalidateQueries({ queryKey: ['ai', 'messages', chatId] })
+    },
+    onError: (err) => {
+      const msg = err instanceof ApiClientError ? err.message : 'Trợ lý AI tạm bận'
+      showToast(msg, 'error')
+    },
+  })
+
+  const handleAsk = (text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed || askMutation.isPending) return
+    askMutation.mutate(trimmed)
+  }
+
+  const messages = messagesQuery.data?.items ?? []
+
+  useEffect(() => {
+    if (!open) return
+    messagesEndRef.current?.scrollIntoView()
+  }, [open, messages.length])
+
+  return (
+    <div className="fixed right-4 bottom-4 z-40">
+      {open ? (
+        <section
+          aria-label="Trợ lý AI DatSanVN"
+          className="flex h-[30rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col justify-between rounded-lg bg-surface p-4 shadow-xl"
+        >
+          <div className="flex items-center justify-between pb-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-booking text-on-brand">
+                <Bot className="h-4 w-4" strokeWidth={1.75} />
+              </span>
+              <div>
+                <p className="text-label font-bold text-primary">Trợ lý AI DatSanVN</p>
+                <p className="text-micro text-secondary">Tư vấn sân, kèo & dụng cụ</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Đóng trợ lý AI"
+              onClick={() => setOpen(false)}
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
+            >
+              <X className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </div>
+
+          {!me ? (
+            <div className="flex flex-1 flex-col justify-between gap-3 overflow-y-auto py-2">
+              <div className="flex flex-col gap-2">
+                <p className="text-micro font-bold text-primary">Gợi ý nổi bật cho bạn</p>
+                {recsQuery.isLoading ? (
+                  <Skeleton className="h-32 w-full" rounded="md" />
+                ) : (
+                  <>
+                    {(recsQuery.data?.venues ?? []).map((v) => (
+                      <Link
+                        key={v.id}
+                        href={`/san/${v.slug}`}
+                        onClick={() => setOpen(false)}
+                        className="rounded-md bg-surface-subtle p-2.5 text-micro hover:bg-surface-muted"
+                      >
+                        <p className="font-bold text-primary">{v.name}</p>
+                        <p className="text-secondary">
+                          {v.district}, {v.province}
+                        </p>
+                      </Link>
+                    ))}
+                    {(recsQuery.data?.products ?? []).map((p) => (
+                      <Link
+                        key={p.id}
+                        href={`/shop/product/${p.slug}`}
+                        onClick={() => setOpen(false)}
+                        className="rounded-md bg-surface-subtle p-2.5 text-micro hover:bg-surface-muted"
+                      >
+                        <p className="font-bold text-primary">{p.name}</p>
+                        <p className="font-mono font-bold tabular-nums text-shop">
+                          {formatVnd(p.salePrice)}
+                        </p>
+                      </Link>
+                    ))}
+                  </>
+                )}
+              </div>
+
+              <Link href="/login" onClick={() => setOpen(false)}>
+                <Button variant="booking" className="w-full">
+                  Đăng nhập để chat với Trợ lý AI
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-1 flex-col gap-2 overflow-y-auto py-2">
+                {messages.length === 0 ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-micro text-secondary">
+                      Chọn nhanh câu hỏi hoặc nhập yêu cầu của bạn:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {QUICK_PROMPTS.map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => handleAsk(q)}
+                          className="cursor-pointer rounded-md bg-surface-subtle px-2.5 py-1.5 text-left text-micro text-primary hover:bg-booking-soft"
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  messages.map((m) => {
+                    const isUser = m.senderType === 'CUSTOMER'
+                    return (
+                      <div
+                        key={m.id}
+                        className={cn(
+                          'max-w-[85%] whitespace-pre-line rounded-lg px-3 py-2 text-micro',
+                          isUser
+                            ? 'self-end bg-booking text-on-brand'
+                            : 'self-start bg-surface-subtle text-primary',
+                        )}
+                      >
+                        {m.content}
+                      </div>
+                    )
+                  })
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  handleAsk(input)
+                }}
+                className="flex gap-2 pt-2"
+              >
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="Hỏi tìm sân, kèo, vợt..."
+                  className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+                />
+                <Button
+                  type="submit"
+                  variant="booking"
+                  disabled={!input.trim() || askMutation.isPending}
+                  aria-label="Gửi câu hỏi"
+                >
+                  <Send className="h-4 w-4" strokeWidth={1.75} />
+                </Button>
+              </form>
+            </>
+          )}
+        </section>
+      ) : (
+        <Button
+          variant="booking"
+          size="cta"
+          onClick={() => setOpen(true)}
+          leftIcon={<Bot className="h-4 w-4" strokeWidth={1.75} />}
+        >
+          Trợ lý AI
+        </Button>
+      )}
+    </div>
+  )
+}
