@@ -51,30 +51,6 @@ export function Footer() {
           </Link>
         </div>
       </div>
-
-      {process.env.NODE_ENV === 'development' ? (
-        <div className="mx-auto mt-6 flex max-w-7xl flex-wrap items-center gap-3 px-4 pt-4 text-micro text-secondary">
-          <span className="font-bold text-primary">Dev Quick Links:</span>
-          <Link href="/ui-preview" className="hover:text-booking hover:underline">
-            UI Preview
-          </Link>
-          <Link href="/san" className="hover:text-booking hover:underline">
-            /san
-          </Link>
-          <Link href="/shop" className="hover:text-shop hover:underline">
-            /shop
-          </Link>
-          <Link href="/tai-khoan" className="hover:text-booking hover:underline">
-            /tai-khoan
-          </Link>
-          <Link href="/partner/dashboard" className="hover:text-booking hover:underline">
-            /partner/dashboard
-          </Link>
-          <Link href="/admin/dashboard" className="hover:text-booking hover:underline">
-            /admin/dashboard
-          </Link>
-        </div>
-      ) : null}
     </footer>
   )
 }
