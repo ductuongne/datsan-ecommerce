@@ -9,7 +9,7 @@ export default function GlobalError({
 }) {
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-16">
-      <div className="w-full max-w-md rounded-lg bg-surface p-6 text-center">
+      <div className="w-full max-w-[28rem] rounded-lg bg-surface p-6 text-center">
         <h1 className="text-h2 font-bold text-primary">Đã xảy ra sự cố</h1>
         <p className="mt-2 text-body text-secondary">
           {error.message || 'Không thể tải nội dung lúc này. Vui lòng thử lại.'}

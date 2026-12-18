@@ -1,0 +1,229 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import {
+  BarChart3,
+  CalendarDays,
+  FileText,
+  FolderTree,
+  Gift,
+  Home,
+  LayoutDashboard,
+  MapPin,
+  Menu,
+  MessageSquare,
+  Package,
+  QrCode,
+  ShieldAlert,
+  ShoppingBag,
+  Star,
+  Store,
+  Ticket,
+  User,
+  Users,
+  X,
+} from 'lucide-react'
+import { cn } from '@/lib/cn'
+
+export type SidebarRole = 'USER' | 'PARTNER' | 'ADMIN'
+
+interface SidebarItem {
+  href: string
+  label: string
+  icon: ReactNode
+}
+
+interface SidebarGroup {
+  title: string
+  items: readonly SidebarItem[]
+}
+
+const USER_GROUPS: readonly SidebarGroup[] = [
+  {
+    title: 'Tài khoản của tôi',
+    items: [
+      { href: '/tai-khoan', label: 'Hồ sơ & Ví', icon: <User className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/tai-khoan/bookings', label: 'Lịch đặt sân', icon: <CalendarDays className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/tai-khoan/orders', label: 'Đơn hàng', icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/tai-khoan/vouchers', label: 'Ví voucher', icon: <Ticket className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/tai-khoan/referral', label: 'Giới thiệu bạn bè', icon: <Gift className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/tai-khoan/messages', label: 'Tin nhắn', icon: <MessageSquare className="h-4 w-4" strokeWidth={1.75} /> },
+    ],
+  },
+]
+
+const PARTNER_GROUPS: readonly SidebarGroup[] = [
+  {
+    title: 'Vận hành sân',
+    items: [
+      { href: '/partner/dashboard', label: 'Tổng quan', icon: <LayoutDashboard className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/venues', label: 'Cụm sân', icon: <MapPin className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/bookings', label: 'Lịch đặt sân', icon: <CalendarDays className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/checkin', label: 'Check-in QR', icon: <QrCode className="h-4 w-4" strokeWidth={1.75} /> },
+    ],
+  },
+  {
+    title: 'Cửa hàng & CSKH',
+    items: [
+      { href: '/partner/shop', label: 'Gian hàng', icon: <Store className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/products', label: 'Sản phẩm', icon: <Package className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/orders', label: 'Đơn hàng', icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/vouchers', label: 'Khuyến mãi', icon: <Ticket className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/reviews', label: 'Đánh giá', icon: <Star className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/partner/messages', label: 'Tin nhắn', icon: <MessageSquare className="h-4 w-4" strokeWidth={1.75} /> },
+    ],
+  },
+]
+
+const ADMIN_GROUPS: readonly SidebarGroup[] = [
+  {
+    title: 'Phân tích & Giám sát',
+    items: [
+      { href: '/admin/dashboard', label: 'Tổng quan BI', icon: <BarChart3 className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/security', label: 'Nhật ký bảo mật', icon: <ShieldAlert className="h-4 w-4" strokeWidth={1.75} /> },
+    ],
+  },
+  {
+    title: 'Quản trị sàn',
+    items: [
+      { href: '/admin/users', label: 'Người dùng', icon: <Users className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/venues', label: 'Cụm sân', icon: <MapPin className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/shops', label: 'Cửa hàng', icon: <Store className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/categories', label: 'Danh mục', icon: <FolderTree className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/products', label: 'Sản phẩm', icon: <Package className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/orders', label: 'Đơn hàng', icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/vouchers', label: 'Khuyến mãi', icon: <Ticket className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/reviews', label: 'Đánh giá', icon: <Star className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/blog', label: 'Bài viết SEO', icon: <FileText className="h-4 w-4" strokeWidth={1.75} /> },
+    ],
+  },
+]
+
+const ROLE_TITLES: Record<SidebarRole, string> = {
+  USER: 'Tài khoản cá nhân',
+  PARTNER: 'Cổng Đối tác',
+  ADMIN: 'Quản trị sàn',
+}
+
+function getGroupsByRole(role: SidebarRole): readonly SidebarGroup[] {
+  if (role === 'PARTNER') return PARTNER_GROUPS
+  if (role === 'ADMIN') return ADMIN_GROUPS
+  return USER_GROUPS
+}
+
+export function RoleSidebar({ role }: { role: SidebarRole }) {
+  const pathname = usePathname()
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const groups = getGroupsByRole(role)
+  const rootHref = groups[0]?.items[0]?.href ?? '/'
+  const isPortal = role === 'PARTNER' || role === 'ADMIN'
+
+  const isActive = (href: string) => {
+    if (href === rootHref) {
+      return pathname === href
+    }
+    return pathname === href || pathname.startsWith(`${href}/`)
+  }
+
+  const navContent = (
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center justify-between px-3 pt-1">
+        <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 text-micro text-secondary hover:text-primary"
+        >
+          <Home className="h-4 w-4" strokeWidth={1.75} />
+          <span>Trang chủ</span>
+        </Link>
+      </div>
+
+      {groups.map((group) => (
+        <div key={group.title} className="flex flex-col gap-1">
+          <p className="px-3 pb-1 text-micro font-bold uppercase tracking-wider text-secondary">
+            {group.title}
+          </p>
+          <nav aria-label={group.title} className="flex flex-col gap-1">
+            {group.items.map((item) => {
+              const active = isActive(item.href)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    'relative flex h-11 items-center gap-3 rounded-md px-3 text-label font-bold',
+                    active
+                      ? 'bg-booking-soft text-booking'
+                      : 'text-primary hover:bg-surface-subtle',
+                  )}
+                >
+                  {active ? (
+                    <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-booking" />
+                  ) : null}
+                  <span className="shrink-0">{item.icon}</span>
+                  <span>{item.label}</span>
+                </Link>
+              )
+            })}
+          </nav>
+        </div>
+      ))}
+    </div>
+  )
+
+  return (
+    <>
+      <div className="flex items-center justify-between rounded-lg bg-surface p-3 lg:hidden">
+        <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
+        <button
+          type="button"
+          aria-label="Mở menu quản trị"
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen(true)}
+          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
+        >
+          <Menu className="h-5 w-5" strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <aside
+        className={cn(
+          'hidden w-64 shrink-0 bg-surface p-4 lg:block',
+          isPortal
+            ? 'lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:rounded-none'
+            : 'rounded-lg',
+        )}
+      >
+        {navContent}
+      </aside>
+
+      {mobileOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex bg-primary/40 lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        >
+          <aside
+            className="h-full w-72 overflow-y-auto bg-surface p-4 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <span className="text-h2 font-bold text-primary">{ROLE_TITLES[role]}</span>
+              <button
+                type="button"
+                aria-label="Đóng menu quản trị"
+                onClick={() => setMobileOpen(false)}
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
+              >
+                <X className="h-5 w-5" strokeWidth={1.75} />
+              </button>
+            </div>
+            {navContent}
+          </aside>
+        </div>
+      ) : null}
+    </>
+  )
+}
