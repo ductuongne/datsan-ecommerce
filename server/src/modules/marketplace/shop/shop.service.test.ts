@@ -453,7 +453,7 @@ describe('shop.service', () => {
         expect.objectContaining({
           ownerId: 10,
           allowDelivery: false,
-          status: ShopStatus.ACTIVE,
+          status: ShopStatus.PENDING,
           slug: expect.stringMatching(/^quay-dich-vu-san-cau-long-phu-my-[a-f0-9]{4}$/),
           latitude: 10.735,
           longitude: 106.731,

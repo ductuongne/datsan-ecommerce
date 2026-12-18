@@ -4,6 +4,7 @@ import {
   Prisma,
   SecurityActionType,
   SeverityLevel,
+  ShopStatus,
   UserRole,
   VenueStatus,
 } from '@/generated/prisma/client'
@@ -360,7 +361,32 @@ export async function updateVenueStatusByAdmin(
     throw new NotFoundError('Cụm sân không tồn tại')
   }
 
-  const updated = await venueRepo.updateVenueStatus(venueId, input.status)
+  const { updated, autoApprovedShopId } = await prisma.$transaction(async (tx) => {
+    const updatedVenue = await venueRepo.updateVenueStatus(
+      venueId,
+      input.status,
+      tx,
+    )
+    let approvedShopId: number | null = null
+    if (input.status === VenueStatus.ACTIVE) {
+      const pendingCounterShop = await tx.shop.findFirst({
+        where: {
+          ownerId: existing.ownerId,
+          status: ShopStatus.PENDING,
+          allowDelivery: false,
+        },
+        select: { id: true },
+      })
+      if (pendingCounterShop) {
+        await tx.shop.update({
+          where: { id: pendingCounterShop.id },
+          data: { status: ShopStatus.ACTIVE },
+        })
+        approvedShopId = pendingCounterShop.id
+      }
+    }
+    return { updated: updatedVenue, autoApprovedShopId: approvedShopId }
+  })
 
   const actionType =
     input.status === VenueStatus.ACTIVE
@@ -379,6 +405,17 @@ export async function updateVenueStatusByAdmin(
         : SeverityLevel.WARNING,
     userId: adminId,
   })
+  if (autoApprovedShopId !== null) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.APPROVE_SHOP,
+      targetEntity: 'Shop',
+      targetId: autoApprovedShopId,
+      details: `Auto-approved counter Shop #${autoApprovedShopId} alongside Venue #${venueId}`,
+      severity: SeverityLevel.INFO,
+      userId: adminId,
+    })
+  }
 
   return updated
 }

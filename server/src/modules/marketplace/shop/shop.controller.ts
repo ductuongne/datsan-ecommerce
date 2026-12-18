@@ -62,9 +62,13 @@ export async function create(req: Request, res: Response) {
 }
 
 export async function update(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
   const data = await shopService.updateShop(
     Number(req.params.shopId),
     req.body as UpdateShopBodyInput,
+    { userId: req.user.userId, role: req.user.role },
   )
   return sendSuccess(res, data)
 }

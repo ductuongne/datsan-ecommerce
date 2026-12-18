@@ -5,6 +5,7 @@ import {
   SecurityActionType,
   SeverityLevel,
   UserRole,
+  VenueStatus,
 } from '@/generated/prisma/client'
 import {
   BadRequestError,
@@ -84,6 +85,9 @@ export async function listVenueProducts(
   const isPrivileged =
     actor?.role === UserRole.ADMIN ||
     (actor !== undefined && venue.ownerId === actor.userId)
+  if (venue.status !== VenueStatus.ACTIVE && !isPrivileged) {
+    throw new NotFoundError(`Cụm sân #${venueId} không tồn tại`)
+  }
   const onlyAvailablePublic = !(isPrivileged && query.includeUnavailable === true)
 
   const skip = (query.page - 1) * query.limit

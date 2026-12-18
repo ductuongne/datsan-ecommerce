@@ -165,7 +165,7 @@ export async function findVenueProductForCart(
       rentalPricePerSlot: true,
       isAvailable: true,
       venue: {
-        select: { id: true, name: true, slug: true, district: true },
+        select: { id: true, name: true, slug: true, district: true, status: true },
       },
     },
   })
@@ -193,7 +193,7 @@ export async function findVenueProductsForCartKeys(
       rentalPricePerSlot: true,
       isAvailable: true,
       venue: {
-        select: { id: true, name: true, slug: true, district: true },
+        select: { id: true, name: true, slug: true, district: true, status: true },
       },
     },
   })
@@ -231,5 +231,32 @@ export async function markAbandonedReminderSent(cartId: number, sentAt: Date) {
     where: { id: cartId },
     data: { abandonedReminderSentAt: sentAt },
     select: { id: true, abandonedReminderSentAt: true },
+  })
+}
+
+export async function claimAbandonedReminder(
+  cartId: number,
+  cutoffDate: Date,
+  sentAt: Date,
+): Promise<number> {
+  const res = await prisma.cart.updateMany({
+    where: {
+      id: cartId,
+      abandonedReminderSentAt: null,
+      updatedAt: { lte: cutoffDate },
+      NOT: { items: { equals: [] } },
+    },
+    data: { abandonedReminderSentAt: sentAt },
+  })
+  return res.count
+}
+
+export async function revertAbandonedReminderClaim(
+  cartId: number,
+  claimedAt: Date,
+): Promise<void> {
+  await prisma.cart.updateMany({
+    where: { id: cartId, abandonedReminderSentAt: claimedAt },
+    data: { abandonedReminderSentAt: null },
   })
 }

@@ -649,6 +649,27 @@ export async function cancelOrderByCustomer(
   return cancelledOrder
 }
 
+async function restoreRentalStockOnCompleteInTx(
+  tx: Prisma.TransactionClient,
+  order: NonNullable<Awaited<ReturnType<typeof orderRepo.findOrderById>>>,
+): Promise<void> {
+  if (order.venueId === null) {
+    return
+  }
+  const rentalItems = order.items
+    .filter((item) => item.itemType === OrderItemType.RENTAL)
+    .sort(compareOrderItemLocks)
+
+  for (const item of rentalItems) {
+    await incrementRentalStockInTx(
+      tx,
+      order.venueId,
+      item.productId,
+      item.quantity,
+    )
+  }
+}
+
 export async function updateOrderStatus(
   orderId: number,
   input: UpdateOrderStatusBodyInput,
@@ -658,7 +679,6 @@ export async function updateOrderStatus(
     if (!order) {
       throw new NotFoundError('Đơn hàng không tồn tại')
     }
-
     if (order.status === input.status) {
       return { order, changed: false }
     }
@@ -669,18 +689,30 @@ export async function updateOrderStatus(
         `Không thể chuyển trạng thái đơn hàng từ ${order.status} sang ${input.status}`,
       )
     }
-
     if (
       input.status === OrderStatus.SHIPPING &&
       order.fulfillmentType === FulfillmentType.PICKUP_AT_VENUE
     ) {
-      throw new BadRequestError('Đơn nhận tại sân (PICKUP_AT_VENUE) không có trạng thái SHIPPING')
+      throw new BadRequestError(
+        'Đơn nhận tại sân (PICKUP_AT_VENUE) không có trạng thái SHIPPING',
+      )
     }
 
-    const nextCancelReason =
-      input.status === OrderStatus.CANCELLED
-        ? (input.cancelReason ?? 'Cửa hàng/Quản trị viên hủy đơn')
-        : undefined
+    const isCancelling = input.status === OrderStatus.CANCELLED
+    if (!isCancelling && order.paymentStatus !== PaymentStatus.PAID) {
+      throw new BadRequestError(
+        'Chỉ có thể xác nhận hoặc xử lý đơn hàng đã được thanh toán (PAID)',
+      )
+    }
+
+    const nextCancelReason = isCancelling
+      ? (input.cancelReason ?? 'Cửa hàng/Quản trị viên hủy đơn')
+      : undefined
+
+    const requireUnpaid =
+      isCancelling && order.paymentStatus !== PaymentStatus.PAID
+    const requirePaid =
+      !isCancelling || order.paymentStatus === PaymentStatus.PAID
 
     const claimed = await orderRepo.claimOrderStatusTransition(
       orderId,
@@ -688,15 +720,30 @@ export async function updateOrderStatus(
       input.status,
       nextCancelReason,
       tx,
+      requireUnpaid,
+      requirePaid,
     )
     if (claimed !== 1) {
-      throw new ConflictError('Trạng thái đơn hàng vừa thay đổi bởi thao tác khác, vui lòng thử lại')
+      throw new ConflictError(
+        'Trạng thái đơn hàng vừa thay đổi bởi thao tác khác, vui lòng thử lại',
+      )
     }
 
-    if (input.status === OrderStatus.CANCELLED) {
-      // Đơn đã PAID chỉ đổi status = CANCELLED để thống kê (không gọi hoàn tiền ngân hàng),
-      // vẫn hoàn lại tồn kho và nhả lượt voucher.
+    if (isCancelling) {
       await restoreOrderStockAndVoucherInTx(tx, order)
+      if (order.paymentStatus === PaymentStatus.PAID) {
+        await orderRepo.refundOrderToWalletInTx(
+          {
+            orderId: order.id,
+            userId: order.userId,
+            refundAmount: order.finalTotal,
+            reason: nextCancelReason ?? 'Cửa hàng/Quản trị viên hủy đơn',
+          },
+          tx,
+        )
+      }
+    } else if (input.status === OrderStatus.COMPLETED) {
+      await restoreRentalStockOnCompleteInTx(tx, order)
     }
 
     const refreshed = await orderRepo.findOrderById(orderId, tx)
@@ -706,9 +753,13 @@ export async function updateOrderStatus(
         : {
             ...order,
             status: input.status,
-            ...(nextCancelReason !== undefined ? { cancelReason: nextCancelReason } : {}),
+            ...(nextCancelReason !== undefined
+              ? { cancelReason: nextCancelReason }
+              : {}),
+            ...(isCancelling && order.paymentStatus === PaymentStatus.PAID
+              ? { paymentStatus: PaymentStatus.REFUNDED }
+              : {}),
           }
-
     return { order: updatedOrder, changed: true }
   })
 
@@ -720,6 +771,34 @@ export async function updateOrderStatus(
       data: { orderId: result.order.id, status: result.order.status },
     })
   }
-
   return result.order
+}
+
+export async function expireUnpaidOrderInTx(
+  tx: Prisma.TransactionClient,
+  orderId: number,
+  cutoffDate: Date,
+): Promise<{ expired: boolean }> {
+  const order = await orderRepo.findOrderById(orderId, tx)
+  if (
+    !order ||
+    order.status !== OrderStatus.PENDING ||
+    order.paymentStatus !== PaymentStatus.PENDING ||
+    order.createdAt >= cutoffDate
+  ) {
+    return { expired: false }
+  }
+
+  const claimed = await orderRepo.claimExpiredUnpaidOrder(
+    orderId,
+    cutoffDate,
+    'Hết thời gian thanh toán đơn hàng',
+    tx,
+  )
+  if (claimed !== 1) {
+    return { expired: false }
+  }
+
+  await restoreOrderStockAndVoucherInTx(tx, order)
+  return { expired: true }
 }

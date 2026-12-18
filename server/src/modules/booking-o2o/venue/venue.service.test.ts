@@ -415,6 +415,14 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
   })
 
   it('Admin duyệt (APPROVE_VENUE) và tạm ngưng/từ chối (SUSPEND_VENUE) ghi đúng audit log', async () => {
+    const mockTx = {
+      shop: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        update: vi.fn(),
+      },
+    } as unknown as Prisma.TransactionClient
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(mockTx))
+
     vi.mocked(venueRepo.findVenueById).mockResolvedValueOnce(
       makeVenueDetail({ id: 5, status: VenueStatus.PENDING }),
     )

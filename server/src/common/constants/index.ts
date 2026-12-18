@@ -28,3 +28,7 @@ export const CART_CONSTANTS = {
   MAX_ITEM_QUANTITY: 50,
   ABANDONED_THRESHOLD_MINUTES: 60,
 } as const
+
+export const ORDER_CONSTANTS = {
+  UNPAID_EXPIRY_MINUTES: 30, // Hủy đơn chưa thanh toán sau 30 phút để nhả tồn kho & voucher
+} as const

@@ -4,6 +4,7 @@ import {
   ProductBusinessType,
   ProductStatus,
   ShopStatus,
+  VenueStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { CART_CONSTANTS } from '@/common/constants'
@@ -240,7 +241,7 @@ async function assertItemStockAndEligibility(
       params.productId,
       db,
     )
-    if (!venueProduct || !venueProduct.isAvailable) {
+    if (!venueProduct || !venueProduct.isAvailable || venueProduct.venue.status !== VenueStatus.ACTIVE) {
       throw new NotFoundError('Dụng cụ này hiện không có sẵn để cho thuê tại sân đã chọn')
     }
     if (venueProduct.rentalPricePerSlot === null || venueProduct.rentalPricePerSlot <= 0n) {
@@ -265,7 +266,7 @@ async function assertItemStockAndEligibility(
       params.productId,
       db,
     )
-    if (!venueProduct || !venueProduct.isAvailable) {
+    if (!venueProduct || !venueProduct.isAvailable || venueProduct.venue.status !== VenueStatus.ACTIVE) {
       throw new NotFoundError('Sản phẩm này hiện không bán tại cụm sân đã chọn')
     }
     const effectivePrice = venueProduct.venueSalePrice ?? product.salePrice
@@ -350,7 +351,7 @@ async function buildCartView(
     if (product.status !== ProductStatus.ACTIVE || product.shop.status !== ShopStatus.ACTIVE) {
       invalidReason = 'Sản phẩm hoặc cửa hàng hiện đang tạm ngưng hoạt động'
     } else if (item.type === OrderItemType.RENTAL) {
-      if (!vp || !vp.isAvailable || vp.rentalPricePerSlot === null) {
+      if (!vp || !vp.isAvailable || vp.venue.status !== VenueStatus.ACTIVE || vp.rentalPricePerSlot === null) {
         invalidReason = 'Dụng cụ không còn sẵn sàng cho thuê tại sân'
       } else {
         unitPrice = vp.rentalPricePerSlot
@@ -360,7 +361,7 @@ async function buildCartView(
         }
       }
     } else if (item.venueId !== undefined) {
-      if (!vp || !vp.isAvailable) {
+      if (!vp || !vp.isAvailable || vp.venue.status !== VenueStatus.ACTIVE) {
         invalidReason = 'Sản phẩm không còn bán tại cụm sân này'
       } else {
         unitPrice = vp.venueSalePrice ?? product.salePrice
@@ -690,4 +691,20 @@ export async function findAbandonedCartsForReminder(
 
 export async function markAbandonedReminderSent(cartId: number) {
   return cartRepo.markAbandonedReminderSent(cartId, new Date())
+}
+
+export async function claimAbandonedCartReminder(
+  cartId: number,
+  cutoffDate: Date,
+  sentAt: Date = new Date(),
+): Promise<boolean> {
+  const count = await cartRepo.claimAbandonedReminder(cartId, cutoffDate, sentAt)
+  return count === 1
+}
+
+export async function revertAbandonedCartReminder(
+  cartId: number,
+  claimedAt: Date,
+): Promise<void> {
+  await cartRepo.revertAbandonedReminderClaim(cartId, claimedAt)
 }

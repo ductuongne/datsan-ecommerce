@@ -620,9 +620,20 @@ describe('order.service', () => {
         OrderStatus.CANCELLED,
         'Cửa hàng/Quản trị viên hủy đơn',
         fakeTx,
+        false,
+        true,
       )
       expect(incrementVenueSaleStockInTx).toHaveBeenCalledWith(fakeTx, 20, 100, 3)
       expect(incrementRentalStockInTx).toHaveBeenCalledWith(fakeTx, 20, 200, 1)
+      expect(orderRepo.refundOrderToWalletInTx).toHaveBeenCalledWith(
+        {
+          orderId: 2,
+          userId: 50,
+          refundAmount: pickupOrder.finalTotal,
+          reason: 'Cửa hàng/Quản trị viên hủy đơn',
+        },
+        fakeTx,
+      )
       expect(notifyUser).toHaveBeenCalledWith(
         50,
         expect.objectContaining({ type: 'ORDER_STATUS_UPDATED' }),
@@ -706,6 +717,7 @@ describe('order.service', () => {
       vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
         makeOrder({
           fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+          paymentStatus: PaymentStatus.PAID,
           status: OrderStatus.PREPARING,
         }),
       )

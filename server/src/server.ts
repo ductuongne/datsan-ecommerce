@@ -9,6 +9,7 @@ import { startFraudClickDetectorCron } from './queues/fraud-click-detector.queue
 import { startBookingHoldExpiryCron } from './queues/booking-hold-expiry.queue'
 import { startMatchAutoCancelCron } from './queues/match-auto-cancel.queue'
 import { startSplitShareExpiryCron } from './queues/split-share-expiry.queue'
+import { startOrderExpiryCron } from './queues/order-expiry.queue'
 
 async function bootstrap() {
   const app = createApp()
@@ -23,6 +24,7 @@ async function bootstrap() {
     startBookingHoldExpiryCron(),
     startMatchAutoCancelCron(),
     startSplitShareExpiryCron(),
+    startOrderExpiryCron(),
   ]
 
   const server = httpServer.listen(envConfig.PORT, () => {
