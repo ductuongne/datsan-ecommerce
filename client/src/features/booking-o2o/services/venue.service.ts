@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/api'
 import type { ApiSuccessResponse } from '@/types/api'
 import type {
+  AdminVenueStatusRequest,
   CreateVenueRequest,
   ListMyVenuesQuery,
   ListVenuesQuery,
@@ -59,6 +60,17 @@ export async function updateVenue(
   payload: UpdateVenueRequest,
 ): Promise<VenueDetailItem> {
   const res = await apiFetch<VenueDetailItem>(`/booking-o2o/venues/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  })
+  return res.data
+}
+
+export async function updateVenueStatus(
+  id: number,
+  payload: AdminVenueStatusRequest,
+): Promise<VenueDetailItem> {
+  const res = await apiFetch<VenueDetailItem>(`/booking-o2o/venues/${id}/status`, {
     method: 'PATCH',
     body: payload,
   })
