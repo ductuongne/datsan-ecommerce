@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Request } from 'express'
 import {
+  CourtStatus,
   Prisma,
+  ProductBusinessType,
   SecurityActionType,
   SeverityLevel,
   SportType,
@@ -468,5 +470,378 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
         details: expect.stringContaining('Thiếu giấy phép'),
       }),
     )
+  })
+})
+
+describe('venue.service - map endpoints (100% Prisma)', () => {
+  it('getMapMeta trả đủ tổng toàn quốc, tổng theo tỉnh và sắp xếp tỉnh/môn giảm dần', async () => {
+    vi.mocked(venueRepo.findMapMetaCounts).mockResolvedValueOnce({
+      totalActiveVenues: 6,
+      totalNationwide: 15,
+      totalInSelectedProvince: 10,
+      provinceRows: [
+        { province: 'TP. Hồ Chí Minh', count: 10 },
+        { province: 'TP. Hà Nội', count: 5 },
+      ],
+      sportRows: [
+        { sportType: SportType.PICKLEBALL, count: 6 },
+        { sportType: SportType.FOOTBALL, count: 4 },
+      ],
+    })
+
+    const res = await venueService.getMapMeta({
+      province: '  TP.   Hồ Chí Minh ',
+      sportType: SportType.PICKLEBALL,
+    })
+
+    expect(venueRepo.findMapMetaCounts).toHaveBeenCalledWith({
+      province: 'TP. Hồ Chí Minh',
+      sportType: SportType.PICKLEBALL,
+    })
+    expect(res.totalActiveVenues).toBe(6)
+    expect(res.totalNationwide).toBe(15)
+    expect(res.totalInSelectedProvince).toBe(10)
+    expect(res.provinces[0]).toMatchObject({
+      name: 'TP. Hồ Chí Minh',
+      venueCount: 10,
+    })
+    expect(res.sports[0]).toEqual({
+      sportType: SportType.PICKLEBALL,
+      venueCount: 6,
+    })
+  })
+
+  it('listMapVenuePins lọc chính xác bán kính Haversine, tính courtCount/minPrice theo sportType, phân trang và giữ total thật', async () => {
+    const now = new Date('2026-12-18T03:00:00.000Z') // 10:00 sáng VN
+
+    vi.mocked(venueRepo.findMapVenuePinCandidates).mockResolvedValueOnce([
+      {
+        id: 1,
+        latitude: new Prisma.Decimal('10.7810000'),
+        longitude: new Prisma.Decimal('106.7300000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        amenities: ['Parking', 'Wifi'],
+        averageRating: new Prisma.Decimal('4.60'),
+        reviewCount: 10,
+        courts: [
+          {
+            name: 'Sân 5A',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 300_000n,
+          },
+          {
+            name: 'Sân Cầu lông 1',
+            surfaceType: 'Thảm PVC',
+            sportType: SportType.BADMINTON,
+            basePricePerHour: 90_000n,
+          },
+        ],
+      },
+      {
+        id: 2,
+        latitude: new Prisma.Decimal('10.8040000'),
+        longitude: new Prisma.Decimal('106.7300000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        amenities: ['Parking', 'Đèn LED'],
+        averageRating: new Prisma.Decimal('4.90'),
+        reviewCount: 25,
+        courts: [
+          {
+            name: 'Sân 7A',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 250_000n,
+          },
+          {
+            name: 'Sân 5B',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 200_000n,
+          },
+        ],
+      },
+      {
+        id: 3,
+        latitude: new Prisma.Decimal('10.9000000'),
+        longitude: new Prisma.Decimal('106.8000000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        amenities: [],
+        averageRating: new Prisma.Decimal('5.00'),
+        reviewCount: 5,
+        courts: [
+          {
+            name: 'Sân 5C',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 150_000n,
+          },
+        ],
+      },
+    ])
+
+    vi.mocked(venueRepo.findMapVenuesByIds).mockResolvedValueOnce([
+      {
+        id: 2,
+        name: 'Sân Bóng Thảo Điền',
+        slug: 'san-bong-thao-dien',
+        phoneNumber: '0909333444',
+        province: 'TP. Hồ Chí Minh',
+        district: 'TP. Thủ Đức',
+        fullAddress: '20 Thảo Điền',
+        latitude: new Prisma.Decimal('10.8040000'),
+        longitude: new Prisma.Decimal('106.7300000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        imageUrls: ['https://cdn.example.com/v2.jpg'],
+        averageRating: new Prisma.Decimal('4.90'),
+        reviewCount: 25,
+        _count: { venueProducts: 4 },
+      },
+    ])
+
+    const res = await venueService.listMapVenuePins(
+      {
+        lat: 10.8,
+        lng: 106.73,
+        radiusMeters: 5_000,
+        sportType: SportType.FOOTBALL,
+        page: 1,
+        limit: 1,
+      },
+      now,
+    )
+
+    expect(res.total).toBe(2)
+    expect(res.totalPages).toBe(2)
+    expect(res.sortBy).toBe('distance')
+    expect(res.items).toHaveLength(1)
+    expect(res.items[0]).toMatchObject({
+      id: 2,
+      courtCount: 2,
+      minPricePerHour: 200_000n,
+      venueProductCount: 4,
+      isOpenNow: true,
+    })
+  })
+
+  it('listMapVenuePins trả rỗng ngay mà không truy vấn DB nếu viewport và bán kính GPS không giao nhau', async () => {
+    const candidateSpy = vi.mocked(venueRepo.findMapVenuePinCandidates)
+    candidateSpy.mockClear()
+
+    const res = await venueService.listMapVenuePins({
+      swLat: 20.0,
+      swLng: 105.0,
+      neLat: 21.5,
+      neLng: 106.0,
+      lat: 10.77,
+      lng: 106.7,
+      radiusMeters: 5_000,
+      page: 1,
+      limit: 50,
+    })
+
+    expect(res.total).toBe(0)
+    expect(res.items).toEqual([])
+    expect(candidateSpy).not.toHaveBeenCalled()
+  })
+
+  it('listMapVenuePins hỗ trợ province dạng slug và lọc surfaceType + amenities không phân biệt hoa thường', async () => {
+    const now = new Date('2026-12-18T03:00:00.000Z')
+    vi.mocked(venueRepo.findMapVenuePinCandidates).mockResolvedValueOnce([
+      {
+        id: 10,
+        latitude: new Prisma.Decimal('10.7700000'),
+        longitude: new Prisma.Decimal('106.7000000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        amenities: ['Parking', 'Đèn LED', 'Wifi'],
+        averageRating: new Prisma.Decimal('4.70'),
+        reviewCount: 8,
+        courts: [
+          {
+            name: 'Sân 7A',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 350_000n,
+          },
+          {
+            name: 'Sân 5A',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 220_000n,
+          },
+        ],
+      },
+      {
+        id: 11,
+        latitude: new Prisma.Decimal('10.7710000'),
+        longitude: new Prisma.Decimal('106.7010000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        amenities: ['Parking'],
+        averageRating: new Prisma.Decimal('4.50'),
+        reviewCount: 3,
+        courts: [
+          {
+            name: 'Sân 7B',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 320_000n,
+          },
+        ],
+      },
+    ])
+    vi.mocked(venueRepo.findMapVenuesByIds).mockResolvedValueOnce([
+      {
+        id: 10,
+        name: 'Sân Bóng Q1',
+        slug: 'san-bong-q1',
+        phoneNumber: '0909000111',
+        province: 'TP. Hồ Chí Minh',
+        district: 'Quận 1',
+        fullAddress: '1 Nguyễn Du',
+        latitude: new Prisma.Decimal('10.7700000'),
+        longitude: new Prisma.Decimal('106.7000000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        imageUrls: [],
+        averageRating: new Prisma.Decimal('4.70'),
+        reviewCount: 8,
+        _count: { venueProducts: 2 },
+      },
+    ])
+
+    const res = await venueService.listMapVenuePins(
+      {
+        province: 'ho-chi-minh',
+        sportType: SportType.FOOTBALL,
+        surfaceType: 'Sân 7',
+        amenities: ['wifi', 'đèn led'],
+        page: 1,
+        limit: 50,
+      },
+      now,
+    )
+
+    expect(venueRepo.findMapVenuePinCandidates).toHaveBeenCalledWith(
+      expect.objectContaining({
+        province: 'TP. Hồ Chí Minh',
+        surfaceType: 'Sân 7',
+      }),
+    )
+    expect(res.total).toBe(1)
+    expect(res.items[0]).toMatchObject({
+      id: 10,
+      courtCount: 1,
+      totalCourtCount: 2,
+      minPricePerHour: 350_000n,
+    })
+  })
+
+  it('getMapVenueDetail trả về GPS, link Google Maps và sản phẩm VenueProduct của cụm sân', async () => {
+    vi.mocked(venueRepo.findMapVenueDetailById).mockResolvedValueOnce(null)
+    await expect(venueService.getMapVenueDetail(404, {})).rejects.toThrow(
+      NotFoundError,
+    )
+
+    const now = new Date('2026-12-18T03:00:00.000Z')
+    vi.mocked(venueRepo.findMapVenueDetailById).mockResolvedValueOnce({
+      id: 1,
+      ownerId: 10,
+      name: 'Sân Cầu Lông Q7',
+      slug: 'san-cau-long-q7',
+      description: 'Cụm sân thảm PVC cao cấp',
+      phoneNumber: '0909123456',
+      province: 'TP. Hồ Chí Minh',
+      district: 'Quận 7',
+      fullAddress: '123 Nguyễn Thị Thập',
+      latitude: new Prisma.Decimal('10.7380000'),
+      longitude: new Prisma.Decimal('106.7180000'),
+      openTime: new Date('1970-01-01T06:00:00.000Z'),
+      closeTime: new Date('1970-01-01T22:00:00.000Z'),
+      amenities: ['Parking', 'Wifi'],
+      imageUrls: ['https://cdn.example.com/venue.jpg'],
+      commissionRate: new Prisma.Decimal('10.00'),
+      averageRating: new Prisma.Decimal('4.80'),
+      reviewCount: 12,
+      seoMetadata: {},
+      status: VenueStatus.ACTIVE,
+      createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      owner: { id: 10, fullName: 'Chủ Sân', avatarUrl: null },
+      courts: [
+        {
+          id: 101,
+          venueId: 1,
+          sportType: SportType.BADMINTON,
+          name: 'Sân 1',
+          surfaceType: 'Thảm PVC',
+          isIndoor: true,
+          basePricePerHour: 100_000n,
+          pricingRules: [],
+          status: CourtStatus.AVAILABLE,
+        },
+      ],
+      venueProducts: [
+        {
+          id: 50,
+          venueId: 1,
+          productId: 200,
+          venueStockQty: 10,
+          rentalStockQty: 4,
+          venueSalePrice: 320_000n,
+          rentalPricePerSlot: 40_000n,
+          isAvailable: true,
+          product: {
+            id: 200,
+            shopId: 5,
+            brandName: 'Yonex',
+            sportType: SportType.BADMINTON,
+            name: 'Vợt Yonex Astrox',
+            slug: 'vot-yonex-astrox',
+            specs: '4U/G5',
+            businessType: ProductBusinessType.BOTH,
+            salePrice: 350_000n,
+            thumbnailUrl: 'https://cdn.example.com/vot.jpg',
+            averageRating: new Prisma.Decimal('4.90'),
+            reviewCount: 6,
+            category: {
+              id: 2,
+              name: 'Vợt cầu lông',
+              slug: 'vot-cau-long',
+              iconUrl: null,
+            },
+            shop: { id: 5, name: 'Quầy dịch vụ Q7', slug: 'quay-dich-vu-q7' },
+          },
+        },
+      ],
+    })
+
+    const detail = await venueService.getMapVenueDetail(
+      1,
+      { lat: 10.74, lng: 106.72 },
+      now,
+    )
+
+    expect(detail.googleMapsUrl).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=10.738,106.718',
+    )
+    expect(detail.distanceKm).toBeGreaterThan(0)
+    expect(detail.products[0]).toMatchObject({
+      venueProductId: 50,
+      shopId: 5,
+      effectiveSalePrice: 320_000n,
+      rentalPricePerSlot: 40_000n,
+      canBuyAtVenue: true,
+      canRentAtVenue: true,
+    })
+    expect(detail.productSummary).toEqual({
+      total: 1,
+      buyableCount: 1,
+      rentableCount: 1,
+    })
   })
 })

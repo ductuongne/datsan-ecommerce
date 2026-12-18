@@ -86,3 +86,16 @@ export function isValidVietnamProvince(value: string): boolean {
 export function normalizeLocationName(value: string): string {
   return value.trim().replace(/\s+/g, ' ')
 }
+
+/**
+ * Chuẩn hóa tên tỉnh/thành từ slug (VD: "ho-chi-minh") hoặc tên không phân biệt hoa/thường
+ * (VD: "tp. hồ chí minh") về đúng tên chuẩn trong VIETNAM_PROVINCES.
+ */
+export function resolveVietnamProvince(value: string): string | null {
+  const normalized = normalizeLocationName(value).toLowerCase()
+  if (!normalized) return null
+  const matched = VIETNAM_PROVINCES.find(
+    (p) => p.name.toLowerCase() === normalized || p.slug === normalized,
+  )
+  return matched ? matched.name : null
+}
