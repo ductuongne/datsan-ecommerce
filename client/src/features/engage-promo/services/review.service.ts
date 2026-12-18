@@ -29,6 +29,8 @@ export async function listReviews(
   if (query.venueId) qs.set('venueId', String(query.venueId))
   if (query.productId) qs.set('productId', String(query.productId))
   if (query.rating) qs.set('rating', String(query.rating))
+  if (query.isHidden !== undefined) qs.set('isHidden', String(query.isHidden))
+  if (query.includeHidden !== undefined) qs.set('includeHidden', String(query.includeHidden))
   const str = qs.toString()
   return apiFetch<ReviewItem[]>(`/engage-promo/reviews${str ? `?${str}` : ''}`)
 }
@@ -48,6 +50,18 @@ export async function replyReview(
   const res = await apiFetch<ReviewItem>(`/engage-promo/reviews/${reviewId}/reply`, {
     method: 'POST',
     body: { partnerReply },
+  })
+  return res.data
+}
+
+export async function toggleReviewVisibility(
+  reviewId: number,
+  isHidden: boolean,
+  reason?: string,
+): Promise<ReviewItem> {
+  const res = await apiFetch<ReviewItem>(`/engage-promo/reviews/${reviewId}/visibility`, {
+    method: 'PATCH',
+    body: { isHidden, ...(reason ? { reason } : {}) },
   })
   return res.data
 }

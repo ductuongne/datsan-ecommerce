@@ -36,6 +36,7 @@ export function PartnerVouchersView() {
   const [code, setCode] = useState('')
   const [discountType, setDiscountType] = useState<DiscountType>('FIXED_AMOUNT')
   const [discountValue, setDiscountValue] = useState('20000')
+  const [maxDiscountAmt, setMaxDiscountAmt] = useState('')
   const [minOrderValue, setMinOrderValue] = useState('100000')
   const [totalUsageLimit, setTotalUsageLimit] = useState('50')
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10))
@@ -72,6 +73,10 @@ export function PartnerVouchersView() {
         appliesTo: 'ORDER',
         discountType,
         discountValue: discountValue.trim(),
+        maxDiscountAmt:
+          discountType === 'PERCENTAGE' && maxDiscountAmt.trim()
+            ? maxDiscountAmt.trim()
+            : null,
         minOrderValue: minOrderValue.trim() || '0',
         totalUsageLimit: Number(totalUsageLimit) || 50,
         userUsageLimit: 1,
@@ -83,6 +88,7 @@ export function PartnerVouchersView() {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'vouchers'] })
       setModalOpen(false)
       setCode('')
+      setMaxDiscountAmt('')
       showToast('Đã tạo mã khuyến mãi mới', 'success')
     },
     onError: (err) => {
@@ -120,6 +126,21 @@ export function PartnerVouchersView() {
         }
       />
     )
+  }
+
+  const handleDiscountTypeChange = (nextType: DiscountType) => {
+    setDiscountType(nextType)
+    const numeric = Number(discountValue)
+    if (nextType === 'PERCENTAGE') {
+      if (!discountValue.trim() || !Number.isFinite(numeric) || numeric > 100 || numeric < 1) {
+        setDiscountValue('10')
+      }
+    } else {
+      setMaxDiscountAmt('')
+      if (!discountValue.trim() || !Number.isFinite(numeric) || numeric <= 100) {
+        setDiscountValue('20000')
+      }
+    }
   }
 
   const vouchers = vouchersQuery.data?.data ?? []
@@ -167,9 +188,14 @@ export function PartnerVouchersView() {
                 <TableRow key={v.id}>
                   <TableCell className="font-mono font-bold text-shop">{v.code}</TableCell>
                   <TableCell className="font-mono font-bold tabular-nums">
-                    {v.discountType === 'PERCENTAGE'
-                      ? `${v.discountValue}%`
-                      : formatVnd(v.discountValue)}
+                    {v.discountType === 'PERCENTAGE' ? (
+                      <span>
+                        {v.discountValue}%
+                        {v.maxDiscountAmt ? ` (tối đa ${formatVnd(v.maxDiscountAmt)})` : ''}
+                      </span>
+                    ) : (
+                      formatVnd(v.discountValue)
+                    )}
                   </TableCell>
                   <TableCell className="font-mono tabular-nums">
                     {formatVnd(v.minOrderValue)}
@@ -202,6 +228,13 @@ export function PartnerVouchersView() {
         <form
           onSubmit={(e) => {
             e.preventDefault()
+            if (discountType === 'PERCENTAGE') {
+              const pct = Number(discountValue)
+              if (!Number.isInteger(pct) || pct < 1 || pct > 100) {
+                showToast('Phần trăm giảm phải nằm trong khoảng 1 đến 100%', 'error')
+                return
+              }
+            }
             createMutation.mutate()
           }}
           className="flex flex-col gap-4"
@@ -218,20 +251,45 @@ export function PartnerVouchersView() {
             <Select
               label="Loại giảm giá"
               value={discountType}
-              onChange={(e) => setDiscountType(e.target.value as DiscountType)}
+              onChange={(e) => handleDiscountTypeChange(e.target.value as DiscountType)}
               options={[
                 { value: 'FIXED_AMOUNT', label: 'Số tiền cố định (VND)' },
                 { value: 'PERCENTAGE', label: 'Phần trăm (%)' },
               ]}
             />
-            <Input
-              label="Giá trị giảm"
-              type="number"
-              value={discountValue}
-              onChange={(e) => setDiscountValue(e.target.value)}
-              required
-            />
+            <div className="flex flex-col gap-2">
+              <label htmlFor="partner-voucher-value" className="text-label font-bold text-primary">
+                {discountType === 'PERCENTAGE' ? 'Phần trăm giảm (%)' : 'Số tiền giảm (VND)'}
+              </label>
+              <div className="relative">
+                <input
+                  id="partner-voucher-value"
+                  type="number"
+                  min={1}
+                  max={discountType === 'PERCENTAGE' ? 100 : undefined}
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(e.target.value)}
+                  placeholder={discountType === 'PERCENTAGE' ? 'VD: 10' : 'VD: 20000'}
+                  required
+                  className="h-11 w-full rounded-md border border-outline bg-surface pr-12 pl-3 font-mono text-body tabular-nums text-primary placeholder:text-secondary"
+                />
+                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-label font-bold text-secondary">
+                  {discountType === 'PERCENTAGE' ? '%' : 'đ'}
+                </span>
+              </div>
+            </div>
           </div>
+
+          {discountType === 'PERCENTAGE' ? (
+            <Input
+              label="Giảm tối đa (VND, tùy chọn)"
+              type="number"
+              min={1000}
+              value={maxDiscountAmt}
+              onChange={(e) => setMaxDiscountAmt(e.target.value)}
+              placeholder="VD: 50000"
+            />
+          ) : null}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input

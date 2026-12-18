@@ -137,6 +137,9 @@ export function UserVouchersView() {
                     </p>
                     <p className="text-micro text-secondary">
                       Đơn tối thiểu {formatVnd(voucher.minOrderValue)}
+                      {voucher.discountType === 'PERCENTAGE' && voucher.maxDiscountAmt
+                        ? ` - Giảm tối đa ${formatVnd(voucher.maxDiscountAmt)}`
+                        : ''}
                       {voucher.applicableStartTime && voucher.applicableEndTime
                         ? ` - Khung giờ ${formatTimeShort(voucher.applicableStartTime)} - ${formatTimeShort(voucher.applicableEndTime)}`
                         : ''}
