@@ -1,10 +1,15 @@
-export default function PlaceholderPage() {
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <section className="rounded-lg bg-surface p-6">
-        <h1 className="text-h2 font-bold text-primary">Đang xây dựng</h1>
-        <p className="mt-2 text-micro text-secondary">client/src/app/(public)/shop/[category]/page.tsx</p>
-      </section>
-    </main>
-  )
+import { notFound } from 'next/navigation'
+import { RESERVED_SHOP_SLUGS } from '@/features/marketplace/schemas/shop.schema'
+import { CategoryProductsView } from '@/features/marketplace/components/category-products-view'
+
+export default async function ShopCategoryPage({
+  params,
+}: {
+  params: Promise<{ category: string }>
+}) {
+  const { category } = await params
+  if (RESERVED_SHOP_SLUGS.has(category)) {
+    notFound()
+  }
+  return <CategoryProductsView categorySlug={category} />
 }

@@ -1,10 +1,10 @@
-export default function PlaceholderPage() {
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <section className="rounded-lg bg-surface p-6">
-        <h1 className="text-h2 font-bold text-primary">Đang xây dựng</h1>
-        <p className="mt-2 text-micro text-secondary">client/src/app/(public)/shop/product/[slug]/page.tsx</p>
-      </section>
-    </main>
-  )
+import { ProductDetailView } from '@/features/marketplace/components/product-detail-view'
+
+export default async function ProductDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>
+}) {
+  const { slug } = await params
+  return <ProductDetailView slug={slug} />
 }
