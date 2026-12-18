@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, ShieldCheck, ShoppingBag, Wallet } from 'lucide-react'
 import {
@@ -23,13 +24,6 @@ import {
   resolveApiDateRange,
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
-import {
-  BookingHeatmapGrid,
-  ConversionFunnelBars,
-  DistrictRankingBars,
-  OperationalSafetySummary,
-  RevenueBreakdownBars,
-} from './dashboard-summary-charts'
 import type {
   AnalyticsOverviewData,
   BookingHeatmapData,
@@ -37,8 +31,38 @@ import type {
   DistrictDensityData,
   OperationalSafetyData,
   RevenueBreakdownData,
+  UtmAttributionData,
 } from '@/types/analytics'
 import type { SecurityAuditLogItem } from '@/types/auth'
+
+const RevenueBreakdownEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.RevenueBreakdownEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
+const BookingHeatmapEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.BookingHeatmapEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
+const DistrictRankingEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.DistrictRankingEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
+const ConversionFunnelEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.ConversionFunnelEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
+const UtmAttributionEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.UtmAttributionEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
+const OperationalSafetyEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.OperationalSafetyEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
+const VietnamDensityEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.VietnamDensityEChart),
+  { ssr: false, loading: () => <Skeleton className="h-72 w-full" rounded="lg" /> },
+)
 
 export function AdminDashboardView() {
   const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
@@ -101,6 +125,16 @@ export function AdminDashboardView() {
     queryFn: async () => {
       const res = await apiFetch<OperationalSafetyData>(
         `/seo-analytics/analytics/operational-safety?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      )
+      return res.data
+    },
+  })
+
+  const utmQuery = useQuery({
+    queryKey: ['admin', 'analytics', 'utm', cacheKey],
+    queryFn: async () => {
+      const res = await apiFetch<UtmAttributionData>(
+        `/seo-analytics/analytics/utm-attribution?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
       )
       return res.data
     },
@@ -200,49 +234,69 @@ export function AdminDashboardView() {
         </section>
       )}
 
-      <section className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-        <h2 className="text-h2 font-bold text-primary">Sức khỏe thanh toán & An toàn vận hành</h2>
-        {safetyQuery.isLoading ? (
-          <Skeleton className="h-28 w-full" rounded="lg" />
-        ) : (
-          <OperationalSafetySummary safety={safetyQuery.data} />
-        )}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+          <h2 className="text-h2 font-bold text-primary">Sức khỏe thanh toán & An toàn vận hành</h2>
+          {safetyQuery.isLoading ? (
+            <Skeleton className="h-64 w-full" rounded="lg" />
+          ) : (
+            <OperationalSafetyEChart safety={safetyQuery.data} />
+          )}
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+          <h2 className="text-h2 font-bold text-primary">Bản đồ mật độ doanh thu Việt Nam</h2>
+          {districtsQuery.isLoading ? (
+            <Skeleton className="h-72 w-full" rounded="lg" />
+          ) : (
+            <VietnamDensityEChart districts={districtsQuery.data?.districts ?? []} />
+          )}
+        </div>
       </section>
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
           <h2 className="text-h2 font-bold text-primary">Doanh thu 3 nguồn</h2>
           {revenueQuery.isLoading ? (
-            <Skeleton className="h-56 w-full" rounded="lg" />
+            <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
-            <RevenueBreakdownBars series={revenueQuery.data?.series ?? []} />
+            <RevenueBreakdownEChart series={revenueQuery.data?.series ?? []} />
           )}
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
           <h2 className="text-h2 font-bold text-primary">Xếp hạng doanh thu theo khu vực</h2>
           {districtsQuery.isLoading ? (
-            <Skeleton className="h-48 w-full" rounded="lg" />
+            <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
-            <DistrictRankingBars districts={districtsQuery.data?.districts ?? []} />
+            <DistrictRankingEChart districts={districtsQuery.data?.districts ?? []} />
           )}
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
           <h2 className="text-h2 font-bold text-primary">Heatmap khung giờ đặt sân</h2>
           {heatmapQuery.isLoading ? (
-            <Skeleton className="h-56 w-full" rounded="lg" />
+            <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
-            <BookingHeatmapGrid cells={heatmapQuery.data?.cells ?? []} />
+            <BookingHeatmapEChart cells={heatmapQuery.data?.cells ?? []} />
           )}
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
           <h2 className="text-h2 font-bold text-primary">Phễu chuyển đổi 5 bước</h2>
           {funnelQuery.isLoading ? (
-            <Skeleton className="h-48 w-full" rounded="lg" />
+            <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
-            <ConversionFunnelBars stages={funnelQuery.data?.stages ?? []} />
+            <ConversionFunnelEChart stages={funnelQuery.data?.stages ?? []} />
+          )}
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6 lg:col-span-2">
+          <h2 className="text-h2 font-bold text-primary">Hiệu quả nguồn chiến dịch UTM</h2>
+          {utmQuery.isLoading ? (
+            <Skeleton className="h-64 w-full" rounded="lg" />
+          ) : (
+            <UtmAttributionEChart sources={utmQuery.data?.sources ?? []} />
           )}
         </div>
       </section>
@@ -309,7 +363,13 @@ export function AdminDashboardView() {
                       {log.severity}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-mono tabular-nums">{log.ipAddress}</TableCell>
+                  <TableCell className="whitespace-nowrap font-mono tabular-nums text-primary">
+                    {log.ipAddress === '::1'
+                      ? '127.0.0.1 (::1)'
+                      : log.ipAddress?.startsWith('::ffff:')
+                        ? log.ipAddress.slice(7)
+                        : log.ipAddress || 'Không xác định'}
+                  </TableCell>
                   <TableCell className="font-mono tabular-nums text-secondary">
                     {formatDateTimeVi(log.createdAt)}
                   </TableCell>
