@@ -22,7 +22,7 @@ export function calculateDistanceKm(
   return Math.round(R * c * 100) / 100
 }
 
-/** Chuyển chuỗi tiếng Việt thành slug URL chuẩn SEO */
+/** Chuyển chuỗi tiếng Việt thành slug URL chuẩn SEO (không dư dấu '-' đầu/cuối) */
 export function toSlug(input: string): string {
   return input
     .normalize('NFD')
@@ -34,6 +34,7 @@ export function toSlug(input: string): string {
     .replace(/[^a-z0-9\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 /** Sinh mã nghiệp vụ duy nhất (VD: BK-20261211-A1B2C3D4, ORD-..., MATCH-...) */
@@ -67,15 +68,31 @@ export function buildVietQrUrl(
   return url.toString()
 }
 
-/** Lấy IP thực của client kể cả khi chạy sau reverse proxy (Nginx / Render / Ngrok) */
+/**
+ * Ưu tiên req.ip (đã được Express xác thực theo `app.set('trust proxy', 1)`),
+ * tránh việc client giả mạo phần tử đầu của header X-Forwarded-For.
+ */
 export function extractClientIp(
   forwardedHeader: string | string[] | undefined,
   fallbackIp: string | undefined,
 ): string {
-  if (typeof forwardedHeader === 'string' && forwardedHeader.length > 0) {
-    return forwardedHeader.split(',')[0].trim()
+  const normalizeIp = (ip: string) => ip.trim().replace(/^::ffff:/, '')
+  if (fallbackIp && fallbackIp.trim().length > 0) {
+    return normalizeIp(fallbackIp)
   }
-  return fallbackIp || '0.0.0.0'
+  const rawForwarded = Array.isArray(forwardedHeader)
+    ? forwardedHeader[forwardedHeader.length - 1]
+    : forwardedHeader
+  if (typeof rawForwarded === 'string' && rawForwarded.trim().length > 0) {
+    const parts = rawForwarded
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
+    if (parts.length > 0) {
+      return normalizeIp(parts[parts.length - 1])
+    }
+  }
+  return '0.0.0.0'
 }
 
 /** Parse JSON an toàn, trả về null nếu chuỗi không hợp lệ */

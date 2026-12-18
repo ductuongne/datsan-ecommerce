@@ -15,6 +15,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
+import { prisma } from '@/database/prisma'
 import { createLogger } from '@/common/logger'
 import { getIO } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
@@ -135,22 +136,20 @@ export async function openOrGetChat(userId: number, input: OpenChatBodyInput) {
     shopId = shop.id
   }
 
-  const existing = await chatRepo.findOpenChat({
-    userId,
-    chatType: input.chatType,
-    venueId,
-    shopId,
-  })
-
-  if (existing) {
-    return existing
-  }
-
-  return chatRepo.createChat({
-    userId,
-    chatType: input.chatType,
-    venueId,
-    shopId,
+  const lockKey = `chat:open:${userId}:${input.chatType}:${venueId ?? 0}:${shopId ?? 0}`
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+    const existing = await chatRepo.findOpenChat(
+      { userId, chatType: input.chatType, venueId, shopId },
+      tx,
+    )
+    if (existing) {
+      return existing
+    }
+    return chatRepo.createChat(
+      { userId, chatType: input.chatType, venueId, shopId },
+      tx,
+    )
   })
 }
 

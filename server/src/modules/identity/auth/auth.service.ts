@@ -46,6 +46,7 @@ import {
   type ResetTokenPayload,
   revokeSession,
   signResetToken,
+  verifyAccessJwt,
   verifyRefreshJwt,
   verifyResetJwt,
 } from './helpers/token'
@@ -303,23 +304,40 @@ export async function refreshToken(token: string | undefined): Promise<AuthToken
   return issueAuthTokens(user, payload.sid)
 }
 
-export async function logout(refreshTokenValue: string | undefined): Promise<void> {
-  if (!refreshTokenValue) {
-    return
+export async function logout(
+  refreshTokenValue: string | undefined,
+  accessTokenValue?: string,
+): Promise<void> {
+  if (refreshTokenValue) {
+    try {
+      const payload = verifyRefreshJwt(refreshTokenValue)
+      if (typeof payload.userId === 'number' && payload.type === 'refresh') {
+        if (typeof payload.sid === 'string' && payload.sid) {
+          await revokeSession(payload.sid, payload.exp)
+          return
+        }
+        await authRepo.incrementTokenVersionIfMatches(
+          payload.userId,
+          payload.tokenVersion,
+        )
+        return
+      }
+    } catch {
+      // Tiếp tục thử thu hồi bằng access token nếu refresh token hết hạn/lỗi
+    }
   }
-
-  try {
-    const payload = verifyRefreshJwt(refreshTokenValue)
-
-    if (typeof payload.userId === 'number' && payload.type === 'refresh') {
+  if (accessTokenValue) {
+    try {
+      const payload = verifyAccessJwt(accessTokenValue) as {
+        sid?: string
+        exp?: number
+      }
       if (typeof payload.sid === 'string' && payload.sid) {
         await revokeSession(payload.sid, payload.exp)
-      } else {
-        await authRepo.incrementTokenVersionIfMatches(payload.userId, payload.tokenVersion)
       }
+    } catch {
+      // Bỏ qua token không hợp lệ/đã hết hạn
     }
-  } catch {
-    // Ignore invalid/expired refresh token on logout and still clear cookies
   }
 }
 

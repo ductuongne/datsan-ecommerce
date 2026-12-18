@@ -12,6 +12,18 @@ import {
 } from '@/generated/prisma/client'
 import { BadRequestError, ForbiddenError, NotFoundError } from '@/common/errors'
 
+const { fakeTx } = vi.hoisted(() => ({
+  fakeTx: {
+    $executeRaw: vi.fn().mockResolvedValue(1),
+  },
+}))
+
+vi.mock('@/database/prisma', () => ({
+  prisma: {
+    $transaction: vi.fn(async (cb: (tx: typeof fakeTx) => unknown) => cb(fakeTx)),
+  },
+}))
+
 vi.mock('@/config/env.config', () => ({
   envConfig: {
     NODE_ENV: 'test',
@@ -149,12 +161,15 @@ describe('chat.service', () => {
         shopId: 3,
       })
 
-      expect(chatRepo.createChat).toHaveBeenCalledWith({
-        userId: 50,
-        chatType: ChatType.SHOP_SUPPORT,
-        venueId: null,
-        shopId: 3,
-      })
+      expect(chatRepo.createChat).toHaveBeenCalledWith(
+        {
+          userId: 50,
+          chatType: ChatType.SHOP_SUPPORT,
+          venueId: null,
+          shopId: 3,
+        },
+        fakeTx,
+      )
       expect(result).toEqual(created)
     })
 

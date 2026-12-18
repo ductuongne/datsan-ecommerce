@@ -1,5 +1,4 @@
 import { PutObjectCommand } from '@aws-sdk/client-s3'
-import path from 'path'
 import { v4 as uuidv4 } from 'uuid'
 import { envConfig } from '@/config/env.config'
 import { s3Client } from '@/config/s3.config'
@@ -7,6 +6,72 @@ import { AppError } from '@/common/errors'
 import { createLogger } from '@/common/logger'
 
 const logger = createLogger('StorageService')
+
+const ALLOWED_UPLOAD_FOLDERS = new Set([
+  'avatars',
+  'venues',
+  'shops',
+  'products',
+  'reviews',
+  'chats',
+  'articles',
+  'general',
+])
+
+const ALLOWED_MEDIA_BY_MIME: Record<
+  string,
+  { ext: string; type: 'image' | 'video' }
+> = {
+  'image/jpeg': { ext: '.jpg', type: 'image' },
+  'image/png': { ext: '.png', type: 'image' },
+  'image/webp': { ext: '.webp', type: 'image' },
+  'image/gif': { ext: '.gif', type: 'image' },
+  'video/mp4': { ext: '.mp4', type: 'video' },
+  'video/quicktime': { ext: '.mov', type: 'video' },
+  'video/webm': { ext: '.webm', type: 'video' },
+}
+
+function detectMimeFromMagicBytes(buffer: Buffer): string | null {
+  if (buffer.length < 12) return null
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg'
+  }
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png'
+  }
+  const header6 = buffer.subarray(0, 6).toString('ascii')
+  if (header6 === 'GIF87a' || header6 === 'GIF89a') {
+    return 'image/gif'
+  }
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp'
+  }
+  if (
+    buffer[0] === 0x1a &&
+    buffer[1] === 0x45 &&
+    buffer[2] === 0xdf &&
+    buffer[3] === 0xa3
+  ) {
+    return 'video/webm'
+  }
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buffer.subarray(8, 12).toString('ascii')
+    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
+  }
+  return null
+}
 
 export interface UploadFileInput {
   fileName: string
@@ -34,13 +99,9 @@ export class StorageService {
     }
 
     let cleanBase64 = input.base64
-    let mimeType = input.fileType || ''
     if (input.base64.includes(';base64,')) {
       const parts = input.base64.split(';base64,')
       cleanBase64 = parts[1]
-      if (!mimeType) {
-        mimeType = parts[0].replace('data:', '')
-      }
     }
 
     const buffer = Buffer.from(cleanBase64, 'base64')
@@ -53,30 +114,33 @@ export class StorageService {
       throw new AppError('Kích thước file vượt quá giới hạn cho phép (10MB)', 413)
     }
 
-    let ext = path.extname(input.fileName)
-    if (!ext) {
-      if (mimeType.includes('png')) ext = '.png'
-      else if (mimeType.includes('webp')) ext = '.webp'
-      else if (mimeType.includes('mp4')) ext = '.mp4'
-      else if (mimeType.includes('quicktime') || mimeType.includes('mov')) ext = '.mov'
-      else ext = '.jpg'
+    const detectedMime = detectMimeFromMagicBytes(buffer)
+    if (!detectedMime || !ALLOWED_MEDIA_BY_MIME[detectedMime]) {
+      throw new AppError(
+        'Định dạng file không được hỗ trợ. Chỉ chấp nhận ảnh (JPEG, PNG, WEBP, GIF) và video (MP4, MOV, WEBM)',
+        415,
+      )
     }
 
-    const isVideo =
-      mimeType.startsWith('video') ||
-      ['.mp4', '.mov', '.webm', '.avi'].includes(ext.toLowerCase())
-    const type: 'image' | 'video' = isVideo ? 'video' : 'image'
-
-    const folder = input.folder ? `${input.folder}/` : 'general/'
+    const { ext, type } = ALLOWED_MEDIA_BY_MIME[detectedMime]
+    const sanitizedFolder = (input.folder ?? 'general').trim()
+    if (
+      sanitizedFolder.includes('..') ||
+      sanitizedFolder.includes('/') ||
+      sanitizedFolder.includes('\\') ||
+      !ALLOWED_UPLOAD_FOLDERS.has(sanitizedFolder)
+    ) {
+      throw new AppError('Thư mục lưu trữ không hợp lệ', 400)
+    }
     const uniqueFileName = `${Date.now()}-${uuidv4()}${ext}`
-    const fileKey = `${folder}${uniqueFileName}`
+    const fileKey = `${sanitizedFolder}/${uniqueFileName}`
 
     try {
       const command = new PutObjectCommand({
         Bucket: this.bucketName,
         Key: fileKey,
         Body: buffer,
-        ContentType: mimeType || (isVideo ? 'video/mp4' : 'image/jpeg'),
+        ContentType: detectedMime,
       })
       await s3Client.send(command)
     } catch (err: unknown) {
