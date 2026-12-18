@@ -10,15 +10,36 @@ interface PostgresErrorLike {
   code?: string
   message?: string
   meta?: {
-    target?: string[]
+    target?: string | string[]
     code?: string
     driverAdapterError?: {
       cause?: {
         originalCode?: string
         originalMessage?: string
+        constraint?: {
+          fields?: string[]
+        }
       }
     }
   }
+}
+
+function extractUniqueTarget(err: Prisma.PrismaClientKnownRequestError): string | undefined {
+  const meta = err.meta as PostgresErrorLike['meta']
+  const rawTarget = meta?.target
+  if (Array.isArray(rawTarget)) {
+    const joined = rawTarget.filter((item): item is string => typeof item === 'string').join(', ')
+    return joined || undefined
+  }
+  if (typeof rawTarget === 'string' && rawTarget.trim().length > 0) {
+    return rawTarget.trim()
+  }
+  const fields = meta?.driverAdapterError?.cause?.constraint?.fields
+  if (Array.isArray(fields)) {
+    const joined = fields.filter((item): item is string => typeof item === 'string').join(', ')
+    return joined || undefined
+  }
+  return undefined
 }
 
 function extractPgError(err: unknown): { pgCode?: string; pgMessage: string } {
@@ -67,7 +88,7 @@ export const errorFilter = (
     } else if (err.code === 'P2002') {
       statusCode = 409
       code = 'CONFLICT'
-      const target = (err.meta?.target as string[] | undefined)?.join(', ')
+      const target = extractUniqueTarget(err)
       message = target
         ? `Dữ liệu bị trùng lặp trên trường: ${target}`
         : 'Dữ liệu đã tồn tại'
