@@ -360,6 +360,7 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
         id: 50,
         bookingCode: 'BK-20261220-11223344',
         courtId: 101,
+        sportType: SportType.FOOTBALL,
         finalAmount: 200_000n,
         holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
       } as never,
@@ -435,6 +436,13 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
     } as unknown as ShareWithContext
 
     vi.mocked(teamMatchRepo.findShareById).mockResolvedValueOnce(shareHost)
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date('2026-12-20T07:10:00.000Z'),
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+    })
     vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValueOnce(1)
     vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
       { id: 501, status: PaymentStatus.PAID } as never,
@@ -454,6 +462,13 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
       ...shareHost,
       id: 502,
       teamSide: TeamSide.GUEST_TEAM,
+    })
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date('2026-12-20T07:10:00.000Z'),
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
     })
     vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValueOnce(1)
     vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
@@ -477,12 +492,29 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
     vi.mocked(teamMatchRepo.findMatchById).mockResolvedValueOnce(
       makeMatchDetail({ id: 10, hostUserId: 1, bookingId: 50, booking: {} as never }),
     )
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date('2026-12-20T07:10:00.000Z'),
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+    })
     vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
-      { id: 502, status: PaymentStatus.PENDING } as never,
+      {
+        id: 502,
+        status: PaymentStatus.PENDING,
+        shareAmount: 100_000n,
+        discountAmount: 0n,
+      } as never,
     ])
+    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValueOnce(1)
 
     const res = await teamMatchService.markRemainingSharesPaidByHostInTx(fakeTx, 10, 1, now)
-    expect(res).toEqual({ bookingId: 50, paidShareCount: 1 })
+    expect(res).toEqual({
+      bookingId: 50,
+      paidShareCount: 1,
+      totalCoveredAmount: 100_000n,
+    })
     expect(confirmBookingPaidInTx).toHaveBeenCalledWith(fakeTx, 50, now)
   })
 

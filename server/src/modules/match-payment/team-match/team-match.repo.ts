@@ -1,4 +1,5 @@
 import {
+  BookingStatus,
   MatchStatus,
   PaymentProvider,
   PaymentStatus,
@@ -409,7 +410,7 @@ export async function refundShareToWalletInTx(
       splitShareId: params.shareId,
       transactionType: TransactionType.WALLET_REFUND,
       provider: PaymentProvider.INTERNAL_WALLET,
-      providerTransId: `REFUND-SPS-${params.shareId}-${Date.now()}`,
+      providerTransId: `REFUND-SPS-${params.shareId}`,
       amount: params.refundAmount,
       checksumSignature: 'system-internal-refund',
       rawWebhookPayload: JSON.stringify({
@@ -476,4 +477,42 @@ export async function findExpiredShares(
       teamMatchId: true,
     },
   })
+}
+
+export async function lockBookingForUpdate(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+) {
+  const rows = await tx.$queryRaw<
+    Array<{
+      id: number
+      status: BookingStatus
+      holdExpiresAt: Date | null
+      bookingDate: Date
+      startTime: Date
+    }>
+  >`
+    SELECT "id", "status", "holdExpiresAt", "bookingDate", "startTime"
+    FROM "Booking"
+    WHERE "id" = ${bookingId}
+    FOR UPDATE
+  `
+  return rows[0] ?? null
+}
+
+export async function syncSplitBookingDiscountInTx(
+  bookingId: number,
+  totalShareDiscount: bigint,
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  if (totalShareDiscount <= 0n) {
+    return
+  }
+  await tx.$executeRaw`
+    UPDATE "Booking"
+    SET "voucherDiscount" = ${totalShareDiscount}::bigint,
+        "finalAmount" = GREATEST("courtPrice" - ${totalShareDiscount}::bigint, 0)
+    WHERE "id" = ${bookingId}
+      AND "status" = 'PENDING_HOLD'
+  `
 }

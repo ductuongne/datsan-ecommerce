@@ -89,6 +89,7 @@ export async function listByVenue(req: Request, res: Response) {
   const result = await bookingService.listVenueBookings(
     Number(req.params.venueId),
     req.query as unknown as ListVenueBookingsQueryInput,
+    req.user ? { userId: req.user.userId, role: req.user.role } : undefined,
   )
   return sendPaginated(res, result.items, result.pagination)
 }

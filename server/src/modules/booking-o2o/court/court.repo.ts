@@ -84,7 +84,7 @@ export async function updateCourt(
 export async function findActiveBookingsOfCourtsOnDate(
   courtIds: number[],
   bookingDate: Date,
-  now: Date,
+  _now?: Date,
   db: DbClient = prisma,
 ) {
   if (courtIds.length === 0) {
@@ -95,21 +95,7 @@ export async function findActiveBookingsOfCourtsOnDate(
     where: {
       courtId: { in: courtIds },
       bookingDate,
-      OR: [
-        {
-          status: {
-            in: [
-              BookingStatus.CONFIRMED,
-              BookingStatus.CHECKED_IN,
-              BookingStatus.COMPLETED,
-            ],
-          },
-        },
-        {
-          status: BookingStatus.PENDING_HOLD,
-          holdExpiresAt: { gt: now },
-        },
-      ],
+      status: { not: BookingStatus.CANCELLED },
     },
     select: {
       id: true,
