@@ -8,6 +8,38 @@ import { createLogger } from '@/common/logger'
 
 const logger = createLogger('StorageService')
 
+const ALLOWED_UPLOAD_FOLDERS = new Set([
+  'avatars',
+  'venues',
+  'shops',
+  'products',
+  'reviews',
+  'chats',
+  'articles',
+  'general',
+])
+
+interface MediaTypeRule {
+  type: 'image' | 'video'
+  canonicalExt: string
+  allowedExts: readonly string[]
+}
+
+const ALLOWED_MIME_TYPES: Record<string, MediaTypeRule> = {
+  'image/jpeg': { type: 'image', canonicalExt: '.jpg', allowedExts: ['.jpg', '.jpeg'] },
+  'image/png': { type: 'image', canonicalExt: '.png', allowedExts: ['.png'] },
+  'image/webp': { type: 'image', canonicalExt: '.webp', allowedExts: ['.webp'] },
+  'image/gif': { type: 'image', canonicalExt: '.gif', allowedExts: ['.gif'] },
+  'image/avif': { type: 'image', canonicalExt: '.avif', allowedExts: ['.avif'] },
+  'video/mp4': { type: 'video', canonicalExt: '.mp4', allowedExts: ['.mp4'] },
+  'video/quicktime': { type: 'video', canonicalExt: '.mov', allowedExts: ['.mov'] },
+  'video/webm': { type: 'video', canonicalExt: '.webm', allowedExts: ['.webm'] },
+}
+
+function normalizeMimeType(raw?: string): string {
+  return (raw ?? '').trim().toLowerCase().split(';')[0]?.trim() ?? ''
+}
+
 export interface UploadFileInput {
   fileName: string
   fileType?: string
@@ -34,13 +66,40 @@ export class StorageService {
     }
 
     let cleanBase64 = input.base64
-    let mimeType = input.fileType || ''
+    let dataUriMime = ''
     if (input.base64.includes(';base64,')) {
       const parts = input.base64.split(';base64,')
       cleanBase64 = parts[1]
-      if (!mimeType) {
-        mimeType = parts[0].replace('data:', '')
-      }
+      dataUriMime = normalizeMimeType(parts[0].replace(/^data:/i, ''))
+    }
+
+    const inputFileType = normalizeMimeType(input.fileType)
+    if (dataUriMime && inputFileType && dataUriMime !== inputFileType) {
+      throw new AppError('Định dạng MIME không khớp với dữ liệu tập tin', 400)
+    }
+
+    const mimeType = dataUriMime || inputFileType
+    if (!mimeType || !Object.prototype.hasOwnProperty.call(ALLOWED_MIME_TYPES, mimeType)) {
+      throw new AppError('Định dạng tập tin không được hỗ trợ', 400)
+    }
+
+    const mediaRule = ALLOWED_MIME_TYPES[mimeType]
+    const rawExt = path.extname(input.fileName || '').toLowerCase()
+    if (rawExt && !mediaRule.allowedExts.includes(rawExt)) {
+      throw new AppError(
+        'Phần mở rộng tập tin không hợp lệ hoặc không khớp với định dạng MIME',
+        400,
+      )
+    }
+
+    const folder = (input.folder ?? 'general').trim()
+    if (
+      folder.includes('..') ||
+      folder.includes('/') ||
+      folder.includes('\\') ||
+      !ALLOWED_UPLOAD_FOLDERS.has(folder)
+    ) {
+      throw new AppError('Thư mục lưu trữ không hợp lệ', 400)
     }
 
     const buffer = Buffer.from(cleanBase64, 'base64')
@@ -53,30 +112,17 @@ export class StorageService {
       throw new AppError('Kích thước file vượt quá giới hạn cho phép (10MB)', 413)
     }
 
-    let ext = path.extname(input.fileName)
-    if (!ext) {
-      if (mimeType.includes('png')) ext = '.png'
-      else if (mimeType.includes('webp')) ext = '.webp'
-      else if (mimeType.includes('mp4')) ext = '.mp4'
-      else if (mimeType.includes('quicktime') || mimeType.includes('mov')) ext = '.mov'
-      else ext = '.jpg'
-    }
-
-    const isVideo =
-      mimeType.startsWith('video') ||
-      ['.mp4', '.mov', '.webm', '.avi'].includes(ext.toLowerCase())
-    const type: 'image' | 'video' = isVideo ? 'video' : 'image'
-
-    const folder = input.folder ? `${input.folder}/` : 'general/'
+    const ext = mediaRule.canonicalExt
+    const type: 'image' | 'video' = mediaRule.type
     const uniqueFileName = `${Date.now()}-${uuidv4()}${ext}`
-    const fileKey = `${folder}${uniqueFileName}`
+    const fileKey = `${folder}/${uniqueFileName}`
 
     try {
       const command = new PutObjectCommand({
         Bucket: this.bucketName,
         Key: fileKey,
         Body: buffer,
-        ContentType: mimeType || (isVideo ? 'video/mp4' : 'image/jpeg'),
+        ContentType: mimeType,
       })
       await s3Client.send(command)
     } catch (err: unknown) {

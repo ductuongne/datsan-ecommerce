@@ -7,7 +7,7 @@ import { sendSuccess } from '@/middlewares/interceptors/transform.interceptor'
 
 const uploadBodySchema = z.object({
   fileName: z.string().trim().min(1, 'Tên file không được để trống'),
-  fileType: z.string().trim().optional().default('image/jpeg'),
+  fileType: z.string().trim().optional(),
   base64: z.string().min(1, 'Nội dung file không được để trống'),
   folder: z
     .enum(['avatars', 'venues', 'shops', 'products', 'reviews', 'chats', 'articles', 'general'])
