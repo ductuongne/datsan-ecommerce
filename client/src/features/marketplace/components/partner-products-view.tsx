@@ -72,7 +72,7 @@ export function PartnerProductsView() {
 
   const categoriesQuery = useQuery({
     queryKey: ['marketplace', 'categories'],
-    queryFn: listCategories,
+    queryFn: () => listCategories(),
   })
 
   const productsQuery = useQuery({

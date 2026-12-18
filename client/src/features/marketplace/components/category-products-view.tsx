@@ -31,7 +31,7 @@ export function CategoryProductsView({ categorySlug }: { categorySlug: string })
 
   const categoriesQuery = useQuery({
     queryKey: ['marketplace', 'categories'],
-    queryFn: listCategories,
+    queryFn: () => listCategories(),
   })
 
   const category = categoriesQuery.data
