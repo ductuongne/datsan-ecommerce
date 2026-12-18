@@ -2,11 +2,13 @@ import { Server as HttpServer } from 'http'
 import { Server as SocketIOServer, Socket } from 'socket.io'
 import { createAdapter } from '@socket.io/redis-adapter'
 import Redis from 'ioredis'
-import jwt from 'jsonwebtoken'
 import { prisma } from '@/database/prisma'
 import { envConfig } from '@/config/env.config'
 import { ACCESS_TOKEN_COOKIE } from '@/middlewares/guards/auth.guard'
-import type { AccessTokenPayload } from '@/types/express'
+import {
+  isSessionRevoked,
+  verifyAccessJwt,
+} from '@/modules/identity/auth/helpers/token'
 import { createLogger } from './logger'
 
 const logger = createLogger('WebSocketGateway')
@@ -60,23 +62,38 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
     const cookies = parseCookieHeader(socket.handshake.headers.cookie)
     const token =
       cookies[ACCESS_TOKEN_COOKIE] ??
-      (typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null)
-
+      (typeof socket.handshake.auth?.token === 'string'
+        ? socket.handshake.auth.token
+        : null)
     if (!token) {
       return next(new Error('Authentication required'))
     }
-
     try {
-      const payload = jwt.verify(token, envConfig.ACCESS_TOKEN_SECRET) as AccessTokenPayload
+      const payload = verifyAccessJwt(token)
+      if (
+        typeof payload.userId !== 'number' ||
+        typeof payload.tokenVersion !== 'number'
+      ) {
+        return next(new Error('Invalid authentication token'))
+      }
+      if (
+        typeof payload.sid === 'string' &&
+        payload.sid &&
+        (await isSessionRevoked(payload.sid))
+      ) {
+        return next(new Error('Session expired or revoked'))
+      }
       const user = await prisma.user.findUnique({
         where: { id: payload.userId },
         select: { id: true, role: true, tokenVersion: true, status: true },
       })
-
-      if (!user || user.status !== 'ACTIVE' || user.tokenVersion !== payload.tokenVersion) {
+      if (
+        !user ||
+        user.status !== 'ACTIVE' ||
+        user.tokenVersion !== payload.tokenVersion
+      ) {
         return next(new Error('Session expired or revoked'))
       }
-
       socket.data.userId = user.id
       socket.data.role = user.role
       next()

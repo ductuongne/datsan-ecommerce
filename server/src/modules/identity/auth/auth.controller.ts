@@ -59,12 +59,18 @@ export async function refresh(req: Request, res: Response) {
 
 export async function logout(req: Request, res: Response) {
   const cookies = req.cookies as Record<string, unknown> | undefined
-  const token =
+  const refreshToken =
     typeof cookies?.[REFRESH_TOKEN_COOKIE] === 'string'
       ? cookies[REFRESH_TOKEN_COOKIE]
       : undefined
-
-  await authService.logout(token)
+  const authHeader = req.headers.authorization
+  const accessToken =
+    typeof cookies?.[ACCESS_TOKEN_COOKIE] === 'string'
+      ? cookies[ACCESS_TOKEN_COOKIE]
+      : authHeader?.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : undefined
+  await authService.logout(refreshToken, accessToken)
   res.clearCookie(ACCESS_TOKEN_COOKIE, getClearCookieOptions())
   res.clearCookie(REFRESH_TOKEN_COOKIE, getClearCookieOptions())
   return sendSuccess(res, { message: 'Đăng xuất thành công' })

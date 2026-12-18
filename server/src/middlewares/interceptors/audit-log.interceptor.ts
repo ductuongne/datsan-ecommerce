@@ -22,9 +22,9 @@ export async function recordSecurityAuditLog(input: AuditLogInput): Promise<void
       data: {
         userId: input.userId !== undefined ? input.userId : (input.req.user?.userId ?? null),
         actionType: input.actionType,
-        ipAddress: extractClientIp(input.req.headers['x-forwarded-for'], input.req.ip),
+        ipAddress: extractClientIp(input.req.headers['x-forwarded-for'], input.req.ip).slice(0, 45),
         userAgent: String(input.req.headers['user-agent'] || 'unknown').slice(0, 500),
-        targetEntity: input.targetEntity,
+        targetEntity: input.targetEntity.slice(0, 100),
         targetId: input.targetId ?? null,
         details: input.details,
         severity: input.severity ?? SeverityLevel.INFO,

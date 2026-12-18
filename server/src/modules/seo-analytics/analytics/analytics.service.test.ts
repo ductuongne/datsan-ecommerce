@@ -46,7 +46,7 @@ import * as analyticsService from './analytics.service'
 
 const fakeReq = {
   headers: { 'x-forwarded-for': '203.0.113.10, 10.0.0.1' },
-  ip: '127.0.0.1',
+  ip: '203.0.113.10',
 } as unknown as Request
 
 describe('analytics.service', () => {

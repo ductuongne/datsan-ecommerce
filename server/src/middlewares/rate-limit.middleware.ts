@@ -67,3 +67,33 @@ export const generalApiLimiter = rateLimit({
     },
   },
 })
+
+export const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  store: createRedisStore('rl:upload:'),
+  message: {
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Tốc độ tải file quá nhanh. Vui lòng thử lại sau 1 phút.',
+    },
+  },
+})
+
+export const analyticsEventLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60, // Cao hơn ngưỡng phát hiện click ảo (20/phút) để vẫn ghi log nghi ngờ, nhưng chặn flood sập DB
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  store: createRedisStore('rl:analytics-events:'),
+  message: {
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Quá nhiều sự kiện gửi lên trong thời gian ngắn.',
+    },
+  },
+})

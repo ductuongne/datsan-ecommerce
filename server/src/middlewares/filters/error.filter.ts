@@ -6,19 +6,46 @@ import { createLogger } from '@/common/logger'
 
 const logger = createLogger('ErrorFilter')
 
+interface BodyParserErrorLike {
+  type?: string
+  status?: number
+  statusCode?: number
+}
+
 interface PostgresErrorLike {
   code?: string
   message?: string
   meta?: {
-    target?: string[]
+    target?: string | string[]
     code?: string
     driverAdapterError?: {
       cause?: {
         originalCode?: string
         originalMessage?: string
+        constraint?: {
+          fields?: string[]
+        }
       }
     }
   }
+}
+
+function extractUniqueTarget(err: Prisma.PrismaClientKnownRequestError): string | undefined {
+  const meta = err.meta as PostgresErrorLike['meta']
+  const rawTarget = meta?.target
+  if (Array.isArray(rawTarget)) {
+    const joined = rawTarget.filter((item): item is string => typeof item === 'string').join(', ')
+    return joined || undefined
+  }
+  if (typeof rawTarget === 'string' && rawTarget.trim().length > 0) {
+    return rawTarget.trim()
+  }
+  const fields = meta?.driverAdapterError?.cause?.constraint?.fields
+  if (Array.isArray(fields)) {
+    const joined = fields.filter((item): item is string => typeof item === 'string').join(', ')
+    return joined || undefined
+  }
+  return undefined
 }
 
 function extractPgError(err: unknown): { pgCode?: string; pgMessage: string } {
@@ -48,6 +75,23 @@ export const errorFilter = (
     statusCode = err.statusCode
     code = err.constructor.name.replace(/Error$/, '').toUpperCase() || 'APP_ERROR'
     message = err.message
+  } else if (
+    err &&
+    typeof err === 'object' &&
+    'type' in err &&
+    ((err as BodyParserErrorLike).type === 'entity.parse.failed' ||
+      (err as BodyParserErrorLike).type === 'entity.too.large')
+  ) {
+    const bpErr = err as BodyParserErrorLike
+    if (bpErr.type === 'entity.too.large') {
+      statusCode = 413
+      code = 'PAYLOAD_TOO_LARGE'
+      message = 'Kích thước dữ liệu gửi lên vượt quá giới hạn cho phép'
+    } else {
+      statusCode = 400
+      code = 'INVALID_JSON'
+      message = 'Dữ liệu JSON gửi lên không đúng định dạng'
+    }
   } else if (err instanceof ZodError) {
     statusCode = 422
     code = 'VALIDATION_ERROR'
@@ -67,7 +111,7 @@ export const errorFilter = (
     } else if (err.code === 'P2002') {
       statusCode = 409
       code = 'CONFLICT'
-      const target = (err.meta?.target as string[] | undefined)?.join(', ')
+      const target = extractUniqueTarget(err)
       message = target
         ? `Dữ liệu bị trùng lặp trên trường: ${target}`
         : 'Dữ liệu đã tồn tại'

@@ -58,7 +58,12 @@ export async function findVouchers(
       ? { voucherCategory: filter.voucherCategory }
       : {}),
     ...(filter.isActive !== undefined ? { isActive: filter.isActive } : {}),
-    ...(filter.onlyPublic ? { ownerUserId: null } : {}),
+    ...(filter.onlyPublic
+      ? {
+          ownerUserId: null,
+          usedCount: { lt: prisma.voucher.fields.totalUsageLimit },
+        }
+      : {}),
     ...(filter.activeAt
       ? {
           startDate: { lte: filter.activeAt },
@@ -90,6 +95,7 @@ export async function findPersonalVouchers(userId: number, now: Date) {
       ownerUserId: userId,
       isActive: true,
       endDate: { gte: now },
+      usedCount: { lt: prisma.voucher.fields.totalUsageLimit },
     },
     include: voucherDetailInclude,
     orderBy: [{ endDate: 'asc' }, { id: 'desc' }],
