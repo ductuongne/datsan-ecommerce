@@ -11,7 +11,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '@/common/errors'
-import { extractClientIp } from '@/common/helpers'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 
 type OwnedResource = 'Venue' | 'Shop' | 'Product' | 'Order'
 
@@ -65,20 +65,15 @@ export const requireOwnership = (resource: OwnedResource, paramName: string) => 
 
     if (ownerId !== req.user.userId) {
       // Ghi nhận nỗ lực vượt quyền vào bảng SecurityAuditLog
-      await prisma.securityAuditLog
-        .create({
-          data: {
-            userId: req.user.userId,
-            actionType: SecurityActionType.ABAC_DENIED,
-            ipAddress: extractClientIp(req.headers['x-forwarded-for'], req.ip),
-            userAgent: String(req.headers['user-agent'] || 'unknown'),
-            targetEntity: resource,
-            targetId: resourceId,
-            details: `User #${req.user.userId} attempted unauthorized ${req.method} on ${resource} #${resourceId} owned by User #${ownerId}`,
-            severity: SeverityLevel.WARNING,
-          },
-        })
-        .catch(() => {})
+      await recordSecurityAuditLog({
+        req,
+        userId: req.user.userId,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: resource,
+        targetId: resourceId,
+        details: `User #${req.user.userId} attempted unauthorized ${req.method} on ${resource} #${resourceId} owned by User #${ownerId}`,
+        severity: SeverityLevel.WARNING,
+      })
 
       throw new ForbiddenError(`Bạn không sở hữu ${resource} này nên không thể thao tác`)
     }
