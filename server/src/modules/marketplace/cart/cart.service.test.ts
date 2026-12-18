@@ -5,6 +5,7 @@ import {
   ProductBusinessType,
   ProductStatus,
   ShopStatus,
+  VenueStatus,
 } from '@/generated/prisma/client'
 import { BadRequestError, NotFoundError } from '@/common/errors'
 
@@ -94,6 +95,7 @@ function makeVenueProduct(
       name: 'Sân Phú Mỹ',
       slug: 'san-phu-my',
       district: 'Quận 7',
+      status: VenueStatus.ACTIVE,
     },
     ...overrides,
   }

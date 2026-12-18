@@ -269,7 +269,11 @@ export async function createShop(input: CreateShopBodyInput, actor: ShopActor) {
   })
 }
 
-export async function updateShop(id: number, input: UpdateShopBodyInput) {
+export async function updateShop(
+  id: number,
+  input: UpdateShopBodyInput,
+  actor?: ShopActor,
+) {
   const existing = await shopRepo.findShopById(id)
   if (!existing) {
     throw new NotFoundError('Cửa hàng không tồn tại')
@@ -308,10 +312,16 @@ export async function updateShop(id: number, input: UpdateShopBodyInput) {
     throw new BadRequestError('Giờ đóng cửa phải sau giờ mở cửa')
   }
 
+  const requiresReapproval =
+    actor?.role === UserRole.PARTNER &&
+    !existing.allowDelivery &&
+    input.allowDelivery === true
+
   return shopRepo.updateShop(id, {
     ...(input.name !== undefined ? { name: input.name } : {}),
     ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
     ...(input.allowDelivery !== undefined ? { allowDelivery: input.allowDelivery } : {}),
+    ...(requiresReapproval ? { status: ShopStatus.PENDING } : {}),
     ...(input.phoneNumber !== undefined ? { phoneNumber: input.phoneNumber } : {}),
     ...(province !== undefined ? { province } : {}),
     ...(district !== undefined ? { district } : {}),
@@ -407,7 +417,7 @@ export async function ensurePartnerShopInTx(
       closeTime: params.closeTime,
       logoUrl: params.logoUrl || DEFAULT_SHOP_LOGO_URL,
       seoMetadata: {},
-      status: ShopStatus.ACTIVE,
+      status: ShopStatus.PENDING,
     },
     tx,
   )

@@ -3,8 +3,12 @@ import {
   OrderChannel,
   OrderItemType,
   OrderStatus,
+  PaymentProvider,
   PaymentStatus,
   Prisma,
+  SecurityActionType,
+  SeverityLevel,
+  TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 
@@ -243,12 +247,14 @@ export async function claimOrderStatusTransition(
   cancelReason: string | null | undefined,
   tx: Prisma.TransactionClient,
   requireUnpaid = false,
+  requirePaid = false,
 ): Promise<number> {
   const result = await tx.order.updateMany({
     where: {
       id,
       status: { in: expectedStatuses },
       ...(requireUnpaid ? { paymentStatus: { not: PaymentStatus.PAID } } : {}),
+      ...(requirePaid ? { paymentStatus: PaymentStatus.PAID } : {}),
     },
     data: {
       status: nextStatus,
@@ -256,4 +262,107 @@ export async function claimOrderStatusTransition(
     },
   })
   return result.count
+}
+
+export async function findExpiredUnpaidOrders(
+  cutoffDate: Date,
+  limit: number,
+  db: DbClient = prisma,
+) {
+  return db.order.findMany({
+    where: {
+      status: OrderStatus.PENDING,
+      paymentStatus: PaymentStatus.PENDING,
+      createdAt: { lt: cutoffDate },
+    },
+    orderBy: { createdAt: 'asc' },
+    take: limit,
+    select: {
+      id: true,
+      orderCode: true,
+      userId: true,
+      shopId: true,
+    },
+  })
+}
+
+export async function claimExpiredUnpaidOrder(
+  id: number,
+  cutoffDate: Date,
+  cancelReason: string,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  const result = await tx.order.updateMany({
+    where: {
+      id,
+      status: OrderStatus.PENDING,
+      paymentStatus: PaymentStatus.PENDING,
+      createdAt: { lt: cutoffDate },
+    },
+    data: {
+      status: OrderStatus.CANCELLED,
+      cancelReason,
+    },
+  })
+  return result.count
+}
+
+export async function refundOrderToWalletInTx(
+  params: {
+    orderId: number
+    userId: number
+    refundAmount: bigint
+    reason: string
+  },
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  const marked = await tx.order.updateMany({
+    where: {
+      id: params.orderId,
+      paymentStatus: PaymentStatus.PAID,
+    },
+    data: {
+      paymentStatus: PaymentStatus.REFUNDED,
+    },
+  })
+  if (marked.count !== 1) {
+    return false
+  }
+  if (params.refundAmount <= 0n) {
+    return true
+  }
+
+  await tx.user.update({
+    where: { id: params.userId },
+    data: { walletBalance: { increment: params.refundAmount } },
+  })
+  await tx.paymentTransaction.create({
+    data: {
+      userId: params.userId,
+      orderId: params.orderId,
+      transactionType: TransactionType.WALLET_REFUND,
+      provider: PaymentProvider.INTERNAL_WALLET,
+      providerTransId: `REFUND-ORD-${params.orderId}`,
+      amount: params.refundAmount,
+      checksumSignature: 'system-internal-refund',
+      rawWebhookPayload: JSON.stringify({
+        reason: params.reason,
+        orderId: params.orderId,
+      }),
+      status: PaymentStatus.PAID,
+    },
+  })
+  await tx.securityAuditLog.create({
+    data: {
+      userId: params.userId,
+      actionType: SecurityActionType.WALLET_REFUND,
+      ipAddress: '127.0.0.1',
+      userAgent: 'system-order-refund',
+      targetEntity: 'Order',
+      targetId: params.orderId,
+      details: `Refunded ${params.refundAmount.toString()}đ to User #${params.userId} wallet (${params.reason})`,
+      severity: SeverityLevel.INFO,
+    },
+  })
+  return true
 }
