@@ -9,12 +9,13 @@ import {
   FileText,
   FolderTree,
   Gift,
-  Home,
   LayoutDashboard,
   MapPin,
   Menu,
   MessageSquare,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   QrCode,
   ShieldAlert,
   ShoppingBag,
@@ -116,6 +117,7 @@ function getGroupsByRole(role: SidebarRole): readonly SidebarGroup[] {
 export function RoleSidebar({ role }: { role: SidebarRole }) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   const groups = getGroupsByRole(role)
   const rootHref = groups[0]?.items[0]?.href ?? '/'
   const isPortal = role === 'PARTNER' || role === 'ADMIN'
@@ -127,24 +129,41 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
     return pathname === href || pathname.startsWith(`${href}/`)
   }
 
-  const navContent = (
+  const renderNavContent = (isCollapsed: boolean, showHeader: boolean) => (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between px-3 pt-1">
-        <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1 text-micro text-secondary hover:text-primary"
+      {showHeader ? (
+        <div
+          className={cn(
+            'flex items-center pt-1',
+            isCollapsed ? 'justify-center' : 'justify-between px-3',
+          )}
         >
-          <Home className="h-4 w-4" strokeWidth={1.75} />
-          <span>Trang chủ</span>
-        </Link>
-      </div>
+          {!isCollapsed ? (
+            <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
+          ) : null}
+          <button
+            type="button"
+            aria-label={isCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            title={isCollapsed ? 'Mở rộng' : 'Thu gọn'}
+            onClick={() => setCollapsed((prev) => !prev)}
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+            )}
+          </button>
+        </div>
+      ) : null}
 
       {groups.map((group) => (
         <div key={group.title} className="flex flex-col gap-1">
-          <p className="px-3 pb-1 text-micro font-bold uppercase tracking-wider text-secondary">
-            {group.title}
-          </p>
+          {!isCollapsed ? (
+            <p className="px-3 pb-1 text-micro font-bold uppercase tracking-wider text-secondary">
+              {group.title}
+            </p>
+          ) : null}
           <nav aria-label={group.title} className="flex flex-col gap-1">
             {group.items.map((item) => {
               const active = isActive(item.href)
@@ -152,9 +171,12 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  title={isCollapsed ? item.label : undefined}
+                  aria-label={isCollapsed ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
                   className={cn(
-                    'relative flex h-11 items-center gap-3 rounded-md px-3 text-label font-bold',
+                    'relative flex h-11 items-center rounded-md text-label font-bold',
+                    isCollapsed ? 'justify-center px-0' : 'gap-3 px-3',
                     active
                       ? 'bg-booking-soft text-booking'
                       : 'text-primary hover:bg-surface-subtle',
@@ -164,7 +186,7 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
                     <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-booking" />
                   ) : null}
                   <span className="shrink-0">{item.icon}</span>
-                  <span>{item.label}</span>
+                  {!isCollapsed ? <span>{item.label}</span> : null}
                 </Link>
               )
             })}
@@ -191,13 +213,14 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
 
       <aside
         className={cn(
-          'hidden w-64 shrink-0 bg-surface p-4 lg:block',
+          'hidden shrink-0 bg-surface lg:block',
+          collapsed ? 'w-[4.5rem] px-3 py-4' : 'w-64 p-4',
           isPortal
             ? 'lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:rounded-none'
             : 'rounded-lg',
         )}
       >
-        {navContent}
+        {renderNavContent(collapsed, true)}
       </aside>
 
       {mobileOpen ? (
@@ -220,7 +243,7 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
                 <X className="h-5 w-5" strokeWidth={1.75} />
               </button>
             </div>
-            {navContent}
+            {renderNavContent(false, false)}
           </aside>
         </div>
       ) : null}

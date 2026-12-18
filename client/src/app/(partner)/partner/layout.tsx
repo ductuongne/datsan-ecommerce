@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Home } from 'lucide-react'
 import { RoleSidebar } from '@/components/layout/role-sidebar'
 
 export default function PartnerLayout({ children }: { children: React.ReactNode }) {
@@ -16,9 +17,10 @@ export default function PartnerLayout({ children }: { children: React.ReactNode 
             </div>
             <Link
               href="/"
-              className="text-label font-bold text-secondary hover:text-primary"
+              className="inline-flex items-center gap-1 text-micro text-secondary hover:text-primary"
             >
-              Về trang chủ
+              <Home className="h-4 w-4" strokeWidth={1.75} />
+              <span>Trang chủ</span>
             </Link>
           </header>
           <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">{children}</main>
