@@ -1,39 +1,142 @@
+import Image from 'next/image'
 import Link from 'next/link'
+import { ArrowRight, ShieldCheck, Users } from 'lucide-react'
+import { Badge, getButtonClassName } from '@/components/ui'
+import {
+  HomeLiveSections,
+  HomeQuickSearchBar,
+} from '@/features/booking-o2o/components/home-live-sections'
+import { formatVnd } from '@/lib/format'
+
+const SPORT_QUICK_LINKS = [
+  { value: 'FOOTBALL', label: 'Bóng đá', note: 'Sân 5, 7, 11 người' },
+  { value: 'BADMINTON', label: 'Cầu lông', note: 'Thảm PVC tiêu chuẩn' },
+  { value: 'PICKLEBALL', label: 'Pickleball', note: 'Trong nhà & ngoài trời' },
+  { value: 'TENNIS', label: 'Tennis', note: 'Sân cứng & mái che' },
+  { value: 'BASKETBALL', label: 'Bóng rổ', note: 'Sàn gỗ & acrylic' },
+  { value: 'VOLLEYBALL', label: 'Bóng chuyền', note: 'Trong nhà & bãi cát' },
+] as const
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8">
-      <section className="rounded-lg bg-surface p-6">
-        <h1 className="text-h2 font-bold text-primary md:text-h1">
-          Đặt sân thể thao và mua sắm dụng cụ toàn quốc
-        </h1>
-        <p className="mt-2 max-w-3xl text-body text-secondary">
-          Tìm cụm sân theo bán kính gần bạn, ghép kèo chia tiền qua VietQR và đặt sẵn vợt, bóng,
-          nước uống đi kèm ca chơi.
-        </p>
-        <div className="mt-6 flex flex-wrap gap-4">
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-6 lg:py-8">
+      <section className="overflow-hidden rounded-lg bg-primary text-on-brand">
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          <div className="flex flex-col justify-between gap-6 p-6 lg:col-span-7 lg:p-8">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-booking px-2.5 py-1 text-label font-bold text-on-brand">
+                  Đặt sân O2O toàn quốc
+                </span>
+                <span className="rounded-md bg-shop px-2.5 py-1 text-label font-bold text-on-brand">
+                  Sàn dụng cụ & Thuê đồ
+                </span>
+              </div>
+
+              <h1 className="text-h2 font-bold leading-tight tracking-tight text-on-brand md:text-h1">
+                Đặt sân thể thao theo bản đồ GPS và thuê dụng cụ ngay trong 1 chạm
+              </h1>
+
+              <p className="max-w-2xl text-body text-surface-muted">
+                Tìm cụm sân gần bạn trong 63 tỉnh, thành, ghép kèo chia tiền tự động qua VietQR
+                và chuẩn bị sẵn vợt, bóng, nước uống cho ca chơi.
+              </p>
+            </div>
+
+            <HomeQuickSearchBar />
+
+            <div className="grid grid-cols-3 gap-4 pt-2">
+              <div>
+                <p className="font-mono text-h2 font-bold tabular-nums text-on-brand">63</p>
+                <p className="text-micro text-surface-muted">Tỉnh, thành phủ sóng</p>
+              </div>
+              <div>
+                <p className="font-mono text-h2 font-bold tabular-nums text-on-brand">6 môn</p>
+                <p className="text-micro text-surface-muted">Đặt sân & ghép kèo</p>
+              </div>
+              <div>
+                <p className="font-mono text-h2 font-bold tabular-nums text-on-brand">24/7</p>
+                <p className="text-micro text-surface-muted">Thanh toán VietQR</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="relative min-h-[280px] lg:col-span-5 lg:min-h-full">
+            <Image
+              src="/images/hero-sports.png"
+              alt="Cụm sân thể thao hiện đại trên DatSanVN"
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 42vw"
+              className="object-cover"
+            />
+            <div className="absolute right-4 bottom-4 left-4 rounded-lg bg-surface p-4 text-primary shadow-lg">
+              <div className="flex items-center justify-between gap-2">
+                <Badge variant="success">Đặt lịch trực tuyến</Badge>
+                <span className="font-mono text-label font-bold tabular-nums text-booking">
+                  Từ {formatVnd('90000')}/h
+                </span>
+              </div>
+              <p className="mt-2 text-body-bold font-bold text-primary">
+                Giữ chỗ nhanh trong 10 phút
+              </p>
+              <p className="text-micro text-secondary">
+                Nhận vé QR check-in ngay sau khi thanh toán thành công
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-h2 font-bold text-primary">Khám phá theo bộ môn</h2>
           <Link
             href="/san"
-            className="inline-flex h-11 items-center justify-center rounded-md bg-booking px-4 text-body-bold font-bold text-on-brand hover:bg-booking-hover"
+            className="inline-flex items-center gap-1 text-label font-bold text-booking hover:underline"
           >
-            Tìm sân ngay
-          </Link>
-          <Link
-            href="/shop"
-            className="inline-flex h-11 items-center justify-center rounded-md bg-shop px-4 text-body-bold font-bold text-on-brand hover:bg-shop-hover"
-          >
-            Khám phá cửa hàng
-          </Link>
-          <Link
-            href="/keo"
-            className="inline-flex h-11 items-center justify-center rounded-md bg-surface-muted px-4 text-body-bold font-bold text-primary hover:bg-surface-muted-hover"
-          >
-            Xem kèo đang mở
+            <span>Mở bản đồ sân</span>
+            <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
           </Link>
         </div>
-        <p className="mt-2 text-micro text-secondary">
-          Hỗ trợ 6 bộ môn tại 63 tỉnh, thành phố trên toàn quốc.
-        </p>
+
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {SPORT_QUICK_LINKS.map((sport) => (
+            <Link
+              key={sport.value}
+              href={`/san?sportType=${sport.value}`}
+              className="flex flex-col justify-between gap-2 rounded-lg bg-surface p-4 hover:bg-surface-subtle"
+            >
+              <p className="text-body-bold font-bold text-primary">{sport.label}</p>
+              <p className="text-micro text-secondary">{sport.note}</p>
+              <p className="text-label font-bold text-booking">Tìm sân</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <HomeLiveSections />
+
+      <section className="grid grid-cols-1 items-center gap-6 rounded-lg bg-surface p-6 md:grid-cols-12 lg:p-8">
+        <div className="flex flex-col gap-2 md:col-span-8">
+          <div className="flex items-center gap-2 text-booking">
+            <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
+            <span className="text-label font-bold">Dành cho Chủ sân & Cửa hàng thể thao</span>
+          </div>
+          <h2 className="text-h2 font-bold text-primary">
+            Quản lý lịch sân chống trùng ca, check-in QR và bán đồ phụ trợ ngay trên DatSanVN
+          </h2>
+          <p className="text-body text-secondary">
+            Đồng bộ lịch đặt sân theo thời gian thực, nhận thanh toán VietQR tự động và theo dõi
+            doanh thu minh bạch.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 md:col-span-4 md:justify-end">
+          <Link href="/partner/dashboard" className={getButtonClassName({ variant: 'booking' })}>
+            <Users className="h-4 w-4" strokeWidth={1.75} />
+            <span>Mở cổng Đối tác</span>
+          </Link>
+        </div>
       </section>
     </main>
   )
