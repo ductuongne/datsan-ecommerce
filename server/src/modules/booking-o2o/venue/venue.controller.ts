@@ -10,6 +10,9 @@ import type {
   CreateVenueBodyInput,
   ListMyVenuesQueryInput,
   ListVenuesQueryInput,
+  MapMetaQueryInput,
+  MapPinsQueryInput,
+  MapVenueDetailQueryInput,
   UpdateVenueBodyInput,
 } from './venue.schema'
 
@@ -76,6 +79,28 @@ export async function updateStatus(req: Request, res: Response) {
     req.body as AdminVenueStatusBodyInput,
     req.user.userId,
     req,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function getMapMeta(req: Request, res: Response) {
+  const data = await venueService.getMapMeta(
+    req.query as unknown as MapMetaQueryInput,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function listMapPins(req: Request, res: Response) {
+  const data = await venueService.listMapVenuePins(
+    req.query as unknown as MapPinsQueryInput,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function getMapDetail(req: Request, res: Response) {
+  const data = await venueService.getMapVenueDetail(
+    Number(req.params.id),
+    req.query as unknown as MapVenueDetailQueryInput,
   )
   return sendSuccess(res, data)
 }

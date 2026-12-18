@@ -4,6 +4,7 @@ import { BOOKING_CONSTANTS, PAGINATION_DEFAULT } from '@/common/constants'
 import {
   isValidVietnamProvince,
   normalizeLocationName,
+  resolveVietnamProvince,
 } from '@/common/constants/districts'
 
 const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
@@ -245,3 +246,156 @@ export type ListMyVenuesQueryInput = z.infer<typeof listMyVenuesQuerySchema>
 export type CreateVenueBodyInput = z.infer<typeof createVenueBodySchema>
 export type UpdateVenueBodyInput = z.infer<typeof updateVenueBodySchema>
 export type AdminVenueStatusBodyInput = z.infer<typeof adminVenueStatusBodySchema>
+
+const MAP_MAX_RADIUS_METERS = 100_000 // Tối đa 100km khi lọc bán kính trên bản đồ
+
+export const mapMetaQuerySchema = z
+  .object({
+    province: z.string().trim().max(100).optional(),
+    sportType: z.enum(SportType).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.province !== undefined &&
+      resolveVietnamProvince(data.province) === null
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['province'],
+        message: `Tỉnh/Thành phố "${data.province}" không hợp lệ`,
+      })
+    }
+  })
+
+const amenitiesQuerySchema = z
+  .union([z.string(), z.array(z.string())])
+  .transform((val) => {
+    const rawList = Array.isArray(val) ? val : val.split(',')
+    return Array.from(
+      new Set(rawList.map((item) => item.trim()).filter(Boolean)),
+    ).slice(0, 10)
+  })
+  .optional()
+
+export const mapPinsQuerySchema = z
+  .object({
+    swLat: z.coerce.number().min(-90).max(90).optional(),
+    swLng: z.coerce.number().min(-180).max(180).optional(),
+    neLat: z.coerce.number().min(-90).max(90).optional(),
+    neLng: z.coerce.number().min(-180).max(180).optional(),
+    lat: z.coerce
+      .number()
+      .min(-90, 'Vĩ độ không hợp lệ')
+      .max(90, 'Vĩ độ không hợp lệ')
+      .optional(),
+    lng: z.coerce
+      .number()
+      .min(-180, 'Kinh độ không hợp lệ')
+      .max(180, 'Kinh độ không hợp lệ')
+      .optional(),
+    radiusMeters: z.coerce
+      .number()
+      .positive('Bán kính phải lớn hơn 0')
+      .max(MAP_MAX_RADIUS_METERS, 'Bán kính tối đa 100km')
+      .optional(),
+    province: z.string().trim().max(100).optional(),
+    district: z.string().trim().max(100).optional(),
+    sportType: z.enum(SportType).optional(),
+    surfaceType: z.string().trim().max(100).optional(),
+    amenities: amenitiesQuerySchema,
+    search: z.string().trim().max(200).optional(),
+    isOpenNow: booleanQuerySchema,
+    hasProducts: booleanQuerySchema,
+    sortBy: z
+      .enum(['most_courts', 'distance', 'rating', 'price_asc'])
+      .optional(),
+    page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
+    limit: z.coerce.number().int().positive().max(500).default(200),
+  })
+  .superRefine((data, ctx) => {
+    const bboxFlags = [
+      data.swLat !== undefined,
+      data.swLng !== undefined,
+      data.neLat !== undefined,
+      data.neLng !== undefined,
+    ]
+    if (bboxFlags.some(Boolean) && !bboxFlags.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['swLat'],
+        message: 'Cần truyền đủ 4 tọa độ vùng bản đồ: swLat, swLng, neLat, neLng',
+      })
+    }
+    if (
+      data.swLat !== undefined &&
+      data.neLat !== undefined &&
+      data.swLat > data.neLat
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['neLat'],
+        message: 'neLat phải lớn hơn hoặc bằng swLat',
+      })
+    }
+    if (
+      data.swLng !== undefined &&
+      data.neLng !== undefined &&
+      data.swLng > data.neLng
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['neLng'],
+        message: 'neLng phải lớn hơn hoặc bằng swLng',
+      })
+    }
+    if ((data.lat !== undefined) !== (data.lng !== undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lat'],
+        message: 'Cần cung cấp đồng thời cả lat và lng của tọa độ GPS',
+      })
+    }
+    if (data.radiusMeters !== undefined && data.lat === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['radiusMeters'],
+        message: 'Cần truyền tọa độ GPS (lat, lng) khi lọc theo radiusMeters',
+      })
+    }
+    if (data.sortBy === 'distance' && data.lat === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sortBy'],
+        message: 'Cần cung cấp tọa độ GPS (lat, lng) để sắp xếp theo khoảng cách',
+      })
+    }
+    if (
+      data.province !== undefined &&
+      resolveVietnamProvince(data.province) === null
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['province'],
+        message: `Tỉnh/Thành phố "${data.province}" không hợp lệ`,
+      })
+    }
+  })
+
+export const mapVenueDetailQuerySchema = z
+  .object({
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if ((data.lat !== undefined) !== (data.lng !== undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lat'],
+        message: 'Cần cung cấp đồng thời cả lat và lng của tọa độ GPS',
+      })
+    }
+  })
+
+export type MapMetaQueryInput = z.infer<typeof mapMetaQuerySchema>
+export type MapPinsQueryInput = z.infer<typeof mapPinsQuerySchema>
+export type MapVenueDetailQueryInput = z.infer<typeof mapVenueDetailQuerySchema>

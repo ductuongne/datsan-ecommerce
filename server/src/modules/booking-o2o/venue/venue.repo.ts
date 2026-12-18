@@ -1,6 +1,8 @@
 import {
   CourtStatus,
   Prisma,
+  ProductStatus,
+  ShopStatus,
   SportType,
   VenueStatus,
 } from '@/generated/prisma/client'
@@ -261,5 +263,252 @@ export async function updateVenueStatus(
     where: { id },
     data: { status },
     include: venueDetailInclude,
+  })
+}
+
+const activeVenueProductWhere: Prisma.VenueProductWhereInput = {
+  isAvailable: true,
+  product: {
+    status: ProductStatus.ACTIVE,
+    shop: { status: ShopStatus.ACTIVE },
+  },
+}
+
+export interface MapPinCandidatesFilter {
+  minLat?: number
+  maxLat?: number
+  minLng?: number
+  maxLng?: number
+  province?: string
+  district?: string
+  sportType?: SportType
+  surfaceType?: string
+  search?: string
+  hasProducts?: boolean
+}
+
+export async function findMapMetaCounts(params: {
+  province?: string
+  sportType?: SportType
+}) {
+  const provinceFilter: Prisma.VenueWhereInput = params.province
+    ? { province: { equals: params.province, mode: 'insensitive' } }
+    : {}
+  const sportFilter: Prisma.VenueWhereInput = params.sportType
+    ? {
+        courts: {
+          some: {
+            status: CourtStatus.AVAILABLE,
+            sportType: params.sportType,
+          },
+        },
+      }
+    : {}
+
+  const sportTypes = Object.values(SportType)
+
+  const [
+    totalActiveVenues,
+    totalNationwide,
+    totalInSelectedProvince,
+    provinceGroups,
+    sportCounts,
+  ] = await Promise.all([
+    prisma.venue.count({
+      where: { status: VenueStatus.ACTIVE, ...provinceFilter, ...sportFilter },
+    }),
+    prisma.venue.count({
+      where: { status: VenueStatus.ACTIVE, ...sportFilter },
+    }),
+    prisma.venue.count({
+      where: { status: VenueStatus.ACTIVE, ...provinceFilter },
+    }),
+    prisma.venue.groupBy({
+      by: ['province'],
+      where: { status: VenueStatus.ACTIVE, ...sportFilter },
+      _count: { _all: true },
+    }),
+    Promise.all(
+      sportTypes.map(async (sportType) => ({
+        sportType,
+        count: await prisma.venue.count({
+          where: {
+            status: VenueStatus.ACTIVE,
+            ...provinceFilter,
+            courts: {
+              some: { status: CourtStatus.AVAILABLE, sportType },
+            },
+          },
+        }),
+      })),
+    ),
+  ])
+
+  return {
+    totalActiveVenues,
+    totalNationwide,
+    totalInSelectedProvince,
+    provinceRows: provinceGroups.map((row) => ({
+      province: row.province,
+      count: row._count._all,
+    })),
+    sportRows: sportCounts,
+  }
+}
+
+export async function findMapVenuePinCandidates(
+  filter: MapPinCandidatesFilter,
+) {
+  const where: Prisma.VenueWhereInput = {
+    status: VenueStatus.ACTIVE,
+    ...(filter.minLat !== undefined && filter.maxLat !== undefined
+      ? { latitude: { gte: filter.minLat, lte: filter.maxLat } }
+      : {}),
+    ...(filter.minLng !== undefined && filter.maxLng !== undefined
+      ? { longitude: { gte: filter.minLng, lte: filter.maxLng } }
+      : {}),
+    ...(filter.province
+      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      : {}),
+    ...(filter.district
+      ? { district: { equals: filter.district, mode: 'insensitive' } }
+      : {}),
+    courts: {
+      some: {
+        status: CourtStatus.AVAILABLE,
+        ...(filter.sportType ? { sportType: filter.sportType } : {}),
+        ...(filter.surfaceType
+          ? {
+              OR: [
+                {
+                  surfaceType: {
+                    contains: filter.surfaceType,
+                    mode: 'insensitive',
+                  },
+                },
+                {
+                  name: {
+                    contains: filter.surfaceType,
+                    mode: 'insensitive',
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+    },
+    ...(filter.hasProducts
+      ? { venueProducts: { some: activeVenueProductWhere } }
+      : {}),
+    ...(filter.search
+      ? {
+          OR: [
+            { name: { contains: filter.search, mode: 'insensitive' } },
+            { district: { contains: filter.search, mode: 'insensitive' } },
+            { province: { contains: filter.search, mode: 'insensitive' } },
+            { fullAddress: { contains: filter.search, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
+  }
+
+  return prisma.venue.findMany({
+    where,
+    take: 1000,
+    select: {
+      id: true,
+      latitude: true,
+      longitude: true,
+      openTime: true,
+      closeTime: true,
+      amenities: true,
+      averageRating: true,
+      reviewCount: true,
+      courts: {
+        where: { status: CourtStatus.AVAILABLE },
+        select: {
+          name: true,
+          surfaceType: true,
+          sportType: true,
+          basePricePerHour: true,
+        },
+      },
+    },
+  })
+}
+
+export async function findMapVenuesByIds(ids: number[]) {
+  if (ids.length === 0) {
+    return []
+  }
+  return prisma.venue.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      phoneNumber: true,
+      province: true,
+      district: true,
+      fullAddress: true,
+      latitude: true,
+      longitude: true,
+      openTime: true,
+      closeTime: true,
+      imageUrls: true,
+      averageRating: true,
+      reviewCount: true,
+      _count: {
+        select: {
+          venueProducts: { where: activeVenueProductWhere },
+        },
+      },
+    },
+  })
+}
+
+export async function findMapVenueDetailById(venueId: number) {
+  return prisma.venue.findFirst({
+    where: {
+      id: venueId,
+      status: VenueStatus.ACTIVE,
+    },
+    include: {
+      owner: {
+        select: { id: true, fullName: true, avatarUrl: true },
+      },
+      courts: {
+        where: { status: CourtStatus.AVAILABLE },
+        orderBy: [{ sportType: 'asc' }, { id: 'asc' }],
+      },
+      venueProducts: {
+        where: activeVenueProductWhere,
+        orderBy: { id: 'desc' },
+        include: {
+          product: {
+            select: {
+              id: true,
+              shopId: true,
+              brandName: true,
+              sportType: true,
+              name: true,
+              slug: true,
+              specs: true,
+              businessType: true,
+              salePrice: true,
+              thumbnailUrl: true,
+              averageRating: true,
+              reviewCount: true,
+              category: {
+                select: { id: true, name: true, slug: true, iconUrl: true },
+              },
+              shop: {
+                select: { id: true, name: true, slug: true },
+              },
+            },
+          },
+        },
+      },
+    },
   })
 }

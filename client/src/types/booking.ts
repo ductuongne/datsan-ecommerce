@@ -138,6 +138,8 @@ export interface ListVenuesQuery {
   province?: string
   district?: string
   sportType?: SportType
+  surfaceType?: string
+  amenities?: string | string[]
   search?: string
   lat?: number
   lng?: number
@@ -252,4 +254,159 @@ export interface ListVenueBookingsQuery {
   date?: string
   status?: BookingStatus
   courtId?: number
+}
+
+export type MapPinSortBy = 'most_courts' | 'distance' | 'rating' | 'price_asc'
+
+export interface MapMetaQuery {
+  province?: string
+  sportType?: SportType
+}
+
+export interface MapProvinceMetaItem {
+  slug: string
+  name: string
+  lat: number
+  lng: number
+  venueCount: number
+}
+
+export interface MapSportMetaItem {
+  sportType: SportType
+  venueCount: number
+}
+
+export interface MapMetaResponseData {
+  defaultCenter: {
+    lat: number
+    lng: number
+    zoom: number
+  }
+  totalActiveVenues: number
+  totalNationwide: number
+  totalInSelectedProvince: number
+  provinces: MapProvinceMetaItem[]
+  sports: MapSportMetaItem[]
+}
+
+export interface MapPinsQuery {
+  swLat?: number
+  swLng?: number
+  neLat?: number
+  neLng?: number
+  lat?: number
+  lng?: number
+  radiusMeters?: number
+  province?: string
+  district?: string
+  sportType?: SportType
+  surfaceType?: string
+  amenities?: string | string[]
+  search?: string
+  isOpenNow?: boolean
+  hasProducts?: boolean
+  sortBy?: MapPinSortBy
+  page?: number
+  limit?: number
+}
+
+export interface MapVenuePinItem {
+  id: number
+  name: string
+  slug: string
+  phoneNumber: string
+  province: string
+  district: string
+  fullAddress: string
+  latitude: number
+  longitude: number
+  openTime: string
+  closeTime: string
+  isOpenNow: boolean
+  thumbnailUrl: string | null
+  averageRating: number
+  reviewCount: number
+  courtCount: number
+  totalCourtCount: number
+  sportTypes: SportType[]
+  minPricePerHour: string | null
+  venueProductCount: number
+  distanceMeters: number | null
+  distanceKm: number | null
+}
+
+export interface MapPinsResponseData {
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+  sortBy: MapPinSortBy
+  items: MapVenuePinItem[]
+}
+
+export interface MapVenueDetailQuery {
+  lat?: number
+  lng?: number
+}
+
+export interface MapVenueProductItem {
+  venueProductId: number
+  productId: number
+  shopId: number
+  shopName: string
+  shopSlug: string
+  category: {
+    id: number
+    name: string
+    slug: string
+    iconUrl: string | null
+  }
+  name: string
+  slug: string
+  brandName: string
+  sportType: SportType
+  specs: string | null
+  businessType: 'SALE_ONLY' | 'RENTAL_ONLY' | 'BOTH'
+  thumbnailUrl: string | null
+  averageRating: number
+  reviewCount: number
+  venueStockQty: number
+  rentalStockQty: number
+  baseSalePrice: string
+  venueSalePrice: string | null
+  effectiveSalePrice: string
+  rentalPricePerSlot: string | null
+  canBuyAtVenue: boolean
+  canRentAtVenue: boolean
+}
+
+export interface MapVenueDetailResponseData {
+  id: number
+  name: string
+  slug: string
+  description: string
+  phoneNumber: string
+  province: string
+  district: string
+  fullAddress: string
+  latitude: number
+  longitude: number
+  googleMapsUrl: string
+  openTime: string
+  closeTime: string
+  isOpenNow: boolean
+  amenities: string[]
+  imageUrls: string[]
+  averageRating: number
+  reviewCount: number
+  distanceMeters: number | null
+  distanceKm: number | null
+  owner: VenueOwnerBrief
+  courts: CourtItem[]
+  products: MapVenueProductItem[]
+  productSummary: {
+    total: number
+    buyableCount: number
+    rentableCount: number
+  }
 }

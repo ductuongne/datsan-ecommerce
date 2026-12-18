@@ -909,6 +909,15 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/SportType'
+        - name: surfaceType
+          in: query
+          schema:
+            type: string
+        - name: amenities
+          in: query
+          schema:
+            type: string
+            description: Comma-separated amenities filter (e.g. Parking,Wifi)
         - name: search
           in: query
           schema:
@@ -997,6 +1006,162 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/booking-o2o/venues/map/meta:
+    get:
+      tags:
+        - Venues
+      summary: Get nationwide map filter metadata (provinces and sports with active venue counts)
+      parameters:
+        - name: province
+          in: query
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+      responses:
+        '200':
+          description: Map filter metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/venues/map/pins:
+    get:
+      tags:
+        - Venues
+      summary: List venue pins for interactive map by viewport bounds, GPS radius, sport and filters
+      parameters:
+        - name: swLat
+          in: query
+          schema:
+            type: number
+        - name: swLng
+          in: query
+          schema:
+            type: number
+        - name: neLat
+          in: query
+          schema:
+            type: number
+        - name: neLng
+          in: query
+          schema:
+            type: number
+        - name: lat
+          in: query
+          schema:
+            type: number
+        - name: lng
+          in: query
+          schema:
+            type: number
+        - name: radiusMeters
+          in: query
+          schema:
+            type: number
+        - name: province
+          in: query
+          schema:
+            type: string
+        - name: district
+          in: query
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: surfaceType
+          in: query
+          schema:
+            type: string
+        - name: amenities
+          in: query
+          schema:
+            type: string
+            description: Comma-separated amenities filter (e.g. Parking,Wifi)
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: isOpenNow
+          in: query
+          schema:
+            type: boolean
+        - name: hasProducts
+          in: query
+          schema:
+            type: boolean
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [most_courts, distance, rating, price_asc]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 200
+      responses:
+        '200':
+          description: Map venue pins
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/venues/map/{id}/detail:
+    get:
+      tags:
+        - Venues
+      summary: Get map drawer detail of an active venue with courts, Google Maps link and VenueProduct items
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: lat
+          in: query
+          schema:
+            type: number
+        - name: lng
+          in: query
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Map venue detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /api/v1/booking-o2o/venues/{slug}:
     get:

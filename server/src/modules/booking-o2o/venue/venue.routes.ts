@@ -10,6 +10,9 @@ import {
   createVenueBodySchema,
   listMyVenuesQuerySchema,
   listVenuesQuerySchema,
+  mapMetaQuerySchema,
+  mapPinsQuerySchema,
+  mapVenueDetailQuerySchema,
   updateVenueBodySchema,
   venueIdParamSchema,
   venueSlugParamSchema,
@@ -33,6 +36,28 @@ venueRouter.get(
   requirePartnerOrAdmin,
   validateRequest({ query: listMyVenuesQuerySchema }),
   venueController.listMine,
+)
+
+venueRouter.get(
+  '/map/meta',
+  generalApiLimiter,
+  validateRequest({ query: mapMetaQuerySchema }),
+  venueController.getMapMeta,
+)
+venueRouter.get(
+  '/map/pins',
+  generalApiLimiter,
+  validateRequest({ query: mapPinsQuerySchema }),
+  venueController.listMapPins,
+)
+venueRouter.get(
+  '/map/:id/detail',
+  generalApiLimiter,
+  validateRequest({
+    params: venueIdParamSchema,
+    query: mapVenueDetailQuerySchema,
+  }),
+  venueController.getMapDetail,
 )
 
 venueRouter.get(
