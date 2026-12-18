@@ -5,6 +5,7 @@ import type {
   CancelBookingRequest,
   CreateBookingRequest,
   ListMyBookingsQuery,
+  ListVenueBookingsQuery,
 } from '@/types/booking'
 
 export async function createBooking(payload: CreateBookingRequest): Promise<BookingItem> {
@@ -38,6 +39,37 @@ export async function cancelBooking(
   const res = await apiFetch<BookingItem>(`/booking-o2o/bookings/${id}/cancel`, {
     method: 'PATCH',
     body: payload,
+  })
+  return res.data
+}
+
+export async function listVenueBookings(
+  venueId: number,
+  query: ListVenueBookingsQuery = {},
+): Promise<ApiSuccessResponse<BookingItem[]>> {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.date) params.set('date', query.date)
+  if (query.status) params.set('status', query.status)
+  if (query.courtId) params.set('courtId', String(query.courtId))
+  const qs = params.toString()
+  return apiFetch<BookingItem[]>(
+    `/booking-o2o/venues/${venueId}/bookings${qs ? `?${qs}` : ''}`,
+  )
+}
+
+export async function checkInBooking(qrToken: string): Promise<BookingItem> {
+  const res = await apiFetch<BookingItem>('/booking-o2o/bookings/check-in', {
+    method: 'POST',
+    body: { qrToken },
+  })
+  return res.data
+}
+
+export async function completeBooking(id: number): Promise<BookingItem> {
+  const res = await apiFetch<BookingItem>(`/booking-o2o/bookings/${id}/complete`, {
+    method: 'PATCH',
   })
   return res.data
 }

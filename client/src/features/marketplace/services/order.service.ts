@@ -5,14 +5,16 @@ import type {
   CreateOrderRequest,
   ListOrdersQuery,
   OrderDetailItem,
+  UpdateOrderStatusRequest,
 } from '@/types/shop'
 
 export async function listOrders(
-  query: ListOrdersQuery = {},
+  query: ListOrdersQuery & { scope?: 'my' | 'shop' | 'all' } = {},
 ): Promise<ApiSuccessResponse<OrderDetailItem[]>> {
   const params = new URLSearchParams()
   if (query.page) params.set('page', String(query.page))
   if (query.limit) params.set('limit', String(query.limit))
+  if (query.scope) params.set('scope', query.scope)
   if (query.shopId) params.set('shopId', String(query.shopId))
   if (query.venueId) params.set('venueId', String(query.venueId))
   if (query.status) params.set('status', query.status)
@@ -41,6 +43,17 @@ export async function cancelOrder(
 ): Promise<OrderDetailItem> {
   const res = await apiFetch<OrderDetailItem>(`/marketplace/orders/${orderId}/cancel`, {
     method: 'POST',
+    body: payload,
+  })
+  return res.data
+}
+
+export async function updateOrderStatus(
+  orderId: number,
+  payload: UpdateOrderStatusRequest,
+): Promise<OrderDetailItem> {
+  const res = await apiFetch<OrderDetailItem>(`/marketplace/orders/${orderId}/status`, {
+    method: 'PATCH',
     body: payload,
   })
   return res.data

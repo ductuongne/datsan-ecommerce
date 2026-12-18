@@ -25,9 +25,10 @@ export async function getUnreadSummary(): Promise<UnreadChatSummary> {
 export async function listChats(
   page = 1,
   limit = 20,
+  scope: 'customer' | 'venue' | 'shop' | 'all' = 'customer',
 ): Promise<ApiSuccessResponse<ChatConversationItem[]>> {
   return apiFetch<ChatConversationItem[]>(
-    `/engage-promo/chats?page=${page}&limit=${limit}`,
+    `/engage-promo/chats?page=${page}&limit=${limit}&scope=${scope}`,
   )
 }
 
@@ -66,6 +67,12 @@ export async function sendChatMessage(
 
 export async function markChatRead(chatId: number): Promise<void> {
   await apiFetch(`/engage-promo/chats/${chatId}/read`, {
+    method: 'POST',
+  })
+}
+
+export async function closeChat(chatId: number): Promise<void> {
+  await apiFetch(`/engage-promo/chats/${chatId}/close`, {
     method: 'POST',
   })
 }

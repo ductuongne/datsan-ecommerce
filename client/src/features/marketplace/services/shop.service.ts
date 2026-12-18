@@ -1,6 +1,11 @@
 import { apiFetch } from '@/lib/api'
 import type { ApiSuccessResponse } from '@/types/api'
-import type { ListShopsQuery, ShopItem } from '@/types/shop'
+import type {
+  CreateShopRequest,
+  ListShopsQuery,
+  ShopItem,
+  UpdateShopRequest,
+} from '@/types/shop'
 
 export async function listShops(
   query: ListShopsQuery = {},
@@ -21,5 +26,26 @@ export async function getShopBySlug(slug: string): Promise<ShopItem> {
   const res = await apiFetch<ShopItem>(
     `/marketplace/shops/slug/${encodeURIComponent(slug)}`,
   )
+  return res.data
+}
+
+export async function getMyShop(): Promise<ShopItem> {
+  const res = await apiFetch<ShopItem>('/marketplace/shops/me')
+  return res.data
+}
+
+export async function createShop(payload: CreateShopRequest): Promise<ShopItem> {
+  const res = await apiFetch<ShopItem>('/marketplace/shops', {
+    method: 'POST',
+    body: payload,
+  })
+  return res.data
+}
+
+export async function updateShop(shopId: number, payload: UpdateShopRequest): Promise<ShopItem> {
+  const res = await apiFetch<ShopItem>(`/marketplace/shops/${shopId}`, {
+    method: 'PUT',
+    body: payload,
+  })
   return res.data
 }

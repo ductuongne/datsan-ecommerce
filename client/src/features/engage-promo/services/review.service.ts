@@ -40,3 +40,14 @@ export async function createReview(payload: CreateReviewRequest): Promise<Review
   })
   return res.data
 }
+
+export async function replyReview(
+  reviewId: number,
+  partnerReply: string,
+): Promise<ReviewItem> {
+  const res = await apiFetch<ReviewItem>(`/engage-promo/reviews/${reviewId}/reply`, {
+    method: 'POST',
+    body: { partnerReply },
+  })
+  return res.data
+}
