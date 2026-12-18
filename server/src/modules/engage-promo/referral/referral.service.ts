@@ -144,6 +144,22 @@ export async function trackReferralClick(code: string) {
   return { code: normalizedCode, tracked: true }
 }
 
+export function notifyReferralRewardEarned(voucher: {
+  id: number
+  code: string
+  ownerUserId: number | null
+}): void {
+  if (voucher.ownerUserId === null) {
+    return
+  }
+  notifyUser(voucher.ownerUserId, {
+    type: 'REFERRAL_REWARD_EARNED',
+    title: 'Bạn nhận được voucher thưởng giới thiệu!',
+    message: `Bạn bè bạn giới thiệu vừa hoàn tất giao dịch đầu tiên. Mã thưởng: ${voucher.code}`,
+    data: { voucherId: voucher.id, voucherCode: voucher.code },
+  })
+}
+
 /**
  * Cross-module hook: Gọi khi người được giới thiệu thanh toán thành công Booking hoặc Order đầu tiên.
  * Đảm bảo idempotent (chỉ thưởng đúng 1 lần duy nhất).
@@ -196,15 +212,7 @@ export async function processReferralRewardOnFirstPayment(
   const rewardResult = tx ? await execute(tx) : await prisma.$transaction(execute)
 
   if (rewardResult && !tx) {
-    notifyUser(rewardResult.referrerUserId, {
-      type: 'REFERRAL_REWARD_EARNED',
-      title: 'Bạn nhận được voucher thưởng giới thiệu!',
-      message: `Bạn bè bạn giới thiệu vừa hoàn tất giao dịch đầu tiên. Mã thưởng: ${rewardResult.voucher.code}`,
-      data: {
-        voucherId: rewardResult.voucher.id,
-        voucherCode: rewardResult.voucher.code,
-      },
-    })
+    notifyReferralRewardEarned(rewardResult.voucher)
   }
 
   return rewardResult?.voucher ?? null
