@@ -20,7 +20,7 @@ vi.mock('@/common/logger', () => ({
 
 vi.mock('@/database/redis', () => ({
   setNxWithTtl: vi.fn(),
-  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('@/database/prisma', () => ({
@@ -50,7 +50,7 @@ vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
 }))
 
 import { prisma } from '@/database/prisma'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { findExpiredHolds } from '@/modules/booking-o2o/booking/booking.repo'
 import { expireBookingHoldInTx } from '@/modules/booking-o2o/booking/booking.service'
 import { findMatchByBookingId } from '@/modules/match-payment/team-match/team-match.repo'
@@ -78,7 +78,7 @@ describe('booking-hold-expiry.queue', () => {
 
     vi.mocked(setNxWithTtl).mockRejectedValueOnce(new Error('Redis down'))
     expect((await runBookingHoldExpiryJob()).skipped).toBe(true)
-    expect(deleteKeys).not.toHaveBeenCalled()
+    expect(releaseLockIfMatch).not.toHaveBeenCalled()
   })
 
   it('hủy giữ chỗ FULL_PAYMENT & SPLIT_MATCH (gọi releaseMatchBookingInTx), emit và cô lập lỗi', async () => {
@@ -153,7 +153,10 @@ describe('booking-hold-expiry.queue', () => {
       expect.objectContaining({ status: BookingStatus.CANCELLED }),
     )
     expect(mockTo).toHaveBeenCalledWith('user:21')
-    expect(deleteKeys).toHaveBeenCalledWith('cron:lock:booking-hold-expiry')
+    expect(releaseLockIfMatch).toHaveBeenCalledWith(
+      'cron:lock:booking-hold-expiry',
+      expect.any(String),
+    )
   })
 
   it('startBookingHoldExpiryCron đăng ký lịch * * * * *', () => {

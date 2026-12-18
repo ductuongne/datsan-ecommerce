@@ -21,14 +21,14 @@ vi.mock('@/common/logger', () => ({
 
 vi.mock('@/database/redis', () => ({
   setNxWithTtl: vi.fn(),
-  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
   scanAndFlagSuspiciousClicks: vi.fn(),
 }))
 
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { scanAndFlagSuspiciousClicks } from '@/modules/seo-analytics/analytics/analytics.service'
 import {
   runFraudClickDetectorJob,
@@ -49,7 +49,7 @@ describe('fraud-click-detector.queue', () => {
         ips: [],
       })
       expect(scanAndFlagSuspiciousClicks).not.toHaveBeenCalled()
-      expect(deleteKeys).not.toHaveBeenCalled()
+      expect(releaseLockIfMatch).not.toHaveBeenCalled()
     })
 
     it('bỏ qua an toàn nếu Redis gặp lỗi khi lấy khóa', async () => {
@@ -75,7 +75,10 @@ describe('fraud-click-detector.queue', () => {
         windowMinutes: 5,
         threshold: 100,
       })
-      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:fraud-click-detector')
+      expect(releaseLockIfMatch).toHaveBeenCalledWith(
+        'cron:lock:fraud-click-detector',
+        expect.any(String),
+      )
       expect(result).toEqual({
         skipped: false,
         flaggedIpCount: 2,
@@ -96,7 +99,10 @@ describe('fraud-click-detector.queue', () => {
         windowMinutes: 2,
         threshold: 30,
       })
-      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:fraud-click-detector')
+      expect(releaseLockIfMatch).toHaveBeenCalledWith(
+        'cron:lock:fraud-click-detector',
+        expect.any(String),
+      )
     })
 
     it('trả về flaggedEventCount=0 khi không phát hiện sự kiện nghi ngờ nào', async () => {
@@ -115,7 +121,10 @@ describe('fraud-click-detector.queue', () => {
         flaggedEventCount: 0,
         ips: [],
       })
-      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:fraud-click-detector')
+      expect(releaseLockIfMatch).toHaveBeenCalledWith(
+        'cron:lock:fraud-click-detector',
+        expect.any(String),
+      )
     })
   })
 

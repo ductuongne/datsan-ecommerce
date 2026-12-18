@@ -21,22 +21,24 @@ vi.mock('@/common/logger', () => ({
 
 vi.mock('@/database/redis', () => ({
   setNxWithTtl: vi.fn(),
-  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('@/modules/marketplace/cart/cart.service', () => ({
   findAbandonedCartsForReminder: vi.fn(),
-  markAbandonedReminderSent: vi.fn(),
+  claimAbandonedCartReminder: vi.fn(),
+  revertAbandonedCartReminder: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   sendAbandonedCartNotification: vi.fn(),
 }))
 
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import {
+  claimAbandonedCartReminder,
   findAbandonedCartsForReminder,
-  markAbandonedReminderSent,
+  revertAbandonedCartReminder,
 } from '@/modules/marketplace/cart/cart.service'
 import { sendAbandonedCartNotification } from '@/modules/engage-promo/notification/notification.service'
 import {
@@ -58,7 +60,7 @@ describe('cart-abandoned.queue', () => {
         failedCount: 0,
       })
       expect(findAbandonedCartsForReminder).not.toHaveBeenCalled()
-      expect(deleteKeys).not.toHaveBeenCalled()
+      expect(releaseLockIfMatch).not.toHaveBeenCalled()
     })
 
     it('bỏ qua an toàn nếu Redis lỗi khi lấy khóa', async () => {
@@ -89,18 +91,28 @@ describe('cart-abandoned.queue', () => {
         },
       ])
       vi.mocked(sendAbandonedCartNotification).mockResolvedValue(undefined)
-      vi.mocked(markAbandonedReminderSent).mockResolvedValue({
-        id: 1,
-        abandonedReminderSentAt: new Date(),
-      })
+      vi.mocked(claimAbandonedCartReminder).mockResolvedValue(true)
 
       const result = await runCartAbandonedJob(60)
 
       expect(findAbandonedCartsForReminder).toHaveBeenCalledWith(60)
       expect(sendAbandonedCartNotification).toHaveBeenCalledTimes(2)
-      expect(markAbandonedReminderSent).toHaveBeenNthCalledWith(1, 1)
-      expect(markAbandonedReminderSent).toHaveBeenNthCalledWith(2, 2)
-      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:cart-abandoned')
+      expect(claimAbandonedCartReminder).toHaveBeenNthCalledWith(
+        1,
+        1,
+        expect.any(Date),
+        expect.any(Date),
+      )
+      expect(claimAbandonedCartReminder).toHaveBeenNthCalledWith(
+        2,
+        2,
+        expect.any(Date),
+        expect.any(Date),
+      )
+      expect(releaseLockIfMatch).toHaveBeenCalledWith(
+        'cron:lock:cart-abandoned',
+        expect.any(String),
+      )
       expect(result).toEqual({
         skipped: false,
         scannedCount: 2,
@@ -130,16 +142,17 @@ describe('cart-abandoned.queue', () => {
       vi.mocked(sendAbandonedCartNotification)
         .mockRejectedValueOnce(new Error('Brevo 503'))
         .mockResolvedValueOnce(undefined)
-      vi.mocked(markAbandonedReminderSent).mockResolvedValue({
-        id: 2,
-        abandonedReminderSentAt: new Date(),
-      })
+      vi.mocked(claimAbandonedCartReminder).mockResolvedValue(true)
 
       const result = await runCartAbandonedJob()
 
-      expect(markAbandonedReminderSent).toHaveBeenCalledTimes(1)
-      expect(markAbandonedReminderSent).toHaveBeenCalledWith(2)
-      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:cart-abandoned')
+      expect(claimAbandonedCartReminder).toHaveBeenCalledTimes(2)
+      expect(revertAbandonedCartReminder).toHaveBeenCalledTimes(1)
+      expect(revertAbandonedCartReminder).toHaveBeenCalledWith(1, expect.any(Date))
+      expect(releaseLockIfMatch).toHaveBeenCalledWith(
+        'cron:lock:cart-abandoned',
+        expect.any(String),
+      )
       expect(result).toEqual({
         skipped: false,
         scannedCount: 2,
@@ -160,7 +173,10 @@ describe('cart-abandoned.queue', () => {
         sentCount: 0,
         failedCount: 0,
       })
-      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:cart-abandoned')
+      expect(releaseLockIfMatch).toHaveBeenCalledWith(
+        'cron:lock:cart-abandoned',
+        expect.any(String),
+      )
     })
 
     it('vẫn giải phóng khóa Redis nếu findAbandonedCartsForReminder ném lỗi', async () => {
@@ -168,7 +184,10 @@ describe('cart-abandoned.queue', () => {
       vi.mocked(findAbandonedCartsForReminder).mockRejectedValue(new Error('DB error'))
 
       await expect(runCartAbandonedJob()).rejects.toThrow('DB error')
-      expect(deleteKeys).toHaveBeenCalledWith('cron:lock:cart-abandoned')
+      expect(releaseLockIfMatch).toHaveBeenCalledWith(
+        'cron:lock:cart-abandoned',
+        expect.any(String),
+      )
     })
   })
 

@@ -107,6 +107,7 @@ export async function findActivePublicVouchers(now: Date, limit: number) {
       ownerUserId: null,
       startDate: { lte: now },
       endDate: { gte: now },
+      usedCount: { lt: prisma.voucher.fields.totalUsageLimit },
     },
     take: limit,
     orderBy: [{ endDate: 'asc' }, { discountValue: 'desc' }],

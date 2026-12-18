@@ -1,6 +1,47 @@
 import { z } from 'zod'
 import { EventType, SportType } from '@/generated/prisma/client'
 
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+const createAnalyticsDateSchema = (boundary: 'start' | 'end') =>
+  z.preprocess(
+    (val) => {
+      if (typeof val === 'string' && val.trim() === '') return undefined
+      return val
+    },
+    z
+      .union([z.date(), z.string().trim()])
+      .transform((raw, ctx): Date => {
+        if (raw instanceof Date) {
+          if (!Number.isNaN(raw.getTime())) return raw
+          ctx.addIssue({ code: 'custom', message: 'Ngày không hợp lệ' })
+          return z.NEVER
+        }
+        if (DATE_ONLY_REGEX.test(raw)) {
+          const check = new Date(`${raw}T00:00:00.000Z`)
+          if (
+            Number.isNaN(check.getTime()) ||
+            !check.toISOString().startsWith(raw)
+          ) {
+            ctx.addIssue({ code: 'custom', message: 'Ngày không hợp lệ' })
+            return z.NEVER
+          }
+          const suffix =
+            boundary === 'start' ? 'T00:00:00.000Z' : 'T23:59:59.999Z'
+          return new Date(`${raw}${suffix}`)
+        }
+        const parsed = new Date(raw)
+        if (!Number.isNaN(parsed.getTime())) return parsed
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            'Định dạng thời gian không hợp lệ (YYYY-MM-DD hoặc ISO 8601)',
+        })
+        return z.NEVER
+      })
+      .optional(),
+  )
+
 export const trackEventBodySchema = z.object({
   sessionId: z
     .string()
@@ -26,8 +67,8 @@ export const trackEventBodySchema = z.object({
 
 export const dashboardFilterQuerySchema = z
   .object({
-    from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
+    from: createAnalyticsDateSchema('start'),
+    to: createAnalyticsDateSchema('end'),
     venueId: z.coerce.number().int().positive().optional(),
     district: z.string().trim().max(100).optional(),
     sportType: z.enum(SportType).optional(),
@@ -51,8 +92,8 @@ export const revenueBreakdownQuerySchema = dashboardFilterQuerySchema.and(
 
 export const funnelQuerySchema = z
   .object({
-    from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
+    from: createAnalyticsDateSchema('start'),
+    to: createAnalyticsDateSchema('end'),
     utmSource: z.string().trim().max(100).optional(),
     deviceType: z.string().trim().max(50).optional(),
   })
@@ -68,8 +109,8 @@ export const funnelQuerySchema = z
 
 export const safetyFilterQuerySchema = z
   .object({
-    from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
+    from: createAnalyticsDateSchema('start'),
+    to: createAnalyticsDateSchema('end'),
   })
   .superRefine((data, ctx) => {
     if (data.from && data.to && data.from > data.to) {

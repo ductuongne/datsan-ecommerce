@@ -20,7 +20,7 @@ vi.mock('@/common/logger', () => ({
 
 vi.mock('@/database/redis', () => ({
   setNxWithTtl: vi.fn(),
-  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('@/database/prisma', () => ({
@@ -42,7 +42,7 @@ vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
 }))
 
 import { prisma } from '@/database/prisma'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { findExpiredShares } from '@/modules/match-payment/team-match/team-match.repo'
 import { expireSplitShareInTx } from '@/modules/match-payment/team-match/team-match.service'
 import {
@@ -93,7 +93,10 @@ describe('split-share-expiry.queue', () => {
       bookingId: 50,
       teamMatchId: 10,
     })
-    expect(deleteKeys).toHaveBeenCalledWith('cron:lock:split-share-expiry')
+    expect(releaseLockIfMatch).toHaveBeenCalledWith(
+      'cron:lock:split-share-expiry',
+      expect.any(String),
+    )
   })
 
   it('startSplitShareExpiryCron đăng ký lịch * * * * *', () => {

@@ -39,17 +39,33 @@ async function bootstrap() {
     }
     isShuttingDown = true
     console.log(`\n🛑 Nhận tín hiệu ${signal}. Đang đóng server an toàn...`)
+
+    const forceExitTimer = setTimeout(() => {
+      console.error('⚠️ Quá thời gian đóng server an toàn (10s), buộc thoát.')
+      process.exit(1)
+    }, 10_000)
+    forceExitTimer.unref()
+
     for (const task of cronTasks) {
       task.stop()
     }
-    server.close(async () => {
+
+    try {
       await closeWebSocket()
+      server.closeIdleConnections?.()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
       await prisma.$disconnect()
       await pgPool.end()
       await redisClient.quit().catch(() => redisClient.disconnect())
-      console.log('✅ Đã đóng toàn bộ kết nối HTTP, WebSocket, PostgreSQL và Redis.')
+      clearTimeout(forceExitTimer)
+      console.log(
+        '✅ Đã đóng toàn bộ kết nối HTTP, WebSocket, PostgreSQL và Redis.',
+      )
       process.exit(0)
-    })
+    } catch (err) {
+      console.error('❌ Lỗi khi đóng server:', err)
+      process.exit(1)
+    }
   }
 
   process.on('SIGINT', () => handleShutdown('SIGINT'))

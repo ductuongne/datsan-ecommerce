@@ -172,26 +172,32 @@ export async function findOrderSummary(filter: AnalyticsScopeFilter) {
   })
 }
 
-export async function findTrafficSummary(from: Date, to: Date, utmSource?: string) {
-  const where: Prisma.TrafficEventLogWhereInput = {
-    createdAt: { gte: from, lte: to },
-    ...(utmSource ? { utmSource } : {}),
-  }
+export async function findTrafficSummary(
+  from: Date,
+  to: Date,
+  utmSource?: string,
+) {
+  const utmClause = utmSource
+    ? Prisma.sql`AND "utmSource" = ${utmSource}`
+    : Prisma.empty
 
-  const [totalEvents, suspiciousClicks, sessionRows] = await Promise.all([
-    prisma.trafficEventLog.count({ where }),
-    prisma.trafficEventLog.count({ where: { ...where, isSuspiciousClick: true } }),
-    prisma.trafficEventLog.groupBy({
-      by: ['sessionId'],
-      where: { ...where, isSuspiciousClick: false },
-    }),
-  ])
-
-  return {
-    totalEvents,
-    suspiciousClicks,
-    validSessions: sessionRows.length,
-  }
+  const rows = await prisma.$queryRaw<
+    Array<{
+      totalEvents: number
+      suspiciousClicks: number
+      validSessions: number
+    }>
+  >`
+    SELECT
+      COUNT(*)::int AS "totalEvents",
+      COUNT(*) FILTER (WHERE "isSuspiciousClick" = true)::int AS "suspiciousClicks",
+      COUNT(DISTINCT CASE WHEN "isSuspiciousClick" = false THEN "sessionId" END)::int AS "validSessions"
+    FROM "TrafficEventLog"
+    WHERE "createdAt" >= ${from}
+      AND "createdAt" <= ${to}
+      ${utmClause}
+  `
+  return rows[0] ?? { totalEvents: 0, suspiciousClicks: 0, validSessions: 0 }
 }
 
 export async function findRevenueBreakdown(
@@ -252,7 +258,7 @@ export async function findRevenueBreakdown(
       GROUP BY 1
     ),
     ord AS (
-      SELECT date_trunc(${truncUnit}, o."createdAt")::date AS period,
+      SELECT date_trunc(${truncUnit}, o."createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS period,
              COALESCE(SUM(CASE WHEN o."venueId" IS NOT NULL THEN o."finalTotal" ELSE 0 END), 0)::bigint AS aux_revenue,
              COALESCE(SUM(CASE WHEN o."venueId" IS NULL THEN o."finalTotal" ELSE 0 END), 0)::bigint AS marketplace_revenue,
              COUNT(*)::int AS order_count
@@ -614,6 +620,7 @@ export async function findOperationalSafetyStats(from: Date, to: Date) {
             SecurityActionType.ABAC_DENIED,
           ],
         },
+        NOT: { details: { startsWith: '[ADMIN_' } },
       },
       _count: { _all: true },
       orderBy: { _count: { ipAddress: 'desc' } },
