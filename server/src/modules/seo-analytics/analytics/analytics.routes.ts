@@ -2,7 +2,10 @@ import { Router } from 'express'
 import { optionalAuth, requireAuth } from '@/middlewares/guards/auth.guard'
 import { requireAdmin, requirePartnerOrAdmin } from '@/middlewares/guards/role.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
-import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
+import {
+  analyticsEventLimiter,
+  generalApiLimiter,
+} from '@/middlewares/rate-limit.middleware'
 import * as analyticsController from './analytics.controller'
 import {
   dashboardFilterQuerySchema,
@@ -17,6 +20,7 @@ export const analyticsRouter = Router()
 // Public / optionalAuth: Ghi nhận sự kiện hành vi người dùng (Page View, View Venue, Add to Cart...)
 analyticsRouter.post(
   '/events',
+  analyticsEventLimiter,
   optionalAuth,
   validateRequest({ body: trackEventBodySchema }),
   analyticsController.trackEvent,

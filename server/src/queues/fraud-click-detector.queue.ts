@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import cron, { ScheduledTask } from 'node-cron'
 import { SECURITY_CONSTANTS } from '@/common/constants'
 import { createLogger } from '@/common/logger'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { scanAndFlagSuspiciousClicks } from '@/modules/seo-analytics/analytics/analytics.service'
 
 const logger = createLogger('FraudClickDetectorCron')
@@ -23,8 +24,9 @@ export async function runFraudClickDetectorJob(params?: {
   threshold?: number
 }): Promise<FraudClickDetectorJobSummary> {
   let lockAcquired: boolean
+  const lockToken = randomUUID()
   try {
-    lockAcquired = await setNxWithTtl(LOCK_KEY, String(Date.now()), LOCK_TTL_SECONDS)
+    lockAcquired = await setNxWithTtl(LOCK_KEY, lockToken, LOCK_TTL_SECONDS)
   } catch (err) {
     logger.error({ err }, 'Không thể lấy khóa Redis cho fraud-click-detector job')
     return { skipped: true, flaggedIpCount: 0, flaggedEventCount: 0, ips: [] }
@@ -64,7 +66,7 @@ export async function runFraudClickDetectorJob(params?: {
       ips: scanResult.ips,
     }
   } finally {
-    await deleteKeys(LOCK_KEY).catch((err) => {
+    await releaseLockIfMatch(LOCK_KEY, lockToken).catch((err) => {
       logger.warn({ err }, 'Không thể xóa khóa Redis của fraud-click-detector job')
     })
   }

@@ -691,3 +691,19 @@ export async function findAbandonedCartsForReminder(
 export async function markAbandonedReminderSent(cartId: number) {
   return cartRepo.markAbandonedReminderSent(cartId, new Date())
 }
+
+export async function claimAbandonedCartReminder(
+  cartId: number,
+  cutoffDate: Date,
+  sentAt: Date = new Date(),
+): Promise<boolean> {
+  const count = await cartRepo.claimAbandonedReminder(cartId, cutoffDate, sentAt)
+  return count === 1
+}
+
+export async function revertAbandonedCartReminder(
+  cartId: number,
+  claimedAt: Date,
+): Promise<void> {
+  await cartRepo.revertAbandonedReminderClaim(cartId, claimedAt)
+}

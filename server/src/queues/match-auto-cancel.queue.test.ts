@@ -20,7 +20,7 @@ vi.mock('@/common/logger', () => ({
 
 vi.mock('@/database/redis', () => ({
   setNxWithTtl: vi.fn(),
-  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('@/database/prisma', () => ({
@@ -42,7 +42,7 @@ vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
 }))
 
 import { prisma } from '@/database/prisma'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { findExpiredMatches } from '@/modules/match-payment/team-match/team-match.repo'
 import { expireMatchInTx } from '@/modules/match-payment/team-match/team-match.service'
 import {
@@ -104,7 +104,10 @@ describe('match-auto-cancel.queue', () => {
     expect(mockTo).toHaveBeenCalledWith('user:2')
     expect(mockTo).toHaveBeenCalledWith('user:3')
     expect(mockEmit).toHaveBeenCalledWith('match_expired', { matchId: 10 })
-    expect(deleteKeys).toHaveBeenCalledWith('cron:lock:match-auto-cancel')
+    expect(releaseLockIfMatch).toHaveBeenCalledWith(
+      'cron:lock:match-auto-cancel',
+      expect.any(String),
+    )
   })
 
   it('startMatchAutoCancelCron đăng ký lịch * * * * *', () => {

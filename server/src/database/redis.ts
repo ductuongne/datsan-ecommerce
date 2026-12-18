@@ -98,3 +98,18 @@ export async function existsKey(key: string): Promise<boolean> {
   const count = await redisClient.exists(key)
   return count > 0
 }
+
+const RELEASE_LOCK_SCRIPT = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`
+
+export async function releaseLockIfMatch(
+  key: string,
+  token: string,
+): Promise<boolean> {
+  const deleted = await redisClient.eval(RELEASE_LOCK_SCRIPT, 1, key, token)
+  return Number(deleted) === 1
+}

@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import cron, { ScheduledTask } from 'node-cron'
 import { CART_CONSTANTS } from '@/common/constants'
 import { createLogger } from '@/common/logger'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import {
+  claimAbandonedCartReminder,
   findAbandonedCartsForReminder,
-  markAbandonedReminderSent,
+  revertAbandonedCartReminder,
 } from '@/modules/marketplace/cart/cart.service'
 import { sendAbandonedCartNotification } from '@/modules/engage-promo/notification/notification.service'
 
@@ -25,8 +27,9 @@ export async function runCartAbandonedJob(
   thresholdMinutes: number = CART_CONSTANTS.ABANDONED_THRESHOLD_MINUTES,
 ): Promise<CartAbandonedJobSummary> {
   let lockAcquired: boolean
+  const lockToken = randomUUID()
   try {
-    lockAcquired = await setNxWithTtl(LOCK_KEY, String(Date.now()), LOCK_TTL_SECONDS)
+    lockAcquired = await setNxWithTtl(LOCK_KEY, lockToken, LOCK_TTL_SECONDS)
   } catch (err) {
     logger.error({ err }, 'Không thể lấy khóa Redis cho cart-abandoned job')
     return { skipped: true, scannedCount: 0, sentCount: 0, failedCount: 0 }
@@ -41,20 +44,30 @@ export async function runCartAbandonedJob(
   let failedCount = 0
 
   try {
+    const cutoffDate = new Date(Date.now() - thresholdMinutes * 60 * 1000)
     const abandonedCarts = await findAbandonedCartsForReminder(thresholdMinutes)
     const scannedCount = abandonedCarts.length
 
     for (const cart of abandonedCarts) {
+      const claimedAt = new Date()
       try {
+        const claimed = await claimAbandonedCartReminder(
+          cart.cartId,
+          cutoffDate,
+          claimedAt,
+        )
+        if (!claimed) {
+          continue
+        }
         await sendAbandonedCartNotification({
           userId: cart.userId,
           email: cart.email,
           fullName: cart.fullName,
           itemCount: cart.itemCount,
         })
-        await markAbandonedReminderSent(cart.cartId)
         sentCount += 1
       } catch (err) {
+        await revertAbandonedCartReminder(cart.cartId, claimedAt).catch(() => {})
         failedCount += 1
         logger.error(
           { err, cartId: cart.cartId, userId: cart.userId },
@@ -72,7 +85,7 @@ export async function runCartAbandonedJob(
 
     return { skipped: false, scannedCount, sentCount, failedCount }
   } finally {
-    await deleteKeys(LOCK_KEY).catch((err) => {
+    await releaseLockIfMatch(LOCK_KEY, lockToken).catch((err) => {
       logger.warn({ err }, 'Không thể xóa khóa Redis của cart-abandoned job')
     })
   }

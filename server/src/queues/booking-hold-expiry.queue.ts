@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import cron, { ScheduledTask } from 'node-cron'
 import { BookingStatus, PaymentMode } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { createLogger } from '@/common/logger'
 import { getIO } from '@/common/websocket'
 import { findExpiredHolds } from '@/modules/booking-o2o/booking/booking.repo'
@@ -39,8 +40,9 @@ export async function runBookingHoldExpiryJob(
   now: Date = new Date(),
 ): Promise<BookingHoldExpiryJobSummary> {
   let lockAcquired: boolean
+  const lockToken = randomUUID()
   try {
-    lockAcquired = await setNxWithTtl(LOCK_KEY, String(Date.now()), LOCK_TTL_SECONDS)
+    lockAcquired = await setNxWithTtl(LOCK_KEY, lockToken, LOCK_TTL_SECONDS)
   } catch (err) {
     logger.error({ err }, 'Không thể lấy khóa Redis cho booking-hold-expiry job')
     return { skipped: true, scannedCount: 0, expiredCount: 0, failedCount: 0 }
@@ -112,7 +114,7 @@ export async function runBookingHoldExpiryJob(
 
     return { skipped: false, scannedCount, expiredCount, failedCount }
   } finally {
-    await deleteKeys(LOCK_KEY).catch((err) => {
+    await releaseLockIfMatch(LOCK_KEY, lockToken).catch((err) => {
       logger.warn({ err }, 'Không thể xóa khóa Redis của booking-hold-expiry job')
     })
   }
