@@ -23,7 +23,22 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
   /** Forwarded Cookie header when calling from Next.js Server Components */
   cookie?: string
+  /** Skip automatic 401 token refresh retry */
+  skipAuthRefresh?: boolean
 }
+
+const PUBLIC_AUTH_PATHS = new Set([
+  '/identity/auth/login',
+  '/identity/auth/register',
+  '/identity/auth/register/verify',
+  '/identity/auth/refresh',
+  '/identity/auth/logout',
+  '/identity/auth/forgot-password',
+  '/identity/auth/verify-otp',
+  '/identity/auth/reset-password',
+])
+
+let refreshPromise: Promise<boolean> | null = null
 
 function getApiBaseUrl(): string {
   if (typeof window === 'undefined') {
@@ -36,11 +51,27 @@ function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_URL || '/api/v1').replace(/\/$/, '')
 }
 
+async function refreshAuthSession(): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${getApiBaseUrl()}/identity/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
 export async function apiFetch<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<ApiSuccessResponse<T>> {
-  const { body, cookie, headers, ...rest } = options
+  const { body, cookie, headers, skipAuthRefresh = false, ...rest } = options
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const url = `${getApiBaseUrl()}${normalizedPath}`
 
@@ -63,6 +94,18 @@ export async function apiFetch<T>(
           ? body
           : JSON.stringify(body),
   })
+
+  if (
+    response.status === 401 &&
+    !skipAuthRefresh &&
+    typeof window !== 'undefined' &&
+    !PUBLIC_AUTH_PATHS.has(normalizedPath)
+  ) {
+    const refreshed = await refreshAuthSession()
+    if (refreshed) {
+      return apiFetch<T>(path, { ...options, skipAuthRefresh: true })
+    }
+  }
 
   if (response.status === 204) {
     return { data: undefined as T }

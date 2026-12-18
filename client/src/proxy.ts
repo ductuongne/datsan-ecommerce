@@ -30,6 +30,7 @@ function decodeJwtPayload(token: string): DecodedTokenPayload | null {
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
   const token = request.cookies.get('access_token')?.value
+  const hasRefreshCookie = Boolean(request.cookies.get('refresh_token')?.value)
   const payload = token ? decodeJwtPayload(token) : null
 
   const isAuthPage = pathname === '/login' || pathname === '/register'
@@ -37,25 +38,26 @@ export function proxy(request: NextRequest) {
   const isPartnerRoute = pathname.startsWith('/partner')
   const isAdminRoute = pathname.startsWith('/admin')
 
-  // Redirect unauthenticated visitors away from protected areas
-  if ((isUserRoute || isPartnerRoute || isAdminRoute) && !payload) {
+  // Allow protected routes to proceed when refresh_token is still present so client apiFetch can auto-refresh
+  if ((isUserRoute || isPartnerRoute || isAdminRoute) && !payload && !hasRefreshCookie) {
     const loginUrl = new URL('/login', request.url)
     loginUrl.searchParams.set('next', `${pathname}${search}`)
     return NextResponse.redirect(loginUrl)
   }
 
   // UX role guard (authoritative JWT & ABAC verification still lives in server/)
-  if (isPartnerRoute && payload?.role !== 'PARTNER' && payload?.role !== 'ADMIN') {
-    return NextResponse.redirect(new URL('/', request.url))
-  }
+  if (payload) {
+    if (isPartnerRoute && payload.role !== 'PARTNER' && payload.role !== 'ADMIN') {
+      return NextResponse.redirect(new URL('/', request.url))
+    }
 
-  if (isAdminRoute && payload?.role !== 'ADMIN') {
-    return NextResponse.redirect(new URL('/', request.url))
-  }
+    if (isAdminRoute && payload.role !== 'ADMIN') {
+      return NextResponse.redirect(new URL('/', request.url))
+    }
 
-  // Redirect logged-in users away from login/register
-  if (isAuthPage && payload) {
-    return NextResponse.redirect(new URL('/', request.url))
+    if (isAuthPage) {
+      return NextResponse.redirect(new URL('/', request.url))
+    }
   }
 
   return NextResponse.next()
