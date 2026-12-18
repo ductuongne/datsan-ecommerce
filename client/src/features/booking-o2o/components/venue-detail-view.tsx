@@ -12,6 +12,9 @@ import { formatTimeShort, formatVnd } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
+import { ReviewSection } from '@/features/engage-promo/components/review-section'
+import { SupportChatButton } from '@/features/engage-promo/components/support-chat-button'
+import { VenueProductTab } from '@/features/marketplace/components/venue-product-tab'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { useVenueAvailability } from '../hooks/use-venue-availability'
@@ -241,14 +244,29 @@ export function VenueDetailView({ slug }: { slug: string }) {
           </div>
 
           {venue.amenities.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {venue.amenities.map((item) => (
-                <Badge key={item} variant="neutral">
-                  {item}
-                </Badge>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {venue.amenities.map((item) => (
+                  <Badge key={item} variant="neutral">
+                    {item}
+                  </Badge>
+                ))}
+              </div>
+              <SupportChatButton
+                chatType="VENUE_SUPPORT"
+                venueId={venue.id}
+                label="Chat với chủ sân"
+              />
             </div>
-          ) : null}
+          ) : (
+            <div>
+              <SupportChatButton
+                chatType="VENUE_SUPPORT"
+                venueId={venue.id}
+                label="Chat với chủ sân"
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -468,6 +486,10 @@ export function VenueDetailView({ slug }: { slug: string }) {
           </p>
         </aside>
       </section>
+
+      <VenueProductTab venueId={venue.id} />
+
+      <ReviewSection venueId={venue.id} />
 
       {createdBooking ? (
         <VietQrPaymentModal
