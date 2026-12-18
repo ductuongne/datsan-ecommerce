@@ -347,6 +347,54 @@ describe('booking.service - createBooking', () => {
       ),
     ).rejects.toThrow(BadRequestError)
   })
+
+  it('ép voucherDiscount <= courtPrice để khớp booking_amount_chk và giới hạn holdExpiresAt <= slotStart', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findCourtForBooking).mockResolvedValueOnce(
+      makeCourtForBooking({ basePricePerHour: 100_000n }),
+    )
+    vi.mocked(evaluateVoucherForUser).mockResolvedValueOnce({
+      voucherId: 9,
+      code: 'BIG200',
+      discountType: DiscountType.FIXED_AMOUNT,
+      discountValue: 200_000n,
+      discountAmount: 200_000n,
+      finalAmount: 0n,
+      voucher: {} as never,
+    })
+    vi.mocked(bookingRepo.createBooking).mockResolvedValueOnce(
+      makeBookingDetail({
+        voucherCode: 'BIG200',
+        voucherDiscount: 100_000n,
+        finalAmount: 0n,
+      }),
+    )
+
+    // 16:58 VN = 09:58 UTC, đặt ca 17:00 VN = 10:00 UTC -> holdExpiresAt phải bị chặn ở 10:00 UTC
+    const nearStartNow = new Date('2026-12-18T09:58:00.000Z')
+    await bookingService.createBooking(
+      20,
+      {
+        courtId: 101,
+        bookingDate: '2026-12-18',
+        startTime: '17:00',
+        endTime: '18:00',
+        voucherCode: 'BIG200',
+      },
+      fakeReq,
+      nearStartNow,
+    )
+
+    expect(bookingRepo.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({
+        courtPrice: 100_000n,
+        voucherDiscount: 100_000n,
+        finalAmount: 0n,
+        holdExpiresAt: new Date('2026-12-18T10:00:00.000Z'),
+      }),
+      fakeTx,
+    )
+  })
 })
 
 describe('booking.service - cancelBooking', () => {
@@ -508,16 +556,76 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
     expect(completed.status).toBe(BookingStatus.COMPLETED)
   })
 
-  it('getBookingDetail đính kèm qrToken khi CONFIRMED', async () => {
+  it('getBookingDetail đính kèm qrToken cho người đặt/ADMIN và ẩn ticketInfo với chủ sân', async () => {
     vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
       makeBookingDetail({ status: BookingStatus.CONFIRMED, ticketInfo: null }),
     )
-    const detail = await bookingService.getBookingDetail(
+    const userDetail = await bookingService.getBookingDetail(
       50,
       { userId: 20, role: UserRole.USER },
       fakeReq,
     )
-    expect(detail.ticketInfo).toEqual({ qrToken: 'signed-qr-token' })
+    expect(userDetail.ticketInfo).toEqual({ qrToken: 'signed-qr-token' })
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        status: BookingStatus.CONFIRMED,
+        ticketInfo: { qrToken: 'db-qr-token' },
+      }),
+    )
+    const ownerDetail = await bookingService.getBookingDetail(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      fakeReq,
+    )
+    expect(ownerDetail.ticketInfo).toBeNull()
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        status: BookingStatus.CONFIRMED,
+        ticketInfo: { qrToken: 'db-qr-token' },
+      }),
+    )
+    const adminDetail = await bookingService.getBookingDetail(
+      50,
+      { userId: 1, role: UserRole.ADMIN },
+      fakeReq,
+    )
+    expect(adminDetail.ticketInfo).toEqual({ qrToken: 'db-qr-token' })
+  })
+
+  it('listVenueBookings ẩn ticketInfo với chủ sân nhưng giữ nguyên với ADMIN', async () => {
+    vi.mocked(bookingRepo.listBookingsByVenue).mockResolvedValueOnce({
+      totalItems: 1,
+      items: [
+        makeBookingDetail({
+          status: BookingStatus.CONFIRMED,
+          ticketInfo: { qrToken: 'secret-qr' },
+        }),
+      ],
+    })
+    const partnerList = await bookingService.listVenueBookings(
+      1,
+      { page: 1, limit: 12 },
+      { userId: 10, role: UserRole.PARTNER },
+    )
+    expect(partnerList.items[0].ticketInfo).toBeNull()
+
+    vi.mocked(bookingRepo.listBookingsByVenue).mockResolvedValueOnce({
+      totalItems: 1,
+      items: [
+        makeBookingDetail({
+          status: BookingStatus.CONFIRMED,
+          ticketInfo: { qrToken: 'secret-qr' },
+        }),
+      ],
+    })
+    const adminList = await bookingService.listVenueBookings(
+      1,
+      { page: 1, limit: 12 },
+      { userId: 1, role: UserRole.ADMIN },
+    )
+    expect(adminList.items[0].ticketInfo).toEqual({ qrToken: 'secret-qr' })
   })
 })
 

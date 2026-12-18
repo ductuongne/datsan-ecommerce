@@ -151,7 +151,8 @@ export async function createBookingInTx(
     throw new BadRequestError('Khung giờ đặt nằm ngoài giờ mở cửa của cụm sân')
   }
 
-  if (slotStartToUtcMs(params.bookingDate, params.startTime) <= now.getTime()) {
+  const slotStartMs = slotStartToUtcMs(params.bookingDate, params.startTime)
+  if (slotStartMs <= now.getTime()) {
     throw new BadRequestError('Không thể đặt sân ở khung giờ đã qua')
   }
 
@@ -184,10 +185,16 @@ export async function createBookingInTx(
     appliedVoucherCode = evaluation.code
   }
 
-  const finalAmount = courtPrice > voucherDiscount ? courtPrice - voucherDiscount : 0n
+  if (voucherDiscount < 0n) {
+    voucherDiscount = 0n
+  }
+  if (voucherDiscount > courtPrice) {
+    voucherDiscount = courtPrice
+  }
+  const finalAmount = courtPrice - voucherDiscount
   const platformCommission = calculateCommission(courtPrice, court.venue.commissionRate)
   const holdExpiresAt = new Date(
-    now.getTime() + BOOKING_CONSTANTS.HOLD_MINUTES * 60_000,
+    Math.min(now.getTime() + BOOKING_CONSTANTS.HOLD_MINUTES * 60_000, slotStartMs),
   )
 
   const booking = await bookingRepo.createBooking(
@@ -329,6 +336,16 @@ export async function getBookingDetail(
     throw new ForbiddenError('Bạn không có quyền xem lịch đặt sân này')
   }
 
+  const canViewQrToken =
+    actor.role === UserRole.ADMIN || booking.userId === actor.userId
+
+  if (!canViewQrToken) {
+    return {
+      ...booking,
+      ticketInfo: null,
+    }
+  }
+
   if (
     booking.status === BookingStatus.CONFIRMED &&
     !(
@@ -351,6 +368,7 @@ export async function getBookingDetail(
 export async function listVenueBookings(
   venueId: number,
   query: ListVenueBookingsQueryInput,
+  actor?: BookingActor,
 ) {
   const skip = (query.page - 1) * query.limit
   const bookingDate = query.date ? parseIsoDateToUtcMidnight(query.date) : undefined
@@ -366,8 +384,14 @@ export async function listVenueBookings(
     query.limit,
   )
 
+  const sanitizedItems = items.map((item) => {
+    const canViewQrToken =
+      actor?.role === UserRole.ADMIN || (actor !== undefined && item.userId === actor.userId)
+    return canViewQrToken ? item : { ...item, ticketInfo: null }
+  })
+
   return {
-    items,
+    items: sanitizedItems,
     pagination: { page: query.page, limit: query.limit, totalItems },
   }
 }
