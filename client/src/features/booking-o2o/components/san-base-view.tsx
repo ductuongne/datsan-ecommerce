@@ -1,11 +1,12 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Clock, List, LocateFixed, Map as MapIcon, MapPin, Phone, Search, Star } from 'lucide-react'
+import { List, LocateFixed, Map as MapIcon, MapPin, Search, Star, X } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -17,11 +18,18 @@ import {
 } from '@/components/ui'
 import { apiFetch, ApiClientError } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { formatTimeShort } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { findProvinceByName, VIETNAM_DEFAULT_CENTER, VIETNAM_PROVINCES } from '@/lib/geo'
 import { trackEvent } from '@/lib/tracking'
 import { useToast } from '@/providers/toast-provider'
 import type { VenueSummaryItem } from '@/types/booking'
+
+const VenueMap = dynamic(
+  () => import('./venue-map').then((m) => m.VenueMap),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-[520px] w-full" rounded="lg" />,
+  },
+)
 
 const SPORT_CHIPS = [
   { value: 'ALL', label: 'Tất cả môn' },
@@ -69,29 +77,89 @@ export function SanBaseView() {
   })
 
   const handleFindNearby = () => {
+    const applyCoords = (nextCoords: { lat: number; lng: number }, message: string) => {
+      setCoords(nextCoords)
+      setPage(1)
+      void trackEvent({
+        eventType: 'SEARCH_VENUE',
+        pageUrl: '/san',
+        userLatitude: nextCoords.lat,
+        userLongitude: nextCoords.lng,
+      })
+      showToast(message, 'success')
+    }
+
+    const fallbackToProvince = () => {
+      const matchedProvince = province !== 'ALL' ? findProvinceByName(province) : undefined
+      const fallbackCoords = matchedProvince
+        ? { lat: matchedProvince.lat, lng: matchedProvince.lng }
+        : { lat: VIETNAM_DEFAULT_CENTER.lat, lng: VIETNAM_DEFAULT_CENTER.lng }
+      setCoords(fallbackCoords)
+      setPage(1)
+      showToast(
+        matchedProvince
+          ? `Không truy cập được GPS, chuyển về tâm ${matchedProvince.name}`
+          : 'Không truy cập được GPS, vui lòng chọn tỉnh hoặc kéo bản đồ',
+        'neutral',
+      )
+    }
+
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      showToast('Trình duyệt không hỗ trợ định vị GPS', 'error')
+      fallbackToProvince()
       return
     }
-    navigator.geolocation.getCurrentPosition(
+
+    let settled = false
+    const watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        const nextCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-        setCoords(nextCoords)
-        setPage(1)
-        void trackEvent({
-          eventType: 'SEARCH_VENUE',
-          pageUrl: '/san',
-          userLatitude: nextCoords.lat,
-          userLongitude: nextCoords.lng,
-        })
-        showToast('Đã cập nhật vị trí GPS của bạn', 'success')
+        if (settled) return
+        if (pos.coords.accuracy <= 150) {
+          settled = true
+          navigator.geolocation.clearWatch(watchId)
+          applyCoords(
+            { lat: pos.coords.latitude, lng: pos.coords.longitude },
+            'Đã định vị GPS chính xác của bạn',
+          )
+        }
       },
       () => {
-        showToast('Không thể truy cập GPS, vui lòng cấp quyền vị trí hoặc lọc theo tỉnh', 'neutral')
+        // Ignore watch error; timeout fallback handles it
       },
-      { enableHighAccuracy: true, timeout: 8000 },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 4000 },
     )
+
+    window.setTimeout(() => {
+      if (settled) return
+      settled = true
+      navigator.geolocation.clearWatch(watchId)
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          applyCoords(
+            { lat: pos.coords.latitude, lng: pos.coords.longitude },
+            'Đã cập nhật vị trí GPS của bạn',
+          )
+        },
+        fallbackToProvince,
+        { enableHighAccuracy: false, timeout: 5000 },
+      )
+    }, 3500)
   }
+
+  const handleSearchArea = (center: { lat: number; lng: number }) => {
+    setCoords(center)
+    setPage(1)
+    void trackEvent({
+      eventType: 'SEARCH_VENUE',
+      pageUrl: '/san',
+      userLatitude: center.lat,
+      userLongitude: center.lng,
+    })
+  }
+
+  const selectedProvinceObj = province !== 'ALL' ? findProvinceByName(province) : undefined
+  const centerOverride = selectedProvinceObj
+    ? { lat: selectedProvinceObj.lat, lng: selectedProvinceObj.lng, zoom: 12 }
+    : null
 
   const venues = venuesQuery.data?.data ?? []
   const meta = venuesQuery.data?.meta
@@ -178,6 +246,18 @@ export function SanBaseView() {
           </div>
 
           <div className="flex items-center gap-3">
+            {coords ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCoords(null)
+                  setPage(1)
+                }}
+                leftIcon={<X className="h-4 w-4" strokeWidth={1.75} />}
+              >
+                Bỏ lọc GPS
+              </Button>
+            ) : null}
             <span className="font-mono text-label font-bold tabular-nums text-secondary">
               {meta?.totalItems ?? venues.length} cụm sân
             </span>
@@ -194,7 +274,7 @@ export function SanBaseView() {
                 onClick={() => setMobileMode('map')}
                 leftIcon={<MapIcon className="h-4 w-4" strokeWidth={1.75} />}
               >
-                Chi tiết
+                Bản đồ
               </Button>
             </div>
           </div>
@@ -309,84 +389,41 @@ export function SanBaseView() {
             ) : null}
           </div>
 
-          {activeVenue ? (
-            <div
-              className={cn(
-                'flex flex-col justify-between gap-6 rounded-lg bg-surface p-6 lg:sticky lg:top-20 lg:h-fit',
-                mobileMode === 'list' ? 'hidden lg:flex' : 'flex',
-              )}
-            >
-              <div className="flex flex-col gap-4">
-                <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg bg-surface-muted">
-                  <Image
-                    src={activeVenue.imageUrls[0] || '/images/venue-football.png'}
-                    alt={activeVenue.name}
-                    fill
-                    unoptimized={(activeVenue.imageUrls[0] || '').startsWith('http')}
-                    sizes="(max-width: 1024px) 100vw, 55vw"
-                    className="object-cover"
-                  />
+          <div
+            className={cn(
+              'flex flex-col gap-4 lg:sticky lg:top-20 lg:h-fit',
+              mobileMode === 'list' ? 'hidden lg:flex' : 'flex',
+            )}
+          >
+            <VenueMap
+              venues={venues}
+              selectedVenueId={activeVenue?.id ?? null}
+              onSelectVenue={(id) => setSelectedVenueId(id)}
+              userCoords={coords}
+              radiusMeters={Number(radiusMeters)}
+              centerOverride={centerOverride}
+              onSearchArea={handleSearchArea}
+            />
+
+            {activeVenue ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-body-bold font-bold text-primary">
+                    {activeVenue.name}
+                  </p>
+                  <p className="mt-0.5 truncate text-micro text-secondary">
+                    {activeVenue.fullAddress}
+                  </p>
                 </div>
-
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-h2 font-bold text-primary">{activeVenue.name}</h2>
-                    <p className="mt-1 flex items-center gap-1.5 text-micro text-secondary">
-                      <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                      <span>{activeVenue.fullAddress}</span>
-                    </p>
-                  </div>
-                  <Badge variant="success">
-                    {Number(activeVenue.averageRating || 0).toFixed(1)} ({activeVenue.reviewCount}{' '}
-                    đánh giá)
-                  </Badge>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 rounded-lg bg-surface-subtle p-4 sm:grid-cols-2">
-                  <div className="flex items-center gap-2 text-micro text-primary">
-                    <Clock className="h-4 w-4 text-booking" strokeWidth={1.75} />
-                    <span>
-                      Giờ mở cửa:{' '}
-                      <span className="font-mono font-bold tabular-nums">
-                        {formatTimeShort(activeVenue.openTime)} -{' '}
-                        {formatTimeShort(activeVenue.closeTime)}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-micro text-primary">
-                    <Phone className="h-4 w-4 text-booking" strokeWidth={1.75} />
-                    <span className="font-mono font-bold tabular-nums">
-                      {activeVenue.phoneNumber}
-                    </span>
-                  </div>
-                </div>
-
-                <p className="text-body text-secondary">{activeVenue.description}</p>
-
-                {activeVenue.amenities.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {activeVenue.amenities.map((item) => (
-                      <Badge key={item} variant="neutral">
-                        {item}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                <span className="font-mono text-micro tabular-nums text-secondary">
-                  GPS: {activeVenue.latitude}, {activeVenue.longitude}
-                </span>
                 <Link
                   href={`/san/${activeVenue.slug}`}
-                  className={getButtonClassName({ variant: 'booking', size: 'cta' })}
+                  className={getButtonClassName({ variant: 'booking' })}
                 >
                   Xem lịch trống & Đặt sân
                 </Link>
               </div>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </section>
       )}
     </main>
