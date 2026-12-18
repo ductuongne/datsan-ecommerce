@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import { Home } from 'lucide-react'
 import { RoleSidebar } from '@/components/layout/role-sidebar'
+import { PartnerRealtimeJoiner } from '@/features/booking-o2o/components/partner-realtime-joiner'
 
 export default function PartnerLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background">
+      <PartnerRealtimeJoiner />
       <div className="flex w-full flex-col lg:flex-row">
         <RoleSidebar role="PARTNER" />
         <div className="flex min-w-0 flex-1 flex-col">
