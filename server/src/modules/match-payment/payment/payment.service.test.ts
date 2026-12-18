@@ -42,7 +42,12 @@ vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
 }))
 
 vi.mock('@/modules/engage-promo/referral/referral.service', () => ({
+  notifyReferralRewardEarned: vi.fn(),
   processReferralRewardOnFirstPayment: vi.fn().mockResolvedValue(null),
+}))
+
+vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
+  notifyAdmins: vi.fn(),
 }))
 
 vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
@@ -54,6 +59,7 @@ vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
   markRemainingSharesPaidByHostInTx: vi.fn().mockResolvedValue({
     bookingId: 50,
     paidShareCount: 2,
+    totalCoveredAmount: 100_000n,
   }),
 }))
 
@@ -169,6 +175,7 @@ describe('payment.service - payWithWallet', () => {
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
       id: 902,
     } as never)
+    vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)
     await paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now)
     expect(paymentRepo.deductWalletAtomic).not.toHaveBeenCalled()
     expect(paymentRepo.markOrderPaymentPaid).toHaveBeenCalledWith(88, fakeTx)
