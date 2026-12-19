@@ -1,0 +1,731 @@
+{
+  "fetchedAt": "2026-12-19T08:17:18.904Z",
+  "source": "https://dummyjson.com/products/category/sports-accessories + mens-shoes",
+  "count": 22,
+  "items": [
+    {
+      "externalId": 137,
+      "source": "dummyjson.com",
+      "name": "Bóng bầu dục da American Football",
+      "originalTitle": "American Football",
+      "slug": "bong-bau-duc-da-american-football-137",
+      "description": "The American Football is a classic ball used in American football games. It is designed for throwing and catching, making it an essential piece of equipment for the sport.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "500000",
+      "onlineStockQty": 53,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/american-football/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/american-football/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.9,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "American Football",
+        "brand": "OEM",
+        "sku": "SPO-BRD-AME-137",
+        "weightGram": 200,
+        "warranty": "6 months warranty",
+        "tags": [
+          "sports equipment",
+          "american football"
+        ]
+      }
+    },
+    {
+      "externalId": 138,
+      "source": "dummyjson.com",
+      "name": "Bóng chày tập luyện Baseball Ball",
+      "originalTitle": "Baseball Ball",
+      "slug": "bong-chay-tap-luyen-baseball-ball-138",
+      "description": "The Baseball Ball is a standard baseball used in baseball games. It features a durable leather cover and is designed for pitching, hitting, and fielding in the game of baseball.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "225000",
+      "onlineStockQty": 100,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/baseball-ball/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/baseball-ball/1.webp"
+      ],
+      "brand": null,
+      "rating": 2.6,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Baseball Ball",
+        "brand": "OEM",
+        "sku": "SPO-BRD-BAS-138",
+        "weightGram": 500,
+        "warranty": "6 months warranty",
+        "tags": [
+          "sports equipment",
+          "baseball"
+        ]
+      }
+    },
+    {
+      "externalId": 139,
+      "source": "dummyjson.com",
+      "name": "Găng tay bắt bóng chày Baseball Glove",
+      "originalTitle": "Baseball Glove",
+      "slug": "gang-tay-bat-bong-chay-baseball-glove-139",
+      "description": "The Baseball Glove is a protective glove worn by baseball players. It is designed to catch and field the baseball, providing players with comfort and control during the game.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "625000",
+      "onlineStockQty": 22,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/baseball-glove/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/baseball-glove/1.webp",
+        "https://cdn.dummyjson.com/product-images/sports-accessories/baseball-glove/2.webp",
+        "https://cdn.dummyjson.com/product-images/sports-accessories/baseball-glove/3.webp"
+      ],
+      "brand": null,
+      "rating": 4,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Baseball Glove",
+        "brand": "OEM",
+        "sku": "SPO-BRD-BAS-139",
+        "weightGram": 100,
+        "warranty": "Lifetime warranty",
+        "tags": [
+          "sports equipment",
+          "baseball"
+        ]
+      }
+    },
+    {
+      "externalId": 140,
+      "source": "dummyjson.com",
+      "name": "Quả bóng rổ tiêu chuẩn Basketball",
+      "originalTitle": "Basketball",
+      "slug": "qua-bong-ro-tieu-chuan-basketball-140",
+      "description": "The Basketball is a standard ball used in basketball games. It is designed for dribbling, shooting, and passing in the game of basketball, suitable for both indoor and outdoor play.",
+      "categorySlug": "bong-ro",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "375000",
+      "onlineStockQty": 75,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/basketball/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/basketball/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.7,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Basketball",
+        "brand": "OEM",
+        "sku": "SPO-BRD-BAS-140",
+        "weightGram": 700,
+        "warranty": "1 year warranty",
+        "tags": [
+          "sports equipment",
+          "basketball"
+        ]
+      }
+    },
+    {
+      "externalId": 141,
+      "source": "dummyjson.com",
+      "name": "Vành rổ bóng rổ thép Basketball Rim",
+      "originalTitle": "Basketball Rim",
+      "slug": "vanh-ro-bong-ro-thep-basketball-rim-141",
+      "description": "The Basketball Rim is a sturdy hoop and net assembly mounted on a basketball backboard. It provides a target for shooting and scoring in the game of basketball.",
+      "categorySlug": "bong-ro",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "1000000",
+      "onlineStockQty": 43,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/basketball-rim/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/basketball-rim/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.6,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Basketball Rim",
+        "brand": "OEM",
+        "sku": "SPO-BRD-BAS-141",
+        "weightGram": 100,
+        "warranty": "3 months warranty",
+        "tags": [
+          "sports equipment",
+          "basketball"
+        ]
+      }
+    },
+    {
+      "externalId": 142,
+      "source": "dummyjson.com",
+      "name": "Bóng Cricket tiêu chuẩn",
+      "originalTitle": "Cricket Ball",
+      "slug": "bong-cricket-tieu-chuan-142",
+      "description": "The Cricket Ball is a hard leather ball used in the sport of cricket. It is bowled and batted in the game, and its hardness and seam contribute to the dynamics of cricket play.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "325000",
+      "onlineStockQty": 30,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-ball/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-ball/1.webp"
+      ],
+      "brand": null,
+      "rating": 3.5,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Cricket Ball",
+        "brand": "OEM",
+        "sku": "SPO-BRD-CRI-142",
+        "weightGram": 700,
+        "warranty": "3 year warranty",
+        "tags": [
+          "sports equipment",
+          "cricket"
+        ]
+      }
+    },
+    {
+      "externalId": 143,
+      "source": "dummyjson.com",
+      "name": "Gậy Cricket gỗ tự nhiên",
+      "originalTitle": "Cricket Bat",
+      "slug": "gay-cricket-go-tu-nhien-143",
+      "description": "The Cricket Bat is an essential piece of cricket equipment used by batsmen to hit the cricket ball. It is made of wood and comes in various sizes and designs.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "750000",
+      "onlineStockQty": 98,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-bat/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-bat/1.webp"
+      ],
+      "brand": null,
+      "rating": 3.2,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Cricket Bat",
+        "brand": "OEM",
+        "sku": "SPO-BRD-CRI-143",
+        "weightGram": 1000,
+        "warranty": "1 year warranty",
+        "tags": [
+          "sports equipment",
+          "cricket"
+        ]
+      }
+    },
+    {
+      "externalId": 144,
+      "source": "dummyjson.com",
+      "name": "Mũ bảo hộ Cricket Helmet",
+      "originalTitle": "Cricket Helmet",
+      "slug": "mu-bao-ho-cricket-helmet-144",
+      "description": "The Cricket Helmet is a protective headgear worn by cricket players, especially batsmen and wicketkeepers. It provides protection against fast bowling and bouncers.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "1125000",
+      "onlineStockQty": 10,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-helmet/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-helmet/1.webp",
+        "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-helmet/2.webp",
+        "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-helmet/3.webp",
+        "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-helmet/4.webp"
+      ],
+      "brand": null,
+      "rating": 4.7,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Cricket Helmet",
+        "brand": "OEM",
+        "sku": "SPO-BRD-CRI-144",
+        "weightGram": 1000,
+        "warranty": "Lifetime warranty",
+        "tags": [
+          "sports equipment",
+          "cricket"
+        ]
+      }
+    },
+    {
+      "externalId": 145,
+      "source": "dummyjson.com",
+      "name": "Bộ cọc Cricket Wicket",
+      "originalTitle": "Cricket Wicket",
+      "slug": "bo-coc-cricket-wicket-145",
+      "description": "The Cricket Wicket is a set of three stumps and two bails, forming a wicket used in the sport of cricket. Batsmen aim to protect the wicket while scoring runs.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "750000",
+      "onlineStockQty": 25,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-wicket/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/cricket-wicket/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.7,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Cricket Wicket",
+        "brand": "OEM",
+        "sku": "SPO-BRD-CRI-145",
+        "weightGram": 500,
+        "warranty": "3 months warranty",
+        "tags": [
+          "sports equipment",
+          "cricket"
+        ]
+      }
+    },
+    {
+      "externalId": 146,
+      "source": "dummyjson.com",
+      "name": "Quả cầu lông vũ Feather Shuttlecock",
+      "originalTitle": "Feather Shuttlecock",
+      "slug": "qua-cau-long-vu-feather-shuttlecock-146",
+      "description": "The Feather Shuttlecock is used in the sport of badminton. It features natural feathers and is designed for high-speed play, providing stability and accuracy during matches.",
+      "categorySlug": "cau-va-phu-kien",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "150000",
+      "onlineStockQty": 95,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/feather-shuttlecock/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/feather-shuttlecock/1.webp"
+      ],
+      "brand": null,
+      "rating": 2.9,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Feather Shuttlecock",
+        "brand": "OEM",
+        "sku": "SPO-BRD-FEA-146",
+        "weightGram": 400,
+        "warranty": "3 year warranty",
+        "tags": [
+          "sports equipment",
+          "badminton"
+        ]
+      }
+    },
+    {
+      "externalId": 147,
+      "source": "dummyjson.com",
+      "name": "Quả bóng đá thi đấu Football",
+      "originalTitle": "Football",
+      "slug": "qua-bong-da-thi-dau-football-147",
+      "description": "The Football, also known as a soccer ball, is the standard ball used in the sport of football (soccer). It is designed for kicking and passing in the game.",
+      "categorySlug": "bong-da",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "450000",
+      "onlineStockQty": 96,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/football/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/football/1.webp"
+      ],
+      "brand": null,
+      "rating": 3.3,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Football",
+        "brand": "OEM",
+        "sku": "SPO-BRD-FOO-147",
+        "weightGram": 100,
+        "warranty": "Lifetime warranty",
+        "tags": [
+          "sports equipment",
+          "football"
+        ]
+      }
+    },
+    {
+      "externalId": 148,
+      "source": "dummyjson.com",
+      "name": "Bóng Golf tập luyện Golf Ball",
+      "originalTitle": "Golf Ball",
+      "slug": "bong-golf-tap-luyen-golf-ball-148",
+      "description": "The Golf Ball is a small ball used in the sport of golf. It features dimples on its surface, providing aerodynamic lift and distance when struck by a golf club.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "250000",
+      "onlineStockQty": 84,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/golf-ball/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/golf-ball/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.3,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Golf Ball",
+        "brand": "OEM",
+        "sku": "SPO-BRD-GOL-148",
+        "weightGram": 300,
+        "warranty": "1 year warranty",
+        "tags": [
+          "sports equipment",
+          "golf"
+        ]
+      }
+    },
+    {
+      "externalId": 149,
+      "source": "dummyjson.com",
+      "name": "Gậy Golf sắt Iron Golf",
+      "originalTitle": "Iron Golf",
+      "slug": "gay-golf-sat-iron-golf-149",
+      "description": "The Iron Golf is a type of golf club designed for various golf shots. It features a solid metal head and is used for approach shots, chipping, and other golfing techniques.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "1250000",
+      "onlineStockQty": 90,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/iron-golf/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/iron-golf/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.4,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Iron Golf",
+        "brand": "OEM",
+        "sku": "SPO-BRD-IRO-149",
+        "weightGram": 200,
+        "warranty": "3 months warranty",
+        "tags": [
+          "sports equipment",
+          "golf"
+        ]
+      }
+    },
+    {
+      "externalId": 150,
+      "source": "dummyjson.com",
+      "name": "Gậy bóng chày hợp kim Metal Baseball Bat",
+      "originalTitle": "Metal Baseball Bat",
+      "slug": "gay-bong-chay-hop-kim-metal-baseball-bat-150",
+      "description": "The Metal Baseball Bat is a durable and lightweight baseball bat made from metal alloys. It is commonly used in baseball games for hitting and batting practice.",
+      "categorySlug": "the-thao-khac",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "750000",
+      "onlineStockQty": 16,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/metal-baseball-bat/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/metal-baseball-bat/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.7,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Metal Baseball Bat",
+        "brand": "OEM",
+        "sku": "SPO-BRD-MET-150",
+        "weightGram": 700,
+        "warranty": "3 year warranty",
+        "tags": [
+          "sports equipment",
+          "baseball"
+        ]
+      }
+    },
+    {
+      "externalId": 151,
+      "source": "dummyjson.com",
+      "name": "Bóng Tennis tiêu chuẩn Tennis Ball",
+      "originalTitle": "Tennis Ball",
+      "slug": "bong-tennis-tieu-chuan-tennis-ball-151",
+      "description": "The Tennis Ball is a standard ball used in the sport of tennis. It is designed for bouncing and hitting with tennis rackets during matches or practice sessions.",
+      "categorySlug": "tennis",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "175000",
+      "onlineStockQty": 28,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/tennis-ball/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/tennis-ball/1.webp"
+      ],
+      "brand": null,
+      "rating": 4.1,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Tennis Ball",
+        "brand": "OEM",
+        "sku": "SPO-BRD-TEN-151",
+        "weightGram": 300,
+        "warranty": "5 year warranty",
+        "tags": [
+          "sports equipment",
+          "tennis"
+        ]
+      }
+    },
+    {
+      "externalId": 152,
+      "source": "dummyjson.com",
+      "name": "Vợt Tennis trợ lực Tennis Racket",
+      "originalTitle": "Tennis Racket",
+      "slug": "vot-tennis-tro-luc-tennis-racket-152",
+      "description": "The Tennis Racket is an essential piece of equipment used in the sport of tennis. It features a frame with strings and a grip, allowing players to hit the tennis ball.",
+      "categorySlug": "tennis",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "1250000",
+      "onlineStockQty": 10,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/tennis-racket/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/tennis-racket/1.webp"
+      ],
+      "brand": null,
+      "rating": 4,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Tennis Racket",
+        "brand": "OEM",
+        "sku": "SPO-BRD-TEN-152",
+        "weightGram": 700,
+        "warranty": "5 year warranty",
+        "tags": [
+          "sports equipment",
+          "tennis"
+        ]
+      }
+    },
+    {
+      "externalId": 153,
+      "source": "dummyjson.com",
+      "name": "Quả bóng chuyền da Volleyball",
+      "originalTitle": "Volleyball",
+      "slug": "qua-bong-chuyen-da-volleyball-153",
+      "description": "The Volleyball is a standard ball used in the sport of volleyball. It is designed for passing, setting, and spiking over the net during volleyball matches.",
+      "categorySlug": "bong-chuyen",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "300000",
+      "onlineStockQty": 25,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/sports-accessories/volleyball/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/sports-accessories/volleyball/1.webp"
+      ],
+      "brand": null,
+      "rating": 3.8,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Volleyball",
+        "brand": "OEM",
+        "sku": "SPO-BRD-VOL-153",
+        "weightGram": 300,
+        "warranty": "1 week warranty",
+        "tags": [
+          "sports equipment",
+          "volleyball"
+        ]
+      }
+    },
+    {
+      "externalId": 88,
+      "source": "dummyjson.com",
+      "name": "Giày thể thao Nike Air Jordan 1 Đỏ Đen",
+      "originalTitle": "Nike Air Jordan 1 Red And Black",
+      "slug": "giay-the-thao-nike-air-jordan-1-do-den-88",
+      "description": "The Nike Air Jordan 1 in Red and Black is an iconic basketball sneaker known for its stylish design and high-performance features, making it a favorite among sneaker enthusiasts and athletes.",
+      "categorySlug": "giay-bong-da",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "3750000",
+      "onlineStockQty": 10,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/1.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/2.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/3.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/4.webp"
+      ],
+      "brand": "Nike",
+      "rating": 4.8,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Nike Air Jordan 1 Red And Black",
+        "brand": "Nike",
+        "sku": "MEN-NIK-NIK-088",
+        "weightGram": 300,
+        "warranty": "1 year warranty",
+        "tags": [
+          "footwear",
+          "athletic shoes"
+        ]
+      }
+    },
+    {
+      "externalId": 89,
+      "source": "dummyjson.com",
+      "name": "Giày đinh thể thao Nike Baseball Cleats",
+      "originalTitle": "Nike Baseball Cleats",
+      "slug": "giay-dinh-the-thao-nike-baseball-cleats-89",
+      "description": "Nike Baseball Cleats are designed for maximum traction and performance on the baseball field. They provide stability and support for players during games and practices.",
+      "categorySlug": "giay-bong-da",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "2000000",
+      "onlineStockQty": 12,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/1.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/2.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/3.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/4.webp"
+      ],
+      "brand": "Nike",
+      "rating": 3.9,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Nike Baseball Cleats",
+        "brand": "Nike",
+        "sku": "MEN-NIK-NIK-089",
+        "weightGram": 900,
+        "warranty": "6 months warranty",
+        "tags": [
+          "footwear",
+          "sports cleats"
+        ]
+      }
+    },
+    {
+      "externalId": 90,
+      "source": "dummyjson.com",
+      "name": "Giày chạy bộ Puma Future Rider Trainers",
+      "originalTitle": "Puma Future Rider Trainers",
+      "slug": "giay-chay-bo-puma-future-rider-trainers-90",
+      "description": "The Puma Future Rider Trainers offer a blend of retro style and modern comfort. Perfect for casual wear, these trainers provide a fashionable and comfortable option for everyday use.",
+      "categorySlug": "giay-bong-da",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "2250000",
+      "onlineStockQty": 90,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/mens-shoes/puma-future-rider-trainers/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/mens-shoes/puma-future-rider-trainers/1.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/puma-future-rider-trainers/2.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/puma-future-rider-trainers/3.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/puma-future-rider-trainers/4.webp"
+      ],
+      "brand": "Puma",
+      "rating": 4.9,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Puma Future Rider Trainers",
+        "brand": "Puma",
+        "sku": "MEN-PUM-PUM-090",
+        "weightGram": 600,
+        "warranty": "5 year warranty",
+        "tags": [
+          "footwear",
+          "casual shoes"
+        ]
+      }
+    },
+    {
+      "externalId": 91,
+      "source": "dummyjson.com",
+      "name": "Giày thể thao Off White & Red",
+      "originalTitle": "Sports Sneakers Off White & Red",
+      "slug": "giay-the-thao-off-white-red-91",
+      "description": "The Sports Sneakers in Off White and Red combine style and functionality, making them a fashionable choice for sports enthusiasts. The red and off-white color combination adds a bold and energetic touch.",
+      "categorySlug": "giay-bong-da",
+      "shopSlug": "hanoi-racket-pickleball-store",
+      "businessType": "SALE",
+      "salePriceVnd": "3000000",
+      "onlineStockQty": 17,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/1.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/2.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/3.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/4.webp"
+      ],
+      "brand": "Off White",
+      "rating": 4.8,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Sports Sneakers Off White & Red",
+        "brand": "Off White",
+        "sku": "MEN-OFF-SPO-091",
+        "weightGram": 700,
+        "warranty": "1 week warranty",
+        "tags": [
+          "footwear",
+          "athletic shoes"
+        ]
+      }
+    },
+    {
+      "externalId": 92,
+      "source": "dummyjson.com",
+      "name": "Giày thể thao Off White Red Edition",
+      "originalTitle": "Sports Sneakers Off White Red",
+      "slug": "giay-the-thao-off-white-red-edition-92",
+      "description": "Another variant of the Sports Sneakers in Off White Red, featuring a unique design. These sneakers offer style and comfort for casual occasions.",
+      "categorySlug": "giay-bong-da",
+      "shopSlug": "saigon-pro-sport-gear",
+      "businessType": "SALE",
+      "salePriceVnd": "2750000",
+      "onlineStockQty": 62,
+      "thumbnailUrl": "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-red/thumbnail.webp",
+      "imageUrls": [
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-red/1.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-red/2.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-red/3.webp",
+        "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-red/4.webp"
+      ],
+      "brand": "Off White",
+      "rating": 4.7,
+      "reviewCount": 3,
+      "specs": {
+        "source": "dummyjson.com",
+        "originalTitle": "Sports Sneakers Off White Red",
+        "brand": "Off White",
+        "sku": "MEN-OFF-SPO-092",
+        "weightGram": 900,
+        "warranty": "3 months warranty",
+        "tags": [
+          "footwear",
+          "casual shoes"
+        ]
+      }
+    }
+  ]
+}

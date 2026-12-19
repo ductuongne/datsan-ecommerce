@@ -8,8 +8,21 @@ import {
 } from '@/common/constants/districts'
 
 const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
+const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 const VIETNAM_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+function isValidIsoDateString(value: string): boolean {
+  if (!ISO_DATE_REGEX.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const utc = new Date(Date.UTC(year, month - 1, day))
+  return (
+    utc.getUTCFullYear() === year &&
+    utc.getUTCMonth() === month - 1 &&
+    utc.getUTCDate() === day
+  )
+}
 
 export function timeOfDayToSeconds(time: string): number {
   const parts = time.trim().split(':').map(Number)
@@ -306,6 +319,21 @@ export const mapPinsQuerySchema = z
     search: z.string().trim().max(200).optional(),
     isOpenNow: booleanQuerySchema,
     hasProducts: booleanQuerySchema,
+    date: z
+      .string()
+      .trim()
+      .refine(isValidIsoDateString, 'date phải có định dạng YYYY-MM-DD hợp lệ')
+      .optional(),
+    startTime: z
+      .string()
+      .trim()
+      .regex(HH_MM_REGEX, 'startTime phải có định dạng HH:mm')
+      .optional(),
+    endTime: z
+      .string()
+      .trim()
+      .regex(HH_MM_REGEX, 'endTime phải có định dạng HH:mm')
+      .optional(),
     sortBy: z
       .enum(['most_courts', 'distance', 'rating', 'price_asc'])
       .optional(),
@@ -313,6 +341,29 @@ export const mapPinsQuerySchema = z
     limit: z.coerce.number().int().positive().max(500).default(200),
   })
   .superRefine((data, ctx) => {
+    const slotFlags = [
+      data.date !== undefined,
+      data.startTime !== undefined,
+      data.endTime !== undefined,
+    ]
+    if (slotFlags.some(Boolean) && !slotFlags.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['date'],
+        message: 'Cần truyền đủ date, startTime và endTime khi lọc sân còn trống',
+      })
+    }
+    if (
+      data.startTime !== undefined &&
+      data.endTime !== undefined &&
+      timeOfDayToSeconds(data.endTime) <= timeOfDayToSeconds(data.startTime)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['endTime'],
+        message: 'endTime phải sau startTime',
+      })
+    }
     const bboxFlags = [
       data.swLat !== undefined,
       data.swLng !== undefined,
@@ -396,6 +447,108 @@ export const mapVenueDetailQuerySchema = z
     }
   })
 
+export const mapClustersQuerySchema = z
+  .object({
+    swLat: z.coerce.number().min(-90).max(90).optional(),
+    swLng: z.coerce.number().min(-180).max(180).optional(),
+    neLat: z.coerce.number().min(-90).max(90).optional(),
+    neLng: z.coerce.number().min(-180).max(180).optional(),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    radiusMeters: z.coerce
+      .number()
+      .positive('Bán kính phải lớn hơn 0')
+      .max(MAP_MAX_RADIUS_METERS, 'Bán kính tối đa 100km')
+      .optional(),
+    zoom: z.coerce.number().int().min(1).max(19).optional().default(6),
+    province: z.string().trim().max(100).optional(),
+    district: z.string().trim().max(100).optional(),
+    sportType: z.enum(SportType).optional(),
+    surfaceType: z.string().trim().max(100).optional(),
+    amenities: amenitiesQuerySchema,
+    search: z.string().trim().max(200).optional(),
+    isOpenNow: booleanQuerySchema,
+    hasProducts: booleanQuerySchema,
+    date: z
+      .string()
+      .trim()
+      .refine(isValidIsoDateString, 'date phải có định dạng YYYY-MM-DD hợp lệ')
+      .optional(),
+    startTime: z
+      .string()
+      .trim()
+      .regex(HH_MM_REGEX, 'startTime phải có định dạng HH:mm')
+      .optional(),
+    endTime: z
+      .string()
+      .trim()
+      .regex(HH_MM_REGEX, 'endTime phải có định dạng HH:mm')
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    const bboxFlags = [
+      data.swLat !== undefined,
+      data.swLng !== undefined,
+      data.neLat !== undefined,
+      data.neLng !== undefined,
+    ]
+    if (bboxFlags.some(Boolean) && !bboxFlags.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['swLat'],
+        message: 'Cần truyền đủ 4 tọa độ vùng bản đồ: swLat, swLng, neLat, neLng',
+      })
+    }
+    const slotFlags = [
+      data.date !== undefined,
+      data.startTime !== undefined,
+      data.endTime !== undefined,
+    ]
+    if (slotFlags.some(Boolean) && !slotFlags.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['date'],
+        message: 'Cần truyền đủ date, startTime và endTime khi lọc sân còn trống',
+      })
+    }
+    if (
+      data.startTime !== undefined &&
+      data.endTime !== undefined &&
+      timeOfDayToSeconds(data.endTime) <= timeOfDayToSeconds(data.startTime)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['endTime'],
+        message: 'endTime phải sau startTime',
+      })
+    }
+    if ((data.lat !== undefined) !== (data.lng !== undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lat'],
+        message: 'Cần cung cấp đồng thời cả lat và lng của tọa độ GPS',
+      })
+    }
+    if (data.radiusMeters !== undefined && data.lat === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['radiusMeters'],
+        message: 'Cần truyền tọa độ GPS (lat, lng) khi lọc theo radiusMeters',
+      })
+    }
+    if (
+      data.province !== undefined &&
+      resolveVietnamProvince(data.province) === null
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['province'],
+        message: `Tỉnh/Thành phố "${data.province}" không hợp lệ`,
+      })
+    }
+  })
+
 export type MapMetaQueryInput = z.infer<typeof mapMetaQuerySchema>
 export type MapPinsQueryInput = z.infer<typeof mapPinsQuerySchema>
+export type MapClustersQueryInput = z.infer<typeof mapClustersQuerySchema>
 export type MapVenueDetailQueryInput = z.infer<typeof mapVenueDetailQuerySchema>

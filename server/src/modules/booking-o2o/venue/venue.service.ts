@@ -11,6 +11,7 @@ import {
   VenueStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getJson, setJsonWithTtl } from '@/database/redis'
 import { BOOKING_CONSTANTS } from '@/common/constants'
 import {
   normalizeLocationName,
@@ -24,7 +25,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
-import { toSlug } from '@/common/helpers'
+import { extractClientIp, toSlug } from '@/common/helpers'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { ensurePartnerShopInTx } from '@/modules/marketplace/shop/shop.service'
 import * as venueRepo from './venue.repo'
@@ -33,6 +34,7 @@ import type {
   CreateVenueBodyInput,
   ListMyVenuesQueryInput,
   ListVenuesQueryInput,
+  MapClustersQueryInput,
   MapMetaQueryInput,
   MapPinsQueryInput,
   MapVenueDetailQueryInput,
@@ -599,6 +601,16 @@ export async function listMapVenuePins(
     }
   }
 
+  const bookingDate = query.date
+    ? new Date(`${query.date}T00:00:00.000Z`)
+    : undefined
+  const slotStartTime = query.startTime
+    ? parseTimeStringToUtcDate(query.startTime)
+    : undefined
+  const slotEndTime = query.endTime
+    ? parseTimeStringToUtcDate(query.endTime)
+    : undefined
+
   const candidates = await venueRepo.findMapVenuePinCandidates({
     minLat: effectiveBounds.minLat,
     maxLat: effectiveBounds.maxLat,
@@ -610,6 +622,9 @@ export async function listMapVenuePins(
     surfaceType: query.surfaceType,
     search: query.search,
     hasProducts: query.hasProducts,
+    bookingDate,
+    slotStartTime,
+    slotEndTime,
   })
 
   const requiredAmenities = (query.amenities ?? []).map((a) => a.toLowerCase())
@@ -896,5 +911,348 @@ export async function getMapVenueDetail(
       buyableCount: products.filter((p) => p.canBuyAtVenue).length,
       rentableCount: products.filter((p) => p.canRentAtVenue).length,
     },
+  }
+}
+
+function getClusterCellSizeDegrees(zoom: number): number {
+  if (zoom <= 6) return 1.6
+  if (zoom <= 8) return 0.55
+  if (zoom <= 10) return 0.18
+  if (zoom <= 12) return 0.05
+  return 0.015
+}
+
+export async function getMapVenueClusters(
+  query: MapClustersQueryInput,
+  now: Date = new Date(),
+) {
+  const province = query.province
+    ? assertValidProvince(query.province)
+    : undefined
+  const district = query.district
+    ? normalizeLocationName(query.district)
+    : undefined
+
+  const hasGps = query.lat !== undefined && query.lng !== undefined
+  const viewportBounds =
+    query.swLat !== undefined &&
+    query.swLng !== undefined &&
+    query.neLat !== undefined &&
+    query.neLng !== undefined
+      ? {
+          minLat: query.swLat,
+          maxLat: query.neLat,
+          minLng: query.swLng,
+          maxLng: query.neLng,
+        }
+      : undefined
+  const radiusBounds =
+    hasGps && query.radiusMeters !== undefined
+      ? computeBoundingBox(query.lat!, query.lng!, query.radiusMeters)
+      : undefined
+
+  const effectiveBounds = intersectBounds(viewportBounds, radiusBounds)
+  if (effectiveBounds.empty) {
+    return {
+      zoom: query.zoom,
+      totalVenues: 0,
+      nodes: [],
+    }
+  }
+
+  const bookingDate = query.date
+    ? new Date(`${query.date}T00:00:00.000Z`)
+    : undefined
+  const slotStartTime = query.startTime
+    ? parseTimeStringToUtcDate(query.startTime)
+    : undefined
+  const slotEndTime = query.endTime
+    ? parseTimeStringToUtcDate(query.endTime)
+    : undefined
+
+  const candidates = await venueRepo.findMapVenuePinCandidates({
+    minLat: effectiveBounds.minLat,
+    maxLat: effectiveBounds.maxLat,
+    minLng: effectiveBounds.minLng,
+    maxLng: effectiveBounds.maxLng,
+    province,
+    district,
+    sportType: query.sportType,
+    surfaceType: query.surfaceType,
+    search: query.search,
+    hasProducts: query.hasProducts,
+    bookingDate,
+    slotStartTime,
+    slotEndTime,
+  })
+
+  const requiredAmenities = (query.amenities ?? []).map((a) => a.toLowerCase())
+  const normalizedSurface = query.surfaceType?.trim().toLowerCase()
+
+  const filtered = candidates
+    .map((candidate) => {
+      if (hasGps && query.radiusMeters !== undefined) {
+        const dist = calculateDistanceMeters(
+          query.lat!,
+          query.lng!,
+          Number(candidate.latitude),
+          Number(candidate.longitude),
+        )
+        if (dist > query.radiusMeters) {
+          return null
+        }
+      }
+      if (requiredAmenities.length > 0) {
+        const venueAmenities = Array.isArray(candidate.amenities)
+          ? candidate.amenities
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim().toLowerCase())
+          : []
+        const hasAllAmenities = requiredAmenities.every((reqAmenity) =>
+          venueAmenities.some((va) => va.includes(reqAmenity)),
+        )
+        if (!hasAllAmenities) return null
+      }
+
+      const openNow = isVenueOpenNow(candidate.openTime, candidate.closeTime, now)
+      if (query.isOpenNow === true && !openNow) return null
+      if (query.isOpenNow === false && openNow) return null
+
+      const matchingCourts = candidate.courts.filter((c) => {
+        if (query.sportType && c.sportType !== query.sportType) return false
+        if (normalizedSurface) {
+          const matchSurface = c.surfaceType
+            .toLowerCase()
+            .includes(normalizedSurface)
+          const matchName = c.name.toLowerCase().includes(normalizedSurface)
+          if (!matchSurface && !matchName) return false
+        }
+        return true
+      })
+      if (matchingCourts.length === 0) return null
+
+      let minPricePerHour: bigint | null = null
+      for (const court of matchingCourts) {
+        if (minPricePerHour === null || court.basePricePerHour < minPricePerHour) {
+          minPricePerHour = court.basePricePerHour
+        }
+      }
+
+      return {
+        id: candidate.id,
+        name: candidate.name,
+        slug: candidate.slug,
+        lat: Number(candidate.latitude),
+        lng: Number(candidate.longitude),
+        courtCount: matchingCourts.length,
+        sportTypes: Array.from(new Set(candidate.courts.map((c) => c.sportType))),
+        minPricePerHour,
+        isOpenNow: openNow,
+      }
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+
+  if (query.zoom >= 14) {
+    return {
+      zoom: query.zoom,
+      totalVenues: filtered.length,
+      nodes: filtered.map((v) => ({
+        kind: 'venue' as const,
+        id: `venue-${v.id}`,
+        venueId: v.id,
+        name: v.name,
+        slug: v.slug,
+        lat: v.lat,
+        lng: v.lng,
+        count: 1,
+        courtCount: v.courtCount,
+        sportTypes: v.sportTypes,
+        minPricePerHour: v.minPricePerHour,
+        isOpenNow: v.isOpenNow,
+      })),
+    }
+  }
+
+  const cellDeg = getClusterCellSizeDegrees(query.zoom)
+  const buckets = new Map<string, typeof filtered>()
+  for (const item of filtered) {
+    const gx = Math.floor(item.lat / cellDeg)
+    const gy = Math.floor(item.lng / cellDeg)
+    const key = `${gx}:${gy}`
+    const list = buckets.get(key)
+    if (list) {
+      list.push(item)
+    } else {
+      buckets.set(key, [item])
+    }
+  }
+
+  const nodes = Array.from(buckets.entries()).map(([key, items]) => {
+    if (items.length === 1) {
+      const v = items[0]
+      return {
+        kind: 'venue' as const,
+        id: `venue-${v.id}`,
+        venueId: v.id,
+        name: v.name,
+        slug: v.slug,
+        lat: v.lat,
+        lng: v.lng,
+        count: 1,
+        courtCount: v.courtCount,
+        sportTypes: v.sportTypes,
+        minPricePerHour: v.minPricePerHour,
+        isOpenNow: v.isOpenNow,
+      }
+    }
+
+    let sumLat = 0
+    let sumLng = 0
+    let minLat = 90
+    let maxLat = -90
+    let minLng = 180
+    let maxLng = -180
+    let totalCourts = 0
+
+    for (const v of items) {
+      sumLat += v.lat
+      sumLng += v.lng
+      if (v.lat < minLat) minLat = v.lat
+      if (v.lat > maxLat) maxLat = v.lat
+      if (v.lng < minLng) minLng = v.lng
+      if (v.lng > maxLng) maxLng = v.lng
+      totalCourts += v.courtCount
+    }
+
+    return {
+      kind: 'cluster' as const,
+      id: `cluster-${key}`,
+      lat: Number((sumLat / items.length).toFixed(6)),
+      lng: Number((sumLng / items.length).toFixed(6)),
+      count: items.length,
+      totalCourts,
+      bounds: {
+        swLat: minLat,
+        swLng: minLng,
+        neLat: maxLat,
+        neLng: maxLng,
+      },
+    }
+  })
+
+  return {
+    zoom: query.zoom,
+    totalVenues: filtered.length,
+    nodes,
+  }
+}
+
+function isPrivateOrLocalIp(ip: string): boolean {
+  if (!ip || ip === '::1' || ip === '0.0.0.0') return true
+  if (ip.startsWith('127.') || ip.startsWith('10.') || ip.startsWith('192.168.')) {
+    return true
+  }
+  if (ip.startsWith('172.')) {
+    const second = Number(ip.split('.')[1] ?? 0)
+    if (second >= 16 && second <= 31) return true
+  }
+  return ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80')
+}
+
+interface IpLocationResult {
+  ip: string
+  lat: number
+  lng: number
+  province: string
+  city: string
+  source: 'ip-geolocation' | 'fallback'
+  isFallback: boolean
+}
+
+export async function estimateLocationByIp(req: Request): Promise<IpLocationResult> {
+  const ip = extractClientIp(req.headers['x-forwarded-for'], req.ip)
+  const hcmDefault = VIETNAM_PROVINCES[0]
+
+  if (isPrivateOrLocalIp(ip)) {
+    return {
+      ip,
+      lat: hcmDefault.lat,
+      lng: hcmDefault.lng,
+      province: hcmDefault.name,
+      city: hcmDefault.name,
+      source: 'fallback',
+      isFallback: true,
+    }
+  }
+
+  const cacheKey = `ipgeo:${ip}`
+  try {
+    const cached = await getJson<IpLocationResult>(cacheKey)
+    if (cached?.data) {
+      return cached.data
+    }
+  } catch {
+    // Ignore Redis read error and continue
+  }
+
+  try {
+    const response = await fetch(
+      `https://ipwho.is/${encodeURIComponent(ip)}?fields=success,city,region,latitude,longitude,country_code`,
+      { signal: AbortSignal.timeout(1500) },
+    )
+    if (response.ok) {
+      const data = (await response.json()) as {
+        success?: boolean
+        city?: string
+        region?: string
+        latitude?: number
+        longitude?: number
+        country_code?: string
+      }
+      if (
+        data.success &&
+        data.country_code === 'VN' &&
+        typeof data.latitude === 'number' &&
+        typeof data.longitude === 'number'
+      ) {
+        let bestProvince = hcmDefault
+        let bestDist = Infinity
+        for (const p of VIETNAM_PROVINCES) {
+          const d = calculateDistanceMeters(
+            data.latitude,
+            data.longitude,
+            p.lat,
+            p.lng,
+          )
+          if (d < bestDist) {
+            bestDist = d
+            bestProvince = p
+          }
+        }
+        const resolved: IpLocationResult = {
+          ip,
+          lat: data.latitude,
+          lng: data.longitude,
+          province: bestProvince.name,
+          city: data.city || data.region || bestProvince.name,
+          source: 'ip-geolocation',
+          isFallback: false,
+        }
+        await setJsonWithTtl(cacheKey, resolved, 24 * 60 * 60).catch(() => {})
+        return resolved
+      }
+    }
+  } catch {
+    // Fallback safely on network/timeout error
+  }
+
+  return {
+    ip,
+    lat: hcmDefault.lat,
+    lng: hcmDefault.lng,
+    province: hcmDefault.name,
+    city: hcmDefault.name,
+    source: 'fallback',
+    isFallback: true,
   }
 }

@@ -12,6 +12,10 @@ const remotePatterns: NonNullable<NextConfig['images']>['remotePatterns'] = [
     protocol: 'https',
     hostname: '**.supabase.co',
   },
+  {
+    protocol: 'https',
+    hostname: 'cdn.dummyjson.com',
+  },
 ]
 
 if (mediaHostname) {

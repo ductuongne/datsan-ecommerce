@@ -82,3 +82,8 @@ export function formatTimeRange(startTime: string, endTime: string): string {
 export function formatSlotCategory(category: TimeSlotCategory): string {
   return TIME_SLOT_LABELS[category]
 }
+
+export function getVietnamTodayIso(now: Date = new Date()): string {
+  const vnTime = new Date(now.getTime() + 7 * 60 * 60 * 1000)
+  return vnTime.toISOString().slice(0, 10)
+}

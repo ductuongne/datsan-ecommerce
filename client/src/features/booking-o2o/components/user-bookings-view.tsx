@@ -9,7 +9,7 @@ import { ApiClientError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
-import { BOOKING_STATUS_LABELS, SPORT_LABELS } from '../schemas/booking.schema'
+import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS, SPORT_LABELS } from '../schemas/booking.schema'
 import { listMyBookings } from '../services/booking.service'
 import type { BookingItem, BookingStatus } from '@/types/booking'
 
@@ -30,7 +30,7 @@ function getStatusBadgeVariant(status: BookingStatus): 'success' | 'error' | 'ne
   return 'neutral'
 }
 
-export function UserBookingsView() {
+export function UserBookingsView({ embedded = false }: { embedded?: boolean } = {}) {
   const queryClient = useQueryClient()
   const [statusFilter, setStatusFilter] = useState<BookingStatus | 'ALL'>('ALL')
   const [page, setPage] = useState(1)
@@ -53,12 +53,14 @@ export function UserBookingsView() {
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
-        <div>
-          <h1 className="text-h2 font-bold text-primary">Lịch đặt sân của tôi</h1>
-          <p className="mt-1 text-micro text-secondary">
-            Theo dõi trạng thái giữ chỗ, lấy vé QR check-in và đặt thêm dịch vụ tại sân.
-          </p>
-        </div>
+        {!embedded ? (
+          <div>
+            <h1 className="text-h2 font-bold text-primary">Lịch đặt sân của tôi</h1>
+            <p className="mt-1 text-micro text-secondary">
+              Theo dõi trạng thái giữ chỗ, lấy vé QR check-in và đặt thêm dịch vụ tại sân.
+            </p>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap gap-2">
           {STATUS_TABS.map((tab) => (
@@ -133,12 +135,27 @@ export function UserBookingsView() {
                     <Badge variant={getStatusBadgeVariant(booking.status)}>
                       {BOOKING_STATUS_LABELS[booking.status]}
                     </Badge>
+                    <Badge
+                      variant={
+                        booking.paymentStatus === 'PAID'
+                          ? 'success'
+                          : booking.paymentStatus === 'REFUNDED'
+                            ? 'neutral'
+                            : 'neutral'
+                      }
+                    >
+                      {PAYMENT_STATUS_LABELS[booking.paymentStatus]}
+                    </Badge>
                     <Badge variant="neutral">{SPORT_LABELS[booking.sportType]}</Badge>
                   </div>
 
                   <p className="text-body-bold font-bold text-primary">
                     {booking.court?.venue.name ?? 'Cụm sân'} - {booking.court?.name ?? `Sân #${booking.courtId}`}
                   </p>
+
+                  {booking.status === 'CANCELLED' && booking.cancelReason ? (
+                    <p className="text-micro text-error">Lý do hủy: {booking.cancelReason}</p>
+                  ) : null}
 
                   <div className="flex flex-wrap items-center gap-4 text-micro text-secondary">
                     <span className="inline-flex items-center gap-1 font-mono tabular-nums">

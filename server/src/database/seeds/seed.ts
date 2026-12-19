@@ -5,6 +5,9 @@ import { seedMarketplace } from './marketplace.seed'
 import { seedTransactions } from './transactions.seed'
 import { seedUsers } from './users.seed'
 import { seedVenues } from './venues.seed'
+import { seedOsmVenues } from './osm-venues.seed'
+import { seedMergedVenues } from './merged-venues.seed'
+import { seedPublicProducts } from './public-products.seed'
 
 async function truncateAllTables(): Promise<void> {
   await prisma.$executeRawUnsafe(`
@@ -64,8 +67,24 @@ async function main(): Promise<void> {
   console.log('Seeding venues and courts...')
   const venues = await seedVenues(prisma, users)
 
+  console.log('Seeding real OpenStreetMap Vietnam venues...')
+  const osmCount = await seedOsmVenues(prisma, users)
+  console.log(`Imported ${osmCount} real OpenStreetMap venues.`)
+
+  console.log('Seeding merged local venue dataset (if present)...')
+  const mergedResult = await seedMergedVenues(prisma, users)
+  console.log(
+    `Merged venues: created ${mergedResult.created}, skipped ${mergedResult.skippedExisting} existing.`,
+  )
+
   console.log('Seeding shops, categories, products, venue products, and cart...')
   const market = await seedMarketplace(prisma, users, venues)
+
+  console.log('Seeding public sports products from DummyJSON dataset...')
+  const publicProductsResult = await seedPublicProducts(prisma)
+  console.log(
+    `Public products: created ${publicProductsResult.created}, skipped ${publicProductsResult.skippedExisting} existing.`,
+  )
 
   console.log(
     'Seeding vouchers, bookings, team matches, orders, payments, reviews, and chats...',

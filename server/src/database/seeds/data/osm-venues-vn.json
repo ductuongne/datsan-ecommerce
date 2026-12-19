@@ -1,0 +1,2234 @@
+[
+  {
+    "osmId": "way/675570982",
+    "name": "sân bóng đá",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Đông Hòa",
+    "fullAddress": "sân bóng đá, Trần Đại Nghĩa, Khu đô thị Đại học Quốc gia Thành phố Hồ Chí Minh, Khu phố Tân Quý, Phường Đông Hòa, Thành phố Hồ Chí Minh, 75308, Việt Nam",
+    "latitude": 10.8836335,
+    "longitude": 106.7758437,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/12824943501",
+    "name": "Sân bóng đá",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Xã Nhà Bè",
+    "fullAddress": "Sân bóng đá, Nguyễn Hữu Thọ, Ấp 27, Xã Nhà Bè, Thành phố Hồ Chí Minh, 73206, Việt Nam",
+    "latitude": 10.7222427,
+    "longitude": 106.704697,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1070976310",
+    "name": "Sân bóng đá",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Sân bóng đá, Ngõ 52 đường Cổ Bi, Voi Phục, Cổ Bi, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 21.023204,
+    "longitude": 105.9406274,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1070976296",
+    "name": "Sân bóng đá",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Sân bóng đá, Đường Trung Thành, Cơ Khí, Cổ Bi, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 21.0240633,
+    "longitude": 105.9376281,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1308852112",
+    "name": "Sân bóng đá",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Thư Lâm",
+    "fullAddress": "Sân bóng đá, Đường Liên Hà, Xã Thư Lâm, Hà Nội, 12330, Việt Nam",
+    "latitude": 21.1530763,
+    "longitude": 105.8926327,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/11882946582",
+    "name": "Khu Sân Bóng Đá Tiên Sơn",
+    "sportType": "FOOTBALL",
+    "province": "TP. Đà Nẵng",
+    "district": "Phường Hòa Cường",
+    "fullAddress": "Khu Sân Bóng Đá Tiên Sơn, Xô Viết Nghệ Tĩnh, Tổ dân phố 43, Phường Hòa Cường, Thành phố Đà Nẵng, 50219, Việt Nam",
+    "latitude": 16.03389,
+    "longitude": 108.2280819,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1210003448",
+    "name": "Sân Bóng Đá Cỏ Nhân Tạo",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hải Phòng",
+    "district": "Xã An Lão",
+    "fullAddress": "Sân Bóng Đá Cỏ Nhân Tạo, Phố Phan Hiền, Xã An Lão, Thành phố Hải Phòng, 04506, Việt Nam",
+    "latitude": 20.8191906,
+    "longitude": 106.5537329,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1229253292",
+    "name": "Sân bóng đá chuyên Trần Phú",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hải Phòng",
+    "district": "Phường Hải An",
+    "fullAddress": "Sân bóng đá chuyên Trần Phú, Phố Đoàn Kết, Phường Hải An, Thành phố Hải Phòng, 04814, Việt Nam",
+    "latitude": 20.8438175,
+    "longitude": 106.7123238,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/241890813",
+    "name": "CLB bóng đá sân cỏ nhân tạo,Thể Dục Thể Thao thanh Niên",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hải Phòng",
+    "district": "Phường Lê Chân",
+    "fullAddress": "CLB bóng đá sân cỏ nhân tạo,Thể Dục Thể Thao thanh Niên, Phố Thiên Lôi, Kênh Dương, Phường An Biên, Phường Lê Chân, Thành phố Hải Phòng, 04721, Việt Nam",
+    "latitude": 20.8256518,
+    "longitude": 106.6865651,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/241457642",
+    "name": "sân bóng đá mini",
+    "sportType": "FOOTBALL",
+    "province": "TP. Hải Phòng",
+    "district": "Phường Hồng Bàng",
+    "fullAddress": "sân bóng đá mini, Đường Hùng Vương, Sở Dầu, Phường Hồng Bàng, Thành phố Hải Phòng, 04117, Việt Nam",
+    "latitude": 20.8741862,
+    "longitude": 106.6525949,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/543851734",
+    "name": "Sân bóng đá",
+    "sportType": "FOOTBALL",
+    "province": "TP. Cần Thơ",
+    "district": "Phường Bình Thủy",
+    "fullAddress": "Sân bóng đá, Cách Mạng Tháng 8, Bình Thủy, Phường Bình Thủy, Thành phố Cần Thơ, 94108, Việt Nam",
+    "latitude": 10.0625076,
+    "longitude": 105.7610825,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/543851735",
+    "name": "Sân bóng đá",
+    "sportType": "FOOTBALL",
+    "province": "TP. Cần Thơ",
+    "district": "Phường Bình Thủy",
+    "fullAddress": "Sân bóng đá, Lê Phước Thọ, Bình Thủy, Phường Bình Thủy, Thành phố Cần Thơ, 94108, Việt Nam",
+    "latitude": 10.0621505,
+    "longitude": 105.7607215,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1221371352",
+    "name": "Sân Bóng đá mini Nguyễn Tri Phương",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Hòa Hưng",
+    "fullAddress": "Sân Bóng đá mini Nguyễn Tri Phương, Đồng Nai, Cư xá Bắc Hải, Phường Hòa Hưng, Thành phố Hồ Chí Minh, 72523, Việt Nam",
+    "latitude": 10.7817587,
+    "longitude": 106.6607874,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/976996640",
+    "name": "Sân bóng đá Bình Đa",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Tam Hiệp",
+    "fullAddress": "Sân bóng đá Bình Đa, Đường Vũ Hồng Phô, Khu phố 2, Phường Tam Hiệp, Đồng Nai, Thành phố Đồng Nai, 76109, Việt Nam",
+    "latitude": 10.938064,
+    "longitude": 106.8610212,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1166149905",
+    "name": "Sân bóng đá Biên Hòa",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Trấn Biên",
+    "fullAddress": "Sân bóng đá Biên Hòa, 79, Đường Huỳnh Văn Lũy, Khu phố Hòa Bình, Phường Trấn Biên, Đồng Nai, Thành phố Đồng Nai, 76137, Việt Nam",
+    "latitude": 10.9488182,
+    "longitude": 106.8126857,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1178329303",
+    "name": "Sân bóng đá Tân Phong",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Tân Triều",
+    "fullAddress": "Sân bóng đá Tân Phong, Đường Nguyễn Văn Hoài, Khu phố Tân Thành, Phường Tân Triều, Đồng Nai, Thành phố Đồng Nai, 76139, Việt Nam",
+    "latitude": 10.9676967,
+    "longitude": 106.8439207,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1222471235",
+    "name": "Sân bóng đá Phạm Nguyễn",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Tân Triều",
+    "fullAddress": "Sân bóng đá Phạm Nguyễn, Hẻm 179 Đường Nguyễn Văn Tiên, Khu phố Tân Thành, Phường Tân Triều, Đồng Nai, Thành phố Đồng Nai, 76139, Việt Nam",
+    "latitude": 10.9776288,
+    "longitude": 106.8424446,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1359518847",
+    "name": "Sân Bóng đá mini Phòng Cháy",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Trảng Dài",
+    "fullAddress": "Sân Bóng đá mini Phòng Cháy, Hẻm 620 Đường Đồng Khởi, Khu phố 1, Phường Trảng Dài, Đồng Nai, Thành phố Đồng Nai, 76116, Việt Nam",
+    "latitude": 10.9701366,
+    "longitude": 106.8561318,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1178316057",
+    "name": "Sân bóng đá Lê Hoàng",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Tân Triều",
+    "fullAddress": "Sân bóng đá Lê Hoàng, Hẻm 34 Đường Nguyễn Văn Tiên, Khu phố Tân Thịnh, Phường Tân Triều, Đồng Nai, Thành phố Đồng Nai, 76139, Việt Nam",
+    "latitude": 10.9828083,
+    "longitude": 106.8452177,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1105517877",
+    "name": "Sân bóng đá Tân Tiến",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Tam Hiệp",
+    "fullAddress": "Sân bóng đá Tân Tiến, Hẻm 1377  Nguyễn Ái Quốc, Khu phố 9, Phường Tam Hiệp, Đồng Nai, Thành phố Đồng Nai, 76109, Việt Nam",
+    "latitude": 10.9632126,
+    "longitude": 106.8462749,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1107273887",
+    "name": "Sân bóng đá Trảng Bom",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Trảng Bom",
+    "fullAddress": "Sân bóng đá Trảng Bom, Đường 29 Tháng 4, Trảng Bom 2, Phường Trảng Bom, Phát Đạt, Thành phố Đồng Nai, 76306, Việt Nam",
+    "latitude": 10.9505936,
+    "longitude": 106.9958084,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/9234949922",
+    "name": "Sân bóng đá Huyên Trảng Bom",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Trảng Bom",
+    "fullAddress": "Sân bóng đá Huyên Trảng Bom, Quốc lộ 1, Quảng Tiến, Phường Trảng Bom, Phát Đạt, Thành phố Đồng Nai, 76306, Việt Nam",
+    "latitude": 10.951549,
+    "longitude": 106.9944133,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/976034415",
+    "name": "Sân bóng đa mini Dona",
+    "sportType": "FOOTBALL",
+    "province": "Đồng Nai",
+    "district": "Phường Tam Hiệp",
+    "fullAddress": "Sân bóng đa mini Dona, Hẻm 1077 Đường Nguyễn Ái Quốc, Khu phố 8, Phường Tam Hiệp, Đồng Nai, Thành phố Đồng Nai, 76109, Việt Nam",
+    "latitude": 10.9647276,
+    "longitude": 106.8610692,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/767479185",
+    "name": "Sân bóng đá Thi Sách",
+    "sportType": "FOOTBALL",
+    "province": "Khánh Hòa",
+    "district": "Phước Hòa",
+    "fullAddress": "Sân bóng đá Thi Sách, Chí Linh, Phước Hòa, Phường Nha Trang, Nha Trang, Khánh Hòa, 57124, Việt Nam",
+    "latitude": 12.2408936,
+    "longitude": 109.1832791,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1536779424",
+    "name": "Sân Bóng Đá Mini Mỹ Gia 3",
+    "sportType": "FOOTBALL",
+    "province": "Khánh Hòa",
+    "district": "Phường Nam Nha Trang",
+    "fullAddress": "Sân Bóng Đá Mini Mỹ Gia 3, Bùi Ngọc Dương, TDP Vĩnh Xuân, Phường Nam Nha Trang, Nha Trang, Khánh Hòa, 57124, Việt Nam",
+    "latitude": 12.2371414,
+    "longitude": 109.1699171,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1534836714",
+    "name": "Sân Bóng Đá Hoàn Mỹ",
+    "sportType": "FOOTBALL",
+    "province": "Khánh Hòa",
+    "district": "Phường Bảo An",
+    "fullAddress": "Sân Bóng Đá Hoàn Mỹ, Nguyễn Trung Trực, Phường Bảo An, Phan Rang – Tháp Chàm, Khánh Hòa, Việt Nam",
+    "latitude": 11.5820683,
+    "longitude": 108.9687375,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1541216076",
+    "name": "Sân bóng đá mini Ninh Hiệp",
+    "sportType": "FOOTBALL",
+    "province": "Khánh Hòa",
+    "district": "Phường Ninh Hòa",
+    "fullAddress": "Sân bóng đá mini Ninh Hiệp, Võ Văn Ký, Phường Ninh Hòa, Ninh Hòa, Khánh Hòa, 57000, Việt Nam",
+    "latitude": 12.4911859,
+    "longitude": 109.1240061,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1257305141",
+    "name": "Sân bóng đá Diên Khánh",
+    "sportType": "FOOTBALL",
+    "province": "Khánh Hòa",
+    "district": "Xã Diên Khánh",
+    "fullAddress": "Sân bóng đá Diên Khánh, Đường Chu Văn An, Xã Diên Khánh, Khánh Hòa, Việt Nam",
+    "latitude": 12.2552226,
+    "longitude": 109.1033915,
+    "surfaceType": "Cỏ nhân tạo",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1331546372",
+    "name": "Sân cầu lông",
+    "sportType": "BADMINTON",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Bình Trưng",
+    "fullAddress": "Sân cầu lông, Đường số 9, Khu phố 9, Phường Bình Trưng, Thành phố Hồ Chí Minh, 71322, Việt Nam",
+    "latitude": 10.7930768,
+    "longitude": 106.7739263,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1564039848",
+    "name": "Sân Pickleball Maxping & Sân cầu lông Black Pink Định Công",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Phường Phương Liệt",
+    "fullAddress": "Sân Pickleball Maxping & Sân cầu lông Black Pink Định Công, 120, Phố Định Công, Phương Liệt, Phường Phương Liệt, Hà Nội, 11412, Việt Nam",
+    "latitude": 20.9865596,
+    "longitude": 105.8373728,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1450359245",
+    "name": "Xoài Arena - Tổ hợp sân Cầu Lông",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Phường Bồ Đề",
+    "fullAddress": "Xoài Arena - Tổ hợp sân Cầu Lông, Ngõ 481 Đường Ngọc Lâm, Tổ dân phố 20, Phường Bồ Đề, Hà Nội, 11813, Việt Nam",
+    "latitude": 21.051603,
+    "longitude": 105.8814885,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1555038055",
+    "name": "Sân cầu lông KĐT Ao Sào",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Phường Hoàng Mai",
+    "fullAddress": "Sân cầu lông KĐT Ao Sào, KĐT Ao Sào, Khu Đô Thị Ao Sào, Tổ dân phố 25, Phường Hoàng Mai, Văn Điển, Hà Nội, 11720, Việt Nam",
+    "latitude": 20.9753298,
+    "longitude": 105.8527786,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/961208464",
+    "name": "Sân cầu lông TVC",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Phường Cầu Giấy",
+    "fullAddress": "Sân cầu lông TVC, 1, Phố Tôn Thất Thuyết, Dịch Vọng, Phường Cầu Giấy, Hà Nội, 10036, Việt Nam",
+    "latitude": 21.0261092,
+    "longitude": 105.7872765,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1568003152",
+    "name": "Sân cầu lông Bia Bà - La Khê",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Phường Hà Đông",
+    "fullAddress": "Sân cầu lông Bia Bà - La Khê, Phố Phan Đình Giót, La Khê, Phường Hà Đông, Hà Nội, 12123, Việt Nam",
+    "latitude": 20.9694496,
+    "longitude": 105.7599265,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1511491222",
+    "name": "Sân cầu lông công viên Vĩnh Hoàng",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Phường Vĩnh Hưng",
+    "fullAddress": "Sân cầu lông công viên Vĩnh Hoàng, Ngõ 185 Phố Dương Văn Bé, Đông Thiên, Vĩnh Hưng, Phường Vĩnh Hưng, Hà Nội, 11712, Việt Nam",
+    "latitude": 20.9941367,
+    "longitude": 105.875442,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1226679162",
+    "name": "Hải Âu Sân Cầu Lông 1",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Hải Âu Sân Cầu Lông 1, Hải Âu 6, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9908548,
+    "longitude": 105.9538592,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1223408399",
+    "name": "Ngọc Trai Sân Cầu Lông",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Ngọc Trai Sân Cầu Lông, Đường Ngọc Trai, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9978489,
+    "longitude": 105.9470188,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1223164937",
+    "name": "Ngọc Trai Sân Cầu Lông",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Ngọc Trai Sân Cầu Lông, Ngọc Trai 9, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9965608,
+    "longitude": 105.9468664,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1223678136",
+    "name": "Biển Hồ Sân Cầu Lông 3",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Biển Hồ Sân Cầu Lông 3, Đường D, An Đào, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9984933,
+    "longitude": 105.9441212,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1226672992",
+    "name": "Sao Biển Sân Cầu Lông 1",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Sao Biển Sân Cầu Lông 1, Sao Biển 11, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9968122,
+    "longitude": 105.9560663,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1225581682",
+    "name": "S2 Sân Cầu Lông 1",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "S2 Sân Cầu Lông 1, Đại Dương 8, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9913933,
+    "longitude": 105.9403134,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1295625741",
+    "name": "S2 Sân Cầu Lông 4",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "S2 Sân Cầu Lông 4, Đại Dương 1, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9915747,
+    "longitude": 105.9431554,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1238602787",
+    "name": "Zenpark Sân Cầu Lông 1",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Zenpark Sân Cầu Lông 1, Biển Hồ 2, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 21.000601,
+    "longitude": 105.9437388,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1222468028",
+    "name": "Biển Hồ Sân Cầu Lông 2",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Biển Hồ Sân Cầu Lông 2, Đường Biển Hồ, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9970024,
+    "longitude": 105.9444139,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1205399757",
+    "name": "S1 Sân Cầu Lông 2",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "S1 Sân Cầu Lông 2, Đường Hải Đăng, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.994398,
+    "longitude": 105.9401077,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1222468029",
+    "name": "Biển Hồ Sân Cầu Lông 1",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Biển Hồ Sân Cầu Lông 1, Đường Biển Hồ, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9969505,
+    "longitude": 105.9445053,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1223164977",
+    "name": "Ngọc Trai Sân Cầu Lông",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Ngọc Trai Sân Cầu Lông, Ngọc Trai 3, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9943432,
+    "longitude": 105.9482088,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1295625733",
+    "name": "S2 Sân Cầu Lông 3",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "S2 Sân Cầu Lông 3, Đại Dương 9, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9932454,
+    "longitude": 105.9409833,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1205399775",
+    "name": "S1 Sân Cầu Lông 1",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "S1 Sân Cầu Lông 1, Hải Đăng 5, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9938538,
+    "longitude": 105.9441272,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1295625734",
+    "name": "S2 Sân Cầu Lông 2",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "S2 Sân Cầu Lông 2, Đại Dương 9, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9931646,
+    "longitude": 105.9411236,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/14082408501",
+    "name": "Sân cầu lông LC300",
+    "sportType": "BADMINTON",
+    "province": "TP. Hà Nội",
+    "district": "Phường Thanh Liệt",
+    "fullAddress": "Sân cầu lông LC300, Phố Vũ Đức Úy, Kẻ Đơ, Phường Thanh Liệt, Hà Nội, 12510, Việt Nam",
+    "latitude": 20.9762471,
+    "longitude": 105.8003646,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1222617864",
+    "name": "Sân cầu Lông 71 Trần Phú",
+    "sportType": "BADMINTON",
+    "province": "TP. Cần Thơ",
+    "district": "Phường Cái Khế",
+    "fullAddress": "Sân cầu Lông 71 Trần Phú, Hẻm 71A Trần Phú, Phường Cái Khế, Thành phố Cần Thơ, 94111, Việt Nam",
+    "latitude": 10.0487401,
+    "longitude": 105.7824675,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/543840870",
+    "name": "Sân Cầu Lông TamBo",
+    "sportType": "BADMINTON",
+    "province": "TP. Cần Thơ",
+    "district": "Phường Tân An",
+    "fullAddress": "Sân Cầu Lông TamBo, Hẻm 51 Đường 3 Tháng 2, Phường Tân An, Thành phố Cần Thơ, 94000, Việt Nam",
+    "latitude": 10.0274979,
+    "longitude": 105.7631959,
+    "surfaceType": "Thảm PVC",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/112337549",
+    "name": "Sân Tennis",
+    "sportType": "TENNIS",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Bình Trưng",
+    "fullAddress": "Sân Tennis, Thái Thuận, Khu phố 3, Phường Bình Trưng, Thành phố Hồ Chí Minh, 71322, Việt Nam",
+    "latitude": 10.7983767,
+    "longitude": 106.740719,
+    "surfaceType": "Sân cứng Acrylic",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1156525358",
+    "name": "Sân tennis",
+    "sportType": "TENNIS",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Tân Mỹ",
+    "fullAddress": "Sân tennis, Nguyễn Lương Bằng, Phường Tân Mỹ, Nhà Bè, Thành phố Hồ Chí Minh, 72916, Việt Nam",
+    "latitude": 10.7230934,
+    "longitude": 106.7241133,
+    "surfaceType": "Sân cứng Acrylic",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/994918130",
+    "name": "Sân tennis",
+    "sportType": "TENNIS",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Tân Hưng",
+    "fullAddress": "Sân tennis, Băng qua đường, Khu phố 30, Phường Tân Hưng, Thành phố Hồ Chí Minh, 72912, Việt Nam",
+    "latitude": 10.7323727,
+    "longitude": 106.6971512,
+    "surfaceType": "Sân cứng Acrylic",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1365437937",
+    "name": "Sân Tennis",
+    "sportType": "TENNIS",
+    "province": "TP. Hà Nội",
+    "district": "Xã Ô Diên",
+    "fullAddress": "Sân Tennis, Xã Ô Diên, Hà Nội, 13022, Việt Nam",
+    "latitude": 21.0745886,
+    "longitude": 105.7026266,
+    "surfaceType": "Sân cứng Acrylic",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/645923004",
+    "name": "San Tennis",
+    "sportType": "TENNIS",
+    "province": "TP. Đà Nẵng",
+    "district": "Phường Ngũ Hành Sơn",
+    "fullAddress": "San Tennis, Đường Nam Kỳ Khởi Nghĩa, Phường Ngũ Hành Sơn, Thành phố Đà Nẵng, 50510, Việt Nam",
+    "latitude": 15.976461,
+    "longitude": 108.2515297,
+    "surfaceType": "Sân cứng Acrylic",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1350606729",
+    "name": "Pickleball 426",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Bình Lợi Trung",
+    "fullAddress": "Pickleball 426, 16/15, Hẻm 24 Bình Lợi, Khu phố 49, Phường Bình Lợi Trung, Thành phố Hồ Chí Minh, 72329, Việt Nam",
+    "latitude": 10.8267553,
+    "longitude": 106.7076697,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1350606489",
+    "name": "Liber Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Bình Lợi Trung",
+    "fullAddress": "Liber Pickleball, Hẻm 235/50 Đặng Thùy Trâm, Khu phố 39, Phường Bình Lợi Trung, Thành phố Hồ Chí Minh, 72329, Việt Nam",
+    "latitude": 10.8324082,
+    "longitude": 106.6972319,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1338236845",
+    "name": "Sân pickleball UEL",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Linh Xuân",
+    "fullAddress": "Sân pickleball UEL, Lương Văn Can, Khu đô thị Đại học Quốc gia Thành phố Hồ Chí Minh, Phường Linh Xuân, Thành phố Hồ Chí Minh, 71309, Việt Nam",
+    "latitude": 10.8728567,
+    "longitude": 106.7774861,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/12497844578",
+    "name": "Sân Pickleball Thành Thái",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Diên Hồng",
+    "fullAddress": "Sân Pickleball Thành Thái, Hẻm 3/5 Thành Thái, Khu phố 4, Phường Diên Hồng, Thành phố Hồ Chí Minh, 72521, Việt Nam",
+    "latitude": 10.768478,
+    "longitude": 106.6655597,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/13399427642",
+    "name": "Pickleball coffee",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Tân Bình",
+    "fullAddress": "Pickleball coffee, Đường C12, Khu phố 3, Phường Tân Bình, Thành phố Hồ Chí Minh, 72123, Việt Nam",
+    "latitude": 10.8085693,
+    "longitude": 106.6423271,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/12497841194",
+    "name": "BOSS Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Long Bình",
+    "fullAddress": "BOSS Pickleball, Nguyễn Xiển, Phường Long Bình, Thành phố Hồ Chí Minh, 71217, Việt Nam",
+    "latitude": 10.8433413,
+    "longitude": 106.8293668,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/12497875023",
+    "name": "ÔNG ĐỊA PICKLEBALL CLUB",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Bình Trưng",
+    "fullAddress": "ÔNG ĐỊA PICKLEBALL CLUB, Nguyễn Hoàng, Khu phố 1, Phường Bình Trưng, Thành phố Hồ Chí Minh, 71322, Việt Nam",
+    "latitude": 10.7958978,
+    "longitude": 106.7457683,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/12497865800",
+    "name": "CLB Pickleball Ho Xuan Huong",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Xuân Hòa",
+    "fullAddress": "CLB Pickleball Ho Xuan Huong, Đường Bà Huyện Thanh Quan, Khu phố 2, Phường Xuân Hòa, Thành phố Hồ Chí Minh, 72421, Việt Nam",
+    "latitude": 10.7775068,
+    "longitude": 106.6875875,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/12497854425",
+    "name": "Lan Anh Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Hòa Hưng",
+    "fullAddress": "Lan Anh Pickleball, Hẻm 285/36 Cách mạng tháng 8, Khu phố 1, Phường Hòa Hưng, Thành phố Hồ Chí Minh, 72523, Việt Nam",
+    "latitude": 10.778715,
+    "longitude": 106.6780456,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1346095784",
+    "name": "SS Arena Pickleball Vũng Tàu 2",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Rạch Dừa",
+    "fullAddress": "SS Arena Pickleball Vũng Tàu 2, 226A, Lưu Chí Hiếu, Phường Rạch Dừa, Thành phố Hồ Chí Minh, 78000, Việt Nam",
+    "latitude": 10.3793702,
+    "longitude": 107.1170027,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/118946684",
+    "name": "Min Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Tam Thắng",
+    "fullAddress": "Min Pickleball, 01, Trần Khắc Chung, Khu phố 17, Phường Tam Thắng, Thành phố Hồ Chí Minh, 78860, Việt Nam",
+    "latitude": 10.3650316,
+    "longitude": 107.0777421,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1391965117",
+    "name": "Sân Pickleball Hồ Biểu Chánh",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Tam Thắng",
+    "fullAddress": "Sân Pickleball Hồ Biểu Chánh, Đường 30 Tháng 4, Khu Thông Tin, Phường Tam Thắng, Thành phố Hồ Chí Minh, 78860, Việt Nam",
+    "latitude": 10.3729581,
+    "longitude": 107.0886792,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1590339597",
+    "name": "Sân Cầu lông - Pickleball Đoan Đông",
+    "sportType": "PICKLEBALL",
+    "province": "Bà Rịa - Vũng Tàu",
+    "district": "Xã Hồ Tràm",
+    "fullAddress": "Sân Cầu lông - Pickleball Đoan Đông, Trần Hưng Đạo, Phước Tiến, Xã Hồ Tràm, Thành phố Hồ Chí Minh, 78500, Việt Nam",
+    "latitude": 10.5360037,
+    "longitude": 107.4077672,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1590339599",
+    "name": "72 Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "Bà Rịa - Vũng Tàu",
+    "district": "Xã Hồ Tràm",
+    "fullAddress": "72 Pickleball, Điện Biên Phủ, Phước Tiến, Xã Hồ Tràm, Thành phố Hồ Chí Minh, 78500, Việt Nam",
+    "latitude": 10.5332763,
+    "longitude": 107.4112447,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1288563769",
+    "name": "Hippi Club - Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Hồng Hà",
+    "fullAddress": "Hippi Club - Pickleball, Ngách 464/18 Đường Âu Cơ, Âu Cơ, Phường Hồng Hà, Hà Nội, 11025, Việt Nam",
+    "latitude": 21.0832419,
+    "longitude": 105.8223791,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1571311855",
+    "name": "Sân Pickleball Lý Sơn",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Bồ Đề",
+    "fullAddress": "Sân Pickleball Lý Sơn, Đường Nguyễn Gia Bồng, Gia Quất Hạ, Tổ dân phố 42, Phường Bồ Đề, Hà Nội, 11813, Việt Nam",
+    "latitude": 21.0612877,
+    "longitude": 105.8808972,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1323092678",
+    "name": "Câu Lạc Bộ Pickleball Quảng An",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Tây Hồ",
+    "fullAddress": "Câu Lạc Bộ Pickleball Quảng An, Ngõ 6 Đặng Thai Mai, Quảng Bá, Phường Tây Hồ, Hà Nội, 11214, Việt Nam",
+    "latitude": 21.0646566,
+    "longitude": 105.8263923,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1469388204",
+    "name": "Paradise Pickleball Club",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Bồ Đề",
+    "fullAddress": "Paradise Pickleball Club, Phố Nguyễn Thế Rục, Tổ dân phố 36, Phường Bồ Đề, Hà Nội, 11813, Việt Nam",
+    "latitude": 21.0516097,
+    "longitude": 105.8695993,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1484017978",
+    "name": "Sân Tennis-Pickleball Đại Kim",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Tennis-Pickleball Đại Kim, KĐT Đại Kim - Định Công, Khu đô thị Đại Kim - Định Công, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.9776205,
+    "longitude": 105.8369481,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1473543479",
+    "name": "Bình Minh Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Việt Hưng",
+    "fullAddress": "Bình Minh Pickleball, Phố Nguyễn Huy Thảo, Thanh Am, Phường Việt Hưng, Mai Lâm, Hà Nội, 11806, Việt Nam",
+    "latitude": 21.0723965,
+    "longitude": 105.8957098,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1556262633",
+    "name": "Sân Pickleball Tùng Lâm",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Sân Pickleball Tùng Lâm, Ngõ 20 Phố Nguyễn Mậu Tài, Khu đô thị 31ha, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 21.0164573,
+    "longitude": 105.9395766,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/891419026",
+    "name": "Sân Pickleball Heypick Kim Giang",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Pickleball Heypick Kim Giang, Ngõ 292 đường Kim Giang, Kim Văn, Kẻ Lủ, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.9759599,
+    "longitude": 105.8226432,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1474093816",
+    "name": "Gecko Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Việt Hưng",
+    "fullAddress": "Gecko Pickleball, Đường Nam Đuống, Tổ dân phố 43, Phường Việt Hưng, Mai Lâm, Hà Nội, 11806, Việt Nam",
+    "latitude": 21.0758424,
+    "longitude": 105.8964041,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1478605719",
+    "name": "Sân Pickleball Tương Mai",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Tương Mai",
+    "fullAddress": "Sân Pickleball Tương Mai, Ngách 38 Ngõ 176 Đường Trương Định, Tương Mai, Phường Tương Mai, Hà Nội, 11715, Việt Nam",
+    "latitude": 20.9914871,
+    "longitude": 105.8469027,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1469388206",
+    "name": "Sammy Pickleball Park",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Bồ Đề",
+    "fullAddress": "Sammy Pickleball Park, Ngõ 264 Đường Ngọc Thụy, Tổ dân phố 36, Phường Bồ Đề, Hà Nội, 11813, Việt Nam",
+    "latitude": 21.0517052,
+    "longitude": 105.870101,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/826025420",
+    "name": "Sân Pickleball HVNH",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Kim Liên",
+    "fullAddress": "Sân Pickleball HVNH, Phố Nguyễn Ngọc Doãn, Tổ dân phố 6, Phường Kim Liên, Hà Nội, 11520, Việt Nam",
+    "latitude": 21.0098243,
+    "longitude": 105.829708,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1463237410",
+    "name": "Sân Pickleball Khánh Duy",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Hoàng Mai",
+    "fullAddress": "Sân Pickleball Khánh Duy, Ngõ 749 Đường Tam Trinh, Phường Hoàng Mai, Văn Điển, Hà Nội, 11720, Việt Nam",
+    "latitude": 20.9760584,
+    "longitude": 105.8604793,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/731238220",
+    "name": "Sân Pickleball Công viên Bắc Linh Đàm",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Pickleball Công viên Bắc Linh Đàm, Phố Nguyễn Hữu Thọ, Kẻ Lủ, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.9680555,
+    "longitude": 105.8281281,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1560204413",
+    "name": "Pickleball 38 Cổ Linh",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Long Biên",
+    "fullAddress": "Pickleball 38 Cổ Linh, Ngõ 36 Đường Cổ Linh, Tổ dân phố Tư Đình 2, Phường Long Biên, Hà Nội, 11814, Việt Nam",
+    "latitude": 21.0286752,
+    "longitude": 105.8872205,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1511491218",
+    "name": "Sân CLB Pickleball Vĩnh Tuy",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Vĩnh Tuy",
+    "fullAddress": "Sân CLB Pickleball Vĩnh Tuy, Ngõ 256 Phố Dương Văn Bé, Thôn Đoài, Phường Vĩnh Tuy, Hà Nội, 11622, Việt Nam",
+    "latitude": 20.993965,
+    "longitude": 105.8721816,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/962035688",
+    "name": "Sân DC Pickleball Hub",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Phương Liệt",
+    "fullAddress": "Sân DC Pickleball Hub, Phố Trần Nguyên Đán, Khu đô thị Định Công, Phương Liệt, Phường Phương Liệt, Hà Nội, 11412, Việt Nam",
+    "latitude": 20.9871612,
+    "longitude": 105.8315953,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1477836677",
+    "name": "Sân Pickleball Đoàn 15",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Pickleball Đoàn 15, Ngách 18/46 Phố Định Công Thượng, Định Công Thượng, Kẻ Lủ, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.979884,
+    "longitude": 105.821942,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1474093817",
+    "name": "Maymay Pickleball Club",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Việt Hưng",
+    "fullAddress": "Maymay Pickleball Club, Đường Nam Đuống, Tổ dân phố 43, Phường Việt Hưng, Mai Lâm, Hà Nội, 11806, Việt Nam",
+    "latitude": 21.0758668,
+    "longitude": 105.8959621,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1450359244",
+    "name": "Water Tower Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Bồ Đề",
+    "fullAddress": "Water Tower Pickleball, Ngõ 481 Đường Ngọc Lâm, Tổ dân phố 20, Phường Bồ Đề, Hà Nội, 11813, Việt Nam",
+    "latitude": 21.0514473,
+    "longitude": 105.8811344,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1223678134",
+    "name": "Biển Hồ Sân Pickleball 1",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "Biển Hồ Sân Pickleball 1, Đường Biển Hồ, Vinhomes Ocean Park, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9987943,
+    "longitude": 105.94389,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/973471780",
+    "name": "Sân HM Club Pickleball Hoàng Mai",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Hoàng Mai",
+    "fullAddress": "Sân HM Club Pickleball Hoàng Mai, Ngõ 2 Phố Bùi Huy Bích, Tổ dân phố 12, Phường Hoàng Mai, Yên Ngưu, Hà Nội, 11720, Việt Nam",
+    "latitude": 20.967799,
+    "longitude": 105.8475695,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1107422080",
+    "name": "Sân Pickleball Đền Lừ",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Tương Mai",
+    "fullAddress": "Sân Pickleball Đền Lừ, KĐT Đền Lừ II, Khu Đô Thị Đền Lừ II, Kẻ Mơ, Phường Tương Mai, Hà Nội, 11715, Việt Nam",
+    "latitude": 20.985089,
+    "longitude": 105.8571741,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1478743371",
+    "name": "Sân Pickleball 122 Định Công",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Phương Liệt",
+    "fullAddress": "Sân Pickleball 122 Định Công, Ngõ 142 Phố Định Công, Phương Liệt, Phường Phương Liệt, Hà Nội, 11412, Việt Nam",
+    "latitude": 20.9847325,
+    "longitude": 105.8368506,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1540706218",
+    "name": "Sân Pickleball Gamuda",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Hoàng Mai",
+    "fullAddress": "Sân Pickleball Gamuda, Đường 2.1 Gamuda Garden, Gamuda Garden, Tổ dân phố 32, Phường Hoàng Mai, Văn Điển, Hà Nội, 11720, Việt Nam",
+    "latitude": 20.9742713,
+    "longitude": 105.8802682,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1476571836",
+    "name": "Sân Pickleball 175 Định Công",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Pickleball 175 Định Công, Ngõ 175 Phố Định Công, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.9824326,
+    "longitude": 105.8363309,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1205399785",
+    "name": "S1 Sân Pickleball Court 1",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Gia Lâm",
+    "fullAddress": "S1 Sân Pickleball Court 1, Ngõ 5 đường D, An Đào, Xã Gia Lâm, Hà Nội, 12428, Việt Nam",
+    "latitude": 20.9968281,
+    "longitude": 105.9439793,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1479282624",
+    "name": "Sân Pickleball Hồ Định Công 1",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Pickleball Hồ Định Công 1, Ngõ 99 Phố Định Công Hạ, Xóm Trại (Định Công Hạ), Kẻ Lủ, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.975278,
+    "longitude": 105.8288288,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1479282625",
+    "name": "Sân Pickleball Hồ Định Công 2",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Pickleball Hồ Định Công 2, Đường Ven Hồ Định Công, Xóm Trại (Định Công Hạ), Kẻ Lủ, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.9748701,
+    "longitude": 105.828208,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1479282623",
+    "name": "Sân Pickleball 161 Trần Hòa",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "Sân Pickleball 161 Trần Hòa, Hẻm 99/110/79 Phố Định Công Hạ, Xóm Trại (Định Công Hạ), Kẻ Lủ, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.9758654,
+    "longitude": 105.8272263,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1321540626",
+    "name": "Sân Pickleball VICEM",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Phương Liệt",
+    "fullAddress": "Sân Pickleball VICEM, Ngách 44 Ngõ 1 Phan Đình Giót, Phương Liệt, Phường Phương Liệt, Hà Nội, 11412, Việt Nam",
+    "latitude": 20.9893957,
+    "longitude": 105.8396391,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1490065650",
+    "name": "Sân Pickleball TayDo",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Yên Sở",
+    "fullAddress": "Sân Pickleball TayDo, Ngõ 48 Phố Hưng Thịnh, Khu tái định cư X2A, Phường Yên Sở, 1 Yên Mỹ, Hà Nội, 11707, Việt Nam",
+    "latitude": 20.9603689,
+    "longitude": 105.86542,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1343672495",
+    "name": "Pickleball House",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Long Biên",
+    "fullAddress": "Pickleball House, Đường Cự Khối, Tổ dân phố Xuân Đỗ Thượng, Phường Long Biên, Hà Nội, 11814, Việt Nam",
+    "latitude": 21.0129321,
+    "longitude": 105.906625,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1586292070",
+    "name": "Sân Pickleball Ánh Dương",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Tùng Thiện",
+    "fullAddress": "Sân Pickleball Ánh Dương, Ngõ 229 Đường Bá Bạc, Phường Tùng Thiện, Hà Nội, 12722, Việt Nam",
+    "latitude": 21.1068307,
+    "longitude": 105.4400971,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1553561334",
+    "name": "KIM CHI Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Định Công",
+    "fullAddress": "KIM CHI Pickleball, Ngách 16/77 Phố Định Công Hạ, Định Công Thượng, Kẻ Lủ, Định Công, Phường Định Công, Hà Nội, 11717, Việt Nam",
+    "latitude": 20.9839002,
+    "longitude": 105.8277455,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1527120887",
+    "name": "Sân Pickleball Xứ Đoài - Dương Văn Bé",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Vĩnh Hưng",
+    "fullAddress": "Sân Pickleball Xứ Đoài - Dương Văn Bé, Ngõ 179 Phố Dương Văn Bé, Vĩnh Hưng, Phường Vĩnh Hưng, Hà Nội, 11712, Việt Nam",
+    "latitude": 20.9947515,
+    "longitude": 105.8749782,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1350647804",
+    "name": "Sân Pickleball",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Yên Hòa",
+    "fullAddress": "Sân Pickleball, Phố Nguyễn Bá Khoản, Tổ dân phố 18, Phường Yên Hòa, Hà Nội, 11312, Việt Nam",
+    "latitude": 21.0171112,
+    "longitude": 105.800717,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/13476312573",
+    "name": "1991 Pickleball Tùng Linh",
+    "sportType": "PICKLEBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Thượng Phúc",
+    "fullAddress": "1991 Pickleball Tùng Linh, Ngõ 34 đường Số 2, xóm ngõ Cả, Xã Thượng Phúc, Hà Nội, 13635, Việt Nam",
+    "latitude": 20.8356325,
+    "longitude": 105.8708467,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1156525356",
+    "name": "Sân bóng rổ",
+    "sportType": "BASKETBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Tân Mỹ",
+    "fullAddress": "Sân bóng rổ, Nguyễn Lương Bằng, Phường Tân Mỹ, Nhà Bè, Thành phố Hồ Chí Minh, 72916, Việt Nam",
+    "latitude": 10.7236071,
+    "longitude": 106.724392,
+    "surfaceType": "Sân Acrylic",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1154279486",
+    "name": "Sân bóng rổ",
+    "sportType": "BASKETBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Tân Hưng",
+    "fullAddress": "Sân bóng rổ, Đường nội bộ VFiS, Khu phố 30, Phường Tân Hưng, Thành phố Hồ Chí Minh, 72912, Việt Nam",
+    "latitude": 10.7323464,
+    "longitude": 106.6970095,
+    "surfaceType": "Sân Acrylic",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1222751823",
+    "name": "Sân bóng rổ",
+    "sportType": "BASKETBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Long Bình",
+    "fullAddress": "Sân bóng rổ, Cầu Vồng, Vinhomes Grand Park, Phường Long Bình, Thành phố Hồ Chí Minh, 71217, Việt Nam",
+    "latitude": 10.8379517,
+    "longitude": 106.8334044,
+    "surfaceType": "Sân Acrylic",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1331547426",
+    "name": "Sân bóng rổ",
+    "sportType": "BASKETBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Bình Trưng",
+    "fullAddress": "Sân bóng rổ, Đường 12A, Khu phố 9, Phường Bình Trưng, Thành phố Hồ Chí Minh, 71322, Việt Nam",
+    "latitude": 10.7925962,
+    "longitude": 106.7714126,
+    "surfaceType": "Sân Acrylic",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1308852111",
+    "name": "Sân bóng rổ",
+    "sportType": "BASKETBALL",
+    "province": "TP. Hà Nội",
+    "district": "Xã Thư Lâm",
+    "fullAddress": "Sân bóng rổ, Đường Liên Hà, Xã Thư Lâm, Hà Nội, 12330, Việt Nam",
+    "latitude": 21.1533815,
+    "longitude": 105.8925999,
+    "surfaceType": "Sân Acrylic",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1350647803",
+    "name": "Sân Bóng Rổ",
+    "sportType": "BASKETBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Yên Hòa",
+    "fullAddress": "Sân Bóng Rổ, Phố Nguyễn Vĩnh Bảo, Tổ dân phố 18, Phường Yên Hòa, Hà Nội, 11312, Việt Nam",
+    "latitude": 21.0170137,
+    "longitude": 105.8006105,
+    "surfaceType": "Sân Acrylic",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/11655877369",
+    "name": "Sân Bóng rổ",
+    "sportType": "BASKETBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Bạch Mai",
+    "fullAddress": "Sân Bóng rổ, Ngách 67/34 Phố Lê Thanh Nghị, Tổ dân phố 49, Phường Bạch Mai, Hà Nội, 11618, Việt Nam",
+    "latitude": 21.0004356,
+    "longitude": 105.8446627,
+    "surfaceType": "Sân Acrylic",
+    "isIndoor": true,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1221493475",
+    "name": "Sân bóng chuyền khu phố 3",
+    "sportType": "VOLLEYBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Hiệp Bình",
+    "fullAddress": "Sân bóng chuyền khu phố 3, Đường Số 9, Khu phố 25, Phường Hiệp Bình, Thành phố Hồ Chí Minh, 71318, Việt Nam",
+    "latitude": 10.8217351,
+    "longitude": 106.7193542,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1278534441",
+    "name": "Sân Bóng Chuyền UIT",
+    "sportType": "VOLLEYBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Linh Xuân",
+    "fullAddress": "Sân Bóng Chuyền UIT, Đường đến trạm xe bus, Khu đô thị Đại học Quốc gia Thành phố Hồ Chí Minh, Phường Linh Xuân, Thành phố Hồ Chí Minh, 71309, Việt Nam",
+    "latitude": 10.8691473,
+    "longitude": 106.8030771,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1222756422",
+    "name": "Sân bóng chuyền S1",
+    "sportType": "VOLLEYBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Long Bình",
+    "fullAddress": "Sân bóng chuyền S1, Đường Cầu Vồng 2, Vinhomes Grand Park, Phường Long Bình, Thành phố Hồ Chí Minh, 71217, Việt Nam",
+    "latitude": 10.8381438,
+    "longitude": 106.8310979,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1222751826",
+    "name": "Sân bóng chuyền S2-S3",
+    "sportType": "VOLLEYBALL",
+    "province": "TP. Hồ Chí Minh",
+    "district": "Phường Long Bình",
+    "fullAddress": "Sân bóng chuyền S2-S3, Cầu Vồng, Vinhomes Grand Park, Phường Long Bình, Thành phố Hồ Chí Minh, 71217, Việt Nam",
+    "latitude": 10.8380703,
+    "longitude": 106.8331149,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/1359824053",
+    "name": "Sân bóng chuyền",
+    "sportType": "VOLLEYBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Láng",
+    "fullAddress": "Sân bóng chuyền, Ngõ 67 Phố Chùa Láng, Tổ dân phố 11, Phường Láng, Hà Nội, 11528, Việt Nam",
+    "latitude": 21.0224386,
+    "longitude": 105.8065864,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "node/11655877370",
+    "name": "Sân Bóng chuyền",
+    "sportType": "VOLLEYBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Bạch Mai",
+    "fullAddress": "Sân Bóng chuyền, Ngõ 87 Phố Lê Thanh Nghị, Tổ dân phố 49, Phường Bạch Mai, Hà Nội, 11618, Việt Nam",
+    "latitude": 21.0005019,
+    "longitude": 105.8439939,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  },
+  {
+    "osmId": "way/840060475",
+    "name": "Sân Bóng Chuyền",
+    "sportType": "VOLLEYBALL",
+    "province": "TP. Hà Nội",
+    "district": "Phường Chương Mỹ",
+    "fullAddress": "Sân Bóng Chuyền, Đường Phụng Châu, Phường Chương Mỹ, Phượng Nghĩa, 13400, Việt Nam",
+    "latitude": 20.9481494,
+    "longitude": 105.7069618,
+    "surfaceType": "Sân tiêu chuẩn",
+    "isIndoor": false,
+    "amenities": [
+      "Gửi xe",
+      "Đèn LED",
+      "Nước uống"
+    ],
+    "source": "OpenStreetMap (ODbL)"
+  }
+]

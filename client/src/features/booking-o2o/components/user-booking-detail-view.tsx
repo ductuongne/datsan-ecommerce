@@ -50,14 +50,27 @@ export function UserBookingDetailView({ code }: { code: string }) {
       void queryClient.invalidateQueries({ queryKey: ['booking', 'detail', code] })
     },
   )
+  const cancelWindowCountdown = useSlotHoldCountdown(
+    booking?.paymentMode === 'FULL_PAYMENT' &&
+      booking.status === 'CONFIRMED' &&
+      booking.paymentStatus === 'PAID'
+      ? (booking.cancelWindowExpiresAt ?? null)
+      : null,
+  )
 
   const cancelMutation = useMutation({
     mutationFn: () => cancelBooking(booking!.id, { reason: 'Người dùng hủy trên web' }),
     onSuccess: () => {
       setCancelOpen(false)
-      showToast('Đã hủy lịch đặt sân', 'success')
+      showToast(
+        booking?.paymentStatus === 'PAID'
+          ? 'Đã hủy lịch đặt sân và hoàn tiền về ví'
+          : 'Đã hủy lịch đặt sân',
+        'success',
+      )
       void queryClient.invalidateQueries({ queryKey: ['booking', 'detail', code] })
       void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
     },
     onError: (err) => {
       const msg = err instanceof ApiClientError ? err.message : 'Không thể hủy lịch đặt'
@@ -93,7 +106,23 @@ export function UserBookingDetailView({ code }: { code: string }) {
     booking.status === 'PENDING_HOLD' &&
     booking.paymentMode === 'FULL_PAYMENT' &&
     !countdown.isExpired
-  const canCancel = booking.status === 'PENDING_HOLD' || booking.status === 'CONFIRMED'
+  const canCancelPending =
+    booking.paymentMode === 'FULL_PAYMENT' &&
+    booking.status === 'PENDING_HOLD' &&
+    booking.paymentStatus === 'PENDING'
+  const canCancelPaid =
+    booking.paymentMode === 'FULL_PAYMENT' &&
+    booking.status === 'CONFIRMED' &&
+    booking.paymentStatus === 'PAID' &&
+    Boolean(booking.cancelWindowExpiresAt) &&
+    !cancelWindowCountdown.isExpired
+  const canCancel = canCancelPending || canCancelPaid
+  const paidCancelWindowExpired =
+    booking.paymentMode === 'FULL_PAYMENT' &&
+    booking.status === 'CONFIRMED' &&
+    booking.paymentStatus === 'PAID' &&
+    Boolean(booking.cancelWindowExpiresAt) &&
+    cancelWindowCountdown.isExpired
   const showQrTicket =
     (booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN') &&
     Boolean(booking.ticketInfo?.qrToken)
@@ -147,6 +176,31 @@ export function UserBookingDetailView({ code }: { code: string }) {
             <span className="font-mono text-h2 font-bold tabular-nums text-booking">
               {countdown.formatted}
             </span>
+          </div>
+        ) : null}
+
+        {canCancelPaid ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4">
+            <span className="inline-flex items-center gap-2 text-label font-bold text-booking">
+              <Clock className="h-4 w-4" strokeWidth={1.75} />
+              <span>Có thể tự hủy & hoàn 100% về ví trong</span>
+            </span>
+            <span className="font-mono text-h2 font-bold tabular-nums text-booking">
+              {cancelWindowCountdown.formatted}
+            </span>
+          </div>
+        ) : null}
+
+        {paidCancelWindowExpired ? (
+          <div className="flex items-center gap-2 rounded-lg bg-surface-subtle px-4 py-3 text-micro text-secondary">
+            <Clock className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span>Đã hết thời hạn 60 phút tự hủy lịch sau khi thanh toán.</span>
+          </div>
+        ) : null}
+
+        {booking.status === 'CANCELLED' && booking.cancelReason ? (
+          <div className="rounded-lg bg-surface-subtle px-4 py-3 text-micro text-error">
+            Lý do hủy: {booking.cancelReason}
           </div>
         ) : null}
 
@@ -248,7 +302,11 @@ export function UserBookingDetailView({ code }: { code: string }) {
         onClose={() => setCancelOpen(false)}
         onConfirm={() => cancelMutation.mutate()}
         title="Xác nhận hủy lịch đặt sân"
-        message="Bạn có chắc chắn muốn hủy lịch đặt sân này? Khung giờ sẽ được mở lại cho người khác."
+        message={
+          canCancelPaid
+            ? `Bạn có chắc chắn muốn hủy lịch đặt sân này? Số tiền ${formatVnd(booking.finalAmount)} sẽ được hoàn về ví DatSanVN và khung giờ sẽ được mở lại.`
+            : 'Bạn có chắc chắn muốn hủy lịch đặt sân này? Khung giờ sẽ được mở lại cho người khác.'
+        }
         confirmText="Xác nhận hủy"
         isSubmitting={cancelMutation.isPending}
       />

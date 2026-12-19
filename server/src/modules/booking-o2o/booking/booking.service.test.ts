@@ -401,7 +401,7 @@ describe('booking.service - createBooking', () => {
 })
 
 describe('booking.service - cancelBooking', () => {
-  it('chặn hủy khi không phải chủ, là SPLIT_MATCH (D8), hoặc đã thanh toán', async () => {
+  it('chặn hủy khi không phải chủ, là SPLIT_MATCH (D8), hoặc quá thời hạn / không rõ paidAt', async () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
 
     vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
@@ -425,10 +425,100 @@ describe('booking.service - cancelBooking', () => {
       makeBookingDetail({
         status: BookingStatus.CONFIRMED,
         paymentStatus: PaymentStatus.PAID,
+        ticketInfo: null,
       }),
     )
+    vi.mocked(bookingRepo.findBookingPaidAt).mockResolvedValueOnce(null)
     await expect(
       bookingService.cancelBooking(50, 20, {}, fakeReq),
+    ).rejects.toThrow(BadRequestError)
+  })
+
+  it('hủy lịch đã thanh toán trong vòng 60 phút sẽ hoàn tiền ví, nhả voucher và đổi REFUNDED', async () => {
+    const paidAt = new Date('2026-12-18T03:00:00.000Z')
+    const nowWithinWindow = new Date('2026-12-18T03:45:00.000Z') // sau 45 phút
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        bookingDate: new Date('2026-12-19T00:00:00.000Z'),
+        startTime: new Date('1970-01-01T18:00:00.000Z'),
+        finalAmount: 250_000n,
+      }),
+    )
+    vi.mocked(bookingRepo.findBookingPaidAt).mockResolvedValueOnce(paidAt)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+    vi.mocked(bookingRepo.refundBookingToWalletInTx).mockResolvedValueOnce(
+      undefined,
+    )
+
+    const res = await bookingService.cancelBooking(
+      50,
+      20,
+      { reason: 'Bận đột xuất' },
+      fakeReq,
+      nowWithinWindow,
+    )
+
+    expect(bookingRepo.updateBookingStatusConditional).toHaveBeenCalledWith(
+      50,
+      {
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+      },
+      expect.objectContaining({
+        status: BookingStatus.CANCELLED,
+        paymentStatus: PaymentStatus.REFUNDED,
+      }),
+      fakeTx,
+    )
+    expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { bookingId: 50 })
+    expect(bookingRepo.refundBookingToWalletInTx).toHaveBeenCalledWith(
+      {
+        bookingId: 50,
+        userId: 20,
+        refundAmount: 250_000n,
+        reason: 'Bận đột xuất',
+      },
+      fakeTx,
+    )
+    expect(res.status).toBe(BookingStatus.CANCELLED)
+    expect(res.paymentStatus).toBe(PaymentStatus.REFUNDED)
+  })
+
+  it('chặn hủy lịch đã thanh toán khi quá 60 phút hoặc đã tới giờ đá', async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
+
+    const paidAt = new Date('2026-12-18T03:00:00.000Z')
+    const afterWindow = new Date('2026-12-18T04:01:00.000Z') // 61 phút sau
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        bookingDate: new Date('2026-12-19T00:00:00.000Z'),
+        startTime: new Date('1970-01-01T18:00:00.000Z'),
+      }),
+    )
+    vi.mocked(bookingRepo.findBookingPaidAt).mockResolvedValueOnce(paidAt)
+    await expect(
+      bookingService.cancelBooking(50, 20, {}, fakeReq, afterWindow),
+    ).rejects.toThrow(BadRequestError)
+
+    const paidNearStart = new Date('2026-12-19T10:50:00.000Z') // 17:50 VN
+    const atStart = new Date('2026-12-19T11:00:00.000Z') // 18:00 VN
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        bookingDate: new Date('2026-12-19T00:00:00.000Z'),
+        startTime: new Date('1970-01-01T18:00:00.000Z'),
+      }),
+    )
+    vi.mocked(bookingRepo.findBookingPaidAt).mockResolvedValueOnce(paidNearStart)
+    await expect(
+      bookingService.cancelBooking(50, 20, {}, fakeReq, atStart),
     ).rejects.toThrow(BadRequestError)
   })
 

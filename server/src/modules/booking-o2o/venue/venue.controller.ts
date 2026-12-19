@@ -10,6 +10,7 @@ import type {
   CreateVenueBodyInput,
   ListMyVenuesQueryInput,
   ListVenuesQueryInput,
+  MapClustersQueryInput,
   MapMetaQueryInput,
   MapPinsQueryInput,
   MapVenueDetailQueryInput,
@@ -102,5 +103,17 @@ export async function getMapDetail(req: Request, res: Response) {
     Number(req.params.id),
     req.query as unknown as MapVenueDetailQueryInput,
   )
+  return sendSuccess(res, data)
+}
+
+export async function listMapClusters(req: Request, res: Response) {
+  const data = await venueService.getMapVenueClusters(
+    req.query as unknown as MapClustersQueryInput,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function getIpLocation(req: Request, res: Response) {
+  const data = await venueService.estimateLocationByIp(req)
   return sendSuccess(res, data)
 }

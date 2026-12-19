@@ -10,6 +10,7 @@ import {
   createVenueBodySchema,
   listMyVenuesQuerySchema,
   listVenuesQuerySchema,
+  mapClustersQuerySchema,
   mapMetaQuerySchema,
   mapPinsQuerySchema,
   mapVenueDetailQuerySchema,
@@ -49,6 +50,17 @@ venueRouter.get(
   generalApiLimiter,
   validateRequest({ query: mapPinsQuerySchema }),
   venueController.listMapPins,
+)
+venueRouter.get(
+  '/map/clusters',
+  generalApiLimiter,
+  validateRequest({ query: mapClustersQuerySchema }),
+  venueController.listMapClusters,
+)
+venueRouter.get(
+  '/map/ip-location',
+  generalApiLimiter,
+  venueController.getIpLocation,
 )
 venueRouter.get(
   '/map/:id/detail',

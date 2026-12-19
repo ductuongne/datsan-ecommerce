@@ -215,6 +215,7 @@ export interface BookingItem {
   paymentStatus: PaymentStatus
   status: BookingStatus
   holdExpiresAt: string | null
+  cancelWindowExpiresAt?: string | null
   ticketInfo: BookingTicketInfo | null
   cancelReason: string | null
   customerNote: string | null
@@ -327,9 +328,80 @@ export interface MapPinsQuery {
   search?: string
   isOpenNow?: boolean
   hasProducts?: boolean
+  date?: string
+  startTime?: string
+  endTime?: string
   sortBy?: MapPinSortBy
   page?: number
   limit?: number
+}
+
+export interface MapClusterQuery {
+  swLat?: number
+  swLng?: number
+  neLat?: number
+  neLng?: number
+  lat?: number
+  lng?: number
+  radiusMeters?: number
+  zoom?: number
+  province?: string
+  district?: string
+  sportType?: SportType
+  surfaceType?: string
+  amenities?: string | string[]
+  search?: string
+  isOpenNow?: boolean
+  hasProducts?: boolean
+  date?: string
+  startTime?: string
+  endTime?: string
+}
+
+export interface MapClusterNode {
+  kind: 'cluster'
+  id: string
+  lat: number
+  lng: number
+  count: number
+  totalCourts: number
+  bounds: {
+    swLat: number
+    swLng: number
+    neLat: number
+    neLng: number
+  }
+}
+
+export interface MapVenueClusterItemNode {
+  kind: 'venue'
+  id: string
+  venueId: number
+  name: string
+  slug: string
+  lat: number
+  lng: number
+  count: 1
+  courtCount: number
+  sportTypes: SportType[]
+  minPricePerHour: string | null
+  isOpenNow: boolean
+}
+
+export interface MapClustersResponseData {
+  zoom: number
+  totalVenues: number
+  nodes: Array<MapClusterNode | MapVenueClusterItemNode>
+}
+
+export interface IpLocationResponseData {
+  ip: string
+  lat: number
+  lng: number
+  province: string
+  city: string
+  source: 'ip-geolocation' | 'fallback'
+  isFallback: boolean
 }
 
 export interface MapVenuePinItem {

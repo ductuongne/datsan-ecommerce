@@ -1,0 +1,359 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import {
+  Clock,
+  ExternalLink,
+  MapPin,
+  Navigation,
+  Phone,
+  ShoppingBag,
+  Star,
+  X,
+} from 'lucide-react'
+import { Badge, Button, Input, Skeleton, Tabs, getButtonClassName } from '@/components/ui'
+import { formatVnd, getVietnamTodayIso } from '@/lib/format'
+import { ApiClientError } from '@/lib/api'
+import { useToast } from '@/providers/toast-provider'
+import { createBooking } from '../services/booking.service'
+import { getVenueAvailability } from '../services/court.service'
+import { getMapVenueDetail } from '../services/venue.service'
+import { SlotPicker } from './slot-picker'
+import type { AvailabilitySlot, CourtAvailabilityItem } from '@/types/booking'
+
+interface MapVenueDrawerProps {
+  venueId: number | null
+  userCoords: { lat: number; lng: number } | null
+  initialDate?: string
+  onClose: () => void
+}
+
+export function MapVenueDrawer({
+  venueId,
+  userCoords,
+  initialDate,
+  onClose,
+}: MapVenueDrawerProps) {
+  const router = useRouter()
+  const { showToast } = useToast()
+  const [selectedDate, setSelectedDate] = useState<string>(
+    () => initialDate || getVietnamTodayIso(),
+  )
+  const [activeTab, setActiveTab] = useState<'booking' | 'products'>('booking')
+  const [selectedCourt, setSelectedCourt] = useState<CourtAvailabilityItem | null>(null)
+  const [selectedSlots, setSelectedSlots] = useState<AvailabilitySlot[]>([])
+
+  // Escape để đóng drawer
+  useEffect(() => {
+    if (venueId === null) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [venueId, onClose])
+
+  const detailQuery = useQuery({
+    queryKey: ['venues', 'map-detail', venueId, userCoords?.lat, userCoords?.lng],
+    enabled: venueId !== null,
+    queryFn: () =>
+      getMapVenueDetail(venueId!, {
+        lat: userCoords?.lat,
+        lng: userCoords?.lng,
+      }),
+  })
+
+  const availabilityQuery = useQuery({
+    queryKey: ['venues', 'availability', venueId, selectedDate],
+    enabled: venueId !== null,
+    queryFn: () =>
+      getVenueAvailability(venueId!, {
+        date: selectedDate,
+        slotDurationMinutes: 60,
+      }),
+  })
+
+  const bookingMutation = useMutation({
+    mutationFn: createBooking,
+    onSuccess: (booking) => {
+      showToast('Đã giữ chỗ sân trong 10 phút. Đang chuyển tới thanh toán...', 'success')
+      router.push(`/tai-khoan/bookings/${booking.bookingCode}`)
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.statusCode === 401) {
+        router.push(`/login?next=${encodeURIComponent('/san')}`)
+        return
+      }
+      showToast(
+        err instanceof Error ? err.message : 'Không thể đặt sân lúc này',
+        'error',
+      )
+    },
+  })
+
+  if (venueId === null) {
+    return null
+  }
+
+  const detail = detailQuery.data
+  const coverUrl = detail?.imageUrls[0] || '/images/hero-sports.png'
+  const startTime = selectedSlots[0]?.startTime
+  const endTime = selectedSlots[selectedSlots.length - 1]?.endTime
+  const totalSelectedPrice = selectedSlots.reduce(
+    (sum, s) => sum + Number(s.price),
+    0,
+  )
+
+  const handleConfirmQuickBooking = () => {
+    if (!selectedCourt || !startTime || !endTime) return
+    bookingMutation.mutate({
+      courtId: selectedCourt.courtId,
+      bookingDate: selectedDate,
+      startTime,
+      endTime,
+    })
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={detail?.name ?? 'Chi tiết cụm sân'}
+      onClick={onClose}
+      className="fixed inset-0 z-[1200] flex justify-end bg-primary/40"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full max-w-xl flex-col bg-surface shadow-xl"
+      >
+        <div className="flex items-center justify-between border-b border-surface-muted px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-micro text-secondary">Chi tiết cụm sân</p>
+            <h2 className="truncate text-h2 font-bold text-primary">
+              {detail?.name ?? 'Đang tải thông tin...'}
+            </h2>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-label="Đóng chi tiết cụm sân"
+            className="h-9 px-3"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" strokeWidth={1.75} />
+          </Button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5">
+          {detailQuery.isLoading ? (
+            <div className="flex flex-col gap-4">
+              <Skeleton className="h-44 w-full" rounded="lg" />
+              <Skeleton className="h-24 w-full" rounded="lg" />
+              <Skeleton className="h-48 w-full" rounded="lg" />
+            </div>
+          ) : detailQuery.isError || !detail ? (
+            <div className="rounded-lg bg-error-soft p-4 text-micro text-error">
+              {detailQuery.error instanceof Error
+                ? detailQuery.error.message
+                : 'Không thể tải thông tin cụm sân.'}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-5">
+              <div className="relative h-44 w-full overflow-hidden rounded-lg bg-surface-muted">
+                <Image
+                  src={coverUrl}
+                  alt={detail.name}
+                  fill
+                  unoptimized={coverUrl.startsWith('http')}
+                  sizes="(max-width: 640px) 100vw, 540px"
+                  className="object-cover"
+                />
+                <div className="absolute top-3 left-3 flex flex-wrap gap-2">
+                  <Badge variant={detail.isOpenNow ? 'success' : 'neutral'}>
+                    {detail.isOpenNow ? 'Đang mở cửa' : 'Ngoài giờ mở cửa'}
+                  </Badge>
+                  {detail.distanceKm !== null ? (
+                    <Badge variant="neutral">
+                      <span className="font-mono">{detail.distanceKm} km</span>
+                    </Badge>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="inline-flex items-start gap-2 text-micro text-secondary">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-booking" strokeWidth={1.75} />
+                    <span>{detail.fullAddress}</span>
+                  </p>
+                  <span className="inline-flex shrink-0 items-center gap-1 font-mono text-label font-bold text-primary">
+                    <Star className="h-4 w-4 text-shop" strokeWidth={1.75} />
+                    {detail.averageRating.toFixed(1)} ({detail.reviewCount})
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-micro text-secondary">
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <Clock className="h-4 w-4 text-booking" strokeWidth={1.75} />
+                    {detail.openTime} - {detail.closeTime}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <Phone className="h-4 w-4 text-booking" strokeWidth={1.75} />
+                    {detail.phoneNumber}
+                  </span>
+                </div>
+
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <a
+                    href={detail.googleMapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={getButtonClassName({
+                      variant: 'secondary',
+                      className: 'h-9 px-3 text-micro',
+                    })}
+                  >
+                    <Navigation className="h-4 w-4" strokeWidth={1.75} />
+                    <span>Chỉ đường Google Maps</span>
+                  </a>
+                  <Link
+                    href={`/san/${detail.slug}`}
+                    className={getButtonClassName({
+                      variant: 'secondary',
+                      className: 'h-9 px-3 text-micro',
+                    })}
+                  >
+                    <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
+                    <span>Trang chi tiết sân</span>
+                  </Link>
+                </div>
+              </div>
+
+              <Tabs
+                value={activeTab}
+                onChange={(val) => setActiveTab(val as 'booking' | 'products')}
+                items={[
+                  { value: 'booking', label: `Đặt sân (${detail.courts.length})` },
+                  {
+                    value: 'products',
+                    label: `Quầy đồ & Thuê (${detail.productSummary.total})`,
+                  },
+                ]}
+              />
+
+              {activeTab === 'booking' ? (
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-end justify-between gap-3">
+                    <div className="w-48">
+                      <Input
+                        label="Chọn ngày đá"
+                        type="date"
+                        value={selectedDate}
+                        onChange={(e) => {
+                          setSelectedDate(e.target.value)
+                          setSelectedCourt(null)
+                          setSelectedSlots([])
+                        }}
+                      />
+                    </div>
+                    <p className="text-micro text-secondary">
+                      Bấm chọn các khung giờ liên tiếp để đặt
+                    </p>
+                  </div>
+
+                  {availabilityQuery.isLoading ? (
+                    <Skeleton className="h-48 w-full" rounded="lg" />
+                  ) : availabilityQuery.isError ? (
+                    <div className="rounded-lg bg-error-soft p-3 text-micro text-error">
+                      Không thể tải lịch trống của sân.
+                    </div>
+                  ) : (
+                    <SlotPicker
+                      courts={availabilityQuery.data?.courts ?? []}
+                      selectedCourtId={selectedCourt?.courtId ?? null}
+                      selectedSlots={selectedSlots}
+                      onSelectRange={(court, slots) => {
+                        setSelectedCourt(court)
+                        setSelectedSlots(slots)
+                      }}
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {detail.products.length === 0 ? (
+                    <div className="rounded-lg bg-surface-subtle p-6 text-center text-micro text-secondary">
+                      Cụm sân chưa cấu hình quầy nước hoặc cho thuê dụng cụ.
+                    </div>
+                  ) : (
+                    detail.products.map((prod) => (
+                      <div
+                        key={prod.venueProductId}
+                        className="flex items-center justify-between gap-3 rounded-lg bg-surface-subtle p-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-body-bold font-bold text-primary">
+                            {prod.name}
+                          </p>
+                          <p className="text-micro text-secondary">
+                            {prod.brandName} • {prod.shopName}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right font-mono text-label font-bold">
+                          {prod.canBuyAtVenue ? (
+                            <p className="text-shop">
+                              Mua {formatVnd(prod.effectiveSalePrice)}
+                            </p>
+                          ) : null}
+                          {prod.canRentAtVenue && prod.rentalPricePerSlot ? (
+                            <p className="text-booking">
+                              Thuê {formatVnd(prod.rentalPricePerSlot)}/ca
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                  {detail.products.length > 0 ? (
+                    <Link
+                      href={`/san/${detail.slug}`}
+                      className={getButtonClassName({ variant: 'shop' })}
+                    >
+                      <ShoppingBag className="h-4 w-4" strokeWidth={1.75} />
+                      <span>Đặt mua / thuê tại trang chi tiết sân</span>
+                    </Link>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {activeTab === 'booking' && selectedCourt && selectedSlots.length > 0 ? (
+          <div className="flex items-center justify-between gap-3 border-t border-surface-muted bg-surface-subtle px-5 py-4">
+            <div>
+              <p className="text-label font-bold text-primary">
+                {selectedCourt.name} ({startTime} - {endTime})
+              </p>
+              <p className="font-mono text-body-bold font-bold text-booking">
+                {formatVnd(totalSelectedPrice.toString())}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="booking"
+              disabled={bookingMutation.isPending}
+              onClick={handleConfirmQuickBooking}
+            >
+              {bookingMutation.isPending ? 'Đang giữ chỗ...' : 'Đặt sân ngay'}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}

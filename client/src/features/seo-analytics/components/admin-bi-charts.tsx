@@ -276,6 +276,17 @@ export function VietnamDensityEChart({ districts }: { districts: DistrictDensity
       })
       .then((geoJson: Parameters<typeof echarts.registerMap>[1]) => {
         if (!active) return
+        const features =
+          geoJson &&
+          typeof geoJson === 'object' &&
+          'features' in geoJson &&
+          Array.isArray((geoJson as { features?: unknown }).features)
+            ? (geoJson as { features: unknown[] }).features
+            : []
+        if (features.length === 0) {
+          setMapError(true)
+          return
+        }
         echarts.registerMap('vietnam', geoJson)
         setMapReady(true)
       })
@@ -293,30 +304,36 @@ export function VietnamDensityEChart({ districts }: { districts: DistrictDensity
 
     const chart = echarts.init(containerRef.current)
     const maxRev = Math.max(1, ...districts.map((d) => Number(d.totalRevenue || 0)))
-    chart.setOption({
-      animation: false,
-      tooltip: { trigger: 'item' },
-      visualMap: {
-        min: 0,
-        max: maxRev,
-        left: 'left',
-        bottom: 10,
-        inRange: { color: ['#E2E8F0', '#A7F3D0', '#047857'] },
-        show: false,
-      },
-      series: [
-        {
-          name: 'Mật độ doanh thu',
-          type: 'map',
-          map: 'vietnam',
-          roam: true,
-          data: districts.map((d) => ({
-            name: d.district,
-            value: Number(d.totalRevenue || 0),
-          })),
+    try {
+      chart.setOption({
+        animation: false,
+        tooltip: { trigger: 'item' },
+        visualMap: {
+          min: 0,
+          max: maxRev,
+          left: 'left',
+          bottom: 10,
+          inRange: { color: ['#E2E8F0', '#A7F3D0', '#047857'] },
+          show: false,
         },
-      ],
-    })
+        series: [
+          {
+            name: 'Mật độ doanh thu',
+            type: 'map',
+            map: 'vietnam',
+            roam: true,
+            data: districts.map((d) => ({
+              name: d.district,
+              value: Number(d.totalRevenue || 0),
+            })),
+          },
+        ],
+      })
+    } catch {
+      chart.dispose()
+      queueMicrotask(() => setMapError(true))
+      return
+    }
 
     const observer = new ResizeObserver(() => chart.resize())
     observer.observe(containerRef.current)

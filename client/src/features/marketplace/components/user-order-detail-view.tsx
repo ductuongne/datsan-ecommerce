@@ -85,7 +85,7 @@ export function UserOrderDetailView({ code }: { code: string }) {
   }
 
   const canPay = order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED'
-  const canCancel = order.status === 'PENDING'
+  const canCancel = order.status === 'PENDING' && order.paymentStatus !== 'PAID'
 
   return (
     <div className="flex flex-col gap-6">
