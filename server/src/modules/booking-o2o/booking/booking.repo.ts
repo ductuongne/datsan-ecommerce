@@ -91,13 +91,16 @@ export async function findBookingByCode(bookingCode: string, db: DbClient = pris
 
 export async function listBookingsByUser(
   userId: number,
-  filter: { status?: BookingStatus },
+  filter: { status?: BookingStatus; search?: string },
   skip: number,
   take: number,
 ) {
   const where: Prisma.BookingWhereInput = {
     userId,
     ...(filter.status !== undefined ? { status: filter.status } : {}),
+    ...(filter.search
+      ? { bookingCode: { contains: filter.search, mode: 'insensitive' } }
+      : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -235,6 +238,16 @@ export async function findExpiredFullPaymentHoldsForCourtDate(
   })
 }
 
+export async function lockBookingForUpdate(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE
+  `
+  return rows.length > 0
+}
+
 export async function findBookingPaidAt(
   bookingId: number,
   db: DbClient = prisma,
@@ -257,6 +270,8 @@ export async function refundBookingToWalletInTx(
     userId: number
     refundAmount: bigint
     reason: string
+    ipAddress?: string
+    userAgent?: string
   },
   tx: Prisma.TransactionClient,
 ): Promise<void> {
@@ -288,8 +303,8 @@ export async function refundBookingToWalletInTx(
     data: {
       userId: params.userId,
       actionType: SecurityActionType.WALLET_REFUND,
-      ipAddress: '127.0.0.1',
-      userAgent: 'system-booking-refund',
+      ipAddress: params.ipAddress ?? '127.0.0.1',
+      userAgent: params.userAgent ?? 'system-booking-refund',
       targetEntity: 'Booking',
       targetId: params.bookingId,
       details: `Refunded ${params.refundAmount.toString()}đ to User #${params.userId} wallet (${params.reason})`,

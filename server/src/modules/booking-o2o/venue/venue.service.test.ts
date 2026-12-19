@@ -531,6 +531,7 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
         amenities: ['Parking', 'Wifi'],
         averageRating: new Prisma.Decimal('4.60'),
         reviewCount: 10,
+        _count: { courts: 2 },
         courts: [
           {
             name: 'Sân 5A',
@@ -557,6 +558,7 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
         amenities: ['Parking', 'Đèn LED'],
         averageRating: new Prisma.Decimal('4.90'),
         reviewCount: 25,
+        _count: { courts: 1 },
         courts: [
           {
             name: 'Sân 7A',
@@ -583,6 +585,7 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
         amenities: [],
         averageRating: new Prisma.Decimal('5.00'),
         reviewCount: 5,
+        _count: { courts: 1 },
         courts: [
           {
             name: 'Sân 5C',
@@ -674,6 +677,7 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
         amenities: ['Parking', 'Đèn LED', 'Wifi'],
         averageRating: new Prisma.Decimal('4.70'),
         reviewCount: 8,
+        _count: { courts: 2 },
         courts: [
           {
             name: 'Sân 7A',
@@ -700,6 +704,7 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
         amenities: ['Parking'],
         averageRating: new Prisma.Decimal('4.50'),
         reviewCount: 3,
+        _count: { courts: 1 },
         courts: [
           {
             name: 'Sân 7B',
@@ -874,6 +879,7 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
         amenities: [],
         averageRating: new Prisma.Decimal('4.80'),
         reviewCount: 5,
+        _count: { courts: 1 },
         courts: [
           {
             name: 'Sân 5A',
@@ -894,6 +900,7 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
         amenities: [],
         averageRating: new Prisma.Decimal('4.50'),
         reviewCount: 3,
+        _count: { courts: 1 },
         courts: [
           {
             name: 'Sân 7A',

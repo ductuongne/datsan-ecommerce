@@ -76,7 +76,9 @@ type BookingForRental = NonNullable<
   Awaited<ReturnType<typeof bookingRepo.findBookingForRental>>
 >
 
-const fakeTx = {} as unknown as Prisma.TransactionClient
+const fakeTx = {
+  order: { count: vi.fn().mockResolvedValue(0) },
+} as unknown as Prisma.TransactionClient
 const fakeReq = {
   method: 'POST',
   originalUrl: '/api/v1/booking-o2o/bookings',
@@ -226,7 +228,7 @@ describe('booking.service - createBooking', () => {
       }),
       fakeTx,
     )
-    expect(mockTo).toHaveBeenCalledWith('venue:1')
+    expect(mockTo).toHaveBeenCalledWith('venue:1:slots')
     expect(mockEmit).toHaveBeenCalledWith(
       'court_slot_updated',
       expect.objectContaining({
@@ -481,6 +483,8 @@ describe('booking.service - cancelBooking', () => {
         userId: 20,
         refundAmount: 250_000n,
         reason: 'Bận đột xuất',
+        ipAddress: '127.0.0.1',
+        userAgent: 'unknown',
       },
       fakeTx,
     )

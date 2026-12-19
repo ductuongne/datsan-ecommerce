@@ -102,7 +102,9 @@ async function resolveSlugForCreate(
 }
 
 export async function listPublicVenues(query: ListVenuesQueryInput, actor?: VenueActor) {
-  const province = query.province ? normalizeLocationName(query.province) : undefined
+  const province = query.province
+    ? (resolveVietnamProvince(query.province) ?? normalizeLocationName(query.province))
+    : undefined
   const district = query.district ? normalizeLocationName(query.district) : undefined
   const skip = (query.page - 1) * query.limit
 
@@ -285,6 +287,16 @@ export async function updateVenue(
     throw new ForbiddenError('Bạn không sở hữu cụm sân này nên không thể thao tác')
   }
 
+  if (
+    actor.role === UserRole.PARTNER &&
+    (existing.status === VenueStatus.SUSPENDED ||
+      existing.status === VenueStatus.REJECTED)
+  ) {
+    throw new ForbiddenError(
+      'Cụm sân đang bị tạm ngưng hoặc bị từ chối nên không thể chỉnh sửa',
+    )
+  }
+
   let nextSlug: string | undefined = input.slug?.trim()
   if (nextSlug && nextSlug !== existing.slug) {
     const duplicated = await venueRepo.findSlugOwner(nextSlug)
@@ -339,6 +351,7 @@ export async function updateVenue(
   if (input.enableServiceCounter) {
     return prisma.$transaction(async (tx) => {
       const updated = await venueRepo.updateVenue(venueId, updateData, tx)
+      const existingLogo = extractThumbnailUrl(updated.imageUrls)
       await ensurePartnerShopInTx(tx, {
         ownerId: updated.ownerId,
         venueName: updated.name,
@@ -350,7 +363,11 @@ export async function updateVenue(
         longitude: updated.longitude,
         openTime: updated.openTime,
         closeTime: updated.closeTime,
-        logoUrl: input.imageUrls?.[0] ?? null,
+        logoUrl: input.imageUrls?.[0] ?? existingLogo,
+        initialStatus:
+          updated.status === VenueStatus.ACTIVE
+            ? ShopStatus.ACTIVE
+            : ShopStatus.PENDING,
       })
       return updated
     })
@@ -558,6 +575,18 @@ export async function getMapMeta(query: MapMetaQueryInput) {
   }
 }
 
+function isSlotInPastVn(
+  dateIso: string,
+  startTime: string,
+  now: Date,
+): boolean {
+  const [y, m, d] = dateIso.split('-').map(Number)
+  const [hh, mm] = startTime.split(':').map(Number)
+  const slotStartUtcMs =
+    Date.UTC(y, m - 1, d, hh ?? 0, mm ?? 0, 0) - 7 * 60 * 60 * 1000
+  return slotStartUtcMs <= now.getTime()
+}
+
 export async function listMapVenuePins(
   query: MapPinsQueryInput,
   now: Date = new Date(),
@@ -571,6 +600,21 @@ export async function listMapVenuePins(
 
   const hasGps = query.lat !== undefined && query.lng !== undefined
   const effectiveSortBy = query.sortBy ?? (hasGps ? 'distance' : 'most_courts')
+
+  if (
+    query.date &&
+    query.startTime &&
+    isSlotInPastVn(query.date, query.startTime, now)
+  ) {
+    return {
+      total: 0,
+      page: query.page,
+      limit: query.limit,
+      totalPages: 1,
+      sortBy: effectiveSortBy,
+      items: [],
+    }
+  }
 
   const viewportBounds =
     query.swLat !== undefined &&
@@ -706,7 +750,7 @@ export async function listMapVenuePins(
         averageRating: Number(candidate.averageRating),
         reviewCount: candidate.reviewCount,
         courtCount: matchingCourts.length,
-        totalCourtCount: candidate.courts.length,
+        totalCourtCount: candidate._count?.courts ?? candidate.courts.length,
         sportTypes: allSportTypes,
         minPricePerHour,
         rawDistanceMeters,
@@ -934,6 +978,17 @@ export async function getMapVenueClusters(
     : undefined
 
   const hasGps = query.lat !== undefined && query.lng !== undefined
+  if (
+    query.date &&
+    query.startTime &&
+    isSlotInPastVn(query.date, query.startTime, now)
+  ) {
+    return {
+      zoom: query.zoom,
+      totalVenues: 0,
+      nodes: [],
+    }
+  }
   const viewportBounds =
     query.swLat !== undefined &&
     query.swLng !== undefined &&
@@ -1147,14 +1202,24 @@ export async function getMapVenueClusters(
   }
 }
 
-function isPrivateOrLocalIp(ip: string): boolean {
-  if (!ip || ip === '::1' || ip === '0.0.0.0') return true
-  if (ip.startsWith('127.') || ip.startsWith('10.') || ip.startsWith('192.168.')) {
+function isPrivateOrLocalIp(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase()
+  if (!ip || ip === '::1' || ip === '::' || ip === '0.0.0.0') return true
+  if (
+    ip.startsWith('127.') ||
+    ip.startsWith('10.') ||
+    ip.startsWith('192.168.') ||
+    ip.startsWith('169.254.')
+  ) {
     return true
   }
   if (ip.startsWith('172.')) {
     const second = Number(ip.split('.')[1] ?? 0)
     if (second >= 16 && second <= 31) return true
+  }
+  if (ip.startsWith('100.')) {
+    const second = Number(ip.split('.')[1] ?? 0)
+    if (second >= 64 && second <= 127) return true
   }
   return ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80')
 }
