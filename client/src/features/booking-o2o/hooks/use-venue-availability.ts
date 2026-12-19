@@ -39,6 +39,9 @@ export function useVenueAvailability(
     socket.on('connect', joinSlotsRoom)
     socket.on('court_slot_updated', handleSlotUpdated)
     return () => {
+      if (socket.connected) {
+        socket.emit('leave_venue_slots', { venueId })
+      }
       socket.off('connect', joinSlotsRoom)
       socket.off('court_slot_updated', handleSlotUpdated)
     }

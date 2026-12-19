@@ -140,6 +140,13 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
       socket.join(`venue:${id}:slots`)
     })
 
+    socket.on('leave_venue_slots', (payload: unknown) => {
+      const id = parsePositiveEntityId(payload, 'venueId')
+      if (id) {
+        socket.leave(`venue:${id}:slots`)
+      }
+    })
+
     socket.on('join_venue', async (payload: unknown) => {
       const id = parsePositiveEntityId(payload, 'venueId')
       if (!id) {
