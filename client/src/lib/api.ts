@@ -40,13 +40,19 @@ const PUBLIC_AUTH_PATHS = new Set([
 
 let refreshPromise: Promise<boolean> | null = null
 
+export function getServerApiBaseUrl(): string {
+  const internalOrigin = (
+    process.env.API_INTERNAL_URL ||
+    (process.env.NEXT_PUBLIC_API_URL?.startsWith('http')
+      ? process.env.NEXT_PUBLIC_API_URL.replace(/\/api\/v1\/?$/, '')
+      : 'http://localhost:4000')
+  ).replace(/\/$/, '')
+  return `${internalOrigin}/api/v1`
+}
+
 function getApiBaseUrl(): string {
   if (typeof window === 'undefined') {
-    const internalOrigin = (process.env.API_INTERNAL_URL || 'http://localhost:4000').replace(
-      /\/$/,
-      '',
-    )
-    return `${internalOrigin}/api/v1`
+    return getServerApiBaseUrl()
   }
   return (process.env.NEXT_PUBLIC_API_URL || '/api/v1').replace(/\/$/, '')
 }

@@ -1,14 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Badge, getButtonClassName } from '@/components/ui'
+import { getServerApiBaseUrl } from '@/lib/api'
 import { SITE_URL } from '@/lib/seo'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import type { SportType, VenueSummaryItem } from '@/types/booking'
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1').replace(
-  /\/$/,
-  '',
-)
+const API_BASE = getServerApiBaseUrl()
 
 function decodeSegment(value: string): string {
   return decodeURIComponent(value).replace(/-/g, ' ')

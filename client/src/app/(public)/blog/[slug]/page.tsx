@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -5,16 +6,14 @@ import { notFound } from 'next/navigation'
 import Markdown from 'react-markdown'
 import { ArrowLeft } from 'lucide-react'
 import { Badge, getButtonClassName } from '@/components/ui'
+import { getServerApiBaseUrl } from '@/lib/api'
 import { formatDateVi } from '@/lib/format'
 import { buildArticleJsonLd, SITE_URL } from '@/lib/seo'
 import type { SeoArticleItem } from '@/types/analytics'
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1').replace(
-  /\/$/,
-  '',
-)
+const API_BASE = getServerApiBaseUrl()
 
-async function fetchArticle(slug: string): Promise<SeoArticleItem | null> {
+const fetchArticle = cache(async (slug: string): Promise<SeoArticleItem | null> => {
   try {
     const res = await fetch(
       `${API_BASE}/seo-analytics/articles/slug/${encodeURIComponent(slug)}`,
@@ -26,7 +25,7 @@ async function fetchArticle(slug: string): Promise<SeoArticleItem | null> {
   } catch {
     return null
   }
-}
+})
 
 export async function generateMetadata({
   params,
