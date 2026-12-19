@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useMutation } from '@tanstack/react-query'
 import { MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
 import { openChat } from '../services/chat.service'
@@ -37,7 +37,7 @@ export function SupportChatButton({
       router.push(`/tai-khoan/messages?chatId=${chat.id}`)
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể mở hội thoại hỗ trợ'
+      const msg = getApiErrorMessage(err, 'Không thể mở hội thoại hỗ trợ')
       showToast(msg, 'error')
     },
   })

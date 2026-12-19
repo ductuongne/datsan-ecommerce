@@ -16,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
@@ -65,7 +65,7 @@ export function PartnerOrdersView() {
       showToast('Đã cập nhật trạng thái đơn hàng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật đơn hàng'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật đơn hàng')
       showToast(msg, 'error')
     },
   })
@@ -107,9 +107,7 @@ export function PartnerOrdersView() {
         <EmptyState
           title="Không thể tải đơn hàng"
           description={
-            ordersQuery.error instanceof ApiClientError
-              ? ordersQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(ordersQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="shop" onClick={() => void ordersQuery.refetch()}>

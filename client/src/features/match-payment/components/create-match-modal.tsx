@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, Select } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
+import { getVietnamTodayIso } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
@@ -14,11 +15,7 @@ import type { SportType } from '@/types/booking'
 import type { SkillLevel } from '@/types/match'
 
 function getDefaultDate(): string {
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
-  const y = tomorrow.getFullYear()
-  const m = String(tomorrow.getMonth() + 1).padStart(2, '0')
-  const d = String(tomorrow.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  return getVietnamTodayIso(new Date(Date.now() + 24 * 60 * 60 * 1000))
 }
 
 function getDefaultDeadline(matchDate: string): string {
@@ -60,8 +57,7 @@ export function CreateMatchModal({
       router.push(`/keo/${created.inviteCode}`)
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo phòng ghép kèo'
-      setFormError(msg)
+      setFormError(getApiErrorMessage(err, 'Không thể tạo phòng ghép kèo'))
     },
   })
 
@@ -89,9 +85,12 @@ export function CreateMatchModal({
       return
     }
 
+    const deadlineWithTz = /(?:Z|[+-]\d{2}:\d{2})$/.test(parsed.data.matchDeadline)
+      ? parsed.data.matchDeadline
+      : `${parsed.data.matchDeadline}:00+07:00`
     createMutation.mutate({
       ...parsed.data,
-      matchDeadline: new Date(parsed.data.matchDeadline).toISOString(),
+      matchDeadline: new Date(deadlineWithTz).toISOString(),
     })
   }
 
@@ -142,7 +141,16 @@ export function CreateMatchModal({
             label="Ngày thi đấu"
             type="date"
             value={matchDate}
-            onChange={(e) => setMatchDate(e.target.value)}
+            onChange={(e) => {
+              const nextDate = e.target.value
+              setMatchDate(nextDate)
+              if (nextDate) {
+                const timePart = matchDeadline.includes('T')
+                  ? matchDeadline.split('T')[1].slice(0, 5)
+                  : '16:00'
+                setMatchDeadline(`${nextDate}T${timePart}`)
+              }
+            }}
             required
           />
           <Input

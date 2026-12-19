@@ -16,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { apiFetch, ApiClientError } from '@/lib/api'
+import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import {
   createPresetDateRange,
@@ -172,9 +172,7 @@ export function AdminDashboardView() {
         <EmptyState
           title="Không thể tải số liệu tổng quan"
           description={
-            overviewQuery.error instanceof ApiClientError
-              ? overviewQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(overviewQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void overviewQuery.refetch()}>
@@ -245,7 +243,7 @@ export function AdminDashboardView() {
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-          <h2 className="text-h2 font-bold text-primary">Bản đồ mật độ doanh thu Việt Nam</h2>
+          <h2 className="text-h2 font-bold text-primary">Mật độ doanh thu theo Quận/Huyện</h2>
           {districtsQuery.isLoading ? (
             <Skeleton className="h-72 w-full" rounded="lg" />
           ) : (
@@ -260,7 +258,10 @@ export function AdminDashboardView() {
           {revenueQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
-            <RevenueBreakdownEChart series={revenueQuery.data?.series ?? []} />
+            <RevenueBreakdownEChart
+              series={revenueQuery.data?.series ?? []}
+              granularity={revenueQuery.data?.granularity ?? 'day'}
+            />
           )}
         </div>
 
@@ -315,9 +316,7 @@ export function AdminDashboardView() {
           <EmptyState
             title="Không thể tải nhật ký bảo mật"
             description={
-              auditLogsQuery.error instanceof ApiClientError
-                ? auditLogsQuery.error.message
-                : 'Vui lòng thử lại sau.'
+              getApiErrorMessage(auditLogsQuery.error, 'Vui lòng thử lại sau.')
             }
             action={
               <Button variant="booking" onClick={() => void auditLogsQuery.refetch()}>

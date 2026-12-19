@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, MapPin } from 'lucide-react'
 import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
@@ -103,9 +103,7 @@ export function UserBookingsView({ embedded = false }: { embedded?: boolean } = 
         <EmptyState
           title="Không thể tải lịch đặt sân"
           description={
-            bookingsQuery.error instanceof ApiClientError
-              ? bookingsQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(bookingsQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void bookingsQuery.refetch()}>

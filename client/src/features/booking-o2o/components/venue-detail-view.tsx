@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CalendarDays, Clock, MapPin, Phone, Star, Ticket } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort, formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
@@ -100,7 +100,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
     },
     onError: (err) => {
       setVoucherPreview(null)
-      const msg = err instanceof ApiClientError ? err.message : 'Mã voucher không hợp lệ'
+      const msg = getApiErrorMessage(err, 'Mã voucher không hợp lệ')
       showToast(msg, 'error')
     },
   })
@@ -135,7 +135,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
     },
     onError: (err) => {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Không thể giữ chỗ ca sân lúc này'
+        getApiErrorMessage(err, 'Không thể giữ chỗ ca sân lúc này')
       showToast(msg, 'error')
     },
   })
@@ -164,9 +164,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
         <EmptyState
           title="Không tìm thấy cụm sân"
           description={
-            venueQuery.error instanceof ApiClientError
-              ? venueQuery.error.message
-              : 'Cụm sân không tồn tại hoặc đã ngừng hoạt động.'
+            getApiErrorMessage(venueQuery.error, 'Cụm sân không tồn tại hoặc đã ngừng hoạt động.')
           }
           action={
             <Link href="/san">
@@ -353,9 +351,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
             <EmptyState
               title="Không thể tải lịch trống"
               description={
-                availabilityQuery.error instanceof ApiClientError
-                  ? availabilityQuery.error.message
-                  : 'Vui lòng thử lại sau.'
+                getApiErrorMessage(availabilityQuery.error, 'Vui lòng thử lại sau.')
               }
               action={
                 <Button variant="booking" onClick={() => void availabilityQuery.refetch()}>

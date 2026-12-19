@@ -6,7 +6,7 @@ import Image from 'next/image'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
 import { Badge, Button, Input, Select, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
@@ -91,7 +91,7 @@ export function PartnerShopView() {
       showToast(shop ? 'Đã cập nhật thông tin gian hàng' : 'Đã tạo gian hàng mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể lưu gian hàng'
+      const msg = getApiErrorMessage(err, 'Không thể lưu gian hàng')
       showToast(msg, 'error')
     },
   })
@@ -104,7 +104,7 @@ export function PartnerShopView() {
       const res = await uploadMediaFile(file, 'shops')
       setLogoUrl(res.url)
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải logo thất bại'
+      const msg = getApiErrorMessage(err, 'Tải logo thất bại')
       showToast(msg, 'error')
     } finally {
       setUploading(false)

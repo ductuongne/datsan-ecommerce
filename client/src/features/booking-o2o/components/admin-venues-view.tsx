@@ -15,7 +15,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { useToast } from '@/providers/toast-provider'
 import { listVenues, updateVenueStatus } from '../services/venue.service'
 import type { VenueStatus } from '@/types/booking'
@@ -50,7 +50,7 @@ export function AdminVenuesView() {
       showToast('Đã cập nhật trạng thái cụm sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật cụm sân'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật cụm sân')
       showToast(msg, 'error')
     },
   })

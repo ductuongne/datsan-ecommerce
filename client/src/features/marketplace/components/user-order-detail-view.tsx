@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Star } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { ReviewFormModal } from '@/features/engage-promo/components/review-form-modal'
@@ -55,7 +55,7 @@ export function UserOrderDetailView({ code }: { code: string }) {
       void queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] })
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể hủy đơn hàng'
+      const msg = getApiErrorMessage(err, 'Không thể hủy đơn hàng')
       showToast(msg, 'error')
     },
   })

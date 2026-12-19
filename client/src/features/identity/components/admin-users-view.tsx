@@ -16,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { useMe } from '../hooks/use-auth'
@@ -59,7 +59,7 @@ export function AdminUsersView() {
       showToast('Đã cập nhật vai trò người dùng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể đổi vai trò'
+      const msg = getApiErrorMessage(err, 'Không thể đổi vai trò')
       showToast(msg, 'error')
     },
   })
@@ -73,7 +73,7 @@ export function AdminUsersView() {
       showToast('Đã cập nhật trạng thái tài khoản', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật trạng thái'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật trạng thái')
       showToast(msg, 'error')
     },
   })
@@ -85,7 +85,7 @@ export function AdminUsersView() {
       showToast('Đã gỡ khóa đăng nhập tạm thời', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể mở khóa'
+      const msg = getApiErrorMessage(err, 'Không thể mở khóa')
       showToast(msg, 'error')
     },
   })
@@ -152,9 +152,7 @@ export function AdminUsersView() {
         <EmptyState
           title="Không thể tải danh sách người dùng"
           description={
-            usersQuery.error instanceof ApiClientError
-              ? usersQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(usersQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void usersQuery.refetch()}>

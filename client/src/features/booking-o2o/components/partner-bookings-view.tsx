@@ -15,7 +15,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../schemas/booking.schema'
@@ -59,7 +59,7 @@ export function PartnerBookingsView() {
       showToast('Đã hoàn tất ca sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể hoàn tất ca sân'
+      const msg = getApiErrorMessage(err, 'Không thể hoàn tất ca sân')
       showToast(msg, 'error')
     },
   })
@@ -130,9 +130,7 @@ export function PartnerBookingsView() {
         <EmptyState
           title="Không thể tải lịch đặt sân"
           description={
-            bookingsQuery.error instanceof ApiClientError
-              ? bookingsQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(bookingsQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void bookingsQuery.refetch()}>

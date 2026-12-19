@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, QrCode, Wallet } from 'lucide-react'
 import { Button, Modal, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
@@ -93,7 +93,7 @@ export function VietQrPaymentModal({
     },
     onError: (err) => {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Không thể thanh toán bằng ví lúc này'
+        getApiErrorMessage(err, 'Không thể thanh toán bằng ví lúc này')
       showToast(msg, 'error')
     },
   })
@@ -164,9 +164,7 @@ export function VietQrPaymentModal({
           ) : vietQrQuery.isError ? (
             <div className="flex flex-col items-center gap-3 rounded-lg bg-surface-subtle p-5 text-center">
               <p className="text-micro font-bold text-error">
-                {vietQrQuery.error instanceof ApiClientError
-                  ? vietQrQuery.error.message
-                  : 'Không thể tạo mã VietQR'}
+                {getApiErrorMessage(vietQrQuery.error, 'Không thể tạo mã VietQR')}
               </p>
               <Button variant="booking" onClick={() => void vietQrQuery.refetch()}>
                 Thử tạo lại mã

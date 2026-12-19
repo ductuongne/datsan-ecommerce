@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatDateTimeVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { QrTicket } from '@/features/booking-o2o/components/qr-ticket'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
@@ -76,7 +76,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã tham gia phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tham gia phòng'
+      const msg = getApiErrorMessage(err, 'Không thể tham gia phòng')
       showToast(msg, 'error')
     },
   })
@@ -89,7 +89,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã rời phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể rời phòng'
+      const msg = getApiErrorMessage(err, 'Không thể rời phòng')
       showToast(msg, 'error')
     },
   })
@@ -102,7 +102,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã hủy phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể hủy phòng'
+      const msg = getApiErrorMessage(err, 'Không thể hủy phòng')
       showToast(msg, 'error')
     },
   })
@@ -115,7 +115,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã gỡ sân khỏi phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gỡ sân'
+      const msg = getApiErrorMessage(err, 'Không thể gỡ sân')
       showToast(msg, 'error')
     },
   })
@@ -131,7 +131,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã áp dụng voucher cho suất của bạn', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Mã voucher không hợp lệ'
+      const msg = getApiErrorMessage(err, 'Mã voucher không hợp lệ')
       showToast(msg, 'error')
     },
   })
@@ -161,9 +161,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
         <EmptyState
           title="Không tìm thấy phòng ghép kèo"
           description={
-            matchQuery.error instanceof ApiClientError
-              ? matchQuery.error.message
-              : 'Mã mời không tồn tại hoặc phòng đã bị đóng.'
+            getApiErrorMessage(matchQuery.error, 'Mã mời không tồn tại hoặc phòng đã bị đóng.')
           }
           action={
             <Link href="/keo">

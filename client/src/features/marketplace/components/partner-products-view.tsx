@@ -22,7 +22,7 @@ import {
   TableRow,
   Textarea,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { uploadMediaFile } from '@/lib/upload'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
@@ -145,7 +145,7 @@ export function PartnerProductsView() {
       showToast(editing ? 'Đã cập nhật sản phẩm' : 'Đã tạo sản phẩm mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể lưu sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể lưu sản phẩm')
       showToast(msg, 'error')
     },
   })
@@ -158,7 +158,7 @@ export function PartnerProductsView() {
       showToast('Đã xóa sản phẩm', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể xóa sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể xóa sản phẩm')
       showToast(msg, 'error')
     },
   })
@@ -171,7 +171,7 @@ export function PartnerProductsView() {
       const res = await uploadMediaFile(file, 'products')
       setThumbnailUrl(res.url)
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải ảnh thất bại'
+      const msg = getApiErrorMessage(err, 'Tải ảnh thất bại')
       showToast(msg, 'error')
     } finally {
       setUploading(false)

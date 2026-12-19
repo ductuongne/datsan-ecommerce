@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { AUTH_ME_QUERY_KEY } from '@/features/identity/hooks/use-auth'
@@ -39,7 +39,7 @@ export function WalletTopupModal({
     },
     onError: (err) => {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Không thể tạo mã nạp ví lúc này'
+        getApiErrorMessage(err, 'Không thể tạo mã nạp ví lúc này')
       setFormError(msg)
     },
   })

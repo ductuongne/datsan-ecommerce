@@ -14,7 +14,7 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listProducts } from '../services/product.service'
@@ -92,7 +92,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
       showToast('Đã phân bổ sản phẩm về cụm sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể phân bổ sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể phân bổ sản phẩm')
       showToast(msg, 'error')
     },
   })
@@ -112,7 +112,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
       showToast('Đã cập nhật cấu hình sản phẩm tại sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật sản phẩm')
       showToast(msg, 'error')
     },
   })
@@ -135,7 +135,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
       showToast('Đã gỡ sản phẩm khỏi sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gỡ sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể gỡ sản phẩm')
       showToast(msg, 'error')
     },
   })

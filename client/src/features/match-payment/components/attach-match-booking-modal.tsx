@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { SlotPicker } from '@/features/booking-o2o/components/slot-picker'
 import { useVenueAvailability } from '@/features/booking-o2o/hooks/use-venue-availability'
@@ -69,7 +69,7 @@ export function AttachMatchBookingModal({
       onClose()
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gắn sân cho kèo'
+      const msg = getApiErrorMessage(err, 'Không thể gắn sân cho kèo')
       showToast(msg, 'error')
     },
   })

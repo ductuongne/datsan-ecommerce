@@ -3,19 +3,33 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageSquareReply, Star } from 'lucide-react'
-import { Button, EmptyState, Modal, Pagination, Skeleton, Textarea } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import {
+  Button,
+  EmptyState,
+  Modal,
+  Pagination,
+  Skeleton,
+  Textarea,
+} from '@/components/ui'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import { formatDateTimeVi } from '@/lib/format'
 import { listMyVenues } from '@/features/booking-o2o/services/venue.service'
+import { listProducts } from '@/features/marketplace/services/product.service'
+import { getMyShop } from '@/features/marketplace/services/shop.service'
 import { useToast } from '@/providers/toast-provider'
 import { listReviews, replyReview } from '../services/review.service'
 import type { ReviewItem } from '@/types/promo'
+
+type ReviewTargetTab = 'VENUE' | 'PRODUCT'
 
 export function PartnerReviewsView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
+  const [tab, setTab] = useState<ReviewTargetTab>('VENUE')
   const [selectedVenueId, setSelectedVenueId] = useState<number>(0)
+  const [selectedProductId, setSelectedProductId] = useState<number>(0)
   const [page, setPage] = useState(1)
   const [replyTarget, setReplyTarget] = useState<ReviewItem | null>(null)
   const [replyText, setReplyText] = useState('')
@@ -25,13 +39,45 @@ export function PartnerReviewsView() {
     queryFn: () => listMyVenues({ page: 1, limit: 50 }),
   })
 
+  const shopQuery = useQuery({
+    queryKey: ['partner', 'shop', 'me', 'reviews'],
+    queryFn: async () => {
+      try {
+        return await getMyShop()
+      } catch (err) {
+        if (err instanceof ApiClientError && err.statusCode === 404) return null
+        throw err
+      }
+    },
+    enabled: tab === 'PRODUCT',
+  })
+
+  const shop = shopQuery.data
+
+  const productsQuery = useQuery({
+    queryKey: ['partner', 'products', shop?.id, 'reviews'],
+    queryFn: () => listProducts({ shopId: shop!.id, includeAll: true, page: 1, limit: 100 }),
+    enabled: tab === 'PRODUCT' && Boolean(shop?.id),
+  })
+
   const venues = venuesQuery.data?.data ?? []
+  const products = productsQuery.data?.data ?? []
   const activeVenueId = selectedVenueId || venues[0]?.id || 0
+  const activeProductId = selectedProductId || products[0]?.id || 0
 
   const reviewsQuery = useQuery({
-    queryKey: ['partner', 'reviews', activeVenueId, page],
-    queryFn: () => listReviews({ venueId: activeVenueId, page, limit: 10 }),
-    enabled: Boolean(activeVenueId),
+    queryKey: [
+      'partner',
+      'reviews',
+      tab,
+      tab === 'VENUE' ? activeVenueId : activeProductId,
+      page,
+    ],
+    queryFn: () =>
+      tab === 'VENUE'
+        ? listReviews({ venueId: activeVenueId, page, limit: 10 })
+        : listReviews({ productId: activeProductId, page, limit: 10 }),
+    enabled: tab === 'VENUE' ? Boolean(activeVenueId) : Boolean(activeProductId),
   })
 
   const replyMutation = useMutation({
@@ -43,47 +89,115 @@ export function PartnerReviewsView() {
       showToast('Đã gửi phản hồi đánh giá', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gửi phản hồi'
-      showToast(msg, 'error')
+      showToast(getApiErrorMessage(err, 'Không thể gửi phản hồi'), 'error')
     },
   })
 
   const reviews = reviewsQuery.data?.data ?? []
   const meta = reviewsQuery.data?.meta
+  const hasSelection = tab === 'VENUE' ? Boolean(activeVenueId) : Boolean(activeProductId)
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
-        <div>
-          <h1 className="text-h2 font-bold text-primary">Đánh giá từ khách hàng</h1>
-          <p className="mt-1 text-micro text-secondary">
-            Xem và phản hồi đánh giá thực tế tại các cụm sân của bạn.
-          </p>
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-h2 font-bold text-primary">Đánh giá từ khách hàng</h1>
+            <p className="mt-1 text-micro text-secondary">
+              Xem và phản hồi đánh giá thực tế tại cụm sân và sản phẩm Shop của bạn.
+            </p>
+          </div>
+
+          {tab === 'VENUE' && venues.length > 0 ? (
+            <select
+              aria-label="Chọn cụm sân"
+              value={activeVenueId}
+              onChange={(e) => {
+                setSelectedVenueId(Number(e.target.value))
+                setPage(1)
+              }}
+              className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+            >
+              {venues.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {tab === 'PRODUCT' && products.length > 0 ? (
+            <select
+              aria-label="Chọn sản phẩm"
+              value={activeProductId}
+              onChange={(e) => {
+                setSelectedProductId(Number(e.target.value))
+                setPage(1)
+              }}
+              className="h-11 max-w-xs rounded-md border border-outline bg-surface px-3 text-body text-primary"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
         </div>
 
-        <select
-          aria-label="Chọn cụm sân"
-          value={activeVenueId}
-          onChange={(e) => {
-            setSelectedVenueId(Number(e.target.value))
-            setPage(1)
-          }}
-          className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-        >
-          {venues.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setTab('VENUE')
+              setPage(1)
+            }}
+            className={cn(
+              'h-11 cursor-pointer rounded-md px-4 text-label font-bold',
+              tab === 'VENUE'
+                ? 'bg-booking text-on-brand'
+                : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+            )}
+          >
+            Đánh giá cụm sân
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('PRODUCT')
+              setPage(1)
+            }}
+            className={cn(
+              'h-11 cursor-pointer rounded-md px-4 text-label font-bold',
+              tab === 'PRODUCT'
+                ? 'bg-shop text-on-brand'
+                : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+            )}
+          >
+            Đánh giá sản phẩm Shop
+          </button>
+        </div>
       </section>
 
-      {reviewsQuery.isLoading ? (
+      {!hasSelection ? (
+        <EmptyState
+          title={tab === 'VENUE' ? 'Chưa có cụm sân nào' : 'Chưa có sản phẩm nào'}
+          description={
+            tab === 'VENUE'
+              ? 'Hãy tạo cụm sân trước để nhận đánh giá từ khách hàng.'
+              : 'Hãy tạo gian hàng và đăng sản phẩm để xem đánh giá từ khách hàng.'
+          }
+        />
+      ) : reviewsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
       ) : reviews.length === 0 ? (
         <EmptyState
           title="Chưa có đánh giá nào"
-          description="Cụm sân này chưa nhận được đánh giá từ khách hàng."
+          description={
+            tab === 'VENUE'
+              ? 'Cụm sân này chưa nhận được đánh giá từ khách hàng.'
+              : 'Sản phẩm này chưa nhận được đánh giá từ khách hàng.'
+          }
         />
       ) : (
         <div className="flex flex-col gap-4">

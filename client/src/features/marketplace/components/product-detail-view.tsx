@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ShoppingBag, Star, Store } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { trackEvent } from '@/lib/tracking'
 import { ReviewSection } from '@/features/engage-promo/components/review-section'
@@ -52,9 +52,7 @@ export function ProductDetailView({ slug }: { slug: string }) {
         <EmptyState
           title="Không tìm thấy sản phẩm"
           description={
-            productQuery.error instanceof ApiClientError
-              ? productQuery.error.message
-              : 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.'
+            getApiErrorMessage(productQuery.error, 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.')
           }
           action={
             <Link href="/shop">

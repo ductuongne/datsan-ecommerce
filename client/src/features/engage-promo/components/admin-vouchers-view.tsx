@@ -19,7 +19,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { createVoucher, deleteVoucher, listPublicVouchers, updateVoucher } from '../services/voucher.service'
@@ -75,7 +75,7 @@ export function AdminVouchersView() {
       showToast('Đã tạo voucher toàn sàn', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo voucher'
+      const msg = getApiErrorMessage(err, 'Không thể tạo voucher')
       showToast(msg, 'error')
     },
   })
@@ -89,7 +89,7 @@ export function AdminVouchersView() {
     },
     onError: (err) => {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Không thể cập nhật voucher',
+        getApiErrorMessage(err, 'Không thể cập nhật voucher'),
         'error',
       )
     },
@@ -104,7 +104,7 @@ export function AdminVouchersView() {
     },
     onError: (err) => {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Thao tác thất bại'
+        getApiErrorMessage(err, 'Thao tác thất bại')
       showToast(msg, 'error')
     },
   })

@@ -20,7 +20,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatVnd } from '@/lib/format'
 import { getMyShop } from '@/features/marketplace/services/shop.service'
 import { useToast } from '@/providers/toast-provider'
@@ -92,7 +92,7 @@ export function PartnerVouchersView() {
       showToast('Đã tạo mã khuyến mãi mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo voucher'
+      const msg = getApiErrorMessage(err, 'Không thể tạo voucher')
       showToast(msg, 'error')
     },
   })
@@ -106,7 +106,7 @@ export function PartnerVouchersView() {
     },
     onError: (err) => {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Không thể cập nhật voucher',
+        getApiErrorMessage(err, 'Không thể cập nhật voucher'),
         'error',
       )
     },
@@ -120,7 +120,7 @@ export function PartnerVouchersView() {
       showToast('Đã xóa mã khuyến mãi', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể xóa voucher'
+      const msg = getApiErrorMessage(err, 'Không thể xóa voucher')
       showToast(msg, 'error')
     },
   })

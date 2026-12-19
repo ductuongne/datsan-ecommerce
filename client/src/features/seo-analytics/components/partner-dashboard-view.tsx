@@ -15,7 +15,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { apiFetch, ApiClientError } from '@/lib/api'
+import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import {
   createPresetDateRange,
@@ -113,9 +113,7 @@ export function PartnerDashboardView() {
         <EmptyState
           title="Không thể tải số liệu tổng quan"
           description={
-            overviewQuery.error instanceof ApiClientError
-              ? overviewQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(overviewQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void overviewQuery.refetch()}>

@@ -19,7 +19,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi } from '@/lib/format'
 import { listSecurityAuditLogs } from '../services/admin-user.service'
 import type { SecurityActionType, SecurityAuditLogItem, SeverityLevel } from '@/types/auth'
@@ -244,9 +244,7 @@ export function AdminSecurityView() {
         <EmptyState
           title="Không thể tải nhật ký bảo mật"
           description={
-            logsQuery.error instanceof ApiClientError
-              ? logsQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(logsQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void logsQuery.refetch()}>

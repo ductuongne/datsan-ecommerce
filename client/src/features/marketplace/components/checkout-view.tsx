@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Ticket } from 'lucide-react'
 import { Button, EmptyState, Input, Select, Skeleton, Textarea } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
@@ -102,7 +102,7 @@ export function CheckoutView() {
     },
     onError: (err) => {
       setVoucherPreview(null)
-      const msg = err instanceof ApiClientError ? err.message : 'Mã voucher không hợp lệ'
+      const msg = getApiErrorMessage(err, 'Mã voucher không hợp lệ')
       showToast(msg, 'error')
     },
   })
@@ -122,7 +122,7 @@ export function CheckoutView() {
       showToast(`Đã tạo đơn hàng ${order.orderCode}`, 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo đơn hàng'
+      const msg = getApiErrorMessage(err, 'Không thể tạo đơn hàng')
       setFormError(msg)
     },
   })

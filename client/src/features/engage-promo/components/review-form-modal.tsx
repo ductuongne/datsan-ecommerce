@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Star, Upload, X } from 'lucide-react'
 import { Button, Modal, Textarea } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
 import { createReview } from '../services/review.service'
@@ -56,7 +56,7 @@ export function ReviewFormModal({
       onClose()
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gửi đánh giá'
+      const msg = getApiErrorMessage(err, 'Không thể gửi đánh giá')
       setError(msg)
     },
   })
@@ -74,7 +74,7 @@ export function ReviewFormModal({
       const uploaded = await uploadMediaFile(file, 'reviews')
       setMediaUrls((prev) => [...prev, uploaded.url])
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải ảnh lên thất bại'
+      const msg = getApiErrorMessage(err, 'Tải ảnh lên thất bại')
       setError(msg)
     } finally {
       setUploading(false)

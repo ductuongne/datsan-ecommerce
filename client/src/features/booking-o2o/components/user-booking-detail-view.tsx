@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarDays, Clock, MapPin, ShoppingBag, Star } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatSlotCategory, formatTimeRange, formatVnd } from '@/lib/format'
 import { ReviewFormModal } from '@/features/engage-promo/components/review-form-modal'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
@@ -77,7 +77,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
       void queryClient.invalidateQueries({ queryKey: ['wallet'] })
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể hủy lịch đặt'
+      const msg = getApiErrorMessage(err, 'Không thể hủy lịch đặt')
       showToast(msg, 'error')
     },
   })

@@ -22,7 +22,7 @@ import {
   TableRow,
   Tabs,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
@@ -134,7 +134,7 @@ export function ProfileAccountView() {
       showToast('Đã cập nhật hồ sơ cá nhân', 'success')
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Cập nhật hồ sơ thất bại',
+        getApiErrorMessage(err, 'Cập nhật hồ sơ thất bại'),
         'error',
       )
     }
@@ -150,7 +150,7 @@ export function ProfileAccountView() {
       showToast('Đã cập nhật ảnh đại diện', 'success')
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Tải ảnh đại diện thất bại',
+        getApiErrorMessage(err, 'Tải ảnh đại diện thất bại'),
         'error',
       )
     } finally {
@@ -182,7 +182,7 @@ export function ProfileAccountView() {
       setNewPassword('')
       setConfirmNewPassword('')
     } catch (err) {
-      setPwError(err instanceof ApiClientError ? err.message : 'Đổi mật khẩu thất bại')
+      setPwError(getApiErrorMessage(err, 'Đổi mật khẩu thất bại'))
     }
   }
 
@@ -249,7 +249,7 @@ export function ProfileAccountView() {
       setAddrModalOpen(false)
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Lưu địa chỉ thất bại',
+        getApiErrorMessage(err, 'Lưu địa chỉ thất bại'),
         'error',
       )
     }
@@ -263,7 +263,7 @@ export function ProfileAccountView() {
       setDeletingAddrId(null)
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Không thể xóa địa chỉ',
+        getApiErrorMessage(err, 'Không thể xóa địa chỉ'),
         'error',
       )
     }
@@ -284,9 +284,7 @@ export function ProfileAccountView() {
       <EmptyState
         title="Không thể tải thông tin tài khoản"
         description={
-          profileQuery.error instanceof ApiClientError
-            ? profileQuery.error.message
-            : 'Vui lòng thử lại sau.'
+          getApiErrorMessage(profileQuery.error, 'Vui lòng thử lại sau.')
         }
         action={
           <Button variant="booking" onClick={() => void profileQuery.refetch()}>
@@ -453,9 +451,7 @@ export function ProfileAccountView() {
                             setDefaultAddressMutation.mutate(addr.id, {
                               onError: (err) => {
                                 showToast(
-                                  err instanceof ApiClientError
-                                    ? err.message
-                                    : 'Không thể đặt địa chỉ mặc định',
+                                  getApiErrorMessage(err, 'Không thể đặt địa chỉ mặc định'),
                                   'error',
                                 )
                               },
@@ -518,9 +514,7 @@ export function ProfileAccountView() {
           <EmptyState
             title="Không thể tải lịch sử giao dịch"
             description={
-              txQuery.error instanceof ApiClientError
-                ? txQuery.error.message
-                : 'Vui lòng thử lại sau.'
+              getApiErrorMessage(txQuery.error, 'Vui lòng thử lại sau.')
             }
             action={
               <Button variant="booking" onClick={() => void txQuery.refetch()}>

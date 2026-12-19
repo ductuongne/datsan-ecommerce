@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { useCart, useRemoveCartItem, useUpdateCartItem } from '../hooks/use-cart'
@@ -31,9 +31,7 @@ export function CartView() {
         <EmptyState
           title="Không thể tải giỏ hàng"
           description={
-            cartQuery.error instanceof ApiClientError
-              ? cartQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(cartQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="shop" onClick={() => void cartQuery.refetch()}>

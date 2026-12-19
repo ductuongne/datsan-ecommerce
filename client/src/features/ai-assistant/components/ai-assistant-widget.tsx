@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Send, X } from 'lucide-react'
 import { Button, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatVnd } from '@/lib/format'
 import { useMe } from '@/features/identity/hooks/use-auth'
@@ -56,7 +56,7 @@ export function AiAssistantWidget() {
       void queryClient.invalidateQueries({ queryKey: ['ai', 'messages', data.chatId] })
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Trợ lý AI tạm bận'
+      const msg = getApiErrorMessage(err, 'Trợ lý AI tạm bận')
       showToast(msg, 'error')
     },
   })

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { useMe } from '@/features/identity/hooks/use-auth'
@@ -196,9 +196,7 @@ export function KeoListView() {
         <EmptyState
           title="Không thể tải danh sách ghép kèo"
           description={
-            activeQuery.error instanceof ApiClientError
-              ? activeQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(activeQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void activeQuery.refetch()}>

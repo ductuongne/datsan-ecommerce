@@ -16,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { getMyReferralOverview } from '../services/referral.service'
@@ -53,9 +53,7 @@ export function ReferralView() {
       <EmptyState
         title="Không thể tải thông tin giới thiệu"
         description={
-          referralQuery.error instanceof ApiClientError
-            ? referralQuery.error.message
-            : 'Vui lòng thử lại sau.'
+          getApiErrorMessage(referralQuery.error, 'Vui lòng thử lại sau.')
         }
         action={
           <Button variant="booking" onClick={() => void referralQuery.refetch()}>

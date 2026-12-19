@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Camera, CheckCircle2, QrCode, XCircle } from 'lucide-react'
 import { Button, Input } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeRange } from '@/lib/format'
 import { checkInBooking } from '../services/booking.service'
 import { QrCameraScanner } from './qr-camera-scanner'
@@ -30,7 +30,7 @@ export function PartnerCheckinView() {
       setQrToken('')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Mã QR không hợp lệ hoặc đã dùng'
+      const msg = getApiErrorMessage(err, 'Mã QR không hợp lệ hoặc đã dùng')
       setResult({ ok: false, message: msg })
     },
   })

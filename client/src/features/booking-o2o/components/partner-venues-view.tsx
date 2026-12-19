@@ -16,7 +16,7 @@ import {
   Skeleton,
   Textarea,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort, formatVnd } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
@@ -141,7 +141,7 @@ export function PartnerVenuesView() {
       showToast(editingVenue ? 'Đã cập nhật cụm sân' : 'Đã tạo cụm sân mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể lưu cụm sân'
+      const msg = getApiErrorMessage(err, 'Không thể lưu cụm sân')
       showToast(msg, 'error')
     },
   })
@@ -165,7 +165,7 @@ export function PartnerVenuesView() {
       showToast('Đã thêm sân con mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể thêm sân con'
+      const msg = getApiErrorMessage(err, 'Không thể thêm sân con')
       showToast(msg, 'error')
     },
   })
@@ -180,7 +180,7 @@ export function PartnerVenuesView() {
     },
     onError: (err) => {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Không thể cập nhật trạng thái sân con'
+        getApiErrorMessage(err, 'Không thể cập nhật trạng thái sân con')
       showToast(msg, 'error')
     },
   })
@@ -193,7 +193,7 @@ export function PartnerVenuesView() {
       const res = await uploadMediaFile(file, 'venues')
       setImageUrls((prev) => [...prev, res.url])
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải ảnh thất bại'
+      const msg = getApiErrorMessage(err, 'Tải ảnh thất bại')
       showToast(msg, 'error')
     } finally {
       setUploading(false)
@@ -228,9 +228,7 @@ export function PartnerVenuesView() {
         <EmptyState
           title="Không thể tải danh sách cụm sân"
           description={
-            venuesQuery.error instanceof ApiClientError
-              ? venuesQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(venuesQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void venuesQuery.refetch()}>

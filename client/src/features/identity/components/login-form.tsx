@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, Input, Modal } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { useToast } from '@/providers/toast-provider'
 import {
   forgotPasswordSchema,
@@ -91,9 +91,7 @@ export function LoginForm() {
       }
     } catch (err) {
       setServerError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Đăng nhập thất bại, vui lòng kiểm tra lại thông tin',
+        getApiErrorMessage(err, 'Đăng nhập thất bại, vui lòng kiểm tra lại thông tin'),
       )
     }
   }
@@ -111,7 +109,7 @@ export function LoginForm() {
       setCooldown(60)
       showToast('Mã OTP khôi phục đã được gửi tới email', 'success')
     } catch (err) {
-      setForgotError(err instanceof ApiClientError ? err.message : 'Không thể gửi mã OTP')
+      setForgotError(getApiErrorMessage(err, 'Không thể gửi mã OTP'))
     }
   }
 
@@ -130,7 +128,7 @@ export function LoginForm() {
       setResetToken(res.resetToken)
       setForgotStep('RESET')
     } catch (err) {
-      setForgotError(err instanceof ApiClientError ? err.message : 'Mã OTP không chính xác')
+      setForgotError(getApiErrorMessage(err, 'Mã OTP không chính xác'))
     }
   }
 
@@ -156,7 +154,7 @@ export function LoginForm() {
       setNewPassword('')
       setConfirmNewPassword('')
     } catch (err) {
-      setForgotError(err instanceof ApiClientError ? err.message : 'Không thể đặt lại mật khẩu')
+      setForgotError(getApiErrorMessage(err, 'Không thể đặt lại mật khẩu'))
     }
   }
 
