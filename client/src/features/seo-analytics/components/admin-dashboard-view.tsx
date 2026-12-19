@@ -69,6 +69,10 @@ export function AdminDashboardView() {
     createPresetDateRange(30),
   )
   const { from, to, cacheKey } = resolveApiDateRange(dateRange)
+  const diffDays =
+    (new Date(dateRange.toDate).getTime() - new Date(dateRange.fromDate).getTime()) /
+    (24 * 60 * 60 * 1000)
+  const granularity: 'day' | 'month' = diffDays > 35 ? 'month' : 'day'
 
   const overviewQuery = useQuery({
     queryKey: ['admin', 'analytics', 'overview', cacheKey],
@@ -76,8 +80,8 @@ export function AdminDashboardView() {
   })
 
   const revenueQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'revenue', cacheKey],
-    queryFn: () => getRevenueBreakdown({ from, to }, 'day'),
+    queryKey: ['admin', 'analytics', 'revenue', cacheKey, granularity],
+    queryFn: () => getRevenueBreakdown({ from, to }, granularity),
   })
 
   const districtsQuery = useQuery({

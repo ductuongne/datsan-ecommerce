@@ -7,7 +7,8 @@ import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { AUTH_ME_QUERY_KEY } from '@/features/identity/hooks/use-auth'
-import { usePaymentPolling } from '../hooks/use-payment-polling'
+import { MY_PROFILE_QUERY_KEY } from '@/features/identity/hooks/use-profile'
+import { usePaymentPolling, type PaymentSuccessEventPayload } from '../hooks/use-payment-polling'
 import { createWalletTopup, getMyWallet } from '../services/payment.service'
 import { VietQrBox } from './viet-qr-box'
 import type { VietQrPaymentData } from '@/types/match'
@@ -46,16 +47,18 @@ export function WalletTopupModal({
 
   usePaymentPolling({
     enabled: open && Boolean(qrData),
-    onPaid: () => {
+    onPaid: (payload?: PaymentSuccessEventPayload) => {
+      if (payload && payload.kind !== 'WALLET_TOPUP') return
       void queryClient.invalidateQueries({ queryKey: ['wallet'] })
       void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
       showToast('Nạp tiền vào ví thành công', 'success')
       setQrData(null)
       onClose()
     },
     onFallbackPoll: async () => {
       const latest = await getMyWallet()
-      return latest.walletBalance !== currentBalance
+      return BigInt(latest.walletBalance || '0') > BigInt(currentBalance || '0')
     },
   })
 

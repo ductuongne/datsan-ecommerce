@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge,
@@ -66,6 +67,24 @@ export function PartnerBookingsView() {
 
   const bookings = bookingsQuery.data?.data ?? []
   const meta = bookingsQuery.data?.meta
+
+  if (venuesQuery.isLoading) {
+    return <Skeleton className="h-64 w-full" rounded="lg" />
+  }
+
+  if (venues.length === 0) {
+    return (
+      <EmptyState
+        title="Bạn chưa có cụm sân nào"
+        description="Hãy tạo cụm sân trước khi theo dõi lịch đặt sân từ khách hàng."
+        action={
+          <Link href="/partner/venues">
+            <Button variant="booking">Tạo cụm sân</Button>
+          </Link>
+        }
+      />
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">

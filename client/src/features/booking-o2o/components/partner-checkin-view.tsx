@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCircle2, QrCode, XCircle } from 'lucide-react'
 import { Button, Input } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
@@ -11,6 +11,7 @@ import { QrCameraScanner } from './qr-camera-scanner'
 import type { BookingItem } from '@/types/booking'
 
 export function PartnerCheckinView() {
+  const queryClient = useQueryClient()
   const [qrToken, setQrToken] = useState('')
   const [scannerOpen, setScannerOpen] = useState(false)
   const [result, setResult] = useState<{
@@ -22,6 +23,7 @@ export function PartnerCheckinView() {
   const checkInMutation = useMutation({
     mutationFn: (token: string) => checkInBooking(token),
     onSuccess: (booking) => {
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'bookings'] })
       setResult({
         ok: true,
         message: `Hợp lệ: ${booking.bookingCode} - ${booking.court?.name ?? `Sân #${booking.courtId}`}`,

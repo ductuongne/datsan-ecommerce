@@ -20,7 +20,7 @@ import {
   TableRow,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatDateTimeVi } from '@/lib/format'
+import { formatDateTimeVi, formatDisplayIp, getVietnamTodayIso } from '@/lib/format'
 import { listSecurityAuditLogs } from '../services/admin-user.service'
 import type { SecurityActionType, SecurityAuditLogItem, SeverityLevel } from '@/types/auth'
 
@@ -41,21 +41,6 @@ const SECURITY_ACTION_LABELS: Record<SecurityActionType, string> = {
   HIDE_REVIEW: 'Ẩn đánh giá',
 }
 
-function formatDisplayIp(ip: string | null | undefined): string {
-  const trimmed = ip?.trim()
-  if (!trimmed) return 'Không xác định'
-  if (trimmed === '::1') return '127.0.0.1 (::1)'
-  if (trimmed.startsWith('::ffff:')) return trimmed.slice(7)
-  return trimmed
-}
-
-function toLocalYmd(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 export function AdminSecurityView() {
   const [actionType, setActionType] = useState<SecurityActionType | ''>('')
   const [severity, setSeverity] = useState<SeverityLevel | ''>('')
@@ -65,7 +50,7 @@ export function AdminSecurityView() {
   const [page, setPage] = useState(1)
   const [detailLog, setDetailLog] = useState<SecurityAuditLogItem | null>(null)
 
-  const today = toLocalYmd(new Date())
+  const today = getVietnamTodayIso()
   const parsedUserId = /^\d+$/.test(userIdInput.trim()) ? Number(userIdInput.trim()) : undefined
   const isInvalidDateRange = Boolean(from && to && from > to)
 
@@ -87,8 +72,8 @@ export function AdminSecurityView() {
         actionType: actionType || undefined,
         severity: severity || undefined,
         userId: parsedUserId && parsedUserId > 0 ? parsedUserId : undefined,
-        from: from || undefined,
-        to: to || undefined,
+        from: from ? new Date(`${from}T00:00:00.000+07:00`).toISOString() : undefined,
+        to: to ? new Date(`${to}T23:59:59.999+07:00`).toISOString() : undefined,
       }),
     enabled: !isInvalidDateRange,
   })
@@ -103,10 +88,10 @@ export function AdminSecurityView() {
       setTo('')
       return
     }
-    const now = new Date()
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days)
-    setFrom(toLocalYmd(start))
-    setTo(toLocalYmd(now))
+    const todayIso = getVietnamTodayIso()
+    const startIso = getVietnamTodayIso(new Date(Date.now() - days * 24 * 60 * 60 * 1000))
+    setFrom(startIso)
+    setTo(todayIso)
   }
 
   const handleResetFilters = () => {

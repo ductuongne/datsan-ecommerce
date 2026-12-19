@@ -59,7 +59,7 @@ export function RevenueBreakdownEChart({
   series: RevenueSeriesPoint[]
   granularity?: AnalyticsGranularity
 }) {
-  const recent = series.slice(-14)
+  const recent = series
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: { trigger: 'axis' },

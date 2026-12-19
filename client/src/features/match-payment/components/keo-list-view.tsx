@@ -22,6 +22,7 @@ export function KeoListView() {
   const { data: me } = useMe()
 
   const [tab, setTab] = useState<'public' | 'mine'>('public')
+  const activeTab: 'public' | 'mine' = tab === 'mine' && !me ? 'public' : tab
   const [sportType, setSportType] = useState<SportType | ''>('')
   const [skillLevel, setSkillLevel] = useState<SkillLevel | ''>('')
   const [province, setProvince] = useState('')
@@ -40,16 +41,16 @@ export function KeoListView() {
         province: province || undefined,
         date: date || undefined,
       }),
-    enabled: tab === 'public',
+    enabled: activeTab === 'public',
   })
 
   const mineQuery = useQuery({
     queryKey: ['team-matches', 'mine', page],
     queryFn: () => listMyMatches(page, 9),
-    enabled: tab === 'mine' && Boolean(me),
+    enabled: activeTab === 'mine' && Boolean(me),
   })
 
-  const activeQuery = tab === 'public' ? publicQuery : mineQuery
+  const activeQuery = activeTab === 'public' ? publicQuery : mineQuery
   const matches = activeQuery.data?.data ?? []
   const meta = activeQuery.data?.meta
 
@@ -92,7 +93,7 @@ export function KeoListView() {
               }}
               className={cn(
                 'h-11 cursor-pointer rounded-md px-4 text-label font-bold',
-                tab === 'public'
+                activeTab === 'public'
                   ? 'bg-booking text-on-brand'
                   : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
               )}
@@ -108,7 +109,7 @@ export function KeoListView() {
                 }}
                 className={cn(
                   'h-11 cursor-pointer rounded-md px-4 text-label font-bold',
-                  tab === 'mine'
+                  activeTab === 'mine'
                     ? 'bg-booking text-on-brand'
                     : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
                 )}
@@ -119,7 +120,7 @@ export function KeoListView() {
           </div>
         </div>
 
-        {tab === 'public' ? (
+        {activeTab === 'public' ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <select
               aria-label="Lọc theo bộ môn"

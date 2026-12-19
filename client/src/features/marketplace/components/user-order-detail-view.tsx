@@ -123,6 +123,37 @@ export function UserOrderDetailView({ code }: { code: string }) {
         </div>
 
         <div className="flex flex-col gap-2">
+          {order.deliveryInfo ? (
+            <div className="rounded-lg bg-surface-subtle p-4 text-micro">
+              <p className="font-bold text-primary">Thông tin giao hàng</p>
+              <p className="mt-1 text-primary">
+                {order.deliveryInfo.receiverName} | {order.deliveryInfo.phoneNumber}
+              </p>
+              <p className="text-secondary">
+                {order.deliveryInfo.fullAddress}, {order.deliveryInfo.district},{' '}
+                {order.deliveryInfo.province}
+              </p>
+            </div>
+          ) : order.pickupInfo ? (
+            <div className="rounded-lg bg-surface-subtle p-4 text-micro">
+              <p className="font-bold text-primary">Thông tin nhận tại sân</p>
+              <p className="mt-1 text-primary">
+                {order.pickupInfo.receiverName} | {order.pickupInfo.phoneNumber}
+              </p>
+              {order.pickupInfo.pickupNote ? (
+                <p className="text-secondary">Ghi chú: {order.pickupInfo.pickupNote}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {order.status === 'CANCELLED' && order.cancelReason ? (
+            <div className="rounded-lg bg-error-soft p-3 text-micro text-error">
+              Lý do hủy: {order.cancelReason}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-2">
           {(order.items ?? []).map((item) => (
             <div
               key={item.id}

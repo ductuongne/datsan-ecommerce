@@ -3,22 +3,26 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Ticket } from 'lucide-react'
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard'
 import { Button, EmptyState, Input, Select, Skeleton, Textarea } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
-import { getMyProfile } from '@/features/identity/services/user.service'
+import { useMyAddresses } from '@/features/identity/hooks/use-profile'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { useCart } from '../hooks/use-cart'
 import { deliveryInfoSchema } from '../schemas/shop.schema'
 import { createOrder } from '../services/order.service'
+import type { UserRole } from '@/types/auth'
 import type { VoucherValidationData } from '@/types/promo'
 import type { OrderDetailItem } from '@/types/shop'
+
+const CHECKOUT_ALLOWED_ROLES: readonly UserRole[] = ['USER', 'PARTNER', 'ADMIN']
 
 export function CheckoutView() {
   const router = useRouter()
@@ -29,19 +33,17 @@ export function CheckoutView() {
 
   const shopIdParam = Number(searchParams.get('shopId') || 0)
   const cartQuery = useCart()
-  const profileQuery = useQuery({
-    queryKey: ['identity', 'me', 'profile'],
-    queryFn: getMyProfile,
-  })
+  const addressesQuery = useMyAddresses()
 
   const group =
     cartQuery.data?.shopGroups.find((g) => g.shopId === shopIdParam) ??
     cartQuery.data?.shopGroups[0] ??
     null
 
+  const savedAddresses = addressesQuery.data ?? []
   const defaultAddr =
-    profileQuery.data?.addresses.find((a) => a.isDefault) ??
-    profileQuery.data?.addresses[0] ??
+    savedAddresses.find((a) => a.isDefault) ??
+    savedAddresses[0] ??
     null
 
   const [receiverName, setReceiverName] = useState<string | null>(null)
@@ -79,7 +81,7 @@ export function CheckoutView() {
   )
 
   const applySavedAddress = (addrId: string) => {
-    const found = profileQuery.data?.addresses.find((a) => a.id === addrId)
+    const found = savedAddresses.find((a) => a.id === addrId)
     if (!found) return
     setReceiverName(found.recipientName)
     setPhoneNumber(found.phoneNumber)
@@ -130,6 +132,7 @@ export function CheckoutView() {
   if (cartQuery.isLoading) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
         <Skeleton className="h-96 w-full" rounded="lg" />
       </main>
     )
@@ -138,6 +141,7 @@ export function CheckoutView() {
   if (!group && !createdOrder) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
         <EmptyState
           title="Không có sản phẩm để thanh toán"
           description="Vui lòng chọn sản phẩm vào giỏ hàng trước khi thanh toán."
@@ -239,6 +243,7 @@ export function CheckoutView() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+      <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
       <div>
         <Link
           href="/shop/cart"
@@ -253,9 +258,9 @@ export function CheckoutView() {
         <section className="flex flex-col gap-4 rounded-lg bg-surface p-6 lg:col-span-7">
           <h1 className="text-h2 font-bold text-primary">Thông tin giao hàng ({group.shopName})</h1>
 
-          {(profileQuery.data?.addresses ?? []).length > 0 ? (
+          {savedAddresses.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {profileQuery.data?.addresses.map((addr) => (
+              {savedAddresses.map((addr) => (
                 <button
                   key={addr.id}
                   type="button"

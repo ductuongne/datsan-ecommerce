@@ -13,6 +13,7 @@ import { createReview } from '../services/review.service'
 interface ReviewFormModalProps {
   open: boolean
   onClose: () => void
+  onSuccess?: () => void
   venueId?: number
   productId?: number
   bookingId?: number
@@ -23,6 +24,7 @@ interface ReviewFormModalProps {
 export function ReviewFormModal({
   open,
   onClose,
+  onSuccess,
   venueId,
   productId,
   bookingId,
@@ -50,9 +52,13 @@ export function ReviewFormModal({
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reviews'] })
+      void queryClient.invalidateQueries({ queryKey: ['venue', 'detail'] })
+      void queryClient.invalidateQueries({ queryKey: ['marketplace', 'product'] })
+      void queryClient.invalidateQueries({ queryKey: ['venues'] })
       showToast('Cảm ơn bạn đã gửi đánh giá', 'success')
       setContent('')
       setMediaUrls([])
+      onSuccess?.()
       onClose()
     },
     onError: (err) => {

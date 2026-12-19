@@ -208,6 +208,17 @@ export function UserBookingDetailView({ code }: { code: string }) {
           </div>
         ) : null}
 
+        {booking.paymentMode === 'SPLIT_MATCH' ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4 text-micro text-booking">
+            <span className="font-bold">
+              Đây là lịch đặt sân ghép đội — vui lòng thanh toán phần chia tiền hoặc quản lý giữ sân tại Phòng ghép kèo.
+            </span>
+            <Link href="/keo">
+              <Button variant="booking">Đi tới Phòng ghép kèo</Button>
+            </Link>
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-1 gap-4 rounded-lg bg-surface-subtle p-4 md:grid-cols-2">
           <div className="flex items-center gap-2 text-micro text-primary">
             <CalendarDays className="h-4 w-4 shrink-0 text-booking" strokeWidth={1.75} />

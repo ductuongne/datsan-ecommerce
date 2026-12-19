@@ -10,6 +10,8 @@ import { cn } from '@/lib/cn'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
+import { getBookingById } from '@/features/booking-o2o/services/booking.service'
+import { getOrderById } from '@/features/marketplace/services/order.service'
 import { usePaymentPolling, type PaymentSuccessEventPayload } from '../hooks/use-payment-polling'
 import { createVietQr, getMyWallet, payWithWallet } from '../services/payment.service'
 import { VietQrBox } from './viet-qr-box'
@@ -73,8 +75,48 @@ export function VietQrPaymentModal({
     onClose()
   }
 
+  const [checkingStatus, setCheckingStatus] = useState(false)
+
+  const defaultFallbackPoll = async (): Promise<boolean> => {
+    if (onFallbackPoll) return onFallbackPoll()
+    try {
+      if (target.bookingId && target.orderId) {
+        const [b, o] = await Promise.all([
+          getBookingById(target.bookingId),
+          getOrderById(target.orderId),
+        ])
+        return b.paymentStatus === 'PAID' && o.paymentStatus === 'PAID'
+      }
+      if (target.bookingId) {
+        const b = await getBookingById(target.bookingId)
+        return b.paymentStatus === 'PAID'
+      }
+      if (target.orderId) {
+        const o = await getOrderById(target.orderId)
+        return o.paymentStatus === 'PAID'
+      }
+    } catch {
+      return false
+    }
+    return false
+  }
+
+  const handleManualCheck = async () => {
+    setCheckingStatus(true)
+    try {
+      const paid = await defaultFallbackPoll()
+      if (paid) {
+        handlePaymentComplete()
+      } else {
+        showToast('Hệ thống chưa nhận được xác nhận chuyển khoản, vui lòng thử lại sau ít giây', 'neutral')
+      }
+    } finally {
+      setCheckingStatus(false)
+    }
+  }
+
   usePaymentPolling({
-    enabled: open && method === 'VIETQR' && !isExpired,
+    enabled: open && method === 'VIETQR' && !isExpired && !isZeroAmount,
     onPaid: (payload?: PaymentSuccessEventPayload) => {
       if (payload) {
         if (target.bookingId && payload.bookingId !== target.bookingId) return
@@ -90,7 +132,7 @@ export function VietQrPaymentModal({
       }
       handlePaymentComplete()
     },
-    onFallbackPoll,
+    onFallbackPoll: defaultFallbackPoll,
   })
 
   const walletPayMutation = useMutation({
@@ -180,11 +222,26 @@ export function VietQrPaymentModal({
               </Button>
             </div>
           ) : vietQrQuery.data ? (
-            <VietQrBox
-              amount={vietQrQuery.data.amount}
-              transferContent={vietQrQuery.data.transferContent}
-              qrCodeUrl={vietQrQuery.data.qrCodeUrl}
-            />
+            <div className="flex flex-col gap-3">
+              <VietQrBox
+                amount={vietQrQuery.data.amount}
+                transferContent={vietQrQuery.data.transferContent}
+                qrCodeUrl={vietQrQuery.data.qrCodeUrl}
+              />
+              {target.bookingId || target.orderId || onFallbackPoll ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={checkingStatus}
+                  onClick={() => void handleManualCheck()}
+                  className="w-full"
+                >
+                  {checkingStatus
+                    ? 'Đang kiểm tra...'
+                    : 'Kiểm tra trạng thái thanh toán'}
+                </Button>
+              ) : null}
+            </div>
           ) : null
         ) : walletQuery.isLoading ? (
           <Skeleton className="h-40 w-full" rounded="lg" />

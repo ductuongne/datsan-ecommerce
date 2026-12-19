@@ -93,6 +93,18 @@ export function PartnerVenuesView() {
     setVenueModalOpen(true)
   }
 
+  const isVenueLocked = (status: VenueSummaryItem['status']) =>
+    status === 'SUSPENDED' || status === 'REJECTED'
+
+  const openCourtsModal = (venue: VenueSummaryItem) => {
+    setCourtsVenue(venue)
+    setCourtName('')
+    setSurfaceType('Cỏ nhân tạo')
+    setBasePrice('200000')
+    setIsIndoor(false)
+    setPricingRules([])
+  }
+
   const openEditVenue = (v: VenueSummaryItem) => {
     setEditingVenue(v)
     setName(v.name)
@@ -274,12 +286,13 @@ export function PartnerVenuesView() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="secondary"
+                  disabled={isVenueLocked(venue.status)}
                   onClick={() => openEditVenue(venue)}
                   leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
                 >
                   Chỉnh sửa
                 </Button>
-                <Button variant="booking" onClick={() => setCourtsVenue(venue)}>
+                <Button variant="booking" onClick={() => openCourtsModal(venue)}>
                   Quản lý sân con
                 </Button>
                 <Link href={`/partner/venues/${venue.id}/products`}>
@@ -492,13 +505,18 @@ export function PartnerVenuesView() {
             </div>
           )}
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              createCourtMutation.mutate()
-            }}
-            className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4"
-          >
+          {courtsVenue && isVenueLocked(courtsVenue.status) ? (
+            <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
+              Cụm sân đang ở trạng thái {courtsVenue.status}. Không thể thêm sân con mới cho tới khi được Quản trị viên mở lại.
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                createCourtMutation.mutate()
+              }}
+              className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4"
+            >
             <p className="text-body-bold font-bold text-primary">Thêm sân con mới</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
@@ -630,6 +648,7 @@ export function PartnerVenuesView() {
               {createCourtMutation.isPending ? 'Đang thêm...' : 'Thêm sân con'}
             </Button>
           </form>
+          )}
         </div>
       </Modal>
     </div>

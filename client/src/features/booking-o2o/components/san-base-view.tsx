@@ -602,6 +602,17 @@ export function SanBaseView() {
               <span>Tìm sân trong khu vực này</span>
             </button>
           ) : null}
+
+          {viewportBounds !== null ? (
+            <button
+              type="button"
+              onClick={() => setViewportBounds(null)}
+              className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
+            >
+              <span>Đang lọc trong khung bản đồ</span>
+              <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            </button>
+          ) : null}
         </div>
       </div>
 

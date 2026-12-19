@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageSquareReply, Star } from 'lucide-react'
 import {
@@ -179,13 +180,24 @@ export function PartnerReviewsView() {
         </div>
       </section>
 
-      {!hasSelection ? (
+      {tab === 'VENUE' && venuesQuery.isLoading ? (
+        <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : tab === 'PRODUCT' && (shopQuery.isLoading || productsQuery.isLoading) ? (
+        <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : !hasSelection ? (
         <EmptyState
           title={tab === 'VENUE' ? 'Chưa có cụm sân nào' : 'Chưa có sản phẩm nào'}
           description={
             tab === 'VENUE'
               ? 'Hãy tạo cụm sân trước để nhận đánh giá từ khách hàng.'
               : 'Hãy tạo gian hàng và đăng sản phẩm để xem đánh giá từ khách hàng.'
+          }
+          action={
+            <Link href={tab === 'VENUE' ? '/partner/venues' : '/partner/shop'}>
+              <Button variant={tab === 'VENUE' ? 'booking' : 'shop'}>
+                {tab === 'VENUE' ? 'Đi tới Cụm sân' : 'Đi tới Gian hàng'}
+              </Button>
+            </Link>
           }
         />
       ) : reviewsQuery.isLoading ? (

@@ -268,13 +268,29 @@ export function RegisterForm() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button
-              variant="secondary"
-              disabled={cooldown > 0 || registerMutation.isPending}
-              onClick={handleResendOtp}
-            >
-              {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={cooldown > 0 || registerMutation.isPending}
+                onClick={handleResendOtp}
+              >
+                {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isVerifying}
+                onClick={() => {
+                  setStep('FORM')
+                  setOtp('')
+                  setServerError(null)
+                  setFieldErrors({})
+                }}
+              >
+                Sửa email
+              </Button>
+            </div>
             <Button
               type="submit"
               variant="booking"
