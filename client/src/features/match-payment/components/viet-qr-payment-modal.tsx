@@ -70,12 +70,13 @@ export function VietQrPaymentModal({
     enabled: open && method === 'VIETQR' && !isExpired,
     onPaid: (payload?: PaymentSuccessEventPayload) => {
       if (payload) {
-        if (target.bookingId && payload.bookingId && payload.bookingId !== target.bookingId) return
-        if (target.orderId && payload.orderId && payload.orderId !== target.orderId) return
+        if (target.bookingId && payload.bookingId !== target.bookingId) return
+        if (target.orderId && payload.orderId !== target.orderId) return
+        if (target.splitShareId && payload.splitShareId !== target.splitShareId) return
         if (
-          target.splitShareId &&
-          payload.splitShareId &&
-          payload.splitShareId !== target.splitShareId
+          target.coverRemainingMatchId &&
+          payload.kind &&
+          payload.kind !== 'COVER_REMAINING'
         ) {
           return
         }

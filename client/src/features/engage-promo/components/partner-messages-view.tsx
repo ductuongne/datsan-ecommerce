@@ -58,16 +58,25 @@ export function PartnerMessagesView() {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'chats'] })
       if (payload?.chatId && payload.chatId === activeChatId) {
         void queryClient.invalidateQueries({ queryKey: ['partner', 'chat-messages', activeChatId] })
+        void markChatRead(activeChatId)
       }
     }
     const handleChatClosed = () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'chats'] })
     }
+    const handleReconnect = () => {
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'chats'] })
+      if (activeChatId) {
+        void queryClient.invalidateQueries({ queryKey: ['partner', 'chat-messages', activeChatId] })
+      }
+    }
     socket.on('new_message', handleNewMessage)
     socket.on('chat_closed', handleChatClosed)
+    socket.on('connect', handleReconnect)
     return () => {
       socket.off('new_message', handleNewMessage)
       socket.off('chat_closed', handleChatClosed)
+      socket.off('connect', handleReconnect)
     }
   }, [activeChatId, queryClient])
 
@@ -88,6 +97,11 @@ export function PartnerMessagesView() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'chats'] })
       showToast('Đã đóng hội thoại', 'success')
+    },
+    onError: (err) => {
+      const msg =
+        err instanceof ApiClientError ? err.message : 'Thao tác thất bại'
+      showToast(msg, 'error')
     },
   })
 

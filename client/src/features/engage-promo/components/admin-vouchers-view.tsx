@@ -87,6 +87,11 @@ export function AdminVouchersView() {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'vouchers'] })
       showToast('Đã xóa voucher', 'success')
     },
+    onError: (err) => {
+      const msg =
+        err instanceof ApiClientError ? err.message : 'Thao tác thất bại'
+      showToast(msg, 'error')
+    },
   })
 
   const handleDiscountTypeChange = (nextType: DiscountType) => {

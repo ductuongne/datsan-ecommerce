@@ -9,6 +9,7 @@ export interface PaymentSuccessEventPayload {
   bookingId?: number | null
   orderId?: number | null
   splitShareId?: number | null
+  kind?: string
 }
 
 interface UsePaymentPollingOptions {

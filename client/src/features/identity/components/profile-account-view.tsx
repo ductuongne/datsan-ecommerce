@@ -449,7 +449,18 @@ export function ProfileAccountView() {
                         <Button
                           variant="ghost"
                           disabled={setDefaultAddressMutation.isPending}
-                          onClick={() => setDefaultAddressMutation.mutate(addr.id)}
+                          onClick={() =>
+                            setDefaultAddressMutation.mutate(addr.id, {
+                              onError: (err) => {
+                                showToast(
+                                  err instanceof ApiClientError
+                                    ? err.message
+                                    : 'Không thể đặt địa chỉ mặc định',
+                                  'error',
+                                )
+                              },
+                            })
+                          }
                           leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
                         >
                           Đặt mặc định

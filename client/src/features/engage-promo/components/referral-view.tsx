@@ -178,7 +178,6 @@ export function ReferralView() {
                   <TableRow key={record.id}>
                     <TableCell>
                       <p className="font-bold text-primary">{record.referredUser.fullName}</p>
-                      <p className="text-micro text-secondary">{record.referredUser.email}</p>
                     </TableCell>
                     <TableCell>
                       <Badge variant={record.status === 'REWARDED' ? 'success' : 'neutral'}>

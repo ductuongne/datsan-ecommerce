@@ -85,6 +85,11 @@ export function AdminBlogView() {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'articles'] })
       showToast('Đã cập nhật trạng thái bài viết', 'success')
     },
+    onError: (err) => {
+      const msg =
+        err instanceof ApiClientError ? err.message : 'Thao tác thất bại'
+      showToast(msg, 'error')
+    },
   })
 
   const deleteMutation = useMutation({
@@ -93,6 +98,11 @@ export function AdminBlogView() {
       setDeleteTarget(null)
       void queryClient.invalidateQueries({ queryKey: ['admin', 'articles'] })
       showToast('Đã xóa bài viết', 'success')
+    },
+    onError: (err) => {
+      const msg =
+        err instanceof ApiClientError ? err.message : 'Thao tác thất bại'
+      showToast(msg, 'error')
     },
   })
 

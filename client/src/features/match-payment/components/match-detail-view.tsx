@@ -184,9 +184,14 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   const myPendingShare = me
     ? shares.find((s) => s.userId === me.id && s.status === 'PENDING')
     : undefined
+  const getNetShareAmount = (share: { shareAmount: string; discountAmount?: string | null }) => {
+    const gross = BigInt(share.shareAmount || '0')
+    const discount = BigInt(share.discountAmount || '0')
+    return gross > discount ? gross - discount : BigInt(0)
+  }
   const pendingSharesTotal = shares
     .filter((s) => s.status === 'PENDING')
-    .reduce((sum, s) => sum + BigInt(s.shareAmount || '0'), BigInt(0))
+    .reduce((sum, s) => sum + getNetShareAmount(s), BigInt(0))
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
@@ -423,9 +428,16 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <span className="font-mono text-body-bold font-bold tabular-nums text-primary">
-                            {formatVnd(share.shareAmount)}
-                          </span>
+                          <div className="flex flex-col items-end">
+                            <span className="font-mono text-body-bold font-bold tabular-nums text-primary">
+                              {formatVnd(getNetShareAmount(share).toString())}
+                            </span>
+                            {BigInt(share.discountAmount || '0') > BigInt(0) ? (
+                              <span className="font-mono text-micro text-secondary line-through tabular-nums">
+                                {formatVnd(share.shareAmount)}
+                              </span>
+                            ) : null}
+                          </div>
                           <Badge variant={share.status === 'PAID' ? 'success' : 'neutral'}>
                             {PAYMENT_STATUS_LABELS[share.status]}
                           </Badge>
@@ -461,7 +473,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                     size="cta"
                     onClick={() => setPayingShare(myPendingShare)}
                   >
-                    Thanh toán suất của tôi ({formatVnd(myPendingShare.shareAmount)})
+                    Thanh toán suất của tôi ({formatVnd(getNetShareAmount(myPendingShare).toString())})
                   </Button>
                 </div>
               ) : null}
@@ -514,7 +526,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
           onClose={() => setPayingShare(null)}
           title="Thanh toán suất ghép kèo"
           target={{ splitShareId: payingShare.id }}
-          amount={payingShare.shareAmount}
+          amount={getNetShareAmount(payingShare).toString()}
           expiresAt={payingShare.expiresAt}
           onPaid={invalidateMatch}
         />

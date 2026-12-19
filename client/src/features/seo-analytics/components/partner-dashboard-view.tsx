@@ -82,7 +82,9 @@ export function PartnerDashboardView() {
   const ordersQuery = useQuery({
     queryKey: ['partner', 'orders', 'recent'],
     queryFn: async () => {
-      const res = await apiFetch<OrderDetailItem[]>('/marketplace/orders?page=1&limit=5')
+      const res = await apiFetch<OrderDetailItem[]>(
+        '/marketplace/orders?scope=shop&page=1&limit=5',
+      )
       return res.data
     },
   })
