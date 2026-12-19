@@ -77,6 +77,7 @@ describe('match-auto-cancel.queue', () => {
         bookingId: null,
         status: MatchStatus.WAITING_OPPONENT,
         members: [{ userId: 2 }, { userId: 3 }],
+        booking: null,
       },
       {
         id: 11,
@@ -84,6 +85,7 @@ describe('match-auto-cancel.queue', () => {
         bookingId: null,
         status: MatchStatus.MATCHED,
         members: [],
+        booking: null,
       },
     ])
 
@@ -91,7 +93,10 @@ describe('match-auto-cancel.queue', () => {
       .mockImplementationOnce(async (cb) => cb(fakeTx))
       .mockRejectedValueOnce(new Error('Tx failed'))
 
-    vi.mocked(expireMatchInTx).mockResolvedValueOnce({ expired: true })
+    vi.mocked(expireMatchInTx).mockResolvedValueOnce({
+      expired: true,
+      cancelledBooking: false,
+    })
 
     const summary = await runMatchAutoCancelJob(now)
     expect(summary).toEqual({

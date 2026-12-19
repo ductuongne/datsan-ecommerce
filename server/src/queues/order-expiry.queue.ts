@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import cron, { ScheduledTask } from 'node-cron'
 import { ORDER_CONSTANTS } from '@/common/constants'
 import { createLogger } from '@/common/logger'
 import { prisma } from '@/database/prisma'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
 import { findExpiredUnpaidOrders } from '@/modules/marketplace/order/order.repo'
 import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
@@ -25,10 +26,11 @@ export async function runOrderExpiryJob(
   expiryMinutes: number = ORDER_CONSTANTS.UNPAID_EXPIRY_MINUTES,
 ): Promise<OrderExpiryJobSummary> {
   let lockAcquired: boolean
+  const lockToken = randomUUID()
   try {
     lockAcquired = await setNxWithTtl(
       LOCK_KEY,
-      String(Date.now()),
+      lockToken,
       LOCK_TTL_SECONDS,
     )
   } catch (err) {
@@ -69,7 +71,7 @@ export async function runOrderExpiryJob(
 
     return { skipped: false, scannedCount, expiredCount, failedCount }
   } finally {
-    await deleteKeys(LOCK_KEY).catch((err) => {
+    await releaseLockIfMatch(LOCK_KEY, lockToken).catch((err) => {
       logger.warn({ err }, 'Không thể xóa khóa Redis của order-expiry job')
     })
   }

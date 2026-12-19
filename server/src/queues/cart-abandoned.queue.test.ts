@@ -90,12 +90,15 @@ describe('cart-abandoned.queue', () => {
           itemCount: 4,
         },
       ])
-      vi.mocked(sendAbandonedCartNotification).mockResolvedValue(undefined)
+      vi.mocked(sendAbandonedCartNotification).mockResolvedValue({ emailSent: true })
       vi.mocked(claimAbandonedCartReminder).mockResolvedValue(true)
 
       const result = await runCartAbandonedJob(60)
 
-      expect(findAbandonedCartsForReminder).toHaveBeenCalledWith(60)
+      expect(findAbandonedCartsForReminder).toHaveBeenCalledWith(
+        60,
+        expect.any(Date),
+      )
       expect(sendAbandonedCartNotification).toHaveBeenCalledTimes(2)
       expect(claimAbandonedCartReminder).toHaveBeenNthCalledWith(
         1,
@@ -141,7 +144,7 @@ describe('cart-abandoned.queue', () => {
       ])
       vi.mocked(sendAbandonedCartNotification)
         .mockRejectedValueOnce(new Error('Brevo 503'))
-        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ emailSent: true })
       vi.mocked(claimAbandonedCartReminder).mockResolvedValue(true)
 
       const result = await runCartAbandonedJob()
