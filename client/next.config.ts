@@ -23,6 +23,7 @@ if (mediaHostname) {
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  allowedDevOrigins: ['*.*.*.*'],
   experimental: {
     agentUpgrade: false,
   },
