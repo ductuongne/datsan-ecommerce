@@ -44,8 +44,12 @@ export async function listMine(req: Request, res: Response) {
 }
 
 export async function getByInviteCode(req: Request, res: Response) {
+  const actor = req.user
+    ? { userId: req.user.userId, role: req.user.role }
+    : undefined
   const data = await teamMatchService.getMatchByInviteCode(
     String(req.params.inviteCode),
+    actor,
   )
   return sendSuccess(res, data)
 }
@@ -104,6 +108,7 @@ export async function detachBooking(req: Request, res: Response) {
   const data = await teamMatchService.detachMatchBookingByHost(
     Number(req.params.id),
     req.user.userId,
+    req,
   )
   return sendSuccess(res, data)
 }

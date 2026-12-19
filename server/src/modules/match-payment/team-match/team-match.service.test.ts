@@ -502,6 +502,7 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
     vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
       {
         id: 502,
+        userId: 2,
         status: PaymentStatus.PENDING,
         shareAmount: 100_000n,
         discountAmount: 0n,
@@ -514,6 +515,7 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
       bookingId: 50,
       paidShareCount: 1,
       totalCoveredAmount: 100_000n,
+      participantIds: [2],
     })
     expect(confirmBookingPaidInTx).toHaveBeenCalledWith(fakeTx, 50, now)
   })
