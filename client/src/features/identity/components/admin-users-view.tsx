@@ -26,7 +26,7 @@ import {
   updateAdminUserRole,
   updateAdminUserStatus,
 } from '../services/admin-user.service'
-import type { UserProfile, UserRole, UserStatus } from '@/types/auth'
+import type { AdminUserItem, UserRole, UserStatus } from '@/types/auth'
 
 export function AdminUsersView() {
   const queryClient = useQueryClient()
@@ -37,7 +37,7 @@ export function AdminUsersView() {
   const [role, setRole] = useState<UserRole | ''>('')
   const [status, setStatus] = useState<UserStatus | ''>('')
   const [page, setPage] = useState(1)
-  const [banTarget, setBanTarget] = useState<UserProfile | null>(null)
+  const [banTarget, setBanTarget] = useState<AdminUserItem | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', q, role, status, page],
@@ -212,7 +212,11 @@ export function AdminUsersView() {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           variant="secondary"
-                          disabled={isSelf || unlockMutation.isPending}
+                          disabled={
+                            isSelf ||
+                            unlockMutation.isPending ||
+                            (u.failedLoginCount === 0 && !u.lockedUntil)
+                          }
                           onClick={() => unlockMutation.mutate(u.id)}
                         >
                           Mở khóa tạm

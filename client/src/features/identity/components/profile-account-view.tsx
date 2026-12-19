@@ -700,8 +700,9 @@ export function ProfileAccountView() {
             <input
               type="checkbox"
               checked={addrIsDefault}
+              disabled={Boolean(editingAddr?.isDefault)}
               onChange={(e) => setAddrIsDefault(e.target.checked)}
-              className="h-4 w-4"
+              className="h-4 w-4 disabled:opacity-50"
             />
             <span>Đặt làm địa chỉ mặc định</span>
           </label>

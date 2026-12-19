@@ -59,7 +59,7 @@ export function VietQrPaymentModal({
   })
 
   const handlePaymentComplete = () => {
-    void queryClient.invalidateQueries({ queryKey: ['wallet', 'me'] })
+    void queryClient.invalidateQueries({ queryKey: ['wallet'] })
     void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
     showToast('Thanh toán thành công', 'success')
     onPaid()

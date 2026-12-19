@@ -146,17 +146,23 @@ export function RegisterForm() {
         email: email.trim().toLowerCase(),
         otp: parsed.data.otp,
       })
-      await loginMutation.mutateAsync({
-        email: email.trim().toLowerCase(),
-        password,
-      })
       try {
         window.sessionStorage.removeItem(REF_STORAGE_KEY)
       } catch {
         // Ignore storage errors
       }
-      showToast('Đăng ký tài khoản thành công', 'success')
-      router.push('/tai-khoan')
+      try {
+        await loginMutation.mutateAsync({
+          email: email.trim().toLowerCase(),
+          password,
+        })
+        showToast('Đăng ký tài khoản thành công', 'success')
+        router.push('/tai-khoan')
+      } catch {
+        showToast('Tài khoản đã được tạo. Vui lòng đăng nhập.', 'success')
+        router.push('/login')
+      }
+      return
     } catch (err) {
       setServerError(
         err instanceof ApiClientError ? err.message : 'Xác thực OTP thất bại',

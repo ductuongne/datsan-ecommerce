@@ -298,6 +298,11 @@ export interface AssistantRecommendationsData {
     province: string
     averageRating: string
     minPricePerHour?: string
+    courts?: Array<{
+      id: number
+      sportType: SportType
+      basePricePerHour: string
+    }>
   }>
   products: Array<{
     id: number

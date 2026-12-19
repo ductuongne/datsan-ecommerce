@@ -22,7 +22,7 @@ import {
 import { ApiClientError } from '@/lib/api'
 import { formatDateVi, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
-import { createVoucher, deleteVoucher, listPublicVouchers } from '../services/voucher.service'
+import { createVoucher, deleteVoucher, listPublicVouchers, updateVoucher } from '../services/voucher.service'
 import type { DiscountType, VoucherAppliesTo, VoucherItem } from '@/types/promo'
 
 export function AdminVouchersView() {
@@ -77,6 +77,21 @@ export function AdminVouchersView() {
     onError: (err) => {
       const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo voucher'
       showToast(msg, 'error')
+    },
+  })
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
+      updateVoucher(id, { isActive }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'vouchers'] })
+      showToast('Đã cập nhật trạng thái voucher', 'success')
+    },
+    onError: (err) => {
+      showToast(
+        err instanceof ApiClientError ? err.message : 'Không thể cập nhật voucher',
+        'error',
+      )
     },
   })
 
@@ -170,13 +185,29 @@ export function AdminVouchersView() {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Button
-                      variant="danger"
-                      onClick={() => setDeleteTarget(v)}
-                      leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
-                    >
-                      Xóa
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="secondary"
+                        disabled={toggleActiveMutation.isPending}
+                        onClick={() =>
+                          toggleActiveMutation.mutate({
+                            id: v.id,
+                            isActive: !v.isActive,
+                          })
+                        }
+                      >
+                        {v.isActive ? 'Tạm ngưng' : 'Kích hoạt'}
+                      </Button>
+                      {v.usedCount === 0 ? (
+                        <Button
+                          variant="danger"
+                          onClick={() => setDeleteTarget(v)}
+                          leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
+                        >
+                          Xóa
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

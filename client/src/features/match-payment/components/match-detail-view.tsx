@@ -232,7 +232,10 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
             >
               Sao chép link mời
             </Button>
-            {isHost && match.status !== 'CANCELLED' && match.status !== 'EXPIRED' ? (
+            {isHost &&
+            !booking &&
+            match.status !== 'CANCELLED' &&
+            match.status !== 'EXPIRED' ? (
               <Button
                 variant="danger"
                 disabled={cancelMutation.isPending}
@@ -450,23 +453,30 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
 
               {myPendingShare && booking.status === 'PENDING_HOLD' ? (
                 <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={shareVoucherCode}
-                      onChange={(e) => setShareVoucherCode(e.target.value.toUpperCase())}
-                      placeholder="Nhập mã voucher cho suất của bạn"
-                      className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
-                    />
-                    <Button
-                      variant="secondary"
-                      disabled={!shareVoucherCode.trim() || voucherMutation.isPending}
-                      onClick={() => voucherMutation.mutate()}
-                      leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
-                    >
-                      Áp mã
-                    </Button>
-                  </div>
+                  {!myPendingShare.voucherCode ? (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={shareVoucherCode}
+                        onChange={(e) => setShareVoucherCode(e.target.value.toUpperCase())}
+                        placeholder="Nhập mã voucher cho suất của bạn"
+                        className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
+                      />
+                      <Button
+                        variant="secondary"
+                        disabled={!shareVoucherCode.trim() || voucherMutation.isPending}
+                        onClick={() => voucherMutation.mutate()}
+                        leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Áp mã
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-micro font-bold text-booking">
+                      Đã áp dụng voucher {myPendingShare.voucherCode} (-
+                      {formatVnd(myPendingShare.discountAmount)})
+                    </p>
+                  )}
 
                   <Button
                     variant="booking"

@@ -50,9 +50,10 @@ export function AiAssistantWidget() {
 
   const askMutation = useMutation({
     mutationFn: (message: string) => askAiAssistant({ chatId, message }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       setInput('')
-      void queryClient.invalidateQueries({ queryKey: ['ai', 'messages', chatId] })
+      void queryClient.invalidateQueries({ queryKey: ['ai', 'session', me?.id] })
+      void queryClient.invalidateQueries({ queryKey: ['ai', 'messages', data.chatId] })
     },
     onError: (err) => {
       const msg = err instanceof ApiClientError ? err.message : 'Trợ lý AI tạm bận'

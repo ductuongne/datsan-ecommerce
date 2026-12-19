@@ -90,9 +90,23 @@ export function RevenueBreakdownEChart({ series }: { series: RevenueSeriesPoint[
 
 export function BookingHeatmapEChart({ cells }: { cells: BookingHeatmapCell[] }) {
   const days = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-  const hours = Array.from({ length: 17 }, (_, i) => i + 6)
-  const data = cells.map((c) => [hours.indexOf(c.hour), c.dayOfWeek, c.bookings]).filter((d) => d[0] >= 0)
-  const maxVal = Math.max(1, ...cells.map((c) => c.bookings))
+  const hours = Array.from({ length: 19 }, (_, i) => i + 5) // 05h -> 23h
+  const agg = new Map<string, number>()
+  for (const c of cells) {
+    const key = `${c.hour}:${c.dayOfWeek}`
+    agg.set(key, (agg.get(key) ?? 0) + c.bookings)
+  }
+  const data: Array<[number, number, number]> = []
+  let maxVal = 1
+  for (const [key, total] of agg.entries()) {
+    const [hourStr, dowStr] = key.split(':')
+    const hIdx = hours.indexOf(Number(hourStr))
+    const dow = Number(dowStr)
+    if (hIdx >= 0 && dow >= 0 && dow <= 6) {
+      data.push([hIdx, dow, total])
+      if (total > maxVal) maxVal = total
+    }
+  }
 
   const option: echarts.EChartsCoreOption = {
     animation: false,
@@ -195,19 +209,24 @@ export function UtmAttributionEChart({ sources }: { sources: UtmAttributionItem[
     animation: false,
     tooltip: { trigger: 'axis' },
     legend: { bottom: 0 },
-    grid: { top: 20, left: 60, right: 20, bottom: 45 },
+    grid: { top: 20, left: 70, right: 50, bottom: 45 },
     xAxis: { type: 'category', data: top.map((s) => s.source || 'direct') },
-    yAxis: { type: 'value' },
+    yAxis: [
+      { type: 'value', name: 'VND' },
+      { type: 'value', name: 'Phiên', splitLine: { show: false } },
+    ],
     series: [
       {
         name: 'Doanh thu',
         type: 'bar',
+        yAxisIndex: 0,
         itemStyle: { color: '#047857' },
         data: top.map((s) => Number(s.totalRevenue || 0)),
       },
       {
         name: 'Phiên truy cập',
         type: 'bar',
+        yAxisIndex: 1,
         itemStyle: { color: '#475569' },
         data: top.map((s) => s.sessions),
       },

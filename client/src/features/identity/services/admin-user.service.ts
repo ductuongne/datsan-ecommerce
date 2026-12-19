@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/api'
 import type { ApiSuccessResponse } from '@/types/api'
 import type {
+  AdminUserItem,
   ListAuditLogsQuery,
   ListUsersQuery,
   SecurityAuditLogItem,
@@ -11,7 +12,7 @@ import type {
 
 export async function listAdminUsers(
   query: ListUsersQuery = {},
-): Promise<ApiSuccessResponse<UserProfile[]>> {
+): Promise<ApiSuccessResponse<AdminUserItem[]>> {
   const qs = new URLSearchParams()
   if (query.page) qs.set('page', String(query.page))
   if (query.limit) qs.set('limit', String(query.limit))
@@ -19,7 +20,7 @@ export async function listAdminUsers(
   if (query.status) qs.set('status', query.status)
   if (query.q) qs.set('q', query.q)
   const str = qs.toString()
-  return apiFetch<UserProfile[]>(`/identity/users${str ? `?${str}` : ''}`)
+  return apiFetch<AdminUserItem[]>(`/identity/users${str ? `?${str}` : ''}`)
 }
 
 export async function updateAdminUserRole(
