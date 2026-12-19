@@ -178,10 +178,18 @@ export async function createUserInTransaction(
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002'
     ) {
-      const target = Array.isArray(error.meta?.target)
-        ? error.meta.target.map(String)
-        : [String(error.meta?.target ?? '')]
-      const isPhoneConflict = target.some(
+      const meta = error.meta as
+        | {
+            target?: string | string[]
+            driverAdapterError?: { cause?: { constraint?: { fields?: string[] } } }
+          }
+        | undefined
+      const rawTargets = Array.isArray(meta?.target)
+        ? meta.target.map(String)
+        : typeof meta?.target === 'string'
+          ? [meta.target]
+          : (meta?.driverAdapterError?.cause?.constraint?.fields ?? [])
+      const isPhoneConflict = rawTargets.some(
         (field) => field.includes('phoneNumber') || field.includes('phone_number'),
       )
       return {

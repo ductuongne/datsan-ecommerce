@@ -14,6 +14,7 @@ import {
 } from '@/common/errors'
 import { SECURITY_CONSTANTS } from '@/common/constants'
 import { createLogger } from '@/common/logger'
+import { disconnectUserSockets } from '@/common/websocket'
 import { sendVerificationEmail } from '@/common/service/mail.service'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { recordReferralOnRegister } from '@/modules/engage-promo/referral/referral.service'
@@ -328,12 +329,10 @@ export async function logout(
   }
   if (accessTokenValue) {
     try {
-      const payload = verifyAccessJwt(accessTokenValue) as {
-        sid?: string
-        exp?: number
-      }
+      const payload = verifyAccessJwt(accessTokenValue) as { sid?: string }
       if (typeof payload.sid === 'string' && payload.sid) {
-        await revokeSession(payload.sid, payload.exp)
+        // Không truyền exp của Access Token (1h) để Redis giữ blacklist đủ TTL của Refresh Token (7d)
+        await revokeSession(payload.sid)
       }
     } catch {
       // Bỏ qua token không hợp lệ/đã hết hạn
@@ -469,6 +468,8 @@ export async function resetPassword(
     throw new UnauthorizedError('Token đặt lại mật khẩu đã được sử dụng hoặc không còn hiệu lực')
   }
 
+  disconnectUserSockets(user.id)
+
   await recordSecurityAuditLog({
     req,
     actionType: SecurityActionType.PASSWORD_CHANGED,
@@ -503,6 +504,8 @@ export async function changePassword(
 
   const newPasswordHash = await hashPassword(input.newPassword)
   const updatedUser = await authRepo.updatePasswordAndRevokeTokens(user.id, newPasswordHash)
+
+  disconnectUserSockets(user.id)
 
   await recordSecurityAuditLog({
     req,
