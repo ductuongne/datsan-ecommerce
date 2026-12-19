@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, MapPin } from 'lucide-react'
@@ -35,7 +35,7 @@ export function UserBookingsView({ embedded = false }: { embedded?: boolean } = 
   const [statusFilter, setStatusFilter] = useState<BookingStatus | 'ALL'>('ALL')
   const [page, setPage] = useState(1)
   const [payingBooking, setPayingBooking] = useState<BookingItem | null>(null)
-  const [nowMs] = useState(() => Date.now())
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   const bookingsQuery = useQuery({
     queryKey: ['bookings', 'mine', statusFilter, page],
@@ -49,6 +49,15 @@ export function UserBookingsView({ embedded = false }: { embedded?: boolean } = 
 
   const bookings = bookingsQuery.data?.data ?? []
   const meta = bookingsQuery.data?.meta
+  const hasPendingHold = bookings.some((b) => b.status === 'PENDING_HOLD')
+
+  useEffect(() => {
+    if (!hasPendingHold) return
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [hasPendingHold])
 
   return (
     <div className="flex flex-col gap-6">

@@ -19,8 +19,8 @@ import { Badge, Button, Input, Skeleton, Tabs, getButtonClassName } from '@/comp
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { ApiClientError } from '@/lib/api'
 import { useToast } from '@/providers/toast-provider'
+import { useVenueAvailability } from '../hooks/use-venue-availability'
 import { createBooking } from '../services/booking.service'
-import { getVenueAvailability } from '../services/court.service'
 import { getMapVenueDetail } from '../services/venue.service'
 import { SlotPicker } from './slot-picker'
 import type { AvailabilitySlot, CourtAvailabilityItem } from '@/types/booking'
@@ -67,14 +67,9 @@ export function MapVenueDrawer({
       }),
   })
 
-  const availabilityQuery = useQuery({
-    queryKey: ['venues', 'availability', venueId, selectedDate],
-    enabled: venueId !== null,
-    queryFn: () =>
-      getVenueAvailability(venueId!, {
-        date: selectedDate,
-        slotDurationMinutes: 60,
-      }),
+  const availabilityQuery = useVenueAvailability(venueId ?? undefined, {
+    date: selectedDate,
+    slotDurationMinutes: 60,
   })
 
   const bookingMutation = useMutation({

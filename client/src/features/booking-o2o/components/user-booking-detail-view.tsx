@@ -3,10 +3,11 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarDays, Clock, MapPin, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Clock, MapPin, ShoppingBag, Star } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
 import { ApiClientError } from '@/lib/api'
 import { formatDateVi, formatSlotCategory, formatTimeRange, formatVnd } from '@/lib/format'
+import { ReviewFormModal } from '@/features/engage-promo/components/review-form-modal'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { useSlotHoldCountdown } from '../hooks/use-slot-hold-countdown'
@@ -22,7 +23,7 @@ async function resolveBookingByCodeOrId(codeOrId: string) {
   if (/^\d+$/.test(codeOrId)) {
     return getBookingById(Number(codeOrId))
   }
-  const listRes = await listMyBookings({ page: 1, limit: 50 })
+  const listRes = await listMyBookings({ page: 1, limit: 20, search: codeOrId })
   const matched = listRes.data.find(
     (b) => b.bookingCode.toUpperCase() === codeOrId.toUpperCase(),
   )
@@ -37,6 +38,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
   const { showToast } = useToast()
   const [payOpen, setPayOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
 
   const bookingQuery = useQuery({
     queryKey: ['booking', 'detail', code],
@@ -49,6 +51,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
     () => {
       void queryClient.invalidateQueries({ queryKey: ['booking', 'detail', code] })
     },
+    booking?.id ? { bookingId: booking.id } : undefined,
   )
   const cancelWindowCountdown = useSlotHoldCountdown(
     booking?.paymentMode === 'FULL_PAYMENT' &&
@@ -269,6 +272,17 @@ export function UserBookingDetailView({ code }: { code: string }) {
               Hủy lịch đặt
             </Button>
           ) : null}
+
+          {(booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') &&
+          booking.court?.venueId ? (
+            <Button
+              variant="secondary"
+              leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
+              onClick={() => setReviewOpen(true)}
+            >
+              Đánh giá cụm sân
+            </Button>
+          ) : null}
         </div>
       </section>
 
@@ -296,6 +310,16 @@ export function UserBookingDetailView({ code }: { code: string }) {
           void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
         }}
       />
+
+      {booking.court?.venueId ? (
+        <ReviewFormModal
+          open={reviewOpen}
+          onClose={() => setReviewOpen(false)}
+          title={`Đánh giá ${booking.court.venue.name}`}
+          venueId={booking.court.venueId}
+          bookingId={booking.id}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={cancelOpen}

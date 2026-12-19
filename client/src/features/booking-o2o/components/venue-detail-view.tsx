@@ -8,7 +8,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CalendarDays, Clock, MapPin, Phone, Star, Ticket } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
 import { ApiClientError } from '@/lib/api'
-import { formatTimeShort, formatVnd } from '@/lib/format'
+import { formatTimeShort, formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
@@ -30,21 +30,13 @@ import type {
 } from '@/types/booking'
 import type { VoucherValidationData } from '@/types/promo'
 
-function getTodayYmd(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
 export function VenueDetailView({ slug }: { slug: string }) {
   const router = useRouter()
   const { showToast } = useToast()
   const { data: me } = useMe()
   const trackedVenueIdRef = useRef<number | null>(null)
 
-  const [date, setDate] = useState<string>(() => getTodayYmd())
+  const [date, setDate] = useState<string>(() => getVietnamTodayIso())
   const [sportType, setSportType] = useState<SportType | ''>('')
   const [slotDurationMinutes, setSlotDurationMinutes] = useState<30 | 60>(60)
   const [selectedCourt, setSelectedCourt] = useState<CourtAvailabilityItem | null>(null)
@@ -307,7 +299,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                 <input
                   type="date"
                   value={date}
-                  min={getTodayYmd()}
+                  min={getVietnamTodayIso()}
                   onChange={(e) => {
                     setDate(e.target.value)
                     setSelectedCourt(null)

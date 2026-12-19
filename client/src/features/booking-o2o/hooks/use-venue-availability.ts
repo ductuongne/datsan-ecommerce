@@ -22,6 +22,10 @@ export function useVenueAvailability(
     if (!venueId) return
     const socket = getSocket()
 
+    const joinSlotsRoom = () => {
+      socket.emit('join_venue_slots', { venueId })
+    }
+
     const handleSlotUpdated = (payload?: CourtSlotUpdatedPayload) => {
       if (payload?.venueId && payload.venueId !== venueId) return
       void queryClient.invalidateQueries({
@@ -29,8 +33,13 @@ export function useVenueAvailability(
       })
     }
 
+    if (socket.connected) {
+      joinSlotsRoom()
+    }
+    socket.on('connect', joinSlotsRoom)
     socket.on('court_slot_updated', handleSlotUpdated)
     return () => {
+      socket.off('connect', joinSlotsRoom)
       socket.off('court_slot_updated', handleSlotUpdated)
     }
   }, [venueId, queryClient])
