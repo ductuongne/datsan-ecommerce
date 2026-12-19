@@ -225,6 +225,24 @@ export function TopNavbar() {
               </Link>
               {user ? (
                 <>
+                  {user.role === 'PARTNER' ? (
+                    <Link
+                      href="/partner/dashboard"
+                      onClick={() => setMobileOpen(false)}
+                      className={getButtonClassName({ variant: 'secondary' })}
+                    >
+                      Cổng Đối tác
+                    </Link>
+                  ) : null}
+                  {user.role === 'ADMIN' ? (
+                    <Link
+                      href="/admin/dashboard"
+                      onClick={() => setMobileOpen(false)}
+                      className={getButtonClassName({ variant: 'secondary' })}
+                    >
+                      Quản trị
+                    </Link>
+                  ) : null}
                   <Link
                     href="/tai-khoan"
                     onClick={() => setMobileOpen(false)}

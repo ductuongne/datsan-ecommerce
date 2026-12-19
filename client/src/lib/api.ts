@@ -19,6 +19,20 @@ export class ApiClientError extends Error {
   }
 }
 
+export function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiClientError) {
+    if (err.details) {
+      for (const messages of Object.values(err.details)) {
+        if (messages && messages.length > 0 && messages[0]) {
+          return messages[0]
+        }
+      }
+    }
+    return err.message || fallback
+  }
+  return fallback
+}
+
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
   /** Forwarded Cookie header when calling from Next.js Server Components */
