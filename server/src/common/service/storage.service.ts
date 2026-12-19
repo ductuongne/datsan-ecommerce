@@ -31,6 +31,20 @@ const ALLOWED_MEDIA_BY_MIME: Record<
   'video/webm': { ext: '.webm', type: 'video' },
 }
 
+const ALLOWED_MP4_BRANDS = new Set([
+  'isom',
+  'iso2',
+  'iso5',
+  'iso6',
+  'mp41',
+  'mp42',
+  'avc1',
+  'M4V ',
+  'dash',
+  'MSNV',
+  'f4v ',
+])
+
 function detectMimeFromMagicBytes(buffer: Buffer): string | null {
   if (buffer.length < 12) return null
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
@@ -68,7 +82,9 @@ function detectMimeFromMagicBytes(buffer: Buffer): string | null {
   }
   if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
     const brand = buffer.subarray(8, 12).toString('ascii')
-    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
+    if (brand === 'qt  ') return 'video/quicktime'
+    if (ALLOWED_MP4_BRANDS.has(brand)) return 'video/mp4'
+    return null
   }
   return null
 }

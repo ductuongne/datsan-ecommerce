@@ -123,7 +123,19 @@ export const errorFilter = (
       statusCode = 400
       code = 'FOREIGN_KEY_VIOLATION'
       message = 'Dữ liệu liên kết không tồn tại hoặc đang được sử dụng'
+    } else if (err.code === 'P2000') {
+      statusCode = 400
+      code = 'VALUE_TOO_LONG'
+      message = 'Giá trị vượt quá độ dài cho phép'
+    } else if (err.code === 'P2023' || pgCode === '22003' || pgCode === '22P02') {
+      statusCode = 400
+      code = 'INVALID_PARAMETER'
+      message = 'Tham số hoặc giá trị số vượt quá giới hạn hợp lệ'
     }
+  } else if (err instanceof Prisma.PrismaClientValidationError) {
+    statusCode = 400
+    code = 'INVALID_QUERY'
+    message = 'Dữ liệu truy vấn không hợp lệ'
   } else {
     const { pgCode, pgMessage } = extractPgError(err)
     if (pgCode === '23P01' || pgMessage.includes('BOOKING_OVERLAP')) {
@@ -134,6 +146,10 @@ export const errorFilter = (
       statusCode = 400
       code = 'CONSTRAINT_VIOLATION'
       message = 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ'
+    } else if (pgCode === '22003' || pgCode === '22P02') {
+      statusCode = 400
+      code = 'INVALID_PARAMETER'
+      message = 'Tham số hoặc giá trị số vượt quá giới hạn hợp lệ'
     }
   }
 

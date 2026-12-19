@@ -37,7 +37,6 @@ export const createApp = (): Express => {
   // Mount SePay/VietQR webhook BEFORE express.json() to preserve rawBody for HMAC verification
   app.use('/api/v1/match-payment/payments/webhook', sepayWebhookRouter)
 
-  app.use(express.json({ limit: '15mb' }))
   app.use(express.urlencoded({ extended: true }))
   app.use(pinoHttp({ autoLogging: false }))
   app.use(requestLogger)
@@ -60,7 +59,8 @@ export const createApp = (): Express => {
   app.use('/api/v1/engage-promo', engagePromoRouter)
   app.use('/api/v1/seo-analytics', seoAnalyticsRouter)
   app.use('/api/v1/ai', aiRouter)
-  app.use('/api/v1/common/upload', uploadRouter)
+  app.use('/api/v1/common/upload', express.json({ limit: '15mb' }), uploadRouter)
+  app.use(express.json({ limit: '1mb' }))
 
   app.use((req, res) => {
     res.status(404).json({
