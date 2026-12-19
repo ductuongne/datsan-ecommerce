@@ -38,7 +38,12 @@ export function VietQrPaymentModal({
   onPaid,
   onFallbackPoll,
 }: VietQrPaymentModalProps) {
-  const [method, setMethod] = useState<'VIETQR' | 'INTERNAL_WALLET'>('VIETQR')
+  const initialAmountBigInt = BigInt(amount || '0')
+  const isZeroAmount = initialAmountBigInt <= BigInt(0)
+  const [selectedMethod, setSelectedMethod] = useState<'VIETQR' | 'INTERNAL_WALLET'>(() =>
+    isZeroAmount ? 'INTERNAL_WALLET' : 'VIETQR',
+  )
+  const method = isZeroAmount ? 'INTERNAL_WALLET' : selectedMethod
   const { showToast } = useToast()
   const queryClient = useQueryClient()
 
@@ -47,15 +52,17 @@ export function VietQrPaymentModal({
   const isExpired = hasExpiry && countdown.isExpired
 
   const vietQrQuery = useQuery({
-    queryKey: ['payment', 'vietqr', target],
+    queryKey: ['payment', 'vietqr', target, amount],
     queryFn: () => createVietQr(target),
-    enabled: open && method === 'VIETQR' && !isExpired,
+    enabled: open && method === 'VIETQR' && !isExpired && !isZeroAmount,
+    staleTime: 0,
   })
 
   const walletQuery = useQuery({
     queryKey: ['wallet', 'me'],
     queryFn: getMyWallet,
     enabled: open && method === 'INTERNAL_WALLET',
+    staleTime: 0,
   })
 
   const handlePaymentComplete = () => {
@@ -124,35 +131,37 @@ export function VietQrPaymentModal({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setMethod('VIETQR')}
-            className={cn(
-              'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-label font-bold',
-              method === 'VIETQR'
-                ? 'bg-booking text-on-brand'
-                : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
-            )}
-          >
-            <QrCode className="h-4 w-4" strokeWidth={1.75} />
-            <span>VietQR</span>
-          </button>
+        {!isZeroAmount ? (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedMethod('VIETQR')}
+              className={cn(
+                'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-label font-bold',
+                method === 'VIETQR'
+                  ? 'bg-booking text-on-brand'
+                  : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+              )}
+            >
+              <QrCode className="h-4 w-4" strokeWidth={1.75} />
+              <span>VietQR</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setMethod('INTERNAL_WALLET')}
-            className={cn(
-              'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-label font-bold',
-              method === 'INTERNAL_WALLET'
-                ? 'bg-booking text-on-brand'
-                : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
-            )}
-          >
-            <Wallet className="h-4 w-4" strokeWidth={1.75} />
-            <span>Ví nội bộ</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setSelectedMethod('INTERNAL_WALLET')}
+              className={cn(
+                'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-label font-bold',
+                method === 'INTERNAL_WALLET'
+                  ? 'bg-booking text-on-brand'
+                  : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+              )}
+            >
+              <Wallet className="h-4 w-4" strokeWidth={1.75} />
+              <span>Ví nội bộ</span>
+            </button>
+          </div>
+        ) : null}
 
         {isExpired ? (
           <div className="rounded-lg bg-surface-subtle p-4 text-center text-micro text-secondary">
@@ -215,7 +224,11 @@ export function VietQrPaymentModal({
               onClick={() => walletPayMutation.mutate()}
               className="w-full"
             >
-              {walletPayMutation.isPending ? 'Đang xử lý...' : 'Thanh toán bằng Ví'}
+              {walletPayMutation.isPending
+                ? 'Đang xử lý...'
+                : isZeroAmount
+                  ? 'Xác nhận thanh toán 0 đ'
+                  : 'Thanh toán bằng Ví'}
             </Button>
           </div>
         )}

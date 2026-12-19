@@ -559,6 +559,7 @@ export function SanBaseView() {
                 <Input
                   label="Ngày muốn đá"
                   type="date"
+                  min={getVietnamTodayIso()}
                   value={slotDate}
                   onChange={(e) => setSlotDate(e.target.value)}
                 />

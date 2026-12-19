@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatVnd } from '@/lib/format'
+import { formatVnd, getVietnamTodayIso } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { SlotPicker } from '@/features/booking-o2o/components/slot-picker'
 import { useVenueAvailability } from '@/features/booking-o2o/hooks/use-venue-availability'
 import { listVenues } from '@/features/booking-o2o/services/venue.service'
@@ -27,6 +28,7 @@ export function AttachMatchBookingModal({
 
   const defaultDate = match.matchDate.slice(0, 10)
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search, 300)
   const [selectedVenue, setSelectedVenue] = useState<VenueSummaryItem | null>(null)
   const [bookingDate, setBookingDate] = useState(defaultDate)
   const [selectedCourt, setSelectedCourt] = useState<CourtAvailabilityItem | null>(null)
@@ -34,19 +36,19 @@ export function AttachMatchBookingModal({
   const [hostVoucherCode, setHostVoucherCode] = useState('')
 
   const venuesQuery = useQuery({
-    queryKey: ['match', 'attach-venues', match.sportType, match.province, search],
+    queryKey: ['match', 'attach-venues', match.sportType, match.province, debouncedSearch],
     queryFn: () =>
       listVenues({
         page: 1,
         limit: 8,
         sportType: match.sportType,
         province: match.province,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
       }),
     enabled: open,
   })
 
-  const availabilityQuery = useVenueAvailability(selectedVenue?.id, {
+  const availabilityQuery = useVenueAvailability(open ? selectedVenue?.id : undefined, {
     date: bookingDate,
     sportType: match.sportType,
     slotDurationMinutes: 60,
@@ -97,6 +99,7 @@ export function AttachMatchBookingModal({
           <Input
             label="Ngày đặt sân"
             type="date"
+            min={getVietnamTodayIso()}
             value={bookingDate}
             onChange={(e) => {
               setBookingDate(e.target.value)

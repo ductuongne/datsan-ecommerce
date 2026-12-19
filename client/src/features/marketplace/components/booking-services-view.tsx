@@ -8,6 +8,8 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
+import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
+import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import { getBookingById, listMyBookings } from '@/features/booking-o2o/services/booking.service'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
@@ -68,6 +70,13 @@ export function BookingServicesView({ code }: { code: string }) {
 
   const booking = bookingQuery.data
   const venueId = booking?.court?.venueId
+  const holdCountdown = useSlotHoldCountdown(
+    booking?.status === 'PENDING_HOLD' ? booking.holdExpiresAt : null,
+  )
+  const isHoldExpired =
+    booking?.status === 'PENDING_HOLD' &&
+    Boolean(booking.holdExpiresAt) &&
+    holdCountdown.isExpired
 
   const venueProductsQuery = useQuery({
     queryKey: ['marketplace', 'venue-products', venueId],
@@ -109,9 +118,17 @@ export function BookingServicesView({ code }: { code: string }) {
     onSuccess: (order) => {
       setCreatedOrder(order)
       const canCombine =
-        booking?.status === 'PENDING_HOLD' && booking.paymentMode === 'FULL_PAYMENT'
+        booking?.status === 'PENDING_HOLD' &&
+        booking.paymentMode === 'FULL_PAYMENT' &&
+        !isHoldExpired
       setPayCombined(Boolean(canCombine))
       setPayOpen(true)
+      void trackEvent({
+        eventType: 'PURCHASE',
+        pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
+        targetEntityType: 'Order',
+        targetEntityId: order.id,
+      })
       showToast(`Đã tạo đơn tại sân ${order.orderCode}`, 'success')
     },
     onError: (err) => {
@@ -131,6 +148,29 @@ export function BookingServicesView({ code }: { code: string }) {
         action={
           <Link href={`/tai-khoan/bookings/${code}`}>
             <Button variant="booking">Quay lại lịch đặt</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
+  const bookingLockedForService =
+    booking.status === 'CANCELLED' || booking.status === 'COMPLETED' || isHoldExpired
+
+  if (bookingLockedForService) {
+    return (
+      <EmptyState
+        title="Không thể đặt thêm dịch vụ cho lịch này"
+        description={
+          booking.status === 'CANCELLED'
+            ? 'Lịch đặt sân đã bị hủy.'
+            : booking.status === 'COMPLETED'
+              ? 'Lịch đặt sân đã hoàn thành.'
+              : 'Thời gian giữ chỗ đã hết hạn.'
+        }
+        action={
+          <Link href={`/tai-khoan/bookings/${booking.bookingCode}`}>
+            <Button variant="booking">Quay lại chi tiết lịch đặt</Button>
           </Link>
         }
       />
@@ -197,6 +237,7 @@ export function BookingServicesView({ code }: { code: string }) {
       return
     }
 
+    const utm = getUtmAttribution()
     createOrderMutation.mutate({
       shopId: activeShopId,
       venueId,
@@ -210,6 +251,8 @@ export function BookingServicesView({ code }: { code: string }) {
         rentalSlots: l.itemType === 'RENTAL' ? l.rentalSlots : 1,
       })),
       pickupInfo: parsed.data,
+      sessionId: getAnalyticsSessionId(),
+      ...utm,
       clearFromCart: false,
     })
   }
@@ -456,6 +499,7 @@ export function BookingServicesView({ code }: { code: string }) {
           expiresAt={payCombined ? booking.holdExpiresAt : null}
           onPaid={() => {
             void queryClient.invalidateQueries({ queryKey: ['booking', 'detail', code] })
+            void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
             void queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] })
             router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
           }}

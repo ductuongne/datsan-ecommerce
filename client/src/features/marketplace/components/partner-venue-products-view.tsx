@@ -14,7 +14,7 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui'
-import { getApiErrorMessage } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listProducts } from '../services/product.service'
@@ -47,7 +47,14 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
 
   const shopQuery = useQuery({
     queryKey: ['partner', 'shop', 'me'],
-    queryFn: getMyShop,
+    queryFn: async () => {
+      try {
+        return await getMyShop()
+      } catch (err) {
+        if (err instanceof ApiClientError && err.statusCode === 404) return null
+        throw err
+      }
+    },
     retry: false,
   })
 
@@ -141,6 +148,31 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
   })
 
   const items = venueProductsQuery.data ?? []
+
+  if (!shopQuery.isLoading && !shopQuery.data) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div>
+          <Link
+            href="/partner/venues"
+            className="inline-flex items-center gap-1.5 text-label font-bold text-secondary hover:text-primary"
+          >
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+            <span>Quay lại quản lý cụm sân</span>
+          </Link>
+        </div>
+        <EmptyState
+          title="Bạn chưa khởi tạo gian hàng"
+          description="Hãy tạo gian hàng trước khi phân bổ nước uống hoặc dụng cụ cho thuê xuống cụm sân."
+          action={
+            <Link href="/partner/shop">
+              <Button variant="shop">Tạo gian hàng</Button>
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">

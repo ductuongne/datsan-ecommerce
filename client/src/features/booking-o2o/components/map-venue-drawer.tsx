@@ -17,7 +17,9 @@ import {
 } from 'lucide-react'
 import { Badge, Button, Input, Skeleton, Tabs, getButtonClassName } from '@/components/ui'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
+import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
 import { useVenueAvailability } from '../hooks/use-venue-availability'
 import { createBooking } from '../services/booking.service'
@@ -40,6 +42,7 @@ export function MapVenueDrawer({
 }: MapVenueDrawerProps) {
   const router = useRouter()
   const { showToast } = useToast()
+  const { data: me } = useMe()
   const [selectedDate, setSelectedDate] = useState<string>(
     () => initialDate || getVietnamTodayIso(),
   )
@@ -75,6 +78,12 @@ export function MapVenueDrawer({
   const bookingMutation = useMutation({
     mutationFn: createBooking,
     onSuccess: (booking) => {
+      void trackEvent({
+        eventType: 'BOOKING_CREATED',
+        pageUrl: '/san',
+        targetEntityType: 'Booking',
+        targetEntityId: booking.id,
+      })
       showToast('Đã giữ chỗ sân trong 10 phút. Đang chuyển tới thanh toán...', 'success')
       router.push(`/tai-khoan/bookings/${booking.bookingCode}`)
     },
@@ -83,10 +92,7 @@ export function MapVenueDrawer({
         router.push(`/login?next=${encodeURIComponent('/san')}`)
         return
       }
-      showToast(
-        err instanceof Error ? err.message : 'Không thể đặt sân lúc này',
-        'error',
-      )
+      showToast(getApiErrorMessage(err, 'Không thể đặt sân lúc này'), 'error')
     },
   })
 
@@ -104,12 +110,19 @@ export function MapVenueDrawer({
   )
 
   const handleConfirmQuickBooking = () => {
+    if (!me) {
+      router.push(`/login?next=${encodeURIComponent('/san')}`)
+      return
+    }
     if (!selectedCourt || !startTime || !endTime) return
+    const utm = getUtmAttribution()
     bookingMutation.mutate({
       courtId: selectedCourt.courtId,
       bookingDate: selectedDate,
       startTime,
       endTime,
+      sessionId: getAnalyticsSessionId(),
+      ...utm,
     })
   }
 
@@ -247,6 +260,7 @@ export function MapVenueDrawer({
                       <Input
                         label="Chọn ngày đá"
                         type="date"
+                        min={getVietnamTodayIso()}
                         value={selectedDate}
                         onChange={(e) => {
                           setSelectedDate(e.target.value)

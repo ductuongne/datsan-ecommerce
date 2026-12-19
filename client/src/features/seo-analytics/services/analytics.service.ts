@@ -1,0 +1,96 @@
+import { apiFetch } from '@/lib/api'
+import type {
+  AnalyticsGranularity,
+  AnalyticsOverviewData,
+  BookingHeatmapData,
+  ConversionFunnelData,
+  DistrictDensityData,
+  OperationalSafetyData,
+  RevenueBreakdownData,
+  UtmAttributionData,
+} from '@/types/analytics'
+
+export interface AnalyticsRangeParams {
+  from: string
+  to: string
+  venueId?: number
+  shopId?: number
+}
+
+function buildRangeQs(params: AnalyticsRangeParams, extra?: Record<string, string>): string {
+  const qs = new URLSearchParams()
+  qs.set('from', params.from)
+  qs.set('to', params.to)
+  if (params.venueId) qs.set('venueId', String(params.venueId))
+  if (params.shopId) qs.set('shopId', String(params.shopId))
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      qs.set(k, v)
+    }
+  }
+  return qs.toString()
+}
+
+export async function getAnalyticsOverview(
+  params: AnalyticsRangeParams,
+): Promise<AnalyticsOverviewData> {
+  const res = await apiFetch<AnalyticsOverviewData>(
+    `/seo-analytics/analytics/overview?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getRevenueBreakdown(
+  params: AnalyticsRangeParams,
+  granularity: AnalyticsGranularity = 'day',
+): Promise<RevenueBreakdownData> {
+  const res = await apiFetch<RevenueBreakdownData>(
+    `/seo-analytics/analytics/revenue-breakdown?${buildRangeQs(params, { granularity })}`,
+  )
+  return res.data
+}
+
+export async function getDistrictDensity(
+  params: AnalyticsRangeParams,
+): Promise<DistrictDensityData> {
+  const res = await apiFetch<DistrictDensityData>(
+    `/seo-analytics/analytics/districts?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getBookingHeatmap(
+  params: AnalyticsRangeParams,
+): Promise<BookingHeatmapData> {
+  const res = await apiFetch<BookingHeatmapData>(
+    `/seo-analytics/analytics/heatmap?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getConversionFunnel(
+  params: AnalyticsRangeParams,
+): Promise<ConversionFunnelData> {
+  const res = await apiFetch<ConversionFunnelData>(
+    `/seo-analytics/analytics/funnel?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getOperationalSafety(
+  params: AnalyticsRangeParams,
+): Promise<OperationalSafetyData> {
+  const res = await apiFetch<OperationalSafetyData>(
+    `/seo-analytics/analytics/operational-safety?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getUtmAttribution(
+  params: AnalyticsRangeParams,
+): Promise<UtmAttributionData> {
+  const res = await apiFetch<UtmAttributionData>(
+    `/seo-analytics/analytics/utm-attribution?${buildRangeQs(params)}`,
+  )
+  return res.data
+}

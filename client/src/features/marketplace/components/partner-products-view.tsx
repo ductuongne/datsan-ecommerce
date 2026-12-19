@@ -119,17 +119,24 @@ export function PartnerProductsView() {
     setModalOpen(true)
   }
 
+  const resolvedCategoryId = categoryId || String(categoriesQuery.data?.[0]?.id ?? '')
+
   const saveMutation = useMutation({
     mutationFn: () => {
+      if (!resolvedCategoryId) {
+        throw new Error('Vui lòng chọn danh mục sản phẩm')
+      }
+      const isRentalOnly = businessType === 'RENTAL_ONLY'
       const payload = {
-        categoryId: Number(categoryId),
+        categoryId: Number(resolvedCategoryId),
         brandName: brandName.trim(),
         sportType: sportType || null,
         name: name.trim(),
         specs: specs.trim() || null,
         businessType,
-        salePrice: salePrice.trim(),
-        onlineStockQty: Number(onlineStockQty) || 0,
+        isSellOnline: !isRentalOnly,
+        salePrice: isRentalOnly ? '0' : salePrice.trim(),
+        onlineStockQty: isRentalOnly ? 0 : Number(onlineStockQty) || 0,
         description: description.trim(),
         thumbnailUrl,
         status,
@@ -199,9 +206,16 @@ export function PartnerProductsView() {
 
   const products = productsQuery.data?.data ?? []
   const meta = productsQuery.data?.meta
+  const isShopSuspended = shop.status === 'SUSPENDED'
 
   return (
     <div className="flex flex-col gap-6">
+      {isShopSuspended ? (
+        <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
+          Gian hàng của bạn đang tạm ngưng (SUSPENDED). Bạn không thể đăng sản phẩm mới cho tới khi được Quản trị viên mở lại.
+        </div>
+      ) : null}
+
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">Quản lý sản phẩm ({shop.name})</h1>
@@ -211,6 +225,7 @@ export function PartnerProductsView() {
         </div>
         <Button
           variant="shop"
+          disabled={isShopSuspended}
           onClick={openCreate}
           leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
         >
@@ -220,6 +235,16 @@ export function PartnerProductsView() {
 
       {productsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : productsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh sách sản phẩm"
+          description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void productsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : products.length === 0 ? (
         <EmptyState
           title="Chưa có sản phẩm nào"

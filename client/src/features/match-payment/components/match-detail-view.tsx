@@ -70,7 +70,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   }
 
   const joinMutation = useMutation({
-    mutationFn: () => joinTeamMatch(inviteCode, { slots: joinSlots }),
+    mutationFn: (slotsToJoin: number) => joinTeamMatch(inviteCode, { slots: slotsToJoin }),
     onSuccess: () => {
       invalidateMatch()
       showToast('Đã tham gia phòng ghép kèo', 'success')
@@ -178,6 +178,8 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
     me && (isHost || match.members?.some((m) => m.userId === me.id)),
   )
   const remainingSlots = Math.max(0, match.targetSlots - match.currentSlots)
+  const effectiveJoinSlots = Math.min(joinSlots, Math.max(1, remainingSlots))
+  const isHoldActive = booking?.status === 'PENDING_HOLD' && !countdown.isExpired
   const shares = booking?.splitShares ?? []
   const myPendingShare = me
     ? shares.find((s) => s.userId === me.id && s.status === 'PENDING')
@@ -319,7 +321,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
               <div className="flex gap-2">
                 <select
                   aria-label="Số suất muốn tham gia"
-                  value={joinSlots}
+                  value={effectiveJoinSlots}
                   onChange={(e) => setJoinSlots(Number(e.target.value))}
                   className="h-11 rounded-md border border-outline bg-surface px-3 font-mono text-body text-primary"
                 >
@@ -338,7 +340,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                       router.push(`/login?next=${encodeURIComponent(`/keo/${inviteCode}`)}`)
                       return
                     }
-                    joinMutation.mutate()
+                    joinMutation.mutate(effectiveJoinSlots)
                   }}
                 >
                   {joinMutation.isPending ? 'Đang tham gia...' : 'Tham gia ngay'}
@@ -449,7 +451,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                 </div>
               ) : null}
 
-              {myPendingShare && booking.status === 'PENDING_HOLD' ? (
+              {myPendingShare && isHoldActive ? (
                 <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
                   {!myPendingShare.voucherCode ? (
                     <div className="flex gap-2">
@@ -487,15 +489,13 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
               ) : null}
 
               <div className="flex flex-wrap gap-2">
-                {isHost &&
-                booking.status === 'PENDING_HOLD' &&
-                pendingSharesTotal > BigInt(0) ? (
+                {isHost && isHoldActive && pendingSharesTotal > BigInt(0) ? (
                   <Button variant="shop" onClick={() => setCoveringRemaining(true)}>
                     Chủ phòng trả bù phần còn thiếu ({formatVnd(pendingSharesTotal)})
                   </Button>
                 ) : null}
 
-                {isHost && booking.status === 'PENDING_HOLD' ? (
+                {isHost && isHoldActive ? (
                   <Button
                     variant="secondary"
                     disabled={detachMutation.isPending}
@@ -506,7 +506,8 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                 ) : null}
               </div>
 
-              {booking.status === 'CONFIRMED' && booking.ticketInfo?.qrToken ? (
+              {(booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN') &&
+              booking.ticketInfo?.qrToken ? (
                 <QrTicket
                   bookingCode={booking.bookingCode}
                   qrToken={booking.ticketInfo.qrToken}

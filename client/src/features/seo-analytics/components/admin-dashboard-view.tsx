@@ -17,22 +17,22 @@ import {
   TableRow,
 } from '@/components/ui'
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
-import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { formatDateTimeVi, formatDisplayIp, formatVnd } from '@/lib/format'
+import {
+  getAnalyticsOverview,
+  getBookingHeatmap,
+  getConversionFunnel,
+  getDistrictDensity,
+  getOperationalSafety,
+  getRevenueBreakdown,
+  getUtmAttribution,
+} from '../services/analytics.service'
 import {
   createPresetDateRange,
   DashboardDateRangePicker,
   resolveApiDateRange,
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
-import type {
-  AnalyticsOverviewData,
-  BookingHeatmapData,
-  ConversionFunnelData,
-  DistrictDensityData,
-  OperationalSafetyData,
-  RevenueBreakdownData,
-  UtmAttributionData,
-} from '@/types/analytics'
 import type { SecurityAuditLogItem } from '@/types/auth'
 
 const RevenueBreakdownEChart = dynamic(
@@ -72,72 +72,37 @@ export function AdminDashboardView() {
 
   const overviewQuery = useQuery({
     queryKey: ['admin', 'analytics', 'overview', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<AnalyticsOverviewData>(
-        `/seo-analytics/analytics/overview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getAnalyticsOverview({ from, to }),
   })
 
   const revenueQuery = useQuery({
     queryKey: ['admin', 'analytics', 'revenue', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<RevenueBreakdownData>(
-        `/seo-analytics/analytics/revenue-breakdown?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&granularity=day`,
-      )
-      return res.data
-    },
+    queryFn: () => getRevenueBreakdown({ from, to }, 'day'),
   })
 
   const districtsQuery = useQuery({
     queryKey: ['admin', 'analytics', 'districts', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<DistrictDensityData>(
-        `/seo-analytics/analytics/districts?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getDistrictDensity({ from, to }),
   })
 
   const heatmapQuery = useQuery({
     queryKey: ['admin', 'analytics', 'heatmap', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<BookingHeatmapData>(
-        `/seo-analytics/analytics/heatmap?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getBookingHeatmap({ from, to }),
   })
 
   const funnelQuery = useQuery({
     queryKey: ['admin', 'analytics', 'funnel', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<ConversionFunnelData>(
-        `/seo-analytics/analytics/funnel?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getConversionFunnel({ from, to }),
   })
 
   const safetyQuery = useQuery({
     queryKey: ['admin', 'analytics', 'safety', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<OperationalSafetyData>(
-        `/seo-analytics/analytics/operational-safety?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getOperationalSafety({ from, to }),
   })
 
   const utmQuery = useQuery({
     queryKey: ['admin', 'analytics', 'utm', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<UtmAttributionData>(
-        `/seo-analytics/analytics/utm-attribution?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getUtmAttribution({ from, to }),
   })
 
   const auditLogsQuery = useQuery({
@@ -363,11 +328,7 @@ export function AdminDashboardView() {
                     </Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono tabular-nums text-primary">
-                    {log.ipAddress === '::1'
-                      ? '127.0.0.1 (::1)'
-                      : log.ipAddress?.startsWith('::ffff:')
-                        ? log.ipAddress.slice(7)
-                        : log.ipAddress || 'Không xác định'}
+                    {formatDisplayIp(log.ipAddress)}
                   </TableCell>
                   <TableCell className="font-mono tabular-nums text-secondary">
                     {formatDateTimeVi(log.createdAt)}

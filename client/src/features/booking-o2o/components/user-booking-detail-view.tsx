@@ -253,7 +253,9 @@ export function UserBookingDetailView({ code }: { code: string }) {
             </Button>
           ) : null}
 
-          {booking.status !== 'CANCELLED' ? (
+          {booking.status === 'CONFIRMED' ||
+          booking.status === 'CHECKED_IN' ||
+          (booking.status === 'PENDING_HOLD' && !countdown.isExpired) ? (
             <Link href={`/tai-khoan/bookings/${booking.bookingCode}/dich-vu`}>
               <Button
                 variant="shop"
