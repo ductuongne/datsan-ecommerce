@@ -316,6 +316,9 @@ describe('chat.service', () => {
         }),
       )
       expect(toMock).toHaveBeenCalledWith('venue:10')
+      expect(toMock).toHaveBeenCalledWith('user:20')
+      expect(toMock).toHaveBeenCalledWith('user:50')
+      expect(toMock).toHaveBeenCalledWith('admin')
       expect(emitMock).toHaveBeenCalledWith(
         'new_message',
         expect.objectContaining({

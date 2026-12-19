@@ -1,8 +1,12 @@
 import {
   BookingStatus,
   PaymentMode,
+  PaymentProvider,
   PaymentStatus,
   Prisma,
+  SecurityActionType,
+  SeverityLevel,
+  TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 
@@ -228,5 +232,68 @@ export async function findExpiredFullPaymentHoldsForCourtDate(
       holdExpiresAt: { lt: now },
     },
     select: { id: true },
+  })
+}
+
+export async function findBookingPaidAt(
+  bookingId: number,
+  db: DbClient = prisma,
+): Promise<Date | null> {
+  const txRecord = await db.paymentTransaction.findFirst({
+    where: {
+      bookingId,
+      transactionType: TransactionType.PAYMENT,
+      status: PaymentStatus.PAID,
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  })
+  return txRecord?.createdAt ?? null
+}
+
+export async function refundBookingToWalletInTx(
+  params: {
+    bookingId: number
+    userId: number
+    refundAmount: bigint
+    reason: string
+  },
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  if (params.refundAmount <= 0n) {
+    return
+  }
+
+  await tx.user.update({
+    where: { id: params.userId },
+    data: { walletBalance: { increment: params.refundAmount } },
+  })
+  await tx.paymentTransaction.create({
+    data: {
+      userId: params.userId,
+      bookingId: params.bookingId,
+      transactionType: TransactionType.WALLET_REFUND,
+      provider: PaymentProvider.INTERNAL_WALLET,
+      providerTransId: `REFUND-BK-${params.bookingId}`,
+      amount: params.refundAmount,
+      checksumSignature: 'system-internal-refund',
+      rawWebhookPayload: JSON.stringify({
+        reason: params.reason,
+        bookingId: params.bookingId,
+      }),
+      status: PaymentStatus.PAID,
+    },
+  })
+  await tx.securityAuditLog.create({
+    data: {
+      userId: params.userId,
+      actionType: SecurityActionType.WALLET_REFUND,
+      ipAddress: '127.0.0.1',
+      userAgent: 'system-booking-refund',
+      targetEntity: 'Booking',
+      targetId: params.bookingId,
+      details: `Refunded ${params.refundAmount.toString()}đ to User #${params.userId} wallet (${params.reason})`,
+      severity: SeverityLevel.INFO,
+    },
   })
 }

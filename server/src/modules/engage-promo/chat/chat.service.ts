@@ -92,18 +92,28 @@ async function authorizeChatAccess(
   return { chat, participant }
 }
 
-function resolveTargetRoomsForMessage(chat: ChatDetail, senderType: SenderType): string[] {
-  if (senderType === SenderType.CUSTOMER) {
-    if (chat.chatType === ChatType.VENUE_SUPPORT && chat.venueId !== null) {
-      return [`venue:${chat.venueId}`]
+function resolveTargetRoomsForMessage(chat: ChatDetail): string[] {
+  const rooms = new Set<string>([`user:${chat.userId}`])
+
+  if (chat.chatType === ChatType.VENUE_SUPPORT) {
+    if (chat.venueId !== null) {
+      rooms.add(`venue:${chat.venueId}`)
     }
-    if (chat.chatType === ChatType.SHOP_SUPPORT && chat.shopId !== null) {
-      return [`shop:${chat.shopId}`]
+    if (chat.venue?.ownerId !== undefined) {
+      rooms.add(`user:${chat.venue.ownerId}`)
     }
-    return [`user:${chat.userId}`]
+    rooms.add('admin')
+  } else if (chat.chatType === ChatType.SHOP_SUPPORT) {
+    if (chat.shopId !== null) {
+      rooms.add(`shop:${chat.shopId}`)
+    }
+    if (chat.shop?.ownerId !== undefined) {
+      rooms.add(`user:${chat.shop.ownerId}`)
+    }
+    rooms.add('admin')
   }
 
-  return [`user:${chat.userId}`]
+  return Array.from(rooms)
 }
 
 export async function openOrGetChat(userId: number, input: OpenChatBodyInput) {
@@ -277,7 +287,7 @@ export async function sendMessage(
     metadata: input.metadata as Prisma.InputJsonValue | undefined,
   })
 
-  const rooms = resolveTargetRoomsForMessage(chat, senderType)
+  const rooms = resolveTargetRoomsForMessage(chat)
   emitSocketEvent(rooms, 'new_message', {
     id: message.id.toString(),
     chatId: message.chatId,
@@ -333,11 +343,18 @@ export async function closeConversation(chatId: number, actor: ChatActor, req: R
 
   const closed = await chatRepo.closeChat(chatId, new Date())
 
-  const notifyRooms = [`user:${chat.userId}`]
-  if (chat.venueId !== null) notifyRooms.push(`venue:${chat.venueId}`)
-  if (chat.shopId !== null) notifyRooms.push(`shop:${chat.shopId}`)
+  const notifyRooms = new Set<string>([`user:${chat.userId}`])
+  if (chat.chatType === ChatType.VENUE_SUPPORT) {
+    if (chat.venueId !== null) notifyRooms.add(`venue:${chat.venueId}`)
+    if (chat.venue?.ownerId !== undefined) notifyRooms.add(`user:${chat.venue.ownerId}`)
+    notifyRooms.add('admin')
+  } else if (chat.chatType === ChatType.SHOP_SUPPORT) {
+    if (chat.shopId !== null) notifyRooms.add(`shop:${chat.shopId}`)
+    if (chat.shop?.ownerId !== undefined) notifyRooms.add(`user:${chat.shop.ownerId}`)
+    notifyRooms.add('admin')
+  }
 
-  emitSocketEvent(notifyRooms, 'chat_closed', {
+  emitSocketEvent(Array.from(notifyRooms), 'chat_closed', {
     chatId: closed.id,
     chatType: closed.chatType,
     endedAt: closed.endedAt,

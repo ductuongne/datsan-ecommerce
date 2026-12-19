@@ -2,15 +2,17 @@
 
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { CheckCircle2, QrCode, XCircle } from 'lucide-react'
+import { Camera, CheckCircle2, QrCode, XCircle } from 'lucide-react'
 import { Button, Input } from '@/components/ui'
 import { ApiClientError } from '@/lib/api'
 import { formatDateVi, formatTimeRange } from '@/lib/format'
 import { checkInBooking } from '../services/booking.service'
+import { QrCameraScanner } from './qr-camera-scanner'
 import type { BookingItem } from '@/types/booking'
 
 export function PartnerCheckinView() {
   const [qrToken, setQrToken] = useState('')
+  const [scannerOpen, setScannerOpen] = useState(false)
   const [result, setResult] = useState<{
     ok: boolean
     message: string
@@ -40,12 +42,18 @@ export function PartnerCheckinView() {
     checkInMutation.mutate(trimmed)
   }
 
+  const handleScanned = (token: string) => {
+    setQrToken(token)
+    setScannerOpen(false)
+    checkInMutation.mutate(token)
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <section className="rounded-lg bg-surface p-6">
         <h1 className="text-h2 font-bold text-primary">Check-in vé QR khách đến sân</h1>
         <p className="mt-1 text-micro text-secondary">
-          Quét hoặc dán chuỗi mã QR từ vé của khách để xác thực HMAC và mở ca sân.
+          Quét bằng camera hoặc dán chuỗi mã QR từ vé của khách để xác thực HMAC và mở ca sân.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end">
@@ -58,17 +66,36 @@ export function PartnerCheckinView() {
               required
             />
           </div>
-          <Button
-            type="submit"
-            variant="booking"
-            size="cta"
-            disabled={!qrToken.trim() || checkInMutation.isPending}
-            leftIcon={<QrCode className="h-4 w-4" strokeWidth={1.75} />}
-          >
-            {checkInMutation.isPending ? 'Đang xác thực...' : 'Xác thực Check-in'}
-          </Button>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button
+              type="button"
+              variant="secondary"
+              size="cta"
+              onClick={() => setScannerOpen(true)}
+              disabled={checkInMutation.isPending}
+              leftIcon={<Camera className="h-4 w-4" strokeWidth={1.75} />}
+            >
+              Quét bằng camera
+            </Button>
+            <Button
+              type="submit"
+              variant="booking"
+              size="cta"
+              disabled={!qrToken.trim() || checkInMutation.isPending}
+              leftIcon={<QrCode className="h-4 w-4" strokeWidth={1.75} />}
+            >
+              {checkInMutation.isPending ? 'Đang xác thực...' : 'Xác thực Check-in'}
+            </Button>
+          </div>
         </form>
       </section>
+
+      {scannerOpen ? (
+        <QrCameraScanner
+          onClose={() => setScannerOpen(false)}
+          onDetected={handleScanned}
+        />
+      ) : null}
 
       {result ? (
         <section

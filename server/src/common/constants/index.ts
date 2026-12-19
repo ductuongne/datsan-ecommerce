@@ -6,6 +6,7 @@ export const PAGINATION_DEFAULT = {
 
 export const BOOKING_CONSTANTS = {
   HOLD_MINUTES: 10, // Giữ chỗ sân 10 phút chờ thanh toán VietQR
+  PAID_CANCEL_WINDOW_MINUTES: 60, // Cho phép tự hủy & hoàn ví trong 60 phút sau khi thanh toán thành công
   SPLIT_EXTENDED_HOLD_MINUTES: 120,
   SPLIT_MIN_BUFFER_BEFORE_START_MINUTES: 120,
   SPLIT_LAST_MINUTE_HOLD_MINUTES: 15,

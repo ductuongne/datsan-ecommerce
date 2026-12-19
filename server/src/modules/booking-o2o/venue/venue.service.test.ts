@@ -29,6 +29,11 @@ vi.mock('@/database/prisma', () => ({
   },
 }))
 
+vi.mock('@/database/redis', () => ({
+  getJson: vi.fn().mockResolvedValue(null),
+  setJsonWithTtl: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
@@ -517,6 +522,8 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
     vi.mocked(venueRepo.findMapVenuePinCandidates).mockResolvedValueOnce([
       {
         id: 1,
+        name: 'Sân 1',
+        slug: 'san-1',
         latitude: new Prisma.Decimal('10.7810000'),
         longitude: new Prisma.Decimal('106.7300000'),
         openTime: new Date('1970-01-01T06:00:00.000Z'),
@@ -541,6 +548,8 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
       },
       {
         id: 2,
+        name: 'Sân 2',
+        slug: 'san-2',
         latitude: new Prisma.Decimal('10.8040000'),
         longitude: new Prisma.Decimal('106.7300000'),
         openTime: new Date('1970-01-01T06:00:00.000Z'),
@@ -565,6 +574,8 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
       },
       {
         id: 3,
+        name: 'Sân 3',
+        slug: 'san-3',
         latitude: new Prisma.Decimal('10.9000000'),
         longitude: new Prisma.Decimal('106.8000000'),
         openTime: new Date('1970-01-01T06:00:00.000Z'),
@@ -654,6 +665,8 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
     vi.mocked(venueRepo.findMapVenuePinCandidates).mockResolvedValueOnce([
       {
         id: 10,
+        name: 'Sân 10',
+        slug: 'san-10',
         latitude: new Prisma.Decimal('10.7700000'),
         longitude: new Prisma.Decimal('106.7000000'),
         openTime: new Date('1970-01-01T06:00:00.000Z'),
@@ -678,6 +691,8 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
       },
       {
         id: 11,
+        name: 'Sân 11',
+        slug: 'san-11',
         latitude: new Prisma.Decimal('10.7710000'),
         longitude: new Prisma.Decimal('106.7010000'),
         openTime: new Date('1970-01-01T06:00:00.000Z'),
@@ -843,5 +858,84 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
       buyableCount: 1,
       rentableCount: 1,
     })
+  })
+
+  it('getMapVenueClusters gom cụm sân gần nhau khi zoom nhỏ và bung thành pin khi zoom >= 14', async () => {
+    const now = new Date('2026-12-18T03:00:00.000Z')
+    const mockCandidates = [
+      {
+        id: 1,
+        name: 'Sân HCM 1',
+        slug: 'san-hcm-1',
+        latitude: new Prisma.Decimal('10.7700000'),
+        longitude: new Prisma.Decimal('106.7000000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        amenities: [],
+        averageRating: new Prisma.Decimal('4.80'),
+        reviewCount: 5,
+        courts: [
+          {
+            name: 'Sân 5A',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 250_000n,
+          },
+        ],
+      },
+      {
+        id: 2,
+        name: 'Sân HCM 2',
+        slug: 'san-hcm-2',
+        latitude: new Prisma.Decimal('10.7800000'),
+        longitude: new Prisma.Decimal('106.7100000'),
+        openTime: new Date('1970-01-01T06:00:00.000Z'),
+        closeTime: new Date('1970-01-01T22:00:00.000Z'),
+        amenities: [],
+        averageRating: new Prisma.Decimal('4.50'),
+        reviewCount: 3,
+        courts: [
+          {
+            name: 'Sân 7A',
+            surfaceType: 'Cỏ nhân tạo',
+            sportType: SportType.FOOTBALL,
+            basePricePerHour: 350_000n,
+          },
+        ],
+      },
+    ]
+
+    vi.mocked(venueRepo.findMapVenuePinCandidates).mockResolvedValueOnce(
+      mockCandidates,
+    )
+    const zoomedOut = await venueService.getMapVenueClusters({ zoom: 6 }, now)
+    expect(zoomedOut.totalVenues).toBe(2)
+    expect(zoomedOut.nodes).toHaveLength(1)
+    expect(zoomedOut.nodes[0]).toMatchObject({
+      kind: 'cluster',
+      count: 2,
+      totalCourts: 2,
+    })
+
+    vi.mocked(venueRepo.findMapVenuePinCandidates).mockResolvedValueOnce(
+      mockCandidates,
+    )
+    const zoomedIn = await venueService.getMapVenueClusters({ zoom: 14 }, now)
+    expect(zoomedIn.nodes).toHaveLength(2)
+    expect(zoomedIn.nodes[0]).toMatchObject({
+      kind: 'venue',
+      venueId: 1,
+      courtCount: 1,
+    })
+  })
+
+  it('estimateLocationByIp trả về fallback TP. HCM khi IP là localhost/private', async () => {
+    const localReq = {
+      headers: {},
+      ip: '127.0.0.1',
+    } as unknown as Request
+    const loc = await venueService.estimateLocationByIp(localReq)
+    expect(loc.isFallback).toBe(true)
+    expect(loc.province).toBe('TP. Hồ Chí Minh')
   })
 })

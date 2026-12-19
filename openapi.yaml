@@ -1101,6 +1101,21 @@ paths:
           in: query
           schema:
             type: boolean
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: startTime
+          in: query
+          schema:
+            type: string
+            example: '18:00'
+        - name: endTime
+          in: query
+          schema:
+            type: string
+            example: '19:30'
         - name: sortBy
           in: query
           schema:
@@ -1128,6 +1143,83 @@ paths:
                     type: object
         '422':
           $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/venues/map/clusters:
+    get:
+      tags:
+        - Venues
+      summary: Get clustered map nodes by zoom level (lazy cluster drill-down)
+      parameters:
+        - name: zoom
+          in: query
+          schema:
+            type: integer
+            default: 6
+        - name: swLat
+          in: query
+          schema:
+            type: number
+        - name: swLng
+          in: query
+          schema:
+            type: number
+        - name: neLat
+          in: query
+          schema:
+            type: number
+        - name: neLng
+          in: query
+          schema:
+            type: number
+        - name: province
+          in: query
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: startTime
+          in: query
+          schema:
+            type: string
+        - name: endTime
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Clustered map nodes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/booking-o2o/venues/map/ip-location:
+    get:
+      tags:
+        - Venues
+      summary: Estimate user coordinates by client IP when GPS is unavailable
+      responses:
+        '200':
+          description: Estimated location coordinates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
 
   /api/v1/booking-o2o/venues/map/{id}/detail:
     get:
@@ -1379,7 +1471,13 @@ paths:
     patch:
       tags:
         - Bookings
-      summary: Cancel an unpaid FULL_PAYMENT booking hold
+      summary: Cancel a FULL_PAYMENT booking (unpaid hold, or paid within 60 minutes)
+      description: >-
+        Allows the owner of a FULL_PAYMENT booking to cancel it when it is either
+        PENDING_HOLD (unpaid) or CONFIRMED & PAID within 60 minutes after payment
+        and before the court start time. Paid cancellations refund 100% of
+        finalAmount to the user's wallet (paymentStatus = REFUNDED) and release
+        100% of the applied voucher redemption idempotently.
       security:
         - cookieAuth: []
       parameters:
@@ -1408,6 +1506,8 @@ paths:
           $ref: '#/components/responses/ForbiddenError'
         '404':
           $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
 
   /api/v1/booking-o2o/bookings/{id}/complete:
     patch:
@@ -6273,6 +6373,13 @@ components:
         holdExpiresAt:
           type: string
           nullable: true
+        cancelWindowExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            Deadline until which a paid FULL_PAYMENT booking can be self-cancelled
+            with 100% wallet refund and voucher release (min(paidAt + 60m, slot start)).
         ticketInfo:
           type: object
           nullable: true

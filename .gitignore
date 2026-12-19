@@ -46,3 +46,7 @@ yarn-error.log*
 next-env.d.ts
 
 project*.md
+
+# local venue seed datasets (do not push to GitHub)
+server/src/database/seeds/venues.distilled.json
+server/src/database/seeds/data/venues-merged.local.json

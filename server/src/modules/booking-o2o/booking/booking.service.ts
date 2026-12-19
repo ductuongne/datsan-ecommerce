@@ -94,6 +94,69 @@ function slotStartToUtcMs(bookingDateStr: string, startTimeStr: string): number 
   return Date.UTC(year, month - 1, day, hours ?? 0, minutes ?? 0, 0) - VN_OFFSET_MS
 }
 
+function getBookingStartUtcMs(bookingDate: Date, startTime: Date): number {
+  return (
+    bookingDate.getTime() +
+    startTime.getUTCHours() * 60 * 60 * 1000 +
+    startTime.getUTCMinutes() * 60 * 1000 -
+    VN_OFFSET_MS
+  )
+}
+
+function extractTicketIssuedAt(ticketInfo: Prisma.JsonValue): Date | null {
+  if (
+    ticketInfo &&
+    typeof ticketInfo === 'object' &&
+    !Array.isArray(ticketInfo) &&
+    'issuedAt' in ticketInfo &&
+    typeof ticketInfo.issuedAt === 'string'
+  ) {
+    const parsed = new Date(ticketInfo.issuedAt)
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed
+    }
+  }
+  return null
+}
+
+async function resolveBookingPaidAt(
+  booking: { id: number; ticketInfo: Prisma.JsonValue },
+  db?: Prisma.TransactionClient,
+): Promise<Date | null> {
+  const fromPaymentTx = await bookingRepo.findBookingPaidAt(booking.id, db)
+  if (fromPaymentTx) {
+    return fromPaymentTx
+  }
+  return extractTicketIssuedAt(booking.ticketInfo)
+}
+
+function computeCancelWindowExpiresAt(
+  booking: {
+    paymentMode: PaymentMode
+    status: BookingStatus
+    paymentStatus: PaymentStatus
+    bookingDate: Date
+    startTime: Date
+  },
+  paidAt: Date | null,
+): Date | null {
+  if (
+    booking.paymentMode !== PaymentMode.FULL_PAYMENT ||
+    booking.status !== BookingStatus.CONFIRMED ||
+    booking.paymentStatus !== PaymentStatus.PAID ||
+    !paidAt
+  ) {
+    return null
+  }
+  const windowEndMs =
+    paidAt.getTime() + BOOKING_CONSTANTS.PAID_CANCEL_WINDOW_MINUTES * 60 * 1000
+  const bookingStartMs = getBookingStartUtcMs(
+    booking.bookingDate,
+    booking.startTime,
+  )
+  return new Date(Math.min(windowEndMs, bookingStartMs))
+}
+
 function getVietnamTodayIso(now: Date): string {
   return new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10)
 }
@@ -360,10 +423,20 @@ export async function getBookingDetail(
   const canViewQrToken =
     actor.role === UserRole.ADMIN || booking.userId === actor.userId
 
+  const paidAt =
+    booking.paymentMode === PaymentMode.FULL_PAYMENT &&
+    booking.status === BookingStatus.CONFIRMED &&
+    booking.paymentStatus === PaymentStatus.PAID
+      ? await resolveBookingPaidAt(booking)
+      : null
+  const cancelWindowExpiresAt =
+    computeCancelWindowExpiresAt(booking, paidAt)?.toISOString() ?? null
+
   if (!canViewQrToken) {
     return {
       ...booking,
       ticketInfo: null,
+      cancelWindowExpiresAt,
     }
   }
 
@@ -380,10 +453,14 @@ export async function getBookingDetail(
       ticketInfo: {
         qrToken: generateQrCheckinToken(booking.bookingCode, booking.courtId),
       },
+      cancelWindowExpiresAt,
     }
   }
 
-  return booking
+  return {
+    ...booking,
+    cancelWindowExpiresAt,
+  }
 }
 
 export async function listVenueBookings(
@@ -423,6 +500,7 @@ export async function cancelBooking(
   userId: number,
   input: CancelBookingBodyInput,
   req?: Request,
+  now: Date = new Date(),
 ) {
   const result = await prisma.$transaction(async (tx) => {
     const booking = await bookingRepo.findBookingById(bookingId, tx)
@@ -451,22 +529,87 @@ export async function cancelBooking(
       )
     }
 
-    if (
-      booking.status !== BookingStatus.PENDING_HOLD ||
-      booking.paymentStatus !== PaymentStatus.PENDING
-    ) {
-      throw new BadRequestError('Chỉ có thể hủy lịch đang giữ chỗ chưa thanh toán')
+    const isPendingUnpaid =
+      booking.status === BookingStatus.PENDING_HOLD &&
+      booking.paymentStatus === PaymentStatus.PENDING
+    const isConfirmedPaid =
+      booking.status === BookingStatus.CONFIRMED &&
+      booking.paymentStatus === PaymentStatus.PAID
+
+    if (!isPendingUnpaid && !isConfirmedPaid) {
+      throw new BadRequestError(
+        'Chỉ có thể hủy lịch đang giữ chỗ chưa thanh toán hoặc đã thanh toán trong vòng 60 phút',
+      )
     }
 
-    const cancelReason = input.reason ?? 'Người dùng tự hủy giữ chỗ'
+    if (isPendingUnpaid) {
+      const cancelReason = input.reason ?? 'Người dùng tự hủy giữ chỗ'
+      const updatedCount = await bookingRepo.updateBookingStatusConditional(
+        bookingId,
+        {
+          status: BookingStatus.PENDING_HOLD,
+          paymentStatus: PaymentStatus.PENDING,
+        },
+        {
+          status: BookingStatus.CANCELLED,
+          cancelReason,
+          holdExpiresAt: null,
+        },
+        tx,
+      )
+
+      if (updatedCount !== 1) {
+        throw new ConflictError('Trạng thái lịch đặt sân vừa thay đổi, vui lòng thử lại')
+      }
+
+      await releaseVoucherInTx(tx, { bookingId })
+
+      return {
+        booking: {
+          ...booking,
+          status: BookingStatus.CANCELLED,
+          cancelReason,
+          holdExpiresAt: null,
+          cancelWindowExpiresAt: null,
+        },
+        venueId: booking.court.venue.id,
+      }
+    }
+
+    const paidAt = await resolveBookingPaidAt(booking, tx)
+    if (!paidAt) {
+      throw new BadRequestError(
+        'Không thể xác định thời điểm thanh toán để tự hủy, vui lòng liên hệ hỗ trợ',
+      )
+    }
+    const bookingStartMs = getBookingStartUtcMs(
+      booking.bookingDate,
+      booking.startTime,
+    )
+    if (now.getTime() >= bookingStartMs) {
+      throw new BadRequestError(
+        'Không thể hủy lịch đặt sân đã tới hoặc quá giờ bắt đầu',
+      )
+    }
+    const windowExpiresMs =
+      paidAt.getTime() + BOOKING_CONSTANTS.PAID_CANCEL_WINDOW_MINUTES * 60 * 1000
+    if (now.getTime() > windowExpiresMs) {
+      throw new BadRequestError(
+        `Đã quá thời hạn ${BOOKING_CONSTANTS.PAID_CANCEL_WINDOW_MINUTES} phút sau khi thanh toán để tự hủy lịch đặt sân`,
+      )
+    }
+
+    const cancelReason =
+      input.reason ?? 'Người dùng tự hủy trong thời hạn 60 phút sau thanh toán'
     const updatedCount = await bookingRepo.updateBookingStatusConditional(
       bookingId,
       {
-        status: BookingStatus.PENDING_HOLD,
-        paymentStatus: PaymentStatus.PENDING,
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
       },
       {
         status: BookingStatus.CANCELLED,
+        paymentStatus: PaymentStatus.REFUNDED,
         cancelReason,
         holdExpiresAt: null,
       },
@@ -478,13 +621,24 @@ export async function cancelBooking(
     }
 
     await releaseVoucherInTx(tx, { bookingId })
+    await bookingRepo.refundBookingToWalletInTx(
+      {
+        bookingId,
+        userId,
+        refundAmount: booking.finalAmount,
+        reason: cancelReason,
+      },
+      tx,
+    )
 
     return {
       booking: {
         ...booking,
         status: BookingStatus.CANCELLED,
+        paymentStatus: PaymentStatus.REFUNDED,
         cancelReason,
         holdExpiresAt: null,
+        cancelWindowExpiresAt: null,
       },
       venueId: booking.court.venue.id,
     }

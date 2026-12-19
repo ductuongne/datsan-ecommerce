@@ -1,4 +1,5 @@
 import {
+  BookingStatus,
   CourtStatus,
   Prisma,
   ProductStatus,
@@ -285,6 +286,9 @@ export interface MapPinCandidatesFilter {
   surfaceType?: string
   search?: string
   hasProducts?: boolean
+  bookingDate?: Date
+  slotStartTime?: Date
+  slotEndTime?: Date
 }
 
 export async function findMapMetaCounts(params: {
@@ -359,6 +363,20 @@ export async function findMapMetaCounts(params: {
 export async function findMapVenuePinCandidates(
   filter: MapPinCandidatesFilter,
 ) {
+  const availableInSlotFilter: Prisma.CourtWhereInput =
+    filter.bookingDate && filter.slotStartTime && filter.slotEndTime
+      ? {
+          bookings: {
+            none: {
+              status: { not: BookingStatus.CANCELLED },
+              bookingDate: filter.bookingDate,
+              startTime: { lt: filter.slotEndTime },
+              endTime: { gt: filter.slotStartTime },
+            },
+          },
+        }
+      : {}
+
   const where: Prisma.VenueWhereInput = {
     status: VenueStatus.ACTIVE,
     ...(filter.minLat !== undefined && filter.maxLat !== undefined
@@ -395,6 +413,7 @@ export async function findMapVenuePinCandidates(
               ],
             }
           : {}),
+        ...availableInSlotFilter,
       },
     },
     ...(filter.hasProducts
@@ -417,6 +436,8 @@ export async function findMapVenuePinCandidates(
     take: 1000,
     select: {
       id: true,
+      name: true,
+      slug: true,
       latitude: true,
       longitude: true,
       openTime: true,
@@ -425,7 +446,10 @@ export async function findMapVenuePinCandidates(
       averageRating: true,
       reviewCount: true,
       courts: {
-        where: { status: CourtStatus.AVAILABLE },
+        where: {
+          status: CourtStatus.AVAILABLE,
+          ...availableInSlotFilter,
+        },
         select: {
           name: true,
           surfaceType: true,

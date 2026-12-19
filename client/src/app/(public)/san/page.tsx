@@ -6,9 +6,8 @@ export default function SanPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
-          <Skeleton className="h-28 w-full" rounded="lg" />
-          <Skeleton className="h-96 w-full" rounded="lg" />
+        <main className="h-[calc(100dvh-64px)] w-full p-4">
+          <Skeleton className="h-full w-full" rounded="lg" />
         </main>
       }
     >

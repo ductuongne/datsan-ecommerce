@@ -53,18 +53,31 @@ export function ChatInboxView() {
     const socket = connectSocket()
     const handleNewMessage = (payload: { chatId?: number }) => {
       void queryClient.invalidateQueries({ queryKey: ['chats', 'list'] })
+      void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
       if (payload?.chatId && payload.chatId === activeChatId) {
         void queryClient.invalidateQueries({ queryKey: ['chats', 'messages', activeChatId] })
+        void markChatRead(activeChatId).then(() => {
+          void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
+        })
       }
     }
     const handleChatClosed = () => {
       void queryClient.invalidateQueries({ queryKey: ['chats', 'list'] })
     }
+    const handleReconnect = () => {
+      void queryClient.invalidateQueries({ queryKey: ['chats', 'list'] })
+      void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
+      if (activeChatId) {
+        void queryClient.invalidateQueries({ queryKey: ['chats', 'messages', activeChatId] })
+      }
+    }
     socket.on('new_message', handleNewMessage)
     socket.on('chat_closed', handleChatClosed)
+    socket.on('connect', handleReconnect)
     return () => {
       socket.off('new_message', handleNewMessage)
       socket.off('chat_closed', handleChatClosed)
+      socket.off('connect', handleReconnect)
     }
   }, [activeChatId, queryClient])
 
@@ -79,6 +92,7 @@ export function ChatInboxView() {
     onSuccess: () => {
       setMessageText('')
       void queryClient.invalidateQueries({ queryKey: ['chats', 'messages', activeChatId] })
+      void queryClient.invalidateQueries({ queryKey: ['chats', 'list'] })
     },
     onError: (err) => {
       const msg = err instanceof ApiClientError ? err.message : 'Không thể gửi tin nhắn'

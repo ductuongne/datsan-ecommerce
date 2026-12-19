@@ -74,7 +74,7 @@ export function AiAssistantWidget() {
   }, [open, messages.length])
 
   return (
-    <div className="fixed right-4 bottom-4 z-40">
+    <div className="fixed right-4 bottom-4 z-[1150]">
       {open ? (
         <section
           aria-label="Trợ lý AI DatSanVN"

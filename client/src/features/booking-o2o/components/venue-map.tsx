@@ -1,72 +1,139 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Search } from 'lucide-react'
-import { Button } from '@/components/ui'
 import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL, VIETNAM_DEFAULT_CENTER } from '@/lib/geo'
-import type { VenueSummaryItem } from '@/types/booking'
+import type { MapClusterNode, MapVenueClusterItemNode } from '@/types/booking'
 
-interface VenueMapProps {
-  venues: VenueSummaryItem[]
-  selectedVenueId: number | null
-  onSelectVenue: (venueId: number) => void
-  userCoords?: { lat: number; lng: number } | null
-  radiusMeters?: number
-  centerOverride?: { lat: number; lng: number; zoom?: number } | null
-  onSearchArea?: (center: { lat: number; lng: number }) => void
+export interface MapViewportPayload {
+  zoom: number
+  bounds: {
+    swLat: number
+    swLng: number
+    neLat: number
+    neLng: number
+  }
 }
 
-function createPinIcon(isSelected: boolean) {
-  const size = isSelected ? 22 : 16
-  const bg = isSelected ? '#065F46' : '#047857'
+interface VenueMapProps {
+  nodes: Array<MapClusterNode | MapVenueClusterItemNode>
+  selectedVenueId: number | null
+  onSelectVenue: (venueId: number) => void
+  onViewportCommit?: (viewport: MapViewportPayload) => void
+  onZoomChange?: (zoom: number) => void
+  onDirtyChange?: (dirty: boolean) => void
+  commitRequestId?: number
+  userCoords?: { lat: number; lng: number } | null
+  radiusMeters?: number | null
+  centerOverride?: { lat: number; lng: number; zoom?: number; key?: number } | null
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function formatShortPrice(minPricePerHour: string | null): string {
+  if (!minPricePerHour) return 'Xem sân'
+  const val = Number(minPricePerHour)
+  if (!Number.isFinite(val) || val <= 0) return 'Xem sân'
+  if (val >= 1_000_000) {
+    const m = val / 1_000_000
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}tr`
+  }
+  return `${Math.round(val / 1000)}k`
+}
+
+function createClusterIcon(count: number) {
+  const size = count >= 100 ? 40 : count >= 20 ? 34 : 30
   return L.divIcon({
     className: '',
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -size / 2],
-    html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${bg};border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(15,23,42,0.35);"></span>`,
+    html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:#047857;color:#FFFFFF;border:2px solid #FFFFFF;box-shadow:0 0 0 3px rgba(4,120,87,0.20),0 2px 8px rgba(15,23,42,0.26);font-family:var(--font-mono,monospace);font-weight:700;font-size:12px;line-height:1;cursor:pointer;">${count}</div>`,
+  })
+}
+
+function createVenuePinIcon(isSelected: boolean, minPricePerHour: string | null) {
+  const label = formatShortPrice(minPricePerHour)
+  const bg = isSelected ? '#047857' : '#FFFFFF'
+  const color = isSelected ? '#FFFFFF' : '#0F172A'
+  const border = isSelected ? '#FFFFFF' : '#047857'
+  const iconFill = isSelected ? '#FFFFFF' : '#047857'
+  const shadow = isSelected
+    ? '0 0 0 3px rgba(4,120,87,0.28),0 2px 8px rgba(15,23,42,0.32)'
+    : '0 2px 6px rgba(15,23,42,0.22)'
+  const pinSvg = `<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="${iconFill}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`
+
+  return L.divIcon({
+    className: '',
+    iconSize: [52, 20],
+    iconAnchor: [26, 10],
+    popupAnchor: [0, -12],
+    html: `<div style="display:inline-flex;align-items:center;justify-content:center;gap:2.5px;height:20px;padding:0 6px;border-radius:9999px;background:${bg};color:${color};border:1.5px solid ${border};box-shadow:${shadow};font-family:var(--font-mono,monospace);font-weight:700;font-size:10px;line-height:1;white-space:nowrap;cursor:pointer;">${pinSvg}<span>${label}</span></div>`,
   })
 }
 
 export function VenueMap({
-  venues,
+  nodes,
   selectedVenueId,
   onSelectVenue,
+  onViewportCommit,
+  onZoomChange,
+  onDirtyChange,
+  commitRequestId = 0,
   userCoords,
-  radiusMeters = 5000,
+  radiusMeters,
   centerOverride,
-  onSearchArea,
 }: VenueMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
-  const markersByIdRef = useRef<Map<number, L.Marker>>(new Map())
   const userLayerRef = useRef<L.LayerGroup | null>(null)
   const onSelectVenueRef = useRef(onSelectVenue)
+  const onViewportCommitRef = useRef(onViewportCommit)
+  const onZoomChangeRef = useRef(onZoomChange)
+  const onDirtyChangeRef = useRef(onDirtyChange)
   const programMoveRef = useRef(false)
   const initialViewRef = useRef({
-    lat: centerOverride?.lat ?? userCoords?.lat ?? VIETNAM_DEFAULT_CENTER.lat,
-    lng: centerOverride?.lng ?? userCoords?.lng ?? VIETNAM_DEFAULT_CENTER.lng,
-    zoom: centerOverride?.zoom ?? (userCoords ? 13 : VIETNAM_DEFAULT_CENTER.zoom),
+    lat: centerOverride?.lat ?? VIETNAM_DEFAULT_CENTER.lat,
+    lng: centerOverride?.lng ?? VIETNAM_DEFAULT_CENTER.lng,
+    zoom: centerOverride?.zoom ?? VIETNAM_DEFAULT_CENTER.zoom,
   })
-  const [showSearchArea, setShowSearchArea] = useState(false)
 
   useEffect(() => {
     onSelectVenueRef.current = onSelectVenue
   }, [onSelectVenue])
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return
+    onViewportCommitRef.current = onViewportCommit
+  }, [onViewportCommit])
+
+  useEffect(() => {
+    onZoomChangeRef.current = onZoomChange
+  }, [onZoomChange])
+
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange
+  }, [onDirtyChange])
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || mapRef.current) return
 
     const { lat: initialLat, lng: initialLng, zoom: initialZoom } = initialViewRef.current
 
-    const map = L.map(containerRef.current, {
+    const map = L.map(el, {
       center: [initialLat, initialLng],
       zoom: initialZoom,
-      zoomControl: true,
+      zoomControl: false,
     })
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map)
 
     L.tileLayer(MAP_TILE_URL, {
       attribution: MAP_TILE_ATTRIBUTION,
@@ -77,139 +144,157 @@ export function VenueMap({
     userLayerRef.current = L.layerGroup().addTo(map)
     mapRef.current = map
 
+    map.on('zoomend', () => {
+      onZoomChangeRef.current?.(map.getZoom())
+    })
+
     map.on('moveend', () => {
       if (programMoveRef.current) {
         programMoveRef.current = false
+        const b = map.getBounds()
+        onDirtyChangeRef.current?.(false)
+        onViewportCommitRef.current?.({
+          zoom: map.getZoom(),
+          bounds: {
+            swLat: b.getSouthWest().lat,
+            swLng: b.getSouthWest().lng,
+            neLat: b.getNorthEast().lat,
+            neLng: b.getNorthEast().lng,
+          },
+        })
         return
       }
-      setShowSearchArea(true)
+      onDirtyChangeRef.current?.(true)
     })
 
-    const markersMap = markersByIdRef.current
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize({ animate: false })
+          })
+        : null
+    resizeObserver?.observe(el)
 
     return () => {
+      resizeObserver?.disconnect()
       map.remove()
       mapRef.current = null
       markersLayerRef.current = null
       userLayerRef.current = null
-      markersMap.clear()
     }
   }, [])
 
   useEffect(() => {
     const map = mapRef.current
+    if (!map || !centerOverride) return
+    programMoveRef.current = true
+    map.setView([centerOverride.lat, centerOverride.lng], centerOverride.zoom ?? 13, {
+      animate: false,
+    })
+    onDirtyChangeRef.current?.(false)
+  }, [centerOverride])
+
+  useEffect(() => {
+    if (commitRequestId === 0) return
+    const map = mapRef.current
+    if (!map) return
+    const b = map.getBounds()
+    onDirtyChangeRef.current?.(false)
+    onViewportCommitRef.current?.({
+      zoom: map.getZoom(),
+      bounds: {
+        swLat: b.getSouthWest().lat,
+        swLng: b.getSouthWest().lng,
+        neLat: b.getNorthEast().lat,
+        neLng: b.getNorthEast().lng,
+      },
+    })
+  }, [commitRequestId])
+
+  useEffect(() => {
     const layer = markersLayerRef.current
-    if (!map || !layer) return
+    const map = mapRef.current
+    if (!layer || !map) return
 
     layer.clearLayers()
-    markersByIdRef.current.clear()
 
-    venues.forEach((venue) => {
-      const lat = Number(venue.latitude)
-      const lng = Number(venue.longitude)
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
-
-      const isSelected = venue.id === selectedVenueId
-      const marker = L.marker([lat, lng], {
-        icon: createPinIcon(isSelected),
-      })
-
-      marker.bindPopup(
-        `<div style="min-width:180px;font-family:inherit;">
-          <p style="margin:0 0 4px 0;font-weight:700;font-size:14px;color:#0F172A;">${venue.name}</p>
-          <p style="margin:0 0 8px 0;font-size:12px;color:#475569;">${venue.district}, ${venue.province}</p>
-          <a href="/san/${venue.slug}" style="display:inline-block;padding:6px 10px;border-radius:6px;background:#047857;color:#FFFFFF;font-size:12px;font-weight:700;text-decoration:none;">Xem lịch & Đặt sân</a>
-        </div>`,
-      )
-
-      marker.on('click', () => {
-        onSelectVenueRef.current(venue.id)
-      })
-
-      marker.addTo(layer)
-      markersByIdRef.current.set(venue.id, marker)
-    })
-  }, [venues, selectedVenueId])
+    for (const node of nodes) {
+      if (node.kind === 'cluster') {
+        const marker = L.marker([node.lat, node.lng], {
+          icon: createClusterIcon(node.count),
+        })
+        marker.bindTooltip(
+          `<div style="font-size:12px;font-weight:700;">${node.count} cụm sân (${node.totalCourts} sân con)</div><div style="font-size:11px;color:#475569;">Bấm để phóng to khu vực</div>`,
+          { direction: 'top', offset: [0, -16] },
+        )
+        marker.on('click', () => {
+          programMoveRef.current = true
+          const bounds = L.latLngBounds(
+            [node.bounds.swLat, node.bounds.swLng],
+            [node.bounds.neLat, node.bounds.neLng],
+          )
+          const nextZoom = Math.min(Math.max(map.getZoom() + 3, 10), 15)
+          if (
+            node.bounds.swLat === node.bounds.neLat &&
+            node.bounds.swLng === node.bounds.neLng
+          ) {
+            map.setView([node.lat, node.lng], nextZoom, { animate: false })
+          } else {
+            map.fitBounds(bounds.pad(0.25), { maxZoom: nextZoom, animate: false })
+          }
+        })
+        marker.addTo(layer)
+      } else {
+        const isSelected = node.venueId === selectedVenueId
+        const marker = L.marker([node.lat, node.lng], {
+          icon: createVenuePinIcon(isSelected, node.minPricePerHour),
+        })
+        const priceLabel = node.minPricePerHour
+          ? `${Number(node.minPricePerHour).toLocaleString('vi-VN')}đ/h`
+          : 'Xem giá'
+        marker.bindTooltip(
+          `<div style="font-size:12px;font-weight:700;">${escapeHtml(node.name)}</div><div style="font-size:11px;color:#047857;font-weight:700;">1 cụm sân (${node.courtCount} sân con) &bull; ${priceLabel}</div>`,
+          { direction: 'top', offset: [0, -14] },
+        )
+        marker.on('click', () => {
+          onSelectVenueRef.current(node.venueId)
+        })
+        marker.addTo(layer)
+      }
+    }
+  }, [nodes, selectedVenueId])
 
   useEffect(() => {
-    const map = mapRef.current
-    if (!map || !selectedVenueId) return
-
-    const targetVenue = venues.find((v) => v.id === selectedVenueId)
-    if (!targetVenue) return
-
-    const lat = Number(targetVenue.latitude)
-    const lng = Number(targetVenue.longitude)
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
-
-    programMoveRef.current = true
-    map.setView([lat, lng], Math.max(map.getZoom(), 14), { animate: false })
-    const marker = markersByIdRef.current.get(selectedVenueId)
-    marker?.openPopup()
-  }, [selectedVenueId, venues])
-
-  useEffect(() => {
-    const map = mapRef.current
     const userLayer = userLayerRef.current
-    if (!map || !userLayer) return
-
+    if (!userLayer) return
     userLayer.clearLayers()
 
-    if (userCoords) {
+    if (!userCoords) return
+
+    L.circleMarker([userCoords.lat, userCoords.lng], {
+      radius: 8,
+      color: '#FFFFFF',
+      weight: 2.5,
+      fillColor: '#0F172A',
+      fillOpacity: 1,
+    })
+      .bindPopup('<strong>Vị trí của bạn</strong>')
+      .addTo(userLayer)
+
+    if (radiusMeters && radiusMeters > 0) {
       L.circle([userCoords.lat, userCoords.lng], {
-        radius: Math.min(radiusMeters, 30000),
+        radius: radiusMeters,
         color: '#047857',
+        weight: 1.5,
         fillColor: '#047857',
         fillOpacity: 0.08,
-        weight: 1.5,
       }).addTo(userLayer)
-
-      L.circleMarker([userCoords.lat, userCoords.lng], {
-        radius: 7,
-        color: '#FFFFFF',
-        weight: 2,
-        fillColor: '#0F172A',
-        fillOpacity: 1,
-      })
-        .bindTooltip('Vị trí của bạn')
-        .addTo(userLayer)
-
-      programMoveRef.current = true
-      map.setView([userCoords.lat, userCoords.lng], 13, { animate: false })
     }
   }, [userCoords, radiusMeters])
 
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !centerOverride || userCoords) return
-    programMoveRef.current = true
-    map.setView([centerOverride.lat, centerOverride.lng], centerOverride.zoom ?? 12, {
-      animate: false,
-    })
-  }, [centerOverride, userCoords])
-
-  const handleSearchThisArea = () => {
-    const map = mapRef.current
-    if (!map || !onSearchArea) return
-    const center = map.getCenter()
-    setShowSearchArea(false)
-    onSearchArea({ lat: center.lat, lng: center.lng })
-  }
-
   return (
-    <div className="relative h-[520px] w-full overflow-hidden rounded-lg bg-surface-muted">
+    <div className="relative h-full w-full overflow-hidden bg-surface-muted [&_.leaflet-bottom.leaflet-right]:bottom-16 [&_.leaflet-tile-pane]:brightness-[1.03] [&_.leaflet-tile-pane]:contrast-[0.98] [&_.leaflet-tile-pane]:saturate-[0.78]">
       <div ref={containerRef} className="h-full w-full" />
-      {showSearchArea && onSearchArea ? (
-        <div className="absolute top-3 left-1/2 z-[400] -translate-x-1/2">
-          <Button
-            variant="booking"
-            onClick={handleSearchThisArea}
-            leftIcon={<Search className="h-4 w-4" strokeWidth={1.75} />}
-          >
-            Tìm trong khu vực này
-          </Button>
-        </div>
-      ) : null}
     </div>
   )
 }
