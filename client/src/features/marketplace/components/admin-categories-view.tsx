@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -18,9 +18,14 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { useToast } from '@/providers/toast-provider'
-import { createCategory, deleteCategory, listCategories } from '../services/category.service'
+import {
+  createCategory,
+  deleteCategory,
+  listCategories,
+  updateCategory,
+} from '../services/category.service'
 import type { CategoryItem } from '@/types/shop'
 
 export function AdminCategoriesView() {
@@ -28,32 +33,60 @@ export function AdminCategoriesView() {
   const { showToast } = useToast()
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<CategoryItem | null>(null)
   const [name, setName] = useState('')
   const [parentId, setParentId] = useState('')
+  const [isVisible, setIsVisible] = useState(true)
   const [deleteTarget, setDeleteTarget] = useState<CategoryItem | null>(null)
 
   const categoriesQuery = useQuery({
     queryKey: ['admin', 'categories'],
-    queryFn: () => listCategories(true),
+    queryFn: () => listCategories({ includeHidden: true }),
   })
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      createCategory({
+  const openCreate = () => {
+    setEditing(null)
+    setName('')
+    setParentId('')
+    setIsVisible(true)
+    setModalOpen(true)
+  }
+
+  const openEdit = (category: CategoryItem) => {
+    setEditing(category)
+    setName(category.name)
+    setParentId(category.parentId ? String(category.parentId) : '')
+    setIsVisible(category.isVisible)
+    setModalOpen(true)
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         name: name.trim(),
         parentId: parentId ? Number(parentId) : null,
-        isVisible: true,
-      }),
+        isVisible,
+      }
+      if (editing) {
+        return updateCategory(editing.id, payload)
+      }
+      return createCategory(payload)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] })
+      void queryClient.invalidateQueries({ queryKey: ['marketplace', 'categories'] })
       setModalOpen(false)
+      setEditing(null)
       setName('')
       setParentId('')
-      showToast('Đã tạo danh mục mới', 'success')
+      setIsVisible(true)
+      showToast(editing ? 'Đã cập nhật danh mục' : 'Đã tạo danh mục mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo danh mục'
-      showToast(msg, 'error')
+      showToast(
+        getApiErrorMessage(err, editing ? 'Không thể cập nhật danh mục' : 'Không thể tạo danh mục'),
+        'error',
+      )
     },
   })
 
@@ -62,15 +95,16 @@ export function AdminCategoriesView() {
     onSuccess: () => {
       setDeleteTarget(null)
       void queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] })
+      void queryClient.invalidateQueries({ queryKey: ['marketplace', 'categories'] })
       showToast('Đã xóa danh mục', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể xóa danh mục'
-      showToast(msg, 'error')
+      showToast(getApiErrorMessage(err, 'Không thể xóa danh mục'), 'error')
     },
   })
 
   const categories = categoriesQuery.data ?? []
+  const parentOptions = categories.filter((c) => !editing || c.id !== editing.id)
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,7 +117,7 @@ export function AdminCategoriesView() {
         </div>
         <Button
           variant="booking"
-          onClick={() => setModalOpen(true)}
+          onClick={openCreate}
           leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
         >
           Thêm danh mục
@@ -116,13 +150,22 @@ export function AdminCategoriesView() {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Button
-                      variant="danger"
-                      onClick={() => setDeleteTarget(c)}
-                      leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
-                    >
-                      Xóa
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={() => openEdit(c)}
+                        leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Sửa
+                      </Button>
+                      <Button
+                        variant="danger"
+                        onClick={() => setDeleteTarget(c)}
+                        leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Xóa
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -131,11 +174,18 @@ export function AdminCategoriesView() {
         </section>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Thêm danh mục mới">
+      <Modal
+        open={modalOpen}
+        onClose={() => {
+          setModalOpen(false)
+          setEditing(null)
+        }}
+        title={editing ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            createMutation.mutate()
+            saveMutation.mutate()
           }}
           className="flex flex-col gap-4"
         >
@@ -151,15 +201,35 @@ export function AdminCategoriesView() {
             onChange={(e) => setParentId(e.target.value)}
             options={[
               { value: '', label: 'Danh mục gốc' },
-              ...categories.map((c) => ({ value: String(c.id), label: c.name })),
+              ...parentOptions.map((c) => ({ value: String(c.id), label: c.name })),
             ]}
           />
+          <label className="flex cursor-pointer items-center gap-2 text-micro text-primary">
+            <input
+              type="checkbox"
+              checked={isVisible}
+              onChange={(e) => setIsVisible(e.target.checked)}
+              className="h-4 w-4"
+            />
+            <span>Hiển thị danh mục trên cửa hàng</span>
+          </label>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setModalOpen(false)
+                setEditing(null)
+              }}
+            >
               Hủy
             </Button>
-            <Button type="submit" variant="booking" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Đang tạo...' : 'Tạo danh mục'}
+            <Button type="submit" variant="booking" disabled={saveMutation.isPending}>
+              {saveMutation.isPending
+                ? 'Đang lưu...'
+                : editing
+                  ? 'Lưu thay đổi'
+                  : 'Tạo danh mục'}
             </Button>
           </div>
         </form>

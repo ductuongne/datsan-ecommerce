@@ -2,14 +2,74 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
+import { findProvinceBySlug } from '@/lib/geo'
 import { SITE_URL } from '@/lib/seo'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import type { SportType, VenueSummaryItem } from '@/types/booking'
 
 const API_BASE = getServerApiBaseUrl()
 
-function decodeSegment(value: string): string {
-  return decodeURIComponent(value).replace(/-/g, ' ')
+const DISTRICT_SLUG_MAP: Readonly<Record<string, string>> = {
+  'quan-1': 'Quận 1',
+  'quan-2': 'Quận 2',
+  'quan-3': 'Quận 3',
+  'quan-4': 'Quận 4',
+  'quan-5': 'Quận 5',
+  'quan-6': 'Quận 6',
+  'quan-7': 'Quận 7',
+  'quan-8': 'Quận 8',
+  'quan-9': 'Quận 9',
+  'quan-10': 'Quận 10',
+  'quan-11': 'Quận 11',
+  'quan-12': 'Quận 12',
+  'binh-thanh': 'Bình Thạnh',
+  'go-vap': 'Gò Vấp',
+  'phu-nhuan': 'Phú Nhuận',
+  'tan-binh': 'Tân Bình',
+  'tan-phu': 'Tân Phú',
+  'binh-tan': 'Bình Tân',
+  'thu-duc': 'Thủ Đức',
+  'tp-thu-duc': 'TP. Thủ Đức',
+  'binh-chanh': 'Bình Chánh',
+  'nha-be': 'Nhà Bè',
+  'hoc-mon': 'Hóc Môn',
+  'cu-chi': 'Củ Chi',
+  'ba-dinh': 'Ba Đình',
+  'hoan-kiem': 'Hoàn Kiếm',
+  'hai-ba-trung': 'Hai Bà Trưng',
+  'dong-da': 'Đống Đa',
+  'tay-ho': 'Tây Hồ',
+  'cau-giay': 'Cầu Giấy',
+  'thanh-xuan': 'Thanh Xuân',
+  'hoang-mai': 'Hoàng Mai',
+  'long-bien': 'Long Biên',
+  'nam-tu-liem': 'Nam Từ Liêm',
+  'bac-tu-liem': 'Bắc Từ Liêm',
+  'ha-dong': 'Hà Đông',
+  'hai-chau': 'Hải Châu',
+  'thanh-khe': 'Thanh Khê',
+  'son-tra': 'Sơn Trà',
+  'ngu-hanh-son': 'Ngũ Hành Sơn',
+  'lien-chieu': 'Liên Chiểu',
+  'cam-le': 'Cẩm Lệ',
+}
+
+function resolveLocationSegment(rawSlug: string): {
+  label: string
+  province?: string
+  districtSearch?: string
+} {
+  const normalized = decodeURIComponent(rawSlug).trim().toLowerCase()
+  const province = findProvinceBySlug(normalized)
+  if (province) {
+    return { label: province.name, province: province.name }
+  }
+  const mappedDistrict = DISTRICT_SLUG_MAP[normalized]
+  if (mappedDistrict) {
+    return { label: mappedDistrict, districtSearch: mappedDistrict }
+  }
+  const fallback = decodeURIComponent(rawSlug).replace(/-/g, ' ')
+  return { label: fallback, districtSearch: fallback }
 }
 
 export async function generateMetadata({
@@ -18,13 +78,13 @@ export async function generateMetadata({
   params: Promise<{ district: string; sport: string }>
 }): Promise<Metadata> {
   const { district, sport } = await params
-  const districtName = decodeSegment(district)
+  const location = resolveLocationSegment(district)
   const sportKey = sport.toUpperCase() as SportType
   const sportLabel = SPORT_LABELS[sportKey] || sport
 
   return {
-    title: `Đặt sân ${sportLabel} tại ${districtName} | DatSanVN`,
-    description: `Tìm và đặt sân ${sportLabel} tại ${districtName}, xem lịch trống realtime và giữ chỗ 10 phút qua VietQR.`,
+    title: `Đặt sân ${sportLabel} tại ${location.label} | DatSanVN`,
+    description: `Tìm và đặt sân ${sportLabel} tại ${location.label}, xem lịch trống realtime và giữ chỗ 10 phút qua VietQR.`,
     alternates: {
       canonical: `${SITE_URL}/san/khu-vuc/${district}/${sport}`,
     },
@@ -37,14 +97,16 @@ export default async function LocalSeoVenuePage({
   params: Promise<{ district: string; sport: string }>
 }) {
   const { district, sport } = await params
-  const districtName = decodeSegment(district)
+  const location = resolveLocationSegment(district)
+  const districtName = location.label
   const sportKey = sport.toUpperCase() as SportType
   const sportLabel = SPORT_LABELS[sportKey] || sport
 
   let venues: VenueSummaryItem[] = []
   try {
     const qs = new URLSearchParams({
-      search: districtName,
+      ...(location.province ? { province: location.province } : {}),
+      ...(location.districtSearch ? { search: location.districtSearch } : {}),
       ...(SPORT_LABELS[sportKey] ? { sportType: sportKey } : {}),
       limit: '12',
     })
@@ -58,6 +120,10 @@ export default async function LocalSeoVenuePage({
   } catch {
     venues = []
   }
+
+  const mapHref = location.province
+    ? `/san?province=${encodeURIComponent(location.province)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
+    : `/san?search=${encodeURIComponent(districtName)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
@@ -73,7 +139,7 @@ export default async function LocalSeoVenuePage({
         </div>
 
         <Link
-          href={`/san?search=${encodeURIComponent(districtName)}`}
+          href={mapHref}
           className={getButtonClassName({ variant: 'booking', size: 'cta' })}
         >
           Mở bản đồ tìm sân
