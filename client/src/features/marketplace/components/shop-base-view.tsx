@@ -51,7 +51,6 @@ export function ShopBaseView() {
       const params = new URLSearchParams()
       params.set('page', String(page))
       params.set('limit', '9')
-      params.set('isSellOnline', 'true')
       if (categoryId !== 'ALL') params.set('categoryId', String(categoryId))
       if (businessFilter !== 'ALL') params.set('businessType', businessFilter)
       if (keyword.trim()) params.set('search', keyword.trim())

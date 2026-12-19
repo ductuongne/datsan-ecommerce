@@ -172,7 +172,6 @@ export interface ListProductsQuery {
   categoryId?: number
   sportType?: SportType
   businessType?: ProductBusinessType
-  isSellOnline?: boolean
   minPrice?: string
   maxPrice?: string
   status?: ProductStatus

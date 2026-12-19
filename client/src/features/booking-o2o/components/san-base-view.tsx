@@ -155,6 +155,24 @@ export function SanBaseView() {
       }),
   })
 
+  const didAutoPanInitialProvinceRef = useRef(false)
+  useEffect(() => {
+    if (didAutoPanInitialProvinceRef.current) return
+    if (province === 'ALL' || !metaQuery.data) return
+    const found = metaQuery.data.provinces.find((p) => p.name === province)
+    if (found) {
+      didAutoPanInitialProvinceRef.current = true
+      queueMicrotask(() => {
+        setCenterOverride({
+          lat: found.lat,
+          lng: found.lng,
+          zoom: 12,
+          key: Date.now(),
+        })
+      })
+    }
+  }, [province, metaQuery.data])
+
   const activeSlotFilter =
     filterAvailableSlot && slotStartTime < slotEndTime
       ? { date: slotDate, startTime: slotStartTime, endTime: slotEndTime }

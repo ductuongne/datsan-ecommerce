@@ -431,7 +431,10 @@ export function VenueDetailView({ slug }: { slug: string }) {
                 id="booking-voucher"
                 type="text"
                 value={voucherCode}
-                onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setVoucherCode(e.target.value.toUpperCase())
+                  if (voucherPreview) setVoucherPreview(null)
+                }}
                 placeholder="VD: GIAMSAN20"
                 className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
               />

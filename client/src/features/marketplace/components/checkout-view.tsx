@@ -67,6 +67,17 @@ export function CheckoutView() {
     })
   }, [group])
 
+  const formatFullStreet = (addr: { street: string; ward?: string } | null) =>
+    addr ? [addr.street, addr.ward].filter(Boolean).join(', ') : ''
+
+  const deliveryItems = (group?.items ?? []).filter(
+    (item) => item.type === 'SALE' && !item.venueId && item.isValid,
+  )
+  const deliverySubTotal = deliveryItems.reduce(
+    (sum, item) => sum + BigInt(item.lineTotal || '0'),
+    BigInt(0),
+  )
+
   const applySavedAddress = (addrId: string) => {
     const found = profileQuery.data?.addresses.find((a) => a.id === addrId)
     if (!found) return
@@ -74,7 +85,7 @@ export function CheckoutView() {
     setPhoneNumber(found.phoneNumber)
     setProvince(found.province)
     setDistrict(found.district)
-    setFullAddress(found.street)
+    setFullAddress(formatFullStreet(found))
   }
 
   const validateVoucherMutation = useMutation({
@@ -82,7 +93,7 @@ export function CheckoutView() {
       validateVoucher({
         code: voucherCode.trim().toUpperCase(),
         targetType: 'ORDER',
-        orderAmount: group!.subTotal,
+        orderAmount: deliverySubTotal.toString(),
         shopId: group!.shopId,
       }),
     onSuccess: (data) => {
@@ -182,11 +193,16 @@ export function CheckoutView() {
   const resolvedPhone = phoneNumber ?? defaultAddr?.phoneNumber ?? ''
   const resolvedProvince = province ?? defaultAddr?.province ?? 'TP. Hồ Chí Minh'
   const resolvedDistrict = district ?? defaultAddr?.district ?? ''
-  const resolvedAddress = fullAddress ?? defaultAddr?.street ?? ''
+  const resolvedAddress = fullAddress ?? formatFullStreet(defaultAddr)
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
     setFormError(null)
+
+    if (!group.allowDelivery || deliveryItems.length === 0) {
+      setFormError('Cửa hàng không hỗ trợ giao hàng hoặc không có sản phẩm giao tận nhà hợp lệ')
+      return
+    }
 
     const parsed = deliveryInfoSchema.safeParse({
       receiverName: resolvedReceiverName,
@@ -206,7 +222,7 @@ export function CheckoutView() {
       shopId: group.shopId,
       channel: 'MARKETPLACE',
       fulfillmentType: 'DELIVERY',
-      items: group.items.map((item) => ({
+      items: deliveryItems.map((item) => ({
         productId: item.productId,
         itemType: item.type,
         quantity: item.quantity,
@@ -307,7 +323,7 @@ export function CheckoutView() {
           <h2 className="text-h2 font-bold text-primary">Tóm tắt đơn hàng</h2>
 
           <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
-            {group.items.map((item) => (
+            {deliveryItems.map((item) => (
               <div key={`${item.productId}-${item.type}`} className="flex justify-between gap-2">
                 <span className="truncate text-primary">
                   {item.productName} x{item.quantity}
@@ -323,7 +339,10 @@ export function CheckoutView() {
             <input
               type="text"
               value={voucherCode}
-              onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setVoucherCode(e.target.value.toUpperCase())
+                if (voucherPreview) setVoucherPreview(null)
+              }}
               placeholder="Mã giảm giá của Shop"
               className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
             />
@@ -342,7 +361,7 @@ export function CheckoutView() {
             <div className="flex justify-between">
               <span className="text-secondary">Tạm tính hàng hóa</span>
               <span className="font-mono font-bold tabular-nums text-primary">
-                {formatVnd(group.subTotal)}
+                {formatVnd(deliverySubTotal.toString())}
               </span>
             </div>
             <div className="flex justify-between">
@@ -364,8 +383,11 @@ export function CheckoutView() {
               <span className="font-mono text-h2 font-bold tabular-nums text-shop">
                 {formatVnd(
                   (
-                    BigInt(voucherPreview ? voucherPreview.finalAmount : group.subTotal) +
-                    BigInt(30_000)
+                    BigInt(
+                      voucherPreview
+                        ? voucherPreview.finalAmount
+                        : deliverySubTotal.toString(),
+                    ) + BigInt(30_000)
                   ).toString(),
                 )}
               </span>
@@ -378,7 +400,11 @@ export function CheckoutView() {
             type="submit"
             variant="shop"
             size="cta"
-            disabled={createOrderMutation.isPending}
+            disabled={
+              createOrderMutation.isPending ||
+              !group.allowDelivery ||
+              deliveryItems.length === 0
+            }
             className="w-full"
           >
             {createOrderMutation.isPending ? 'Đang tạo đơn...' : 'Đặt hàng & Thanh toán'}

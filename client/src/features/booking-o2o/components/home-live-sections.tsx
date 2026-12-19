@@ -104,7 +104,7 @@ export function HomeLiveSections() {
     queryKey: ['home', 'products'],
     queryFn: async () => {
       const res = await apiFetch<ProductItem[]>(
-        '/marketplace/products?page=1&limit=4&isSellOnline=true',
+        '/marketplace/products?page=1&limit=4',
       )
       return res.data
     },

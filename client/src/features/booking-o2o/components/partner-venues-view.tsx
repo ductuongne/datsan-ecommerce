@@ -4,7 +4,7 @@ import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MapPin, Pencil, Plus, ShoppingBag, Upload } from 'lucide-react'
+import { MapPin, Pencil, Plus, ShoppingBag, Upload, X } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -22,7 +22,7 @@ import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
 import { SPORT_LABELS, SPORT_OPTIONS } from '../schemas/booking.schema'
-import { createCourt, listVenueCourts } from '../services/court.service'
+import { createCourt, listVenueCourts, updateCourt } from '../services/court.service'
 import { createVenue, listMyVenues, updateVenue } from '../services/venue.service'
 import type {
   CourtPricingRule,
@@ -166,6 +166,21 @@ export function PartnerVenuesView() {
     },
     onError: (err) => {
       const msg = err instanceof ApiClientError ? err.message : 'Không thể thêm sân con'
+      showToast(msg, 'error')
+    },
+  })
+
+  const toggleCourtStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: 'AVAILABLE' | 'MAINTENANCE' }) =>
+      updateCourt(id, { status }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'venue-courts', courtsVenue?.id] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'venues'] })
+      showToast('Đã cập nhật trạng thái sân con', 'success')
+    },
+    onError: (err) => {
+      const msg =
+        err instanceof ApiClientError ? err.message : 'Không thể cập nhật trạng thái sân con'
       showToast(msg, 'error')
     },
   })
@@ -394,6 +409,29 @@ export function PartnerVenuesView() {
             </label>
           </div>
 
+          {imageUrls.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {imageUrls.map((url, idx) => (
+                <div
+                  key={`${url}-${idx}`}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-surface-subtle px-2.5 py-1.5 text-micro text-primary"
+                >
+                  <span className="max-w-[14rem] truncate">{url}</span>
+                  <button
+                    type="button"
+                    aria-label={`Xóa ảnh ${idx + 1}`}
+                    onClick={() =>
+                      setImageUrls((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-secondary hover:bg-surface-muted hover:text-error"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setVenueModalOpen(false)}>
               Hủy
@@ -432,9 +470,25 @@ export function PartnerVenuesView() {
                       {court.pricingRules.length} khung giá
                     </p>
                   </div>
-                  <span className="font-mono font-bold tabular-nums text-booking">
-                    {formatVnd(court.basePricePerHour)}/giờ
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold tabular-nums text-booking">
+                      {formatVnd(court.basePricePerHour)}/giờ
+                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={toggleCourtStatusMutation.isPending}
+                      onClick={() =>
+                        toggleCourtStatusMutation.mutate({
+                          id: court.id,
+                          status:
+                            court.status === 'AVAILABLE' ? 'MAINTENANCE' : 'AVAILABLE',
+                        })
+                      }
+                    >
+                      {court.status === 'AVAILABLE' ? 'Bảo trì' : 'Mở lại'}
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -512,7 +566,7 @@ export function PartnerVenuesView() {
                 </Button>
               </div>
               {pricingRules.map((rule, idx) => (
-                <div key={idx} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div key={idx} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
                   <select
                     value={rule.category}
                     onChange={(e) =>
@@ -560,6 +614,16 @@ export function PartnerVenuesView() {
                     }
                     className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro"
                   />
+                  <button
+                    type="button"
+                    aria-label={`Xóa khung giờ ${idx + 1}`}
+                    onClick={() =>
+                      setPricingRules((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-secondary hover:bg-error-soft hover:text-error"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.75} />
+                  </button>
                 </div>
               ))}
             </div>

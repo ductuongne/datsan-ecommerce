@@ -74,6 +74,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
       void queryClient.invalidateQueries({ queryKey: ['booking', 'detail', code] })
       void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] })
     },
     onError: (err) => {
       const msg = err instanceof ApiClientError ? err.message : 'Không thể hủy lịch đặt'

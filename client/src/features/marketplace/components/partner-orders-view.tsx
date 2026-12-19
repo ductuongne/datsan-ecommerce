@@ -25,6 +25,7 @@ import { listOrders, updateOrderStatus } from '../services/order.service'
 import type { OrderDetailItem, OrderStatus } from '@/types/shop'
 
 function getNextStatus(order: OrderDetailItem): { status: OrderStatus; label: string } | null {
+  if (order.paymentStatus !== 'PAID') return null
   if (order.status === 'PENDING') return { status: 'CONFIRMED', label: 'Xác nhận đơn' }
   if (order.status === 'CONFIRMED') return { status: 'PREPARING', label: 'Chuẩn bị hàng' }
   if (order.status === 'PREPARING') {
@@ -137,6 +138,10 @@ export function PartnerOrdersView() {
             <TableBody>
               {orders.map((order) => {
                 const next = getNextStatus(order)
+                const canCancel =
+                  order.status === 'PENDING' ||
+                  order.status === 'CONFIRMED' ||
+                  order.status === 'PREPARING'
                 return (
                   <TableRow key={order.id}>
                     <TableCell className="font-mono font-bold tabular-nums">
@@ -175,7 +180,14 @@ export function PartnerOrdersView() {
                             {next.label}
                           </Button>
                         ) : null}
-                        {order.status === 'PENDING' ? (
+                        {!next &&
+                        order.status === 'PENDING' &&
+                        order.paymentStatus !== 'PAID' ? (
+                          <span className="self-center text-micro text-secondary">
+                            Chờ thanh toán
+                          </span>
+                        ) : null}
+                        {canCancel ? (
                           <Button
                             variant="danger"
                             onClick={() => setCancelTarget(order)}

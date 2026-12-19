@@ -45,7 +45,6 @@ export function CategoryProductsView({ categorySlug }: { categorySlug: string })
         page,
         limit: 12,
         categoryId: category?.id,
-        isSellOnline: true,
       }),
     enabled: Boolean(category),
   })
