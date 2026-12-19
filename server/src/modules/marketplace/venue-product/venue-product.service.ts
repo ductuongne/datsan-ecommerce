@@ -30,6 +30,7 @@ function assertVenueProductRules(params: {
   businessType: ProductBusinessType
   venueStockQty: number
   rentalStockQty: number
+  effectiveSalePrice: bigint
   rentalPricePerSlot: bigint | null
 }): void {
   if (params.businessType === ProductBusinessType.SALE_ONLY && params.rentalStockQty > 0) {
@@ -50,6 +51,12 @@ function assertVenueProductRules(params: {
   ) {
     throw new BadRequestError(
       'Khi có tồn kho cho thuê (rentalStockQty > 0), bắt buộc phải nhập giá thuê mỗi khung giờ (rentalPricePerSlot)',
+    )
+  }
+
+  if (params.venueStockQty > 0 && params.effectiveSalePrice <= 0n) {
+    throw new BadRequestError(
+      'Khi có tồn kho bán tại sân (venueStockQty > 0), giá bán hiệu lực phải lớn hơn 0',
     )
   }
 }
@@ -172,6 +179,7 @@ export async function assignProductToVenue(
     businessType: product.businessType,
     venueStockQty: input.venueStockQty,
     rentalStockQty: input.rentalStockQty,
+    effectiveSalePrice: input.venueSalePrice ?? product.salePrice,
     rentalPricePerSlot,
   })
 
@@ -215,10 +223,15 @@ export async function updateVenueProduct(
       ? input.rentalPricePerSlot
       : existing.rentalPricePerSlot
 
+  const effectiveSalePrice =
+    (input.venueSalePrice !== undefined
+      ? input.venueSalePrice
+      : existing.venueSalePrice) ?? existing.product.salePrice
   assertVenueProductRules({
     businessType: existing.product.businessType,
     venueStockQty: effectiveVenueStockQty,
     rentalStockQty: effectiveRentalStockQty,
+    effectiveSalePrice,
     rentalPricePerSlot: effectiveRentalPrice,
   })
 

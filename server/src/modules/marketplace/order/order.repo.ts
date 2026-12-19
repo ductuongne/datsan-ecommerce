@@ -131,6 +131,7 @@ export async function findBookingForOrder(bookingId: number, db: DbClient = pris
       id: true,
       userId: true,
       status: true,
+      holdExpiresAt: true,
       startTime: true,
       endTime: true,
       court: {
@@ -313,6 +314,8 @@ export async function refundOrderToWalletInTx(
     userId: number
     refundAmount: bigint
     reason: string
+    ipAddress?: string
+    userAgent?: string
   },
   tx: Prisma.TransactionClient,
 ): Promise<boolean> {
@@ -356,8 +359,8 @@ export async function refundOrderToWalletInTx(
     data: {
       userId: params.userId,
       actionType: SecurityActionType.WALLET_REFUND,
-      ipAddress: '127.0.0.1',
-      userAgent: 'system-order-refund',
+      ipAddress: params.ipAddress ?? '127.0.0.1',
+      userAgent: params.userAgent ?? 'system-order-refund',
       targetEntity: 'Order',
       targetId: params.orderId,
       details: `Refunded ${params.refundAmount.toString()}đ to User #${params.userId} wallet (${params.reason})`,

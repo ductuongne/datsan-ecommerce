@@ -90,7 +90,9 @@ import * as orderService from './order.service'
 
 type OrderDetail = NonNullable<Awaited<ReturnType<typeof orderRepo.findOrderById>>>
 
-const fakeTx = {} as unknown as Prisma.TransactionClient
+const fakeTx = {
+  $queryRaw: vi.fn().mockResolvedValue([{ id: 77 }]),
+} as unknown as Prisma.TransactionClient
 const fakeReq = {
   method: 'GET',
   originalUrl: '/api/v1/marketplace/orders/1',
@@ -321,6 +323,7 @@ describe('order.service', () => {
         id: 77,
         userId: 50,
         status: BookingStatus.PENDING_HOLD,
+        holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),
         endTime: new Date('1970-01-01T20:00:00.000Z'),
         court: { venueId: 20 },
@@ -343,6 +346,7 @@ describe('order.service', () => {
         id: 77,
         userId: 50,
         status: BookingStatus.CONFIRMED,
+        holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),
         endTime: new Date('1970-01-01T19:00:00.000Z'),
         court: { venueId: 20 },
@@ -404,6 +408,7 @@ describe('order.service', () => {
         id: 77,
         userId: 50,
         status: BookingStatus.CONFIRMED,
+        holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),
         endTime: new Date('1970-01-01T20:00:00.000Z'),
         court: { venueId: 20 },
@@ -808,6 +813,7 @@ describe('order.service', () => {
         id: 77,
         userId: 999,
         status: BookingStatus.CONFIRMED,
+        holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),
         endTime: new Date('1970-01-01T20:00:00.000Z'),
         court: { venueId: 20 },

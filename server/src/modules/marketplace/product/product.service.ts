@@ -176,6 +176,11 @@ export async function createProduct(
     if (!partnerShop) {
       throw new ForbiddenError('Bạn chưa có cửa hàng để tạo sản phẩm')
     }
+    if (partnerShop.status === ShopStatus.SUSPENDED) {
+      throw new ForbiddenError(
+        'Cửa hàng của bạn đang bị tạm ngưng nên không thể tạo sản phẩm mới',
+      )
+    }
     if (input.shopId !== undefined && input.shopId !== partnerShop.id) {
       throw new ForbiddenError('Bạn chỉ được tạo sản phẩm cho cửa hàng của chính mình')
     }
@@ -277,6 +282,19 @@ export async function updateProduct(id: number, input: UpdateProductBodyInput) {
     onlineStockQty: effectiveOnlineStockQty,
     salePrice: effectiveSalePrice,
   })
+
+  if (
+    effectiveSalePrice <= 0n &&
+    effectiveBusinessType !== ProductBusinessType.RENTAL_ONLY
+  ) {
+    const inheritingCount =
+      await productRepo.countVenueProductsInheritingBasePrice(id)
+    if (inheritingCount > 0) {
+      throw new BadRequestError(
+        'Không thể đặt giá gốc bằng 0đ khi vẫn còn cụm sân đang bán sản phẩm này theo giá gốc',
+      )
+    }
+  }
 
   if (input.businessType !== undefined && input.businessType !== existing.businessType) {
     const vpStocks = await productRepo.findVenueProductStockSummary(id)

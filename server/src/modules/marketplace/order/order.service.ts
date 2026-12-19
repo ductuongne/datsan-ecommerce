@@ -25,7 +25,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
-import { generateBusinessCode } from '@/common/helpers'
+import { extractClientIp, generateBusinessCode } from '@/common/helpers'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import {
   decrementOnlineStockInTx,
@@ -285,6 +285,7 @@ export async function createOrder(
     }
 
     if (bookingId !== null) {
+      await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`
       const booking = await orderRepo.findBookingForOrder(bookingId, tx)
       if (!booking) {
         throw new NotFoundError(`Lịch đặt sân #${bookingId} không tồn tại`)
@@ -293,8 +294,21 @@ export async function createOrder(
         bookingAbacDenied = { bookingId, ownerId: booking.userId }
         return null
       }
-      if (booking.status === BookingStatus.CANCELLED) {
-        throw new BadRequestError('Không thể gắn đơn hàng vào lịch đặt sân đã bị hủy')
+      const txNow = new Date()
+      if (
+        booking.status === BookingStatus.CANCELLED ||
+        booking.status === BookingStatus.COMPLETED
+      ) {
+        throw new BadRequestError(
+          'Không thể gắn đơn hàng vào lịch đặt sân đã hủy hoặc đã hoàn tất',
+        )
+      }
+      if (
+        booking.status === BookingStatus.PENDING_HOLD &&
+        booking.holdExpiresAt &&
+        booking.holdExpiresAt <= txNow
+      ) {
+        throw new BadRequestError('Lịch giữ chỗ sân đã hết hạn thanh toán')
       }
       if (venueId === null || booking.court.venueId !== venueId) {
         throw new BadRequestError('Cụm sân trên đơn hàng phải trùng với cụm sân của lịch đặt sân')
@@ -673,6 +687,7 @@ async function restoreRentalStockOnCompleteInTx(
 export async function updateOrderStatus(
   orderId: number,
   input: UpdateOrderStatusBodyInput,
+  req?: Request,
 ) {
   const result = await prisma.$transaction(async (tx) => {
     const order = await orderRepo.findOrderById(orderId, tx)
@@ -738,6 +753,18 @@ export async function updateOrderStatus(
             userId: order.userId,
             refundAmount: order.finalTotal,
             reason: nextCancelReason ?? 'Cửa hàng/Quản trị viên hủy đơn',
+            ...(req
+              ? {
+                  ipAddress: extractClientIp(
+                    req.headers['x-forwarded-for'],
+                    req.ip,
+                  ).slice(0, 45),
+                  userAgent: String(req.headers['user-agent'] || 'unknown').slice(
+                    0,
+                    500,
+                  ),
+                }
+              : {}),
           },
           tx,
         )

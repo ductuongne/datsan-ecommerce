@@ -5,6 +5,7 @@ import {
   SportType,
 } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
+import { httpUrlSchema } from '@/common/schemas'
 
 const nonNegativeBigIntSchema = z
   .union([
@@ -24,7 +25,7 @@ export const productSeoMetadataSchema = z.object({
   metaTitle: z.string().trim().max(160).optional(),
   metaDescription: z.string().trim().max(320).optional(),
   keywords: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  ogImage: z.url('ogImage phải là URL hợp lệ').max(500).optional(),
+  ogImage: httpUrlSchema('ogImage phải là URL http/https hợp lệ').optional(),
 })
 
 export const productIdParamsSchema = z.object({
@@ -95,9 +96,9 @@ export const createProductBodySchema = z.object({
     .default(0),
   isSellOnline: z.boolean().optional().default(true),
   description: z.string().trim().min(5, 'Mô tả sản phẩm tối thiểu 5 ký tự'),
-  thumbnailUrl: z.url('thumbnailUrl phải là URL hợp lệ').max(500),
+  thumbnailUrl: httpUrlSchema('thumbnailUrl phải là URL http/https hợp lệ'),
   imageUrls: z
-    .array(z.url('URL ảnh không hợp lệ').max(500))
+    .array(httpUrlSchema('URL ảnh không hợp lệ'))
     .max(10, 'Tối đa 10 ảnh sản phẩm')
     .optional()
     .default([]),

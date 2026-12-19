@@ -239,24 +239,25 @@ export async function claimAbandonedReminder(
   cutoffDate: Date,
   sentAt: Date,
 ): Promise<number> {
-  const res = await prisma.cart.updateMany({
-    where: {
-      id: cartId,
-      abandonedReminderSentAt: null,
-      updatedAt: { lte: cutoffDate },
-      NOT: { items: { equals: [] } },
-    },
-    data: { abandonedReminderSentAt: sentAt },
-  })
-  return res.count
+  const updated = await prisma.$executeRaw`
+    UPDATE "Cart"
+    SET "abandonedReminderSentAt" = ${sentAt}
+    WHERE "id" = ${cartId}
+      AND "abandonedReminderSentAt" IS NULL
+      AND "updatedAt" <= ${cutoffDate}
+      AND "items"::text <> '[]'
+  `
+  return Number(updated)
 }
 
 export async function revertAbandonedReminderClaim(
   cartId: number,
   claimedAt: Date,
 ): Promise<void> {
-  await prisma.cart.updateMany({
-    where: { id: cartId, abandonedReminderSentAt: claimedAt },
-    data: { abandonedReminderSentAt: null },
-  })
+  await prisma.$executeRaw`
+    UPDATE "Cart"
+    SET "abandonedReminderSentAt" = NULL
+    WHERE "id" = ${cartId}
+      AND "abandonedReminderSentAt" = ${claimedAt}
+  `
 }

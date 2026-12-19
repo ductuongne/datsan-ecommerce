@@ -64,6 +64,7 @@ export async function updateStatus(req: Request, res: Response) {
   const data = await orderService.updateOrderStatus(
     Number(req.params.orderId),
     req.body as UpdateOrderStatusBodyInput,
+    req,
   )
   return sendSuccess(res, data)
 }

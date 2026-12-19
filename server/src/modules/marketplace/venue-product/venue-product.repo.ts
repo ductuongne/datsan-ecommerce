@@ -4,6 +4,7 @@ import {
   Prisma,
   ProductBusinessType,
   ProductStatus,
+  ShopStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 
@@ -78,7 +79,9 @@ export async function findVenueProducts(
   take: number,
 ) {
   const productFilter: Prisma.ProductWhereInput = {
-    ...(filter.onlyAvailablePublic ? { status: ProductStatus.ACTIVE } : {}),
+    ...(filter.onlyAvailablePublic
+      ? { status: ProductStatus.ACTIVE, shop: { status: ShopStatus.ACTIVE } }
+      : {}),
     ...(filter.businessType !== undefined ? { businessType: filter.businessType } : {}),
     ...(filter.search
       ? {

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ShopStatus } from '@/generated/prisma/client'
 import { BOOKING_CONSTANTS, PAGINATION_DEFAULT } from '@/common/constants'
+import { httpUrlSchema } from '@/common/schemas'
 
 const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
 const VIETNAM_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
@@ -19,7 +20,7 @@ export const shopSeoMetadataSchema = z.object({
   metaTitle: z.string().trim().max(160).optional(),
   metaDescription: z.string().trim().max(320).optional(),
   keywords: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  ogImage: z.url('ogImage phải là URL hợp lệ').max(500).optional(),
+  ogImage: httpUrlSchema('ogImage phải là URL http/https hợp lệ').optional(),
 })
 
 export const shopIdParamsSchema = z.object({
@@ -101,7 +102,7 @@ export const createShopBodySchema = z.object({
   longitude: z.coerce.number().min(-180).max(180),
   openTime: timeOfDaySchema,
   closeTime: timeOfDaySchema,
-  logoUrl: z.url('logoUrl phải là URL hợp lệ').max(500),
+  logoUrl: httpUrlSchema('logoUrl phải là URL http/https hợp lệ'),
   seoMetadata: shopSeoMetadataSchema.optional(),
 })
 
