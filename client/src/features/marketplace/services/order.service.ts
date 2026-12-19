@@ -20,6 +20,7 @@ export async function listOrders(
   if (query.status) params.set('status', query.status)
   if (query.paymentStatus) params.set('paymentStatus', query.paymentStatus)
   if (query.channel) params.set('channel', query.channel)
+  if (query.search) params.set('search', query.search)
   const qs = params.toString()
   return apiFetch<OrderDetailItem[]>(`/marketplace/orders${qs ? `?${qs}` : ''}`)
 }

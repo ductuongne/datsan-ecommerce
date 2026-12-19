@@ -370,4 +370,5 @@ export interface ListOrdersQuery {
   status?: OrderStatus
   paymentStatus?: PaymentStatus
   channel?: OrderChannel
+  search?: string
 }

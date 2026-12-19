@@ -341,7 +341,14 @@ export function PartnerProductsView() {
             <Select
               label="Loại hình"
               value={businessType}
-              onChange={(e) => setBusinessType(e.target.value as ProductBusinessType)}
+              onChange={(e) => {
+                const next = e.target.value as ProductBusinessType
+                setBusinessType(next)
+                if (next === 'RENTAL_ONLY') {
+                  setOnlineStockQty('0')
+                  setSalePrice('0')
+                }
+              }}
               options={[
                 { value: 'BOTH', label: 'Bán & Cho thuê' },
                 { value: 'SALE_ONLY', label: 'Chỉ bán' },
@@ -366,6 +373,7 @@ export function PartnerProductsView() {
               type="number"
               value={salePrice}
               onChange={(e) => setSalePrice(e.target.value)}
+              disabled={businessType === 'RENTAL_ONLY'}
               required
             />
             <Input
@@ -373,6 +381,7 @@ export function PartnerProductsView() {
               type="number"
               value={onlineStockQty}
               onChange={(e) => setOnlineStockQty(e.target.value)}
+              disabled={businessType === 'RENTAL_ONLY'}
               required
             />
           </div>

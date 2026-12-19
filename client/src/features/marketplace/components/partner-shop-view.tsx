@@ -41,29 +41,29 @@ export function PartnerShopView() {
 
   const shop = shopQuery.data
 
-  const [name, setName] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
-  const [province, setProvince] = useState('TP. Hồ Chí Minh')
-  const [district, setDistrict] = useState('')
-  const [fullAddress, setFullAddress] = useState('')
+  const [name, setName] = useState<string | null>(null)
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
+  const [province, setProvince] = useState<string | null>(null)
+  const [district, setDistrict] = useState<string | null>(null)
+  const [fullAddress, setFullAddress] = useState<string | null>(null)
   const [latitude, setLatitude] = useState<number | null>(null)
   const [longitude, setLongitude] = useState<number | null>(null)
-  const [openTime, setOpenTime] = useState('')
-  const [closeTime, setCloseTime] = useState('')
-  const [logoUrl, setLogoUrl] = useState('')
+  const [openTime, setOpenTime] = useState<string | null>(null)
+  const [closeTime, setCloseTime] = useState<string | null>(null)
+  const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [allowDelivery, setAllowDelivery] = useState<boolean | null>(null)
   const [uploading, setUploading] = useState(false)
 
-  const resolvedName = name || shop?.name || ''
-  const resolvedPhone = phoneNumber || shop?.phoneNumber || ''
-  const resolvedProvince = province || shop?.province || 'TP. Hồ Chí Minh'
-  const resolvedDistrict = district || shop?.district || ''
-  const resolvedAddress = fullAddress || shop?.fullAddress || ''
+  const resolvedName = name ?? shop?.name ?? ''
+  const resolvedPhone = phoneNumber ?? shop?.phoneNumber ?? ''
+  const resolvedProvince = province ?? shop?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedDistrict = district ?? shop?.district ?? ''
+  const resolvedAddress = fullAddress ?? shop?.fullAddress ?? ''
   const resolvedLat = latitude ?? (shop ? Number(shop.latitude) : 10.7769)
   const resolvedLng = longitude ?? (shop ? Number(shop.longitude) : 106.7009)
-  const resolvedOpen = openTime || (shop ? formatTimeShort(shop.openTime) : '08:00')
-  const resolvedClose = closeTime || (shop ? formatTimeShort(shop.closeTime) : '21:00')
-  const resolvedLogo = logoUrl || shop?.logoUrl || '/images/product-racket.png'
+  const resolvedOpen = openTime ?? (shop ? formatTimeShort(shop.openTime) : '08:00')
+  const resolvedClose = closeTime ?? (shop ? formatTimeShort(shop.closeTime) : '21:00')
+  const resolvedLogo = logoUrl ?? shop?.logoUrl ?? '/images/product-racket.png'
   const resolvedDelivery = allowDelivery ?? shop?.allowDelivery ?? true
 
   const saveMutation = useMutation({

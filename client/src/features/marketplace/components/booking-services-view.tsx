@@ -28,7 +28,7 @@ async function resolveBooking(codeOrId: string) {
   if (/^\d+$/.test(codeOrId)) {
     return getBookingById(Number(codeOrId))
   }
-  const res = await listMyBookings({ page: 1, limit: 50 })
+  const res = await listMyBookings({ page: 1, limit: 20, search: codeOrId })
   const matched = res.data.find(
     (b) => b.bookingCode.toUpperCase() === codeOrId.toUpperCase(),
   )
@@ -43,8 +43,8 @@ export function BookingServicesView({ code }: { code: string }) {
   const { data: me } = useMe()
 
   const [lines, setLines] = useState<SelectedServiceLine[]>([])
-  const [receiverName, setReceiverName] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
+  const [receiverName, setReceiverName] = useState<string | null>(null)
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
   const [pickupNote, setPickupNote] = useState('')
   const [createdOrder, setCreatedOrder] = useState<OrderDetailItem | null>(null)
   const [payCombined, setPayCombined] = useState(false)
@@ -74,9 +74,16 @@ export function BookingServicesView({ code }: { code: string }) {
       return
     }
     setLines((prev) => {
+      const maxStock =
+        itemType === 'RENTAL' ? vp.rentalStockQty : vp.venueStockQty
       const idx = prev.findIndex(
         (l) => l.venueProduct.id === vp.id && l.itemType === itemType,
       )
+      const currentQty = idx >= 0 ? prev[idx].quantity : 0
+      if (currentQty + 1 > maxStock) {
+        showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
+        return prev
+      }
       if (idx >= 0) {
         const next = [...prev]
         next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 }
@@ -121,8 +128,10 @@ export function BookingServicesView({ code }: { code: string }) {
   }
 
   const venueProducts = venueProductsQuery.data ?? []
-  const resolvedName = receiverName || me?.fullName || ''
-  const resolvedPhone = phoneNumber || me?.phoneNumber || ''
+  const resolvedName = receiverName ?? me?.fullName ?? ''
+  const resolvedPhone = phoneNumber ?? me?.phoneNumber ?? ''
+  const canRentForBooking =
+    booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN'
 
   const estimatedOrderTotal = lines.reduce((sum, l) => {
     const unit =
@@ -196,7 +205,10 @@ export function BookingServicesView({ code }: { code: string }) {
               const p = vp.product
               if (!p) return null
               const canBuy = vp.venueStockQty > 0
-              const canRent = vp.rentalStockQty > 0 && Boolean(vp.rentalPricePerSlot)
+              const canRent =
+                canRentForBooking &&
+                vp.rentalStockQty > 0 &&
+                Boolean(vp.rentalPricePerSlot)
 
               return (
                 <div

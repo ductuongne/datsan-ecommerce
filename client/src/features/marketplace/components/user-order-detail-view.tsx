@@ -18,7 +18,7 @@ async function resolveOrderByCodeOrId(codeOrId: string) {
   if (/^\d+$/.test(codeOrId)) {
     return getOrderById(Number(codeOrId))
   }
-  const listRes = await listOrders({ page: 1, limit: 50 })
+  const listRes = await listOrders({ page: 1, limit: 20, search: codeOrId })
   const matched = listRes.data.find(
     (o) => o.orderCode.toUpperCase() === codeOrId.toUpperCase(),
   )

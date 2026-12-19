@@ -44,11 +44,11 @@ export function CheckoutView() {
     profileQuery.data?.addresses[0] ??
     null
 
-  const [receiverName, setReceiverName] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
-  const [province, setProvince] = useState('TP. Hồ Chí Minh')
-  const [district, setDistrict] = useState('')
-  const [fullAddress, setFullAddress] = useState('')
+  const [receiverName, setReceiverName] = useState<string | null>(null)
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
+  const [province, setProvince] = useState<string | null>(null)
+  const [district, setDistrict] = useState<string | null>(null)
+  const [fullAddress, setFullAddress] = useState<string | null>(null)
   const [customerNote, setCustomerNote] = useState('')
   const [voucherCode, setVoucherCode] = useState('')
   const [voucherPreview, setVoucherPreview] = useState<VoucherValidationData | null>(null)
@@ -124,7 +124,7 @@ export function CheckoutView() {
     )
   }
 
-  if (!group) {
+  if (!group && !createdOrder) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
         <EmptyState
@@ -140,11 +140,49 @@ export function CheckoutView() {
     )
   }
 
-  const resolvedReceiverName = receiverName || defaultAddr?.recipientName || ''
-  const resolvedPhone = phoneNumber || defaultAddr?.phoneNumber || ''
-  const resolvedProvince = province || defaultAddr?.province || 'TP. Hồ Chí Minh'
-  const resolvedDistrict = district || defaultAddr?.district || ''
-  const resolvedAddress = fullAddress || defaultAddr?.street || ''
+  if (!group && createdOrder) {
+    return (
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+        <EmptyState
+          title={`Đơn hàng ${createdOrder.orderCode} đã được tạo`}
+          description="Hoàn tất thanh toán để cửa hàng tiến hành xử lý đơn của bạn."
+          action={
+            <div className="flex gap-2">
+              <Button variant="shop" onClick={() => setPayOpen(true)}>
+                Mở lại mã thanh toán
+              </Button>
+              <Link href={`/tai-khoan/orders/${createdOrder.orderCode}`}>
+                <Button variant="secondary">Xem chi tiết đơn</Button>
+              </Link>
+            </div>
+          }
+        />
+        <VietQrPaymentModal
+          open={payOpen}
+          onClose={() => {
+            setPayOpen(false)
+            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
+          }}
+          title={`Thanh toán đơn hàng ${createdOrder.orderCode}`}
+          target={{ orderId: createdOrder.id }}
+          amount={createdOrder.finalTotal}
+          onPaid={() => {
+            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
+          }}
+        />
+      </main>
+    )
+  }
+
+  if (!group) {
+    return null
+  }
+
+  const resolvedReceiverName = receiverName ?? defaultAddr?.recipientName ?? ''
+  const resolvedPhone = phoneNumber ?? defaultAddr?.phoneNumber ?? ''
+  const resolvedProvince = province ?? defaultAddr?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedDistrict = district ?? defaultAddr?.district ?? ''
+  const resolvedAddress = fullAddress ?? defaultAddr?.street ?? ''
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
@@ -307,6 +345,12 @@ export function CheckoutView() {
                 {formatVnd(group.subTotal)}
               </span>
             </div>
+            <div className="flex justify-between">
+              <span className="text-secondary">Phí vận chuyển</span>
+              <span className="font-mono font-bold tabular-nums text-primary">
+                {formatVnd(30_000)}
+              </span>
+            </div>
             {voucherPreview ? (
               <div className="flex justify-between text-shop">
                 <span>Giảm giá ({voucherPreview.code})</span>
@@ -318,7 +362,12 @@ export function CheckoutView() {
             <div className="flex justify-between pt-2">
               <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
               <span className="font-mono text-h2 font-bold tabular-nums text-shop">
-                {formatVnd(voucherPreview ? voucherPreview.finalAmount : group.subTotal)}
+                {formatVnd(
+                  (
+                    BigInt(voucherPreview ? voucherPreview.finalAmount : group.subTotal) +
+                    BigInt(30_000)
+                  ).toString(),
+                )}
               </span>
             </div>
           </div>
