@@ -219,7 +219,7 @@ export function AiAssistantWidget() {
           onClick={() => setOpen(true)}
           leftIcon={<Bot className="h-4 w-4" strokeWidth={1.75} />}
         >
-          Trợ lý AI
+          Chat
         </Button>
       )}
     </div>
