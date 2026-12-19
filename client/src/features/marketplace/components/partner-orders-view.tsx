@@ -22,6 +22,7 @@ import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.sc
 import { useToast } from '@/providers/toast-provider'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
 import { listOrders, updateOrderStatus } from '../services/order.service'
+import { OrderDetailModal } from './order-detail-modal'
 import type { OrderDetailItem, OrderStatus } from '@/types/shop'
 
 function getNextStatus(order: OrderDetailItem): { status: OrderStatus; label: string } | null {
@@ -43,6 +44,7 @@ export function PartnerOrdersView() {
   const { showToast } = useToast()
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
   const [page, setPage] = useState(1)
+  const [detailOrder, setDetailOrder] = useState<OrderDetailItem | null>(null)
   const [cancelTarget, setCancelTarget] = useState<OrderDetailItem | null>(null)
 
   const ordersQuery = useQuery({
@@ -164,6 +166,9 @@ export function PartnerOrdersView() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" onClick={() => setDetailOrder(order)}>
+                          Chi tiết
+                        </Button>
                         {next ? (
                           <Button
                             variant="shop"
@@ -206,6 +211,8 @@ export function PartnerOrdersView() {
           ) : null}
         </section>
       )}
+
+      <OrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} />
 
       <ConfirmDialog
         open={Boolean(cancelTarget)}

@@ -361,6 +361,11 @@ export function CheckoutView() {
               Áp mã
             </Button>
           </div>
+          {voucherCode.trim() && !voucherPreview ? (
+            <p className="-mt-2 text-micro text-secondary">
+              Nhấn &quot;Áp mã&quot; để áp dụng mã giảm giá trước khi đặt.
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
             <div className="flex justify-between">

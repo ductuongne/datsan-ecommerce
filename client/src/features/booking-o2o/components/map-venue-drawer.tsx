@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Clock,
   ExternalLink,
@@ -41,6 +41,7 @@ export function MapVenueDrawer({
   onClose,
 }: MapVenueDrawerProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { showToast } = useToast()
   const { data: me } = useMe()
   const [selectedDate, setSelectedDate] = useState<string>(
@@ -78,6 +79,7 @@ export function MapVenueDrawer({
   const bookingMutation = useMutation({
     mutationFn: createBooking,
     onSuccess: (booking) => {
+      void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
       void trackEvent({
         eventType: 'BOOKING_CREATED',
         pageUrl: '/san',
@@ -102,9 +104,18 @@ export function MapVenueDrawer({
 
   const detail = detailQuery.data
   const coverUrl = detail?.imageUrls[0] || '/images/hero-sports.png'
-  const startTime = selectedSlots[0]?.startTime
-  const endTime = selectedSlots[selectedSlots.length - 1]?.endTime
-  const totalSelectedPrice = selectedSlots.reduce(
+  const activeCourtFromQuery = availabilityQuery.data?.courts.find(
+    (c) => c.courtId === selectedCourt?.courtId,
+  )
+  const validSelectedSlots = selectedSlots.filter((sel) => {
+    const latest = activeCourtFromQuery?.slots.find(
+      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
+    )
+    return Boolean(latest && !latest.isBooked && !latest.isPast)
+  })
+  const startTime = validSelectedSlots[0]?.startTime
+  const endTime = validSelectedSlots[validSelectedSlots.length - 1]?.endTime
+  const totalSelectedPrice = validSelectedSlots.reduce(
     (sum, s) => sum + Number(s.price),
     0,
   )
@@ -112,6 +123,11 @@ export function MapVenueDrawer({
   const handleConfirmQuickBooking = () => {
     if (!me) {
       router.push(`/login?next=${encodeURIComponent('/san')}`)
+      return
+    }
+    if (validSelectedSlots.length !== selectedSlots.length) {
+      setSelectedSlots(validSelectedSlots)
+      showToast('Một số khung giờ bạn chọn vừa được đặt, vui lòng chọn lại', 'error')
       return
     }
     if (!selectedCourt || !startTime || !endTime) return
@@ -284,7 +300,7 @@ export function MapVenueDrawer({
                     <SlotPicker
                       courts={availabilityQuery.data?.courts ?? []}
                       selectedCourtId={selectedCourt?.courtId ?? null}
-                      selectedSlots={selectedSlots}
+                      selectedSlots={validSelectedSlots}
                       onSelectRange={(court, slots) => {
                         setSelectedCourt(court)
                         setSelectedSlots(slots)

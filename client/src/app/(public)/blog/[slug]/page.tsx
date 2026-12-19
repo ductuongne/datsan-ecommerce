@@ -8,7 +8,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
 import { formatDateVi } from '@/lib/format'
-import { buildArticleJsonLd, SITE_URL } from '@/lib/seo'
+import { buildArticleJsonLd, serializeJsonLd, SITE_URL } from '@/lib/seo'
 import type { SeoArticleItem } from '@/types/analytics'
 
 const API_BASE = getServerApiBaseUrl()
@@ -69,7 +69,7 @@ export default async function BlogDetailPage({
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       <div>

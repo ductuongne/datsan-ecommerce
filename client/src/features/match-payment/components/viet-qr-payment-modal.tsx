@@ -40,11 +40,8 @@ export function VietQrPaymentModal({
   onPaid,
   onFallbackPoll,
 }: VietQrPaymentModalProps) {
-  const initialAmountBigInt = BigInt(amount || '0')
-  const isZeroAmount = initialAmountBigInt <= BigInt(0)
-  const [selectedMethod, setSelectedMethod] = useState<'VIETQR' | 'INTERNAL_WALLET'>(() =>
-    isZeroAmount ? 'INTERNAL_WALLET' : 'VIETQR',
-  )
+  const isZeroAmount = BigInt(amount || '0') <= BigInt(0)
+  const [selectedMethod, setSelectedMethod] = useState<'VIETQR' | 'INTERNAL_WALLET'>('VIETQR')
   const method = isZeroAmount ? 'INTERNAL_WALLET' : selectedMethod
   const { showToast } = useToast()
   const queryClient = useQueryClient()

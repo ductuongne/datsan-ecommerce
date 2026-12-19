@@ -82,6 +82,10 @@ export function buildProductJsonLd(product: {
   }
 }
 
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c')
+}
+
 export function buildArticleJsonLd(article: {
   title: string
   slug: string

@@ -41,6 +41,16 @@ export function SlotPicker({
     if (alreadySelected) {
       if (selectedSlots.length === 1) {
         onSelectRange(court, [])
+      } else if (
+        selectedSlots[0].startTime === slot.startTime &&
+        selectedSlots[0].endTime === slot.endTime
+      ) {
+        onSelectRange(court, selectedSlots.slice(1))
+      } else if (
+        selectedSlots[selectedSlots.length - 1].startTime === slot.startTime &&
+        selectedSlots[selectedSlots.length - 1].endTime === slot.endTime
+      ) {
+        onSelectRange(court, selectedSlots.slice(0, -1))
       } else {
         onSelectRange(court, [slot])
       }

@@ -32,6 +32,7 @@ import { cn } from '@/lib/cn'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { VIETNAM_DEFAULT_CENTER } from '@/lib/geo'
 import { trackEvent } from '@/lib/tracking'
+import { useDebounce } from '@/hooks/use-debounce'
 import { useToast } from '@/providers/toast-provider'
 import {
   getIpLocation,
@@ -87,9 +88,7 @@ export function SanBaseView() {
   const [keyword, setKeyword] = useState<string>(
     () => searchParams.get('search') || '',
   )
-  const [debouncedKeyword, setDebouncedKeyword] = useState<string>(
-    () => searchParams.get('search') || '',
-  )
+  const debouncedKeyword = useDebounce(keyword.trim(), 300)
   const [radiusMeters, setRadiusMeters] = useState<string>('0')
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null)
   const [locationLabel, setLocationLabel] = useState<string>('')
@@ -97,9 +96,23 @@ export function SanBaseView() {
   const [isLocating, setIsLocating] = useState<boolean>(false)
 
   const [filterAvailableSlot, setFilterAvailableSlot] = useState<boolean>(false)
-  const [slotDate, setSlotDate] = useState<string>(() => getVietnamTodayIso())
-  const [slotStartTime, setSlotStartTime] = useState<string>('18:00')
-  const [slotEndTime, setSlotEndTime] = useState<string>('19:00')
+  const [defaultSlot] = useState(() => {
+    const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000)
+    const currentHour = vnNow.getUTCHours()
+    if (currentHour >= 21) {
+      const tomorrow = new Date(vnNow.getTime() + 24 * 60 * 60 * 1000)
+      return { date: tomorrow.toISOString().slice(0, 10), start: '18:00', end: '19:00' }
+    }
+    const nextHour = Math.max(18, currentHour + 1)
+    return {
+      date: vnNow.toISOString().slice(0, 10),
+      start: `${String(nextHour).padStart(2, '0')}:00`,
+      end: `${String(nextHour + 1).padStart(2, '0')}:00`,
+    }
+  })
+  const [slotDate, setSlotDate] = useState<string>(defaultSlot.date)
+  const [slotStartTime, setSlotStartTime] = useState<string>(defaultSlot.start)
+  const [slotEndTime, setSlotEndTime] = useState<string>(defaultSlot.end)
   const [onlyOpenNow, setOnlyOpenNow] = useState<boolean>(false)
   const [sortBy, setSortBy] = useState<MapPinSortBy>('most_courts')
 
@@ -122,22 +135,17 @@ export function SanBaseView() {
   const loadMoreRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedKeyword(keyword.trim())
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [keyword])
-
-  useEffect(() => {
     let cancelled = false
     getIpLocation()
       .then((loc) => {
         if (cancelled) return
         setCoords((prev) => prev ?? { lat: loc.lat, lng: loc.lng })
         setLocationLabel(
-          loc.isFallback
-            ? `Ước lượng: ${loc.province}`
-            : `Theo IP: ${loc.city}`,
+          (prev) =>
+            prev ||
+            (loc.isFallback
+              ? `Ước lượng: ${loc.province}`
+              : `Theo IP: ${loc.city}`),
         )
       })
       .catch(() => {})
@@ -173,8 +181,22 @@ export function SanBaseView() {
     }
   }, [province, metaQuery.data])
 
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+
+  useEffect(() => {
+    if (!filterAvailableSlot) return
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [filterAvailableSlot])
+
+  const isSelectedSlotInPast = (() => {
+    if (!filterAvailableSlot || !slotDate || !slotStartTime) return false
+    const startUtcMs = new Date(`${slotDate}T${slotStartTime}:00+07:00`).getTime()
+    return Number.isFinite(startUtcMs) && startUtcMs <= nowMs
+  })()
+
   const activeSlotFilter =
-    filterAvailableSlot && slotStartTime < slotEndTime
+    filterAvailableSlot && slotStartTime < slotEndTime && !isSelectedSlotInPast
       ? { date: slotDate, startTime: slotStartTime, endTime: slotEndTime }
       : {}
 
@@ -366,7 +388,6 @@ export function SanBaseView() {
     setSelectedSport('ALL')
     setProvince('ALL')
     setKeyword('')
-    setDebouncedKeyword('')
     setRadiusMeters('0')
     setFilterAvailableSlot(false)
     setOnlyOpenNow(false)
@@ -583,6 +604,10 @@ export function SanBaseView() {
               {slotStartTime >= slotEndTime ? (
                 <p className="pb-2.5 text-micro font-bold text-error">
                   Giờ kết thúc phải sau giờ bắt đầu
+                </p>
+              ) : isSelectedSlotInPast ? (
+                <p className="pb-2.5 text-micro font-bold text-error">
+                  Khung giờ đã qua, vui lòng chọn giờ sau hiện tại hoặc ngày khác
                 </p>
               ) : (
                 <p className="pb-2.5 text-micro text-booking">

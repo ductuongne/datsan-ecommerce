@@ -325,6 +325,26 @@ export interface OrderDetailItem {
   createdAt: string
   items?: OrderItemDto[]
   shop?: Pick<ShopItem, 'id' | 'name' | 'slug' | 'phoneNumber'>
+  user?: {
+    id: number
+    fullName: string
+    email: string
+    phoneNumber: string
+  }
+  venue?: {
+    id: number
+    name: string
+    slug: string
+    district: string
+  } | null
+  booking?: {
+    id: number
+    bookingCode: string
+    bookingDate: string
+    startTime: string
+    endTime: string
+    status: string
+  } | null
 }
 
 export interface CreateOrderItemInput {

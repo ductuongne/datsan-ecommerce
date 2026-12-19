@@ -31,6 +31,7 @@ import {
   applyShareVoucher,
   cancelTeamMatch,
   detachMatchBooking,
+  getMatchByInviteCode,
   joinTeamMatch,
   leaveTeamMatch,
 } from '../services/match.service'
@@ -112,6 +113,8 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
     onSuccess: () => {
       setDetachOpen(false)
       invalidateMatch()
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] })
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
       showToast('Đã gỡ sân khỏi phòng ghép kèo', 'success')
     },
     onError: (err) => {
@@ -441,7 +444,15 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                               </span>
                             ) : null}
                           </div>
-                          <Badge variant={share.status === 'PAID' ? 'success' : 'neutral'}>
+                          <Badge
+                            variant={
+                              share.status === 'PAID'
+                                ? 'success'
+                                : share.status === 'FAILED'
+                                  ? 'error'
+                                  : 'neutral'
+                            }
+                          >
                             {PAYMENT_STATUS_LABELS[share.status]}
                           </Badge>
                         </div>
@@ -538,6 +549,11 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
           amount={getNetShareAmount(payingShare).toString()}
           expiresAt={payingShare.expiresAt}
           onPaid={invalidateMatch}
+          onFallbackPoll={async () => {
+            const latest = await getMatchByInviteCode(inviteCode)
+            const share = latest.booking?.splitShares?.find((s) => s.id === payingShare.id)
+            return share?.status === 'PAID' || latest.booking?.status === 'CONFIRMED'
+          }}
         />
       ) : null}
 
@@ -550,6 +566,13 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
           amount={pendingSharesTotal.toString()}
           expiresAt={booking.holdExpiresAt}
           onPaid={invalidateMatch}
+          onFallbackPoll={async () => {
+            const latest = await getMatchByInviteCode(inviteCode)
+            return (
+              latest.booking?.status === 'CONFIRMED' ||
+              latest.booking?.paymentStatus === 'PAID'
+            )
+          }}
         />
       ) : null}
 

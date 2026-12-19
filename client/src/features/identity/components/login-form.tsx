@@ -273,13 +273,27 @@ export function LoginForm() {
               microText={`Đã gửi tới ${forgotEmail}.`}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                variant="secondary"
-                disabled={cooldown > 0 || forgotMutation.isPending}
-                onClick={handleSendForgotEmail}
-              >
-                {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={cooldown > 0 || forgotMutation.isPending}
+                  onClick={handleSendForgotEmail}
+                >
+                  {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={verifyOtpMutation.isPending}
+                  onClick={() => {
+                    setForgotStep('EMAIL')
+                    setForgotOtp('')
+                    setForgotError(null)
+                  }}
+                >
+                  Đổi email
+                </Button>
+              </div>
               <Button
                 variant="booking"
                 isLoading={verifyOtpMutation.isPending}

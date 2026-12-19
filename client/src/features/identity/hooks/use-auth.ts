@@ -85,5 +85,9 @@ export function useResetPassword() {
 export function useChangePassword() {
   return useMutation({
     mutationFn: (payload: ChangePasswordRequest) => authService.changePassword(payload),
+    onSuccess: () => {
+      disconnectSocket()
+      connectSocket()
+    },
   })
 }

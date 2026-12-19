@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarDays, Clock, MapPin, Phone, Star, Ticket } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
@@ -32,6 +32,7 @@ import type { VoucherValidationData } from '@/types/promo'
 
 export function VenueDetailView({ slug }: { slug: string }) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { showToast } = useToast()
   const { data: me } = useMe()
   const trackedVenueIdRef = useRef<number | null>(null)
@@ -77,10 +78,20 @@ export function VenueDetailView({ slug }: { slug: string }) {
     setVoucherPreview(null)
   }
 
-  const slotStartTime = selectedSlots[0]?.startTime ?? ''
-  const slotEndTime = selectedSlots[selectedSlots.length - 1]?.endTime ?? ''
+  const activeCourtFromQuery = availabilityQuery.data?.courts.find(
+    (c) => c.courtId === selectedCourt?.courtId,
+  )
+  const validSelectedSlots = selectedSlots.filter((sel) => {
+    const latest = activeCourtFromQuery?.slots.find(
+      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
+    )
+    return Boolean(latest && !latest.isBooked && !latest.isPast)
+  })
 
-  const estimatedSubtotal = selectedSlots.reduce(
+  const slotStartTime = validSelectedSlots[0]?.startTime ?? ''
+  const slotEndTime = validSelectedSlots[validSelectedSlots.length - 1]?.endTime ?? ''
+
+  const estimatedSubtotal = validSelectedSlots.reduce(
     (sum, s) => sum + BigInt(Math.round(Number(s.price || 0))),
     BigInt(0),
   )
@@ -120,6 +131,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
       })
     },
     onSuccess: (booking) => {
+      void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
       void trackEvent({
         eventType: 'BOOKING_CREATED',
         pageUrl: `/san/${slug}`,
@@ -145,7 +157,13 @@ export function VenueDetailView({ slug }: { slug: string }) {
       router.push(`/login?next=${encodeURIComponent(`/san/${slug}`)}`)
       return
     }
-    if (!selectedCourt || selectedSlots.length === 0) return
+    if (validSelectedSlots.length !== selectedSlots.length) {
+      setSelectedSlots(validSelectedSlots)
+      setVoucherPreview(null)
+      showToast('Một số khung giờ bạn chọn vừa được đặt, vui lòng chọn lại', 'error')
+      return
+    }
+    if (!selectedCourt || validSelectedSlots.length === 0) return
     createBookingMutation.mutate()
   }
 
@@ -363,7 +381,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
             <SlotPicker
               courts={availabilityQuery.data?.courts ?? []}
               selectedCourtId={selectedCourt?.courtId ?? null}
-              selectedSlots={selectedSlots}
+              selectedSlots={validSelectedSlots}
               onSelectRange={handleSelectRange}
             />
           )}
@@ -372,7 +390,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
         <aside className="flex h-fit flex-col gap-4 rounded-lg bg-surface p-6 lg:sticky lg:top-20">
           <h2 className="text-h2 font-bold text-primary">Tóm tắt giữ chỗ</h2>
 
-          {selectedCourt && selectedSlots.length > 0 ? (
+          {selectedCourt && validSelectedSlots.length > 0 ? (
             <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4 text-micro">
               <div className="flex items-center justify-between">
                 <span className="text-secondary">Sân con</span>
@@ -438,7 +456,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                 variant="secondary"
                 disabled={
                   !voucherCode.trim() ||
-                  selectedSlots.length === 0 ||
+                  validSelectedSlots.length === 0 ||
                   validateVoucherMutation.isPending
                 }
                 onClick={() => validateVoucherMutation.mutate()}
@@ -447,6 +465,11 @@ export function VenueDetailView({ slug }: { slug: string }) {
                 Kiểm tra
               </Button>
             </div>
+            {voucherCode.trim() && !voucherPreview ? (
+              <p className="text-micro text-secondary">
+                Nhấn &quot;Kiểm tra&quot; để áp dụng mã giảm giá trước khi đặt.
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -466,7 +489,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
           <Button
             variant="booking"
             size="cta"
-            disabled={selectedSlots.length === 0 || createBookingMutation.isPending}
+            disabled={validSelectedSlots.length === 0 || createBookingMutation.isPending}
             onClick={handleHoldBooking}
             className="w-full"
           >

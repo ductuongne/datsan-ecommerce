@@ -54,13 +54,23 @@ export function AttachMatchBookingModal({
     slotDurationMinutes: 60,
   })
 
+  const activeCourtFromQuery = availabilityQuery.data?.courts.find(
+    (c) => c.courtId === selectedCourt?.courtId,
+  )
+  const validSelectedSlots = selectedSlots.filter((sel) => {
+    const latest = activeCourtFromQuery?.slots.find(
+      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
+    )
+    return Boolean(latest && !latest.isBooked && !latest.isPast)
+  })
+
   const attachMutation = useMutation({
     mutationFn: () =>
       attachMatchBooking(match.id, {
         courtId: selectedCourt!.courtId,
         bookingDate,
-        startTime: selectedSlots[0].startTime,
-        endTime: selectedSlots[selectedSlots.length - 1].endTime,
+        startTime: validSelectedSlots[0].startTime,
+        endTime: validSelectedSlots[validSelectedSlots.length - 1].endTime,
         hostVoucherCode: hostVoucherCode.trim()
           ? hostVoucherCode.trim().toUpperCase()
           : undefined,
@@ -76,7 +86,7 @@ export function AttachMatchBookingModal({
     },
   })
 
-  const subtotal = selectedSlots.reduce(
+  const subtotal = validSelectedSlots.reduce(
     (sum, s) => sum + BigInt(Math.round(Number(s.price || 0))),
     BigInt(0),
   )
@@ -154,7 +164,7 @@ export function AttachMatchBookingModal({
               <SlotPicker
                 courts={availabilityQuery.data?.courts ?? []}
                 selectedCourtId={selectedCourt?.courtId ?? null}
-                selectedSlots={selectedSlots}
+                selectedSlots={validSelectedSlots}
                 onSelectRange={(court, slots) => {
                   setSelectedCourt(slots.length > 0 ? court : null)
                   setSelectedSlots(slots)
@@ -164,12 +174,12 @@ export function AttachMatchBookingModal({
           </div>
         ) : null}
 
-        {selectedCourt && selectedSlots.length > 0 ? (
+        {selectedCourt && validSelectedSlots.length > 0 ? (
           <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-micro">
               <span className="font-bold text-primary">
-                {selectedCourt.name} | {selectedSlots[0].startTime} -{' '}
-                {selectedSlots[selectedSlots.length - 1].endTime}
+                {selectedCourt.name} | {validSelectedSlots[0].startTime} -{' '}
+                {validSelectedSlots[validSelectedSlots.length - 1].endTime}
               </span>
               <span className="font-mono text-body-bold font-bold tabular-nums text-booking">
                 Tổng dự kiến: {formatVnd(subtotal)}
@@ -192,7 +202,7 @@ export function AttachMatchBookingModal({
           <Button
             type="button"
             variant="booking"
-            disabled={!selectedCourt || selectedSlots.length === 0 || attachMutation.isPending}
+            disabled={!selectedCourt || validSelectedSlots.length === 0 || attachMutation.isPending}
             onClick={() => attachMutation.mutate()}
           >
             {attachMutation.isPending ? 'Đang giữ sân...' : 'Xác nhận giữ sân ghép kèo'}
