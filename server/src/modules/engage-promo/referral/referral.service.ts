@@ -77,13 +77,19 @@ export async function getMyReferralOverview(
   let link = await referralRepo.findLinkByUserId(userId)
 
   if (!link) {
-    try {
-      link = await referralRepo.createLink(userId, generateReferralCode(userId))
-    } catch (error) {
-      if (isUniqueConstraintPrismaError(error)) {
-        link = await referralRepo.findLinkByUserId(userId)
-      } else {
-        throw error
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        link = await referralRepo.createLink(userId, generateReferralCode(userId))
+        break
+      } catch (error) {
+        if (!isUniqueConstraintPrismaError(error)) {
+          throw error
+        }
+        const existing = await referralRepo.findLinkByUserId(userId)
+        if (existing) {
+          link = existing
+          break
+        }
       }
     }
   }

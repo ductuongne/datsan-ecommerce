@@ -55,14 +55,20 @@ export async function sendAbandonedCartNotification(params: {
   email: string
   fullName: string
   itemCount: number
-}): Promise<void> {
+}): Promise<{ emailSent: boolean }> {
   const checkoutUrl = `${envConfig.CLIENT_URL.replace(/\/$/, '')}/shop/cart`
 
-  await sendAbandonedCartReminderEmail(
+  const mailResult = await sendAbandonedCartReminderEmail(
     params.email,
     params.fullName,
     params.itemCount,
     checkoutUrl,
+  )
+  const skipped = Boolean(
+    mailResult &&
+      typeof mailResult === 'object' &&
+      'skipped' in mailResult &&
+      mailResult.skipped,
   )
 
   notifyUser(params.userId, {
@@ -71,4 +77,5 @@ export async function sendAbandonedCartNotification(params: {
     message: `Bạn còn ${params.itemCount} sản phẩm trong giỏ hàng. Hoàn tất đơn ngay nhé.`,
     data: { itemCount: params.itemCount },
   })
+  return { emailSent: !skipped }
 }
