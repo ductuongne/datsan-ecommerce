@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
@@ -23,6 +23,8 @@ export function Modal({
   footer,
   maxWidthClassName = 'max-w-[32rem]',
 }: ModalProps) {
+  const titleId = useId()
+
   useEffect(() => {
     if (!open) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -40,7 +42,7 @@ export function Modal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
       className="fixed inset-0 z-50 flex items-center justify-center bg-primary/40 p-4"
       onClick={onClose}
     >
@@ -53,7 +55,7 @@ export function Modal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="modal-title" className="text-h2 font-bold text-primary">
+            <h2 id={titleId} className="text-h2 font-bold text-primary">
               {title}
             </h2>
             {description ? (

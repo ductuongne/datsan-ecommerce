@@ -103,3 +103,17 @@ export function getVietnamTodayIso(now: Date = new Date()): string {
   const vnTime = new Date(now.getTime() + 7 * 60 * 60 * 1000)
   return vnTime.toISOString().slice(0, 10)
 }
+
+export function formatDisplayIp(ipAddress: string | null | undefined): string {
+  if (!ipAddress) return 'Không xác định'
+  if (ipAddress === '::1') return '127.0.0.1 (::1)'
+  if (ipAddress.startsWith('::ffff:')) return ipAddress.slice(7)
+  return ipAddress
+}
+
+export function toLocalYmd(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
