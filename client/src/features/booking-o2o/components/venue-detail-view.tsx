@@ -21,7 +21,7 @@ import { useVenueAvailability } from '../hooks/use-venue-availability'
 import { SPORT_OPTIONS } from '../schemas/booking.schema'
 import { createBooking } from '../services/booking.service'
 import { getVenueBySlug } from '../services/venue.service'
-import { SlotPicker } from './slot-picker'
+import { filterValidContiguousSlots, SlotPicker } from './slot-picker'
 import type {
   AvailabilitySlot,
   BookingItem,
@@ -81,12 +81,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
   const activeCourtFromQuery = availabilityQuery.data?.courts.find(
     (c) => c.courtId === selectedCourt?.courtId,
   )
-  const validSelectedSlots = selectedSlots.filter((sel) => {
-    const latest = activeCourtFromQuery?.slots.find(
-      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
-    )
-    return Boolean(latest && !latest.isBooked && !latest.isPast)
-  })
+  const validSelectedSlots = filterValidContiguousSlots(selectedSlots, activeCourtFromQuery)
 
   const slotStartTime = validSelectedSlots[0]?.startTime ?? ''
   const slotEndTime = validSelectedSlots[validSelectedSlots.length - 1]?.endTime ?? ''

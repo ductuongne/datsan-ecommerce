@@ -26,6 +26,7 @@ export function VenuePinPicker({ latitude, longitude, onChange }: VenuePinPicker
   const markerRef = useRef<L.Marker | null>(null)
   const onChangeRef = useRef(onChange)
   const debounceRef = useRef<number | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const initialCoordsRef = useRef({ lat: latitude, lng: longitude })
 
   useEffect(() => {
@@ -57,17 +58,20 @@ export function VenuePinPicker({ latitude, longitude, onChange }: VenuePinPicker
       marker.setLatLng([nextLat, nextLng])
       onChangeRef.current({ lat: nextLat, lng: nextLng })
 
+      abortRef.current?.abort()
       if (debounceRef.current) {
         window.clearTimeout(debounceRef.current)
       }
       debounceRef.current = window.setTimeout(() => {
+        const controller = new AbortController()
+        abortRef.current = controller
         void fetch(
           `https://nominatim.openstreetmap.org/reverse?format=json&lat=${nextLat}&lon=${nextLng}`,
-          { headers: { 'Accept-Language': 'vi' } },
+          { headers: { 'Accept-Language': 'vi' }, signal: controller.signal },
         )
           .then((res) => (res.ok ? res.json() : null))
           .then((data: { display_name?: string } | null) => {
-            if (data?.display_name) {
+            if (!controller.signal.aborted && data?.display_name) {
               onChangeRef.current({
                 lat: nextLat,
                 lng: nextLng,
@@ -82,6 +86,7 @@ export function VenuePinPicker({ latitude, longitude, onChange }: VenuePinPicker
     })
 
     return () => {
+      abortRef.current?.abort()
       if (debounceRef.current) window.clearTimeout(debounceRef.current)
       map.remove()
       mapRef.current = null

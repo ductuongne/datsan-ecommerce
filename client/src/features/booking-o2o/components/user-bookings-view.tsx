@@ -146,8 +146,8 @@ export function UserBookingsView({ embedded = false }: { embedded?: boolean } = 
                       variant={
                         booking.paymentStatus === 'PAID'
                           ? 'success'
-                          : booking.paymentStatus === 'REFUNDED'
-                            ? 'neutral'
+                          : booking.paymentStatus === 'FAILED'
+                            ? 'error'
                             : 'neutral'
                       }
                     >

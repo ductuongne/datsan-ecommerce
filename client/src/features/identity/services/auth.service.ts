@@ -18,7 +18,12 @@ export async function getMe(): Promise<UserProfile | null> {
     const res = await apiFetch<UserProfile>('/identity/auth/me')
     return res.data
   } catch (err) {
-    if (err instanceof ApiClientError && err.statusCode === 401) {
+    if (err instanceof ApiClientError && (err.statusCode === 401 || err.statusCode === 403)) {
+      if (err.statusCode === 403) {
+        await apiFetch('/identity/auth/logout', { method: 'POST', skipAuthRefresh: true }).catch(
+          () => undefined,
+        )
+      }
       return null
     }
     throw err

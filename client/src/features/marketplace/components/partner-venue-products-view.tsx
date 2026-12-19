@@ -60,7 +60,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
 
   const shopProductsQuery = useQuery({
     queryKey: ['partner', 'shop-products', shopQuery.data?.id],
-    queryFn: () => listProducts({ shopId: shopQuery.data!.id, includeAll: true, limit: 50 }),
+    queryFn: () => listProducts({ shopId: shopQuery.data!.id, includeAll: true, limit: 100 }),
     enabled: Boolean(shopQuery.data?.id) && assignOpen,
   })
 
@@ -297,10 +297,12 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
               }}
               options={[
                 { value: '', label: 'Chọn sản phẩm...' },
-                ...(shopProductsQuery.data?.data ?? []).map((p) => ({
-                  value: String(p.id),
-                  label: p.name,
-                })),
+                ...(shopProductsQuery.data?.data ?? [])
+                  .filter((p) => !items.some((vp) => vp.productId === p.id))
+                  .map((p) => ({
+                    value: String(p.id),
+                    label: p.name,
+                  })),
               ]}
               required
             />

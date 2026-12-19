@@ -148,7 +148,27 @@ export function AiAssistantWidget() {
           ) : (
             <>
               <div className="flex flex-1 flex-col gap-2 overflow-y-auto py-2">
-                {messages.length === 0 ? (
+                {sessionQuery.isLoading || messagesQuery.isLoading ? (
+                  <Skeleton className="h-32 w-full" rounded="md" />
+                ) : sessionQuery.isError || messagesQuery.isError ? (
+                  <div className="flex flex-col items-center gap-2 rounded-md bg-surface-subtle p-4 text-center text-micro text-secondary">
+                    <p>
+                      {getApiErrorMessage(
+                        sessionQuery.error ?? messagesQuery.error,
+                        'Không thể tải lịch sử trò chuyện AI.',
+                      )}
+                    </p>
+                    <Button
+                      variant="booking"
+                      onClick={() => {
+                        if (sessionQuery.isError) void sessionQuery.refetch()
+                        if (messagesQuery.isError) void messagesQuery.refetch()
+                      }}
+                    >
+                      Thử lại
+                    </Button>
+                  </div>
+                ) : messages.length === 0 ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-micro text-secondary">
                       Chọn nhanh câu hỏi hoặc nhập yêu cầu của bạn:

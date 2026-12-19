@@ -21,7 +21,14 @@ import {
 
 function getSafeNextPath(nextParam: string | null): string | null {
   if (!nextParam) return null
-  if (!nextParam.startsWith('/') || nextParam.startsWith('//')) return null
+  if (
+    !nextParam.startsWith('/') ||
+    nextParam.startsWith('//') ||
+    nextParam.startsWith('/\\') ||
+    /[\r\n]/.test(nextParam)
+  ) {
+    return null
+  }
   return nextParam
 }
 

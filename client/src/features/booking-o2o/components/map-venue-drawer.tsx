@@ -24,7 +24,7 @@ import { useToast } from '@/providers/toast-provider'
 import { useVenueAvailability } from '../hooks/use-venue-availability'
 import { createBooking } from '../services/booking.service'
 import { getMapVenueDetail } from '../services/venue.service'
-import { SlotPicker } from './slot-picker'
+import { filterValidContiguousSlots, SlotPicker } from './slot-picker'
 import type { AvailabilitySlot, CourtAvailabilityItem } from '@/types/booking'
 
 interface MapVenueDrawerProps {
@@ -107,12 +107,7 @@ export function MapVenueDrawer({
   const activeCourtFromQuery = availabilityQuery.data?.courts.find(
     (c) => c.courtId === selectedCourt?.courtId,
   )
-  const validSelectedSlots = selectedSlots.filter((sel) => {
-    const latest = activeCourtFromQuery?.slots.find(
-      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
-    )
-    return Boolean(latest && !latest.isBooked && !latest.isPast)
-  })
+  const validSelectedSlots = filterValidContiguousSlots(selectedSlots, activeCourtFromQuery)
   const startTime = validSelectedSlots[0]?.startTime
   const endTime = validSelectedSlots[validSelectedSlots.length - 1]?.endTime
   const totalSelectedPrice = validSelectedSlots.reduce(

@@ -28,6 +28,7 @@ import { useToast } from '@/providers/toast-provider'
 import {
   createArticle,
   deleteArticle,
+  getArticleById,
   listArticles,
   updateArticle,
   updateArticleStatus,
@@ -51,6 +52,7 @@ export function AdminBlogView() {
   const [content, setContent] = useState('')
   const [thumbnailUrl, setThumbnailUrl] = useState(DEFAULT_ARTICLE_THUMB)
   const [status, setStatus] = useState<ArticleStatus>('PUBLISHED')
+  const [loadingDetail, setLoadingDetail] = useState(false)
 
   const resetForm = () => {
     setEditing(null)
@@ -60,6 +62,7 @@ export function AdminBlogView() {
     setContent('')
     setThumbnailUrl(DEFAULT_ARTICLE_THUMB)
     setStatus('PUBLISHED')
+    setLoadingDetail(false)
   }
 
   const openCreate = () => {
@@ -67,15 +70,25 @@ export function AdminBlogView() {
     setModalOpen(true)
   }
 
-  const openEdit = (article: SeoArticleItem) => {
+  const openEdit = async (article: SeoArticleItem) => {
     setEditing(article)
     setTitle(article.title)
     setTargetDistrict(article.targetDistrict)
     setSportType(article.sportType ?? '')
-    setContent(article.content)
+    setContent(article.content ?? '')
     setThumbnailUrl(article.thumbnailUrl || DEFAULT_ARTICLE_THUMB)
     setStatus(article.status)
     setModalOpen(true)
+    setLoadingDetail(true)
+    try {
+      const full = await getArticleById(article.id)
+      setContent(full.content ?? '')
+    } catch (err) {
+      showToast(getApiErrorMessage(err, 'Không thể tải nội dung bài viết'), 'error')
+      setModalOpen(false)
+    } finally {
+      setLoadingDetail(false)
+    }
   }
 
   const articlesQuery = useQuery({
@@ -188,7 +201,7 @@ export function AdminBlogView() {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="secondary"
-                        onClick={() => openEdit(a)}
+                        onClick={() => void openEdit(a)}
                         leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
                       >
                         Sửa
@@ -288,6 +301,8 @@ export function AdminBlogView() {
             label="Nội dung (Markdown)"
             rows={6}
             value={content}
+            disabled={loadingDetail}
+            placeholder={loadingDetail ? 'Đang tải nội dung bài viết...' : undefined}
             onChange={(e) => setContent(e.target.value)}
             required
           />
@@ -312,7 +327,11 @@ export function AdminBlogView() {
             >
               Hủy
             </Button>
-            <Button type="submit" variant="booking" disabled={saveMutation.isPending}>
+            <Button
+              type="submit"
+              variant="booking"
+              disabled={saveMutation.isPending || loadingDetail}
+            >
               {saveMutation.isPending
                 ? 'Đang lưu...'
                 : editing

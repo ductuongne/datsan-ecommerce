@@ -6,7 +6,10 @@ import { Button, Input, Modal, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { useDebounce } from '@/hooks/use-debounce'
-import { SlotPicker } from '@/features/booking-o2o/components/slot-picker'
+import {
+  filterValidContiguousSlots,
+  SlotPicker,
+} from '@/features/booking-o2o/components/slot-picker'
 import { useVenueAvailability } from '@/features/booking-o2o/hooks/use-venue-availability'
 import { listVenues } from '@/features/booking-o2o/services/venue.service'
 import { useToast } from '@/providers/toast-provider'
@@ -57,12 +60,7 @@ export function AttachMatchBookingModal({
   const activeCourtFromQuery = availabilityQuery.data?.courts.find(
     (c) => c.courtId === selectedCourt?.courtId,
   )
-  const validSelectedSlots = selectedSlots.filter((sel) => {
-    const latest = activeCourtFromQuery?.slots.find(
-      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
-    )
-    return Boolean(latest && !latest.isBooked && !latest.isPast)
-  })
+  const validSelectedSlots = filterValidContiguousSlots(selectedSlots, activeCourtFromQuery)
 
   const attachMutation = useMutation({
     mutationFn: () =>

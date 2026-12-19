@@ -392,13 +392,12 @@ export function CheckoutView() {
               <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
               <span className="font-mono text-h2 font-bold tabular-nums text-shop">
                 {formatVnd(
-                  (
-                    BigInt(
-                      voucherPreview
-                        ? voucherPreview.finalAmount
-                        : deliverySubTotal.toString(),
-                    ) + BigInt(30_000)
-                  ).toString(),
+                  (() => {
+                    const shippingFee = BigInt(30_000)
+                    const discount = BigInt(voucherPreview?.discountAmount || '0')
+                    const total = deliverySubTotal + shippingFee
+                    return (total > discount ? total - discount : BigInt(0)).toString()
+                  })(),
                 )}
               </span>
             </div>

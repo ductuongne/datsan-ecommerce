@@ -6,6 +6,29 @@ import { formatSlotCategory, formatVnd } from '@/lib/format'
 import { SPORT_LABELS } from '../schemas/booking.schema'
 import type { AvailabilitySlot, CourtAvailabilityItem } from '@/types/booking'
 
+export function filterValidContiguousSlots(
+  selectedSlots: AvailabilitySlot[],
+  latestCourt?: CourtAvailabilityItem,
+): AvailabilitySlot[] {
+  if (!latestCourt || selectedSlots.length === 0) return []
+  const valid = selectedSlots.filter((sel) => {
+    const latest = latestCourt.slots.find(
+      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
+    )
+    return Boolean(latest && !latest.isBooked && !latest.isPast)
+  })
+  if (valid.length <= 1) return valid
+  const contiguous: AvailabilitySlot[] = [valid[0]]
+  for (let i = 1; i < valid.length; i += 1) {
+    if (valid[i].startTime === contiguous[contiguous.length - 1].endTime) {
+      contiguous.push(valid[i])
+    } else {
+      break
+    }
+  }
+  return contiguous
+}
+
 interface SlotPickerProps {
   courts: CourtAvailabilityItem[]
   selectedCourtId: number | null

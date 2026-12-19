@@ -101,6 +101,16 @@ export function ShopStorefrontView({ slug }: { slug: string }) {
 
       {productsQuery.isLoading ? (
         <Skeleton className="h-72 w-full" rounded="lg" />
+      ) : productsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải sản phẩm của gian hàng"
+          description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void productsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : products.length === 0 ? (
         <EmptyState
           title="Gian hàng chưa có sản phẩm"
