@@ -298,6 +298,8 @@ export function SanBaseView() {
 
   const handleLocateGps = useCallback(() => {
     setIsLocating(true)
+    const nextRadius = radiusMeters === '0' ? '10000' : radiusMeters
+    const radiusKm = Math.round(Number(nextRadius) / 1000)
 
     const fallbackToIp = async () => {
       try {
@@ -307,10 +309,10 @@ export function SanBaseView() {
         setLocationLabel(
           ipLoc.isFallback
             ? `Mặc định: ${ipLoc.province}`
-            : `Ước lượng IP: ${ipLoc.city}`,
+            : `Theo IP: ${ipLoc.city}`,
         )
         setProvince('ALL')
-        setRadiusMeters((prev) => (prev === '0' ? '10000' : prev))
+        setRadiusMeters(nextRadius)
         setSortBy('distance')
         setViewportBounds(null)
         setCenterOverride({
@@ -320,11 +322,16 @@ export function SanBaseView() {
           key: Date.now(),
         })
         showToast(
-          `Không truy cập được GPS, đang ước lượng vị trí qua IP (${ipLoc.city})`,
+          ipLoc.isFallback
+            ? 'Chưa thể truy cập GPS, đang lọc theo IP\nHãy bật GPS để tìm sân chính xác hơn'
+            : `Hiện đang xác định vị trí qua IP (${ipLoc.city}) trong bán kính ${radiusKm} km.\nHãy bật GPS để tìm sân chính xác hơn.`,
           'neutral',
         )
       } catch {
-        showToast('Không thể xác định vị trí của bạn', 'error')
+        showToast(
+          'Không thể xác định vị trí của bạn. Vui lòng bật GPS hoặc chọn tỉnh/thành thủ công.',
+          'error',
+        )
       } finally {
         setIsLocating(false)
       }
@@ -345,7 +352,7 @@ export function SanBaseView() {
         setIsGpsExact(true)
         setLocationLabel('GPS chính xác')
         setProvince('ALL')
-        setRadiusMeters((prev) => (prev === '0' ? '10000' : prev))
+        setRadiusMeters(nextRadius)
         setSortBy('distance')
         setViewportBounds(null)
         setCenterOverride({ ...nextCoords, zoom: 13, key: Date.now() })
@@ -356,14 +363,17 @@ export function SanBaseView() {
           userLatitude: nextCoords.lat,
           userLongitude: nextCoords.lng,
         })
-        showToast('Đã định vị GPS và lọc sân gần bạn', 'success')
+        showToast(
+          `Đã định vị GPS và lọc sân trong bán kính ${radiusKm} km quanh bạn.`,
+          'success',
+        )
       },
       () => {
         void fallbackToIp()
       },
       { enableHighAccuracy: true, timeout: 6000, maximumAge: 60_000 },
     )
-  }, [showToast])
+  }, [radiusMeters, showToast])
 
   const handleSelectProvince = (nextProvince: string) => {
     setProvince(nextProvince)
@@ -668,7 +678,9 @@ export function SanBaseView() {
                   </div>
                   <p className="truncate text-micro text-secondary">
                     {locationLabel
-                      ? `${locationLabel} • Bấm sân để đặt lịch`
+                      ? isGpsExact
+                        ? `${locationLabel} • Bấm sân để đặt lịch`
+                        : `${locationLabel} • Bật GPS để chính xác hơn`
                       : 'Bấm sân để xem lịch trống'}
                   </p>
                 </div>

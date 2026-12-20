@@ -36,7 +36,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       setToasts((prev) => [...prev, { id, variant, message }])
       window.setTimeout(() => {
         dismissToast(id)
-      }, 4000)
+      }, 6000)
     },
     [dismissToast],
   )
@@ -55,7 +55,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               role="status"
               className={`flex items-center justify-between gap-4 rounded-md px-4 py-3 text-sm font-bold shadow-lg ${VARIANT_CLASSES[toast.variant]}`}
             >
-              <span>{toast.message}</span>
+              <span className="whitespace-pre-line">{toast.message}</span>
               <button
                 type="button"
                 aria-label="Đóng thông báo"
