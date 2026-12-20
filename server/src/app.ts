@@ -52,6 +52,10 @@ export const createApp = (): Express => {
     })
   })
 
+  // Mount upload route with 15mb limit BEFORE the global 1mb JSON parser
+  app.use('/api/v1/common/upload', express.json({ limit: '15mb' }), uploadRouter)
+  app.use(express.json({ limit: '1mb' }))
+
   app.use('/api/v1/identity', identityRouter)
   app.use('/api/v1/booking-o2o', bookingO2oRouter)
   app.use('/api/v1/match-payment', matchPaymentRouter)
@@ -59,8 +63,6 @@ export const createApp = (): Express => {
   app.use('/api/v1/engage-promo', engagePromoRouter)
   app.use('/api/v1/seo-analytics', seoAnalyticsRouter)
   app.use('/api/v1/ai', aiRouter)
-  app.use('/api/v1/common/upload', express.json({ limit: '15mb' }), uploadRouter)
-  app.use(express.json({ limit: '1mb' }))
 
   app.use((req, res) => {
     res.status(404).json({

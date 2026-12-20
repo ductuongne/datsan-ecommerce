@@ -52,6 +52,8 @@ tags:
     description: 'SEO blog articles, HTML sanitization, and sitemap'
   - name: 'Analytics - BI'
     description: 'Traffic tracking, Partner/Admin BI dashboards, funnel, UTM & safety'
+  - name: 'Common - Upload'
+    description: 'Authenticated base64 media upload endpoint (15MB JSON body limit)'
 
 paths:
   /api/v1/identity/auth/register:
@@ -5262,6 +5264,83 @@ paths:
           $ref: '#/components/responses/ForbiddenError'
         '404':
           $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/common/upload:
+    post:
+      tags:
+        - 'Common - Upload'
+      summary: Upload base64 image/video media file
+      description: Accepts base64-encoded media up to 15MB JSON payload. Folders `venues`, `shops`, and `products` require PARTNER or ADMIN; `articles` requires ADMIN.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fileName
+                - base64
+              properties:
+                fileName:
+                  type: string
+                  minLength: 1
+                fileType:
+                  type: string
+                base64:
+                  type: string
+                  minLength: 1
+                folder:
+                  type: string
+                  enum:
+                    - avatars
+                    - venues
+                    - shops
+                    - products
+                    - reviews
+                    - chats
+                    - articles
+                    - general
+                  default: general
+      responses:
+        '200':
+          description: Media uploaded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - url
+                      - type
+                      - key
+                    properties:
+                      url:
+                        type: string
+                      type:
+                        type: string
+                        enum:
+                          - image
+                          - video
+                      key:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '413':
+          description: Payload too large (>15MB JSON body)
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
