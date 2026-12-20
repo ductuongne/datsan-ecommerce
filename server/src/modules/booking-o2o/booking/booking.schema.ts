@@ -86,6 +86,7 @@ export const listMyBookingsQuerySchema = z.object({
     .max(PAGINATION_DEFAULT.MAX_LIMIT)
     .default(PAGINATION_DEFAULT.LIMIT),
   status: z.enum(BookingStatus).optional(),
+  search: z.string().trim().max(50).optional(),
 })
 
 export const listVenueBookingsQuerySchema = z.object({

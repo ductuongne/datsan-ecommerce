@@ -1,11 +1,8 @@
 import { z } from 'zod'
 import { SportType, VenueStatus } from '@/generated/prisma/client'
 import { BOOKING_CONSTANTS, PAGINATION_DEFAULT } from '@/common/constants'
-import {
-  isValidVietnamProvince,
-  normalizeLocationName,
-  resolveVietnamProvince,
-} from '@/common/constants/districts'
+import { httpUrlSchema } from '@/common/schemas'
+import { resolveVietnamProvince } from '@/common/constants/districts'
 
 const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -43,7 +40,7 @@ export const venueSeoMetadataSchema = z.object({
   metaTitle: z.string().trim().max(160).optional(),
   metaDescription: z.string().trim().max(320).optional(),
   keywords: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  ogImage: z.url('ogImage phải là URL hợp lệ').max(500).optional(),
+  ogImage: httpUrlSchema('ogImage phải là URL http/https hợp lệ').optional(),
 })
 
 export const venueIdParamSchema = z.object({
@@ -95,7 +92,7 @@ export const listVenuesQuerySchema = z
       })
     }
 
-    if (data.province !== undefined && !isValidVietnamProvince(normalizeLocationName(data.province))) {
+    if (data.province !== undefined && resolveVietnamProvince(data.province) === null) {
       ctx.addIssue({
         code: 'custom',
         path: ['province'],
@@ -151,7 +148,7 @@ export const createVenueBodySchema = z
     closeTime: timeOfDaySchema,
     amenities: z.array(z.string().trim().min(1).max(80)).max(30).optional().default([]),
     imageUrls: z
-      .array(z.url('URL hình ảnh không hợp lệ').max(500))
+      .array(httpUrlSchema('URL hình ảnh không hợp lệ'))
       .max(20)
       .optional()
       .default([]),
@@ -159,7 +156,7 @@ export const createVenueBodySchema = z
     enableServiceCounter: z.boolean().optional().default(false),
   })
   .superRefine((data, ctx) => {
-    if (!isValidVietnamProvince(normalizeLocationName(data.province))) {
+    if (resolveVietnamProvince(data.province) === null) {
       ctx.addIssue({
         code: 'custom',
         path: ['province'],
@@ -215,7 +212,7 @@ export const updateVenueBodySchema = z
     openTime: timeOfDaySchema.optional(),
     closeTime: timeOfDaySchema.optional(),
     amenities: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
-    imageUrls: z.array(z.url('URL hình ảnh không hợp lệ').max(500)).max(20).optional(),
+    imageUrls: z.array(httpUrlSchema('URL hình ảnh không hợp lệ')).max(20).optional(),
     seoMetadata: venueSeoMetadataSchema.optional(),
     enableServiceCounter: z.boolean().optional(),
   })
@@ -225,7 +222,7 @@ export const updateVenueBodySchema = z
   .superRefine((data, ctx) => {
     if (
       data.province !== undefined &&
-      !isValidVietnamProvince(normalizeLocationName(data.province))
+      resolveVietnamProvince(data.province) === null
     ) {
       ctx.addIssue({
         code: 'custom',

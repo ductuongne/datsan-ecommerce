@@ -59,6 +59,7 @@ export interface AvailabilitySlot {
   startTime: string
   endTime: string
   isBooked: boolean
+  isPast?: boolean
   price: string
   slotCategory: TimeSlotCategory
 }
@@ -269,6 +270,7 @@ export interface ListMyBookingsQuery {
   page?: number
   limit?: number
   status?: BookingStatus
+  search?: string
 }
 
 export interface ListVenueBookingsQuery {

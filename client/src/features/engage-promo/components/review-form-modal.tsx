@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Star, Upload, X } from 'lucide-react'
 import { Button, Modal, Textarea } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
 import { createReview } from '../services/review.service'
@@ -13,6 +13,7 @@ import { createReview } from '../services/review.service'
 interface ReviewFormModalProps {
   open: boolean
   onClose: () => void
+  onSuccess?: () => void
   venueId?: number
   productId?: number
   bookingId?: number
@@ -23,6 +24,7 @@ interface ReviewFormModalProps {
 export function ReviewFormModal({
   open,
   onClose,
+  onSuccess,
   venueId,
   productId,
   bookingId,
@@ -50,13 +52,17 @@ export function ReviewFormModal({
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reviews'] })
+      void queryClient.invalidateQueries({ queryKey: ['venue', 'detail'] })
+      void queryClient.invalidateQueries({ queryKey: ['marketplace', 'product'] })
+      void queryClient.invalidateQueries({ queryKey: ['venues'] })
       showToast('Cảm ơn bạn đã gửi đánh giá', 'success')
       setContent('')
       setMediaUrls([])
+      onSuccess?.()
       onClose()
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gửi đánh giá'
+      const msg = getApiErrorMessage(err, 'Không thể gửi đánh giá')
       setError(msg)
     },
   })
@@ -74,7 +80,7 @@ export function ReviewFormModal({
       const uploaded = await uploadMediaFile(file, 'reviews')
       setMediaUrls((prev) => [...prev, uploaded.url])
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải ảnh lên thất bại'
+      const msg = getApiErrorMessage(err, 'Tải ảnh lên thất bại')
       setError(msg)
     } finally {
       setUploading(false)

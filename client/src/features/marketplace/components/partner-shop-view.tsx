@@ -6,7 +6,7 @@ import Image from 'next/image'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
 import { Badge, Button, Input, Select, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
@@ -41,29 +41,29 @@ export function PartnerShopView() {
 
   const shop = shopQuery.data
 
-  const [name, setName] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
-  const [province, setProvince] = useState('TP. Hồ Chí Minh')
-  const [district, setDistrict] = useState('')
-  const [fullAddress, setFullAddress] = useState('')
+  const [name, setName] = useState<string | null>(null)
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
+  const [province, setProvince] = useState<string | null>(null)
+  const [district, setDistrict] = useState<string | null>(null)
+  const [fullAddress, setFullAddress] = useState<string | null>(null)
   const [latitude, setLatitude] = useState<number | null>(null)
   const [longitude, setLongitude] = useState<number | null>(null)
-  const [openTime, setOpenTime] = useState('')
-  const [closeTime, setCloseTime] = useState('')
-  const [logoUrl, setLogoUrl] = useState('')
+  const [openTime, setOpenTime] = useState<string | null>(null)
+  const [closeTime, setCloseTime] = useState<string | null>(null)
+  const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [allowDelivery, setAllowDelivery] = useState<boolean | null>(null)
   const [uploading, setUploading] = useState(false)
 
-  const resolvedName = name || shop?.name || ''
-  const resolvedPhone = phoneNumber || shop?.phoneNumber || ''
-  const resolvedProvince = province || shop?.province || 'TP. Hồ Chí Minh'
-  const resolvedDistrict = district || shop?.district || ''
-  const resolvedAddress = fullAddress || shop?.fullAddress || ''
+  const resolvedName = name ?? shop?.name ?? ''
+  const resolvedPhone = phoneNumber ?? shop?.phoneNumber ?? ''
+  const resolvedProvince = province ?? shop?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedDistrict = district ?? shop?.district ?? ''
+  const resolvedAddress = fullAddress ?? shop?.fullAddress ?? ''
   const resolvedLat = latitude ?? (shop ? Number(shop.latitude) : 10.7769)
   const resolvedLng = longitude ?? (shop ? Number(shop.longitude) : 106.7009)
-  const resolvedOpen = openTime || (shop ? formatTimeShort(shop.openTime) : '08:00')
-  const resolvedClose = closeTime || (shop ? formatTimeShort(shop.closeTime) : '21:00')
-  const resolvedLogo = logoUrl || shop?.logoUrl || '/images/product-racket.png'
+  const resolvedOpen = openTime ?? (shop ? formatTimeShort(shop.openTime) : '08:00')
+  const resolvedClose = closeTime ?? (shop ? formatTimeShort(shop.closeTime) : '21:00')
+  const resolvedLogo = logoUrl ?? shop?.logoUrl ?? '/images/product-racket.png'
   const resolvedDelivery = allowDelivery ?? shop?.allowDelivery ?? true
 
   const saveMutation = useMutation({
@@ -91,7 +91,7 @@ export function PartnerShopView() {
       showToast(shop ? 'Đã cập nhật thông tin gian hàng' : 'Đã tạo gian hàng mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể lưu gian hàng'
+      const msg = getApiErrorMessage(err, 'Không thể lưu gian hàng')
       showToast(msg, 'error')
     },
   })
@@ -104,7 +104,7 @@ export function PartnerShopView() {
       const res = await uploadMediaFile(file, 'shops')
       setLogoUrl(res.url)
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải logo thất bại'
+      const msg = getApiErrorMessage(err, 'Tải logo thất bại')
       showToast(msg, 'error')
     } finally {
       setUploading(false)
@@ -116,8 +116,18 @@ export function PartnerShopView() {
     return <Skeleton className="h-96 w-full" rounded="lg" />
   }
 
+  const isSuspended = shop?.status === 'SUSPENDED'
+  const willTriggerReapproval =
+    Boolean(shop) && shop?.status === 'ACTIVE' && !shop?.allowDelivery && resolvedDelivery
+
   return (
     <div className="flex flex-col gap-6">
+      {isSuspended ? (
+        <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
+          Gian hàng của bạn đang tạm ngưng (SUSPENDED). Không thể chỉnh sửa thông tin cho tới khi Quản trị viên mở lại.
+        </div>
+      ) : null}
+
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">
@@ -230,18 +240,30 @@ export function PartnerShopView() {
           />
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2 text-micro text-primary">
-          <input
-            type="checkbox"
-            checked={resolvedDelivery}
-            onChange={(e) => setAllowDelivery(e.target.checked)}
-            className="h-4 w-4"
-          />
-          <span>Hỗ trợ giao hàng tận nơi (DELIVERY)</span>
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex cursor-pointer items-center gap-2 text-micro text-primary">
+            <input
+              type="checkbox"
+              checked={resolvedDelivery}
+              onChange={(e) => setAllowDelivery(e.target.checked)}
+              className="h-4 w-4"
+            />
+            <span>Hỗ trợ giao hàng tận nơi (DELIVERY)</span>
+          </label>
+          {willTriggerReapproval ? (
+            <p className="text-micro font-bold text-shop">
+              Lưu ý: Khi bật giao hàng tận nơi, gian hàng sẽ chuyển về trạng thái PENDING để Quản trị viên duyệt lại.
+            </p>
+          ) : null}
+        </div>
 
         <div>
-          <Button type="submit" variant="shop" size="cta" disabled={saveMutation.isPending}>
+          <Button
+            type="submit"
+            variant="shop"
+            size="cta"
+            disabled={saveMutation.isPending || isSuspended}
+          >
             {saveMutation.isPending
               ? 'Đang lưu...'
               : shop

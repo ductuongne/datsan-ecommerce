@@ -13,6 +13,8 @@ import {
 } from '@/common/errors'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 
+const MAX_PG_INT4 = 2_147_483_647
+
 type OwnedResource = 'Venue' | 'Shop' | 'Product' | 'Order'
 
 export const requireOwnership = (resource: OwnedResource, paramName: string) => {
@@ -27,7 +29,7 @@ export const requireOwnership = (resource: OwnedResource, paramName: string) => 
     }
 
     const resourceId = Number(req.params[paramName])
-    if (!Number.isInteger(resourceId) || resourceId <= 0) {
+    if (!Number.isInteger(resourceId) || resourceId <= 0 || resourceId > MAX_PG_INT4) {
       throw new BadRequestError(`Tham số ${paramName} không hợp lệ`)
     }
 

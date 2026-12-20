@@ -66,11 +66,32 @@ function buildOrderBy(
   return [{ createdAt: 'desc' }, { id: 'desc' }]
 }
 
+async function resolveCategoryDescendantIds(
+  categoryId: number,
+): Promise<number[]> {
+  const rows = await prisma.$queryRaw<Array<{ id: number }>>`
+    WITH RECURSIVE cat_tree AS (
+      SELECT "id" FROM "Category" WHERE "id" = ${categoryId}
+      UNION ALL
+      SELECT c."id"
+      FROM "Category" c
+      INNER JOIN cat_tree ct ON c."parentId" = ct."id"
+    )
+    SELECT "id" FROM cat_tree
+  `
+  return rows.length > 0 ? rows.map((r) => r.id) : [categoryId]
+}
+
 export async function findProducts(
   filter: FindProductsFilter,
   skip: number,
   take: number,
 ) {
+  const categoryIds =
+    filter.categoryId !== undefined
+      ? await resolveCategoryDescendantIds(filter.categoryId)
+      : undefined
+
   const salePriceFilter: Prisma.BigIntFilter | undefined =
     filter.minPrice !== undefined || filter.maxPrice !== undefined
       ? {
@@ -81,7 +102,7 @@ export async function findProducts(
 
   const where: Prisma.ProductWhereInput = {
     ...(filter.shopId !== undefined ? { shopId: filter.shopId } : {}),
-    ...(filter.categoryId !== undefined ? { categoryId: filter.categoryId } : {}),
+    ...(categoryIds !== undefined ? { categoryId: { in: categoryIds } } : {}),
     ...(filter.sportType !== undefined ? { sportType: filter.sportType } : {}),
     ...(filter.businessType !== undefined ? { businessType: filter.businessType } : {}),
     ...(filter.status !== undefined ? { status: filter.status } : {}),
@@ -91,7 +112,9 @@ export async function findProducts(
     ...(salePriceFilter ? { salePrice: salePriceFilter } : {}),
     ...(filter.onlyMarketplaceEligible
       ? {
-          isSellOnline: true,
+          ...(filter.businessType === ProductBusinessType.RENTAL_ONLY
+            ? {}
+            : { isSellOnline: true }),
           status: ProductStatus.ACTIVE,
           shop: { status: ShopStatus.ACTIVE },
         }
@@ -201,6 +224,18 @@ export async function findVenueProductStockSummary(productId: number) {
     _sum: {
       venueStockQty: true,
       rentalStockQty: true,
+    },
+  })
+}
+
+export async function countVenueProductsInheritingBasePrice(
+  productId: number,
+): Promise<number> {
+  return prisma.venueProduct.count({
+    where: {
+      productId,
+      venueStockQty: { gt: 0 },
+      venueSalePrice: null,
     },
   })
 }

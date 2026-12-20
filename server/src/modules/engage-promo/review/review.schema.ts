@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PAGINATION_DEFAULT } from '@/common/constants'
+import { httpUrlSchema } from '@/common/schemas'
 
 const booleanQuerySchema = z
   .enum(['true', 'false'])
@@ -69,7 +70,7 @@ export const createReviewBodySchema = z
       .min(5, 'Nội dung đánh giá tối thiểu 5 ký tự')
       .max(2000, 'Nội dung đánh giá tối đa 2000 ký tự'),
     mediaUrls: z
-      .array(z.url('URL media không hợp lệ').max(500))
+      .array(httpUrlSchema('URL media không hợp lệ'))
       .max(6, 'Tối đa 6 ảnh/video đính kèm')
       .optional()
       .default([]),

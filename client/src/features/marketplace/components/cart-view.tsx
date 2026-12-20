@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { useCart, useRemoveCartItem, useUpdateCartItem } from '../hooks/use-cart'
@@ -31,9 +31,7 @@ export function CartView() {
         <EmptyState
           title="Không thể tải giỏ hàng"
           description={
-            cartQuery.error instanceof ApiClientError
-              ? cartQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(cartQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="shop" onClick={() => void cartQuery.refetch()}>
@@ -83,6 +81,11 @@ export function CartView() {
       <div className="flex flex-col gap-6">
         {shopGroups.map((group) => {
           const hasInvalid = group.items.some((item) => !item.isValid)
+          const deliveryItems = group.items.filter(
+            (item) => item.type === 'SALE' && !item.venueId && item.isValid,
+          )
+          const canCheckoutDelivery =
+            group.allowDelivery && deliveryItems.length > 0 && !hasInvalid
           const checkoutHref = `/shop/checkout?shopId=${group.shopId}`
 
           return (
@@ -127,6 +130,15 @@ export function CartView() {
                           <p className="font-mono text-micro tabular-nums text-secondary">
                             Đơn giá: {formatVnd(item.unitPrice)}
                           </p>
+                          {item.venueName ? (
+                            <div className="mt-1">
+                              <Badge variant="neutral">
+                                {item.type === 'RENTAL'
+                                  ? `Thuê ${item.rentalSlots} ca tại ${item.venueName}`
+                                  : `Nhận tại ${item.venueName}`}
+                              </Badge>
+                            </div>
+                          ) : null}
                           {!item.isValid && item.invalidReason ? (
                             <p className="text-micro font-bold text-error">{item.invalidReason}</p>
                           ) : null}
@@ -158,7 +170,8 @@ export function CartView() {
                             type="button"
                             aria-label="Tăng số lượng"
                             disabled={
-                              updateMutation.isPending || item.quantity >= item.availableStock
+                              updateMutation.isPending ||
+                              item.quantity >= Math.min(50, item.availableStock)
                             }
                             onClick={() =>
                               updateMutation.mutate({
@@ -210,7 +223,7 @@ export function CartView() {
                 <Button
                   variant="shop"
                   size="cta"
-                  disabled={hasInvalid}
+                  disabled={!canCheckoutDelivery}
                   onClick={() => {
                     if (!me) {
                       router.push(`/login?next=${encodeURIComponent(checkoutHref)}`)
@@ -219,7 +232,11 @@ export function CartView() {
                     router.push(checkoutHref)
                   }}
                 >
-                  Thanh toán Shop này
+                  {!group.allowDelivery
+                    ? 'Shop chỉ bán tại sân'
+                    : deliveryItems.length === 0
+                      ? 'Đặt đồ tại sân ở mục Lịch đặt'
+                      : 'Thanh toán Shop này'}
                 </Button>
               </div>
             </section>

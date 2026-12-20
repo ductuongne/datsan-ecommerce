@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Badge,
+  Button,
   EmptyState,
   Pagination,
   Skeleton,
@@ -14,15 +15,18 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
 import { listOrders } from '../services/order.service'
-import type { OrderStatus } from '@/types/shop'
+import { OrderDetailModal } from './order-detail-modal'
+import type { OrderDetailItem, OrderStatus } from '@/types/shop'
 
 export function AdminOrdersView() {
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
   const [page, setPage] = useState(1)
+  const [detailOrder, setDetailOrder] = useState<OrderDetailItem | null>(null)
 
   const ordersQuery = useQuery({
     queryKey: ['admin', 'orders', statusFilter, page],
@@ -68,6 +72,16 @@ export function AdminOrdersView() {
 
       {ordersQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : ordersQuery.isError ? (
+        <EmptyState
+          title="Không thể tải đơn hàng"
+          description={getApiErrorMessage(ordersQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void ordersQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : orders.length === 0 ? (
         <EmptyState title="Chưa có đơn hàng nào" description="Không có đơn hàng khớp bộ lọc." />
       ) : (
@@ -81,6 +95,7 @@ export function AdminOrdersView() {
                 <TableHeaderCell>Tổng tiền</TableHeaderCell>
                 <TableHeaderCell>Trạng thái</TableHeaderCell>
                 <TableHeaderCell>Thời gian</TableHeaderCell>
+                <TableHeaderCell>Thao tác</TableHeaderCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -105,6 +120,11 @@ export function AdminOrdersView() {
                   <TableCell className="font-mono tabular-nums text-secondary">
                     {formatDateTimeVi(o.createdAt)}
                   </TableCell>
+                  <TableCell>
+                    <Button variant="secondary" onClick={() => setDetailOrder(o)}>
+                      Chi tiết
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -115,6 +135,8 @@ export function AdminOrdersView() {
           ) : null}
         </section>
       )}
+
+      <OrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} />
     </div>
   )
 }

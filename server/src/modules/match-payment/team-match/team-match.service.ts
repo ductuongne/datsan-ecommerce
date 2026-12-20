@@ -7,10 +7,14 @@ import {
   PaymentStatus,
   Prisma,
   TeamSide,
+  UserRole,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { BOOKING_CONSTANTS } from '@/common/constants'
-import { normalizeLocationName } from '@/common/constants/districts'
+import {
+  normalizeLocationName,
+  resolveVietnamProvince,
+} from '@/common/constants/districts'
 import {
   BadRequestError,
   ConflictError,
@@ -18,7 +22,11 @@ import {
   isUniqueConstraintPrismaError,
   NotFoundError,
 } from '@/common/errors'
-import { buildVietQrUrl, generateBusinessCode } from '@/common/helpers'
+import {
+  buildVietQrUrl,
+  extractClientIp,
+  generateBusinessCode,
+} from '@/common/helpers'
 import { getIO } from '@/common/websocket'
 import {
   confirmBookingPaidInTx,
@@ -86,9 +94,58 @@ function safeEmitCourtSlotUpdated(
   },
 ): void {
   try {
-    getIO().to(`venue:${venueId}`).emit('court_slot_updated', payload)
+    getIO().to(`venue:${venueId}:slots`).emit('court_slot_updated', payload)
   } catch {
     // WebSocket server might not be initialized in unit tests
+  }
+}
+
+type MatchDetail = NonNullable<
+  Awaited<ReturnType<typeof teamMatchRepo.findMatchById>>
+>
+
+function sanitizeMatchForActor(
+  match: MatchDetail,
+  actor?: { userId: number; role: UserRole },
+) {
+  if (!match.booking) return match
+
+  const isParticipant =
+    actor?.role === UserRole.ADMIN ||
+    (actor !== undefined &&
+      (match.hostUserId === actor.userId ||
+        match.members.some((m) => m.userId === actor.userId)))
+
+  const {
+    ticketInfo,
+    platformCommission,
+    sessionId,
+    utmSource,
+    utmMedium,
+    utmCampaign,
+    splitShares,
+    ...safeBookingFields
+  } = match.booking
+  void platformCommission
+  void sessionId
+  void utmSource
+  void utmMedium
+  void utmCampaign
+
+  return {
+    ...match,
+    booking: {
+      ...safeBookingFields,
+      // Chỉ host, thành viên trong phòng hoặc ADMIN mới được xem vé QR check-in
+      ticketInfo: isParticipant ? ticketInfo : null,
+      splitShares: isParticipant
+        ? splitShares
+        : splitShares.map((s) => ({
+            ...s,
+            qrCodeUrl: null,
+            transferContent: '',
+          })),
+    },
   }
 }
 
@@ -102,7 +159,10 @@ export function computeSplitShareAmounts(params: {
   const target = BigInt(params.targetSlots)
   let membersSum = 0n
 
-  const memberShares = params.members.map((m) => {
+  const guestMembers = params.members.filter(
+    (m) => m.userId !== params.hostUserId,
+  )
+  const memberShares = guestMembers.map((m) => {
     const shareAmount = (params.totalAmount * BigInt(m.slots)) / target
     membersSum += shareAmount
     return {
@@ -193,7 +253,10 @@ export async function listPublicMatches(
     {
       sportType: query.sportType,
       skillLevel: query.skillLevel,
-      province: query.province ? normalizeLocationName(query.province) : undefined,
+      province: query.province
+        ? (resolveVietnamProvince(query.province) ??
+          normalizeLocationName(query.province))
+        : undefined,
       district: query.district ? normalizeLocationName(query.district) : undefined,
       matchDate: query.date ? parseIsoDateToUtcMidnight(query.date) : undefined,
       neededSlots: query.neededSlots,
@@ -204,17 +267,21 @@ export async function listPublicMatches(
   )
 
   return {
-    items,
+    items: items.map((m) => sanitizeMatchForActor(m)),
     pagination: { page: query.page, limit: query.limit, totalItems },
   }
 }
 
-export async function getMatchByInviteCode(inviteCode: string) {
-  const match = await teamMatchRepo.findMatchByInviteCode(inviteCode)
+export async function getMatchByInviteCode(
+  inviteCode: string,
+  actor?: { userId: number; role: UserRole },
+) {
+  const normalizedCode = inviteCode.trim().toUpperCase()
+  const match = await teamMatchRepo.findMatchByInviteCode(normalizedCode)
   if (!match) {
     throw new NotFoundError('Không tìm thấy phòng ghép đội với mã mời này')
   }
-  return match
+  return sanitizeMatchForActor(match, actor)
 }
 
 export async function listMyMatches(
@@ -240,7 +307,8 @@ export async function joinMatch(
   input: JoinMatchBodyInput,
   now: Date = new Date(),
 ) {
-  const target = await teamMatchRepo.findMatchByInviteCode(inviteCode)
+  const normalizedCode = inviteCode.trim().toUpperCase()
+  const target = await teamMatchRepo.findMatchByInviteCode(normalizedCode)
   if (!target) {
     throw new NotFoundError('Không tìm thấy phòng ghép đội với mã mời này')
   }
@@ -330,6 +398,10 @@ export async function leaveMatch(
       locked.status !== MatchStatus.MATCHED
     ) {
       throw new BadRequestError('Phòng ghép đội đã đóng, không thể rời phòng')
+    }
+
+    if (locked.matchDeadline <= now) {
+      throw new BadRequestError('Phòng ghép đội đã quá hạn, không thể rời phòng')
     }
 
     const member = await teamMatchRepo.findMatchMember(matchId, userId, tx)
@@ -447,12 +519,15 @@ export async function attachBookingToMatch(
       throw new ConflictError('Không thể gắn sân vào phòng ghép đội lúc này')
     }
 
+    const guestMembers = matchDetail.members.filter(
+      (m) => m.userId !== hostUserId,
+    )
     const shareDefs = computeSplitShareAmounts({
       totalAmount: booking.finalAmount,
       targetSlots: locked.targetSlots,
       hostUserId,
       hostSlots: locked.hostSlots,
-      members: matchDetail.members.map((m) => ({
+      members: guestMembers.map((m) => ({
         userId: m.userId,
         slots: m.slots,
       })),
@@ -547,16 +622,22 @@ export async function attachBookingToMatch(
 export async function detachMatchBookingByHost(
   matchId: number,
   hostUserId: number,
+  req?: Request,
 ) {
   const result = await prisma.$transaction(async (tx) => {
-    const match = await teamMatchRepo.findMatchById(matchId, tx)
-    if (!match) {
+    const lockedMatch = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
+    if (!lockedMatch) {
       throw new NotFoundError('Phòng ghép đội không tồn tại')
     }
-    if (match.hostUserId !== hostUserId) {
+    if (lockedMatch.hostUserId !== hostUserId) {
       throw new ForbiddenError('Chỉ chủ phòng mới có quyền hủy giữ sân')
     }
-    if (!match.bookingId || !match.booking) {
+    if (!lockedMatch.bookingId) {
+      throw new BadRequestError('Phòng ghép đội hiện chưa gắn lịch giữ sân nào')
+    }
+
+    const match = await teamMatchRepo.findMatchById(matchId, tx)
+    if (!match || !match.bookingId || !match.booking) {
       throw new BadRequestError('Phòng ghép đội hiện chưa gắn lịch giữ sân nào')
     }
 
@@ -580,7 +661,21 @@ export async function detachMatchBookingByHost(
       throw new ConflictError('Trạng thái lịch giữ sân vừa thay đổi, vui lòng thử lại')
     }
 
-    await releaseMatchBookingInTx(tx, match.bookingId, 'Host hủy giữ sân')
+    const auditMeta = req
+      ? {
+          ipAddress: extractClientIp(
+            req.headers['x-forwarded-for'],
+            req.ip,
+          ).slice(0, 45),
+          userAgent: String(req.headers['user-agent'] || 'unknown').slice(0, 500),
+        }
+      : undefined
+    await releaseMatchBookingInTx(
+      tx,
+      match.bookingId,
+      'Host hủy giữ sân',
+      auditMeta,
+    )
 
     const updatedMatch = await teamMatchRepo.findMatchById(matchId, tx)
     return {
@@ -743,6 +838,7 @@ export async function markSplitSharePaidInTx(
   }
 
   const allShares = await teamMatchRepo.findSharesByBooking(share.bookingId, tx)
+  const participantIds = Array.from(new Set(allShares.map((s) => s.userId)))
   const allPaid = allShares.every(
     (s) => s.id === shareId || s.status === PaymentStatus.PAID,
   )
@@ -768,6 +864,7 @@ export async function markSplitSharePaidInTx(
       updated: true,
       bookingConfirmed: true,
       extendedHoldUntil: null as Date | null,
+      participantIds,
     }
   }
 
@@ -793,7 +890,7 @@ export async function markSplitSharePaidInTx(
       }
     }
   }
-  return { updated: true, bookingConfirmed: false, extendedHoldUntil }
+  return { updated: true, bookingConfirmed: false, extendedHoldUntil, participantIds }
 }
 
 export async function markRemainingSharesPaidByHostInTx(
@@ -862,10 +959,12 @@ export async function markRemainingSharesPaidByHostInTx(
   if (!confirmed.updated) {
     throw new ConflictError('Không thể xác nhận lịch đặt sân do trạng thái vừa thay đổi')
   }
+  const participantIds = Array.from(new Set(allShares.map((s) => s.userId)))
   return {
     bookingId: match.bookingId,
     paidShareCount: pendingShares.length,
     totalCoveredAmount,
+    participantIds,
   }
 }
 
@@ -873,6 +972,7 @@ export async function releaseMatchBookingInTx(
   tx: Prisma.TransactionClient,
   bookingId: number,
   reason = 'Hết thời gian giữ chỗ sân',
+  auditMeta?: { ipAddress?: string; userAgent?: string },
 ) {
   const match = await teamMatchRepo.findMatchByBookingId(bookingId, tx)
   const shares = await teamMatchRepo.findSharesByBooking(bookingId, tx)
@@ -907,6 +1007,7 @@ export async function releaseMatchBookingInTx(
             shareId: share.id,
             refundAmount,
             reason,
+            ...(auditMeta ?? {}),
           },
           tx,
         )
@@ -927,20 +1028,21 @@ export async function expireMatchInTx(
 ) {
   const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
   if (!locked) {
-    return { expired: false }
+    return { expired: false, cancelledBooking: false }
   }
 
   if (
     locked.status !== MatchStatus.WAITING_OPPONENT &&
     locked.status !== MatchStatus.MATCHED
   ) {
-    return { expired: false }
+    return { expired: false, cancelledBooking: false }
   }
 
   if (locked.matchDeadline >= now) {
-    return { expired: false }
+    return { expired: false, cancelledBooking: false }
   }
 
+  let cancelledBooking = false
   if (locked.bookingId !== null) {
     const lockedBooking = await teamMatchRepo.lockBookingForUpdate(
       locked.bookingId,
@@ -955,7 +1057,7 @@ export async function expireMatchInTx(
           lockedBooking.holdExpiresAt !== null &&
           lockedBooking.holdExpiresAt > now))
     ) {
-      return { expired: false }
+      return { expired: false, cancelledBooking: false }
     }
     if (lockedBooking && lockedBooking.status === BookingStatus.PENDING_HOLD) {
       const cancelled = await tx.booking.updateMany({
@@ -971,13 +1073,14 @@ export async function expireMatchInTx(
         },
       })
       if (cancelled.count !== 1) {
-        return { expired: false }
+        return { expired: false, cancelledBooking: false }
       }
       await releaseMatchBookingInTx(
         tx,
         lockedBooking.id,
         'Phòng ghép đội hết hạn',
       )
+      cancelledBooking = true
     }
   }
 
@@ -986,7 +1089,7 @@ export async function expireMatchInTx(
     { status: MatchStatus.EXPIRED },
     tx,
   )
-  return { expired: true }
+  return { expired: true, cancelledBooking }
 }
 
 export async function expireSplitShareInTx(

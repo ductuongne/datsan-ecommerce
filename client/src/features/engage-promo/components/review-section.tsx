@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { useQuery } from '@tanstack/react-query'
 import { Star } from 'lucide-react'
 import { Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi } from '@/lib/format'
 import { getReviewSummary, listReviews } from '../services/review.service'
 
@@ -63,9 +63,7 @@ export function ReviewSection({
         <EmptyState
           title="Không thể tải đánh giá"
           description={
-            reviewsQuery.error instanceof ApiClientError
-              ? reviewsQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(reviewsQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="secondary" onClick={() => void reviewsQuery.refetch()}>

@@ -43,10 +43,15 @@ vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
 
 vi.mock('@/modules/match-payment/team-match/team-match.repo', () => ({
   findMatchByBookingId: vi.fn(),
+  lockMatchForUpdate: vi.fn().mockResolvedValue(null),
 }))
 
 vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
   releaseMatchBookingInTx: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('@/modules/marketplace/order/order.service', () => ({
+  expireUnpaidOrderInTx: vi.fn().mockResolvedValue({ expired: false }),
 }))
 
 import { prisma } from '@/database/prisma'
@@ -60,7 +65,9 @@ import {
   startBookingHoldExpiryCron,
 } from './booking-hold-expiry.queue'
 
-const fakeTx = {} as unknown as Prisma.TransactionClient
+const fakeTx = {
+  order: { findMany: vi.fn().mockResolvedValue([]) },
+} as unknown as Prisma.TransactionClient
 
 beforeEach(() => {
   vi.clearAllMocks()

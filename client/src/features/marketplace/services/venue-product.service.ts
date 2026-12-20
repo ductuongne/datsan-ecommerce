@@ -8,10 +8,12 @@ import type {
 export async function listVenueProducts(
   venueId: number,
   includeUnavailable = false,
+  limit = 100,
 ): Promise<VenueProductItem[]> {
-  const qs = includeUnavailable ? '?includeUnavailable=true' : ''
+  const qs = new URLSearchParams({ limit: String(limit) })
+  if (includeUnavailable) qs.set('includeUnavailable', 'true')
   const res = await apiFetch<VenueProductItem[]>(
-    `/marketplace/venue-products/venues/${venueId}${qs}`,
+    `/marketplace/venue-products/venues/${venueId}?${qs.toString()}`,
   )
   return res.data
 }

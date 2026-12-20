@@ -59,7 +59,9 @@ export const sepayWebhookBodySchema = z
         z.number().nonnegative(),
         z.string().trim().regex(/^\d+$/),
       ])
-      .transform((val) => BigInt(Math.round(Number(val)))),
+      .transform((val) =>
+        typeof val === 'string' ? BigInt(val) : BigInt(Math.round(val)),
+      ),
     content: z.string().optional().default(''),
     description: z.string().optional(),
     referenceCode: z.string().optional(),

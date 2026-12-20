@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ShoppingBag, Star, Store } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { trackEvent } from '@/lib/tracking'
 import { ReviewSection } from '@/features/engage-promo/components/review-section'
@@ -52,9 +52,7 @@ export function ProductDetailView({ slug }: { slug: string }) {
         <EmptyState
           title="Không tìm thấy sản phẩm"
           description={
-            productQuery.error instanceof ApiClientError
-              ? productQuery.error.message
-              : 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.'
+            getApiErrorMessage(productQuery.error, 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.')
           }
           action={
             <Link href="/shop">
@@ -105,9 +103,15 @@ export function ProductDetailView({ slug }: { slug: string }) {
 
             <h1 className="text-h1 font-bold text-primary">{product.name}</h1>
 
-            <p className="font-mono text-h1 font-bold tabular-nums text-shop">
-              {formatVnd(product.salePrice)}
-            </p>
+            {product.businessType === 'RENTAL_ONLY' ? (
+              <p className="rounded-md bg-booking-soft p-3 text-body-bold font-bold text-booking">
+                Sản phẩm chỉ cho thuê trực tiếp tại các cụm sân
+              </p>
+            ) : (
+              <p className="font-mono text-h1 font-bold tabular-nums text-shop">
+                {formatVnd(product.salePrice)}
+              </p>
+            )}
 
             {product.specs ? (
               <p className="rounded-md bg-surface-subtle p-3 text-micro text-primary">
@@ -119,36 +123,49 @@ export function ProductDetailView({ slug }: { slug: string }) {
           </div>
 
           <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-label font-bold text-primary">
-                <span>Số lượng</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={Math.max(1, product.onlineStockQty)}
-                  value={quantity}
-                  onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-                  className="h-11 w-20 rounded-md border border-outline bg-surface px-3 font-mono text-body tabular-nums text-primary"
-                />
-              </label>
+            {product.businessType === 'RENTAL_ONLY' ? null : (
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-label font-bold text-primary">
+                  <span>Số lượng</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Math.min(50, Math.max(1, product.onlineStockQty))}
+                    value={quantity}
+                    onChange={(e) => {
+                      const maxQty = Math.min(50, Math.max(1, product.onlineStockQty))
+                      setQuantity(Math.min(maxQty, Math.max(1, Number(e.target.value) || 1)))
+                    }}
+                    className="h-11 w-20 rounded-md border border-outline bg-surface px-3 font-mono text-body tabular-nums text-primary"
+                  />
+                </label>
 
-              <Button
-                variant="shop"
-                size="cta"
-                disabled={addToCartMutation.isPending || product.onlineStockQty <= 0}
-                onClick={() =>
-                  addToCartMutation.mutate({
-                    productId: product.id,
-                    type: 'SALE',
-                    quantity,
-                    pageUrl: `/shop/product/${slug}`,
-                  })
-                }
-                leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
-              >
-                {product.onlineStockQty > 0 ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}
-              </Button>
-            </div>
+                <Button
+                  variant="shop"
+                  size="cta"
+                  disabled={
+                    addToCartMutation.isPending ||
+                    product.onlineStockQty <= 0 ||
+                    product.shop?.allowDelivery === false
+                  }
+                  onClick={() =>
+                    addToCartMutation.mutate({
+                      productId: product.id,
+                      type: 'SALE',
+                      quantity,
+                      pageUrl: `/shop/product/${slug}`,
+                    })
+                  }
+                  leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
+                >
+                  {product.shop?.allowDelivery === false
+                    ? 'Chỉ bán tại cửa hàng/sân'
+                    : product.onlineStockQty > 0
+                      ? 'Thêm vào giỏ hàng'
+                      : 'Tạm hết hàng'}
+                </Button>
+              </div>
+            )}
 
             {product.shop ? (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-subtle p-4">

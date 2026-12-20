@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatDateTimeVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { QrTicket } from '@/features/booking-o2o/components/qr-ticket'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
@@ -31,12 +31,12 @@ import {
   applyShareVoucher,
   cancelTeamMatch,
   detachMatchBooking,
+  getMatchByInviteCode,
   joinTeamMatch,
   leaveTeamMatch,
 } from '../services/match.service'
 import { AttachMatchBookingModal } from './attach-match-booking-modal'
 import { VietQrPaymentModal } from './viet-qr-payment-modal'
-import type { SplitPaymentShareItem } from '@/types/match'
 
 export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   const router = useRouter()
@@ -53,7 +53,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [detachOpen, setDetachOpen] = useState(false)
   const [shareVoucherCode, setShareVoucherCode] = useState('')
-  const [payingShare, setPayingShare] = useState<SplitPaymentShareItem | null>(null)
+  const [payingShareId, setPayingShareId] = useState<number | null>(null)
   const [coveringRemaining, setCoveringRemaining] = useState(false)
 
   const booking = match?.booking ?? null
@@ -70,13 +70,13 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   }
 
   const joinMutation = useMutation({
-    mutationFn: () => joinTeamMatch(inviteCode, { slots: joinSlots }),
+    mutationFn: (slotsToJoin: number) => joinTeamMatch(inviteCode, { slots: slotsToJoin }),
     onSuccess: () => {
       invalidateMatch()
       showToast('Đã tham gia phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tham gia phòng'
+      const msg = getApiErrorMessage(err, 'Không thể tham gia phòng')
       showToast(msg, 'error')
     },
   })
@@ -89,7 +89,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã rời phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể rời phòng'
+      const msg = getApiErrorMessage(err, 'Không thể rời phòng')
       showToast(msg, 'error')
     },
   })
@@ -102,7 +102,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã hủy phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể hủy phòng'
+      const msg = getApiErrorMessage(err, 'Không thể hủy phòng')
       showToast(msg, 'error')
     },
   })
@@ -112,10 +112,12 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
     onSuccess: () => {
       setDetachOpen(false)
       invalidateMatch()
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] })
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
       showToast('Đã gỡ sân khỏi phòng ghép kèo', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gỡ sân'
+      const msg = getApiErrorMessage(err, 'Không thể gỡ sân')
       showToast(msg, 'error')
     },
   })
@@ -131,7 +133,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       showToast('Đã áp dụng voucher cho suất của bạn', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Mã voucher không hợp lệ'
+      const msg = getApiErrorMessage(err, 'Mã voucher không hợp lệ')
       showToast(msg, 'error')
     },
   })
@@ -161,9 +163,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
         <EmptyState
           title="Không tìm thấy phòng ghép kèo"
           description={
-            matchQuery.error instanceof ApiClientError
-              ? matchQuery.error.message
-              : 'Mã mời không tồn tại hoặc phòng đã bị đóng.'
+            getApiErrorMessage(matchQuery.error, 'Mã mời không tồn tại hoặc phòng đã bị đóng.')
           }
           action={
             <Link href="/keo">
@@ -180,13 +180,24 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
     me && (isHost || match.members?.some((m) => m.userId === me.id)),
   )
   const remainingSlots = Math.max(0, match.targetSlots - match.currentSlots)
+  const effectiveJoinSlots = Math.min(joinSlots, Math.max(1, remainingSlots))
+  const isHoldActive = booking?.status === 'PENDING_HOLD' && !countdown.isExpired
   const shares = booking?.splitShares ?? []
+  const payingShare =
+    payingShareId !== null
+      ? (shares.find((s) => s.id === payingShareId) ?? null)
+      : null
   const myPendingShare = me
     ? shares.find((s) => s.userId === me.id && s.status === 'PENDING')
     : undefined
+  const getNetShareAmount = (share: { shareAmount: string; discountAmount?: string | null }) => {
+    const gross = BigInt(share.shareAmount || '0')
+    const discount = BigInt(share.discountAmount || '0')
+    return gross > discount ? gross - discount : BigInt(0)
+  }
   const pendingSharesTotal = shares
     .filter((s) => s.status === 'PENDING')
-    .reduce((sum, s) => sum + BigInt(s.shareAmount || '0'), BigInt(0))
+    .reduce((sum, s) => sum + getNetShareAmount(s), BigInt(0))
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
@@ -227,7 +238,10 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
             >
               Sao chép link mời
             </Button>
-            {isHost && match.status !== 'CANCELLED' && match.status !== 'EXPIRED' ? (
+            {isHost &&
+            !booking &&
+            match.status !== 'CANCELLED' &&
+            match.status !== 'EXPIRED' ? (
               <Button
                 variant="danger"
                 disabled={cancelMutation.isPending}
@@ -313,7 +327,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
               <div className="flex gap-2">
                 <select
                   aria-label="Số suất muốn tham gia"
-                  value={joinSlots}
+                  value={effectiveJoinSlots}
                   onChange={(e) => setJoinSlots(Number(e.target.value))}
                   className="h-11 rounded-md border border-outline bg-surface px-3 font-mono text-body text-primary"
                 >
@@ -332,7 +346,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                       router.push(`/login?next=${encodeURIComponent(`/keo/${inviteCode}`)}`)
                       return
                     }
-                    joinMutation.mutate()
+                    joinMutation.mutate(effectiveJoinSlots)
                   }}
                 >
                   {joinMutation.isPending ? 'Đang tham gia...' : 'Tham gia ngay'}
@@ -423,10 +437,25 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <span className="font-mono text-body-bold font-bold tabular-nums text-primary">
-                            {formatVnd(share.shareAmount)}
-                          </span>
-                          <Badge variant={share.status === 'PAID' ? 'success' : 'neutral'}>
+                          <div className="flex flex-col items-end">
+                            <span className="font-mono text-body-bold font-bold tabular-nums text-primary">
+                              {formatVnd(getNetShareAmount(share).toString())}
+                            </span>
+                            {BigInt(share.discountAmount || '0') > BigInt(0) ? (
+                              <span className="font-mono text-micro text-secondary line-through tabular-nums">
+                                {formatVnd(share.shareAmount)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <Badge
+                            variant={
+                              share.status === 'PAID'
+                                ? 'success'
+                                : share.status === 'FAILED'
+                                  ? 'error'
+                                  : 'neutral'
+                            }
+                          >
                             {PAYMENT_STATUS_LABELS[share.status]}
                           </Badge>
                         </div>
@@ -436,46 +465,51 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                 </div>
               ) : null}
 
-              {myPendingShare && booking.status === 'PENDING_HOLD' ? (
+              {myPendingShare && isHoldActive ? (
                 <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={shareVoucherCode}
-                      onChange={(e) => setShareVoucherCode(e.target.value.toUpperCase())}
-                      placeholder="Nhập mã voucher cho suất của bạn"
-                      className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
-                    />
-                    <Button
-                      variant="secondary"
-                      disabled={!shareVoucherCode.trim() || voucherMutation.isPending}
-                      onClick={() => voucherMutation.mutate()}
-                      leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
-                    >
-                      Áp mã
-                    </Button>
-                  </div>
+                  {!myPendingShare.voucherCode ? (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={shareVoucherCode}
+                        onChange={(e) => setShareVoucherCode(e.target.value.toUpperCase())}
+                        placeholder="Nhập mã voucher cho suất của bạn"
+                        className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
+                      />
+                      <Button
+                        variant="secondary"
+                        disabled={!shareVoucherCode.trim() || voucherMutation.isPending}
+                        onClick={() => voucherMutation.mutate()}
+                        leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Áp mã
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-micro font-bold text-booking">
+                      Đã áp dụng voucher {myPendingShare.voucherCode} (-
+                      {formatVnd(myPendingShare.discountAmount)})
+                    </p>
+                  )}
 
                   <Button
                     variant="booking"
                     size="cta"
-                    onClick={() => setPayingShare(myPendingShare)}
+                    onClick={() => setPayingShareId(myPendingShare.id)}
                   >
-                    Thanh toán suất của tôi ({formatVnd(myPendingShare.shareAmount)})
+                    Thanh toán suất của tôi ({formatVnd(getNetShareAmount(myPendingShare).toString())})
                   </Button>
                 </div>
               ) : null}
 
               <div className="flex flex-wrap gap-2">
-                {isHost &&
-                booking.status === 'PENDING_HOLD' &&
-                pendingSharesTotal > BigInt(0) ? (
+                {isHost && isHoldActive && pendingSharesTotal > BigInt(0) ? (
                   <Button variant="shop" onClick={() => setCoveringRemaining(true)}>
                     Chủ phòng trả bù phần còn thiếu ({formatVnd(pendingSharesTotal)})
                   </Button>
                 ) : null}
 
-                {isHost && booking.status === 'PENDING_HOLD' ? (
+                {isHost && isHoldActive ? (
                   <Button
                     variant="secondary"
                     disabled={detachMutation.isPending}
@@ -486,7 +520,8 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                 ) : null}
               </div>
 
-              {booking.status === 'CONFIRMED' && booking.ticketInfo?.qrToken ? (
+              {(booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN') &&
+              booking.ticketInfo?.qrToken ? (
                 <QrTicket
                   bookingCode={booking.bookingCode}
                   qrToken={booking.ticketInfo.qrToken}
@@ -511,12 +546,17 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       {payingShare ? (
         <VietQrPaymentModal
           open={Boolean(payingShare)}
-          onClose={() => setPayingShare(null)}
+          onClose={() => setPayingShareId(null)}
           title="Thanh toán suất ghép kèo"
           target={{ splitShareId: payingShare.id }}
-          amount={payingShare.shareAmount}
+          amount={getNetShareAmount(payingShare).toString()}
           expiresAt={payingShare.expiresAt}
           onPaid={invalidateMatch}
+          onFallbackPoll={async () => {
+            const latest = await getMatchByInviteCode(inviteCode)
+            const share = latest.booking?.splitShares?.find((s) => s.id === payingShare.id)
+            return share?.status === 'PAID' || latest.booking?.status === 'CONFIRMED'
+          }}
         />
       ) : null}
 
@@ -529,6 +569,13 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
           amount={pendingSharesTotal.toString()}
           expiresAt={booking.holdExpiresAt}
           onPaid={invalidateMatch}
+          onFallbackPoll={async () => {
+            const latest = await getMatchByInviteCode(inviteCode)
+            return (
+              latest.booking?.status === 'CONFIRMED' ||
+              latest.booking?.paymentStatus === 'PAID'
+            )
+          }}
         />
       ) : null}
 

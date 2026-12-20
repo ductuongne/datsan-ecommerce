@@ -210,6 +210,7 @@ export async function countCustomerUnreadMessages(userId: number): Promise<numbe
       chat: {
         userId,
         status: ChatStatus.OPEN,
+        chatType: { in: [ChatType.VENUE_SUPPORT, ChatType.SHOP_SUPPORT] },
       },
     },
   })

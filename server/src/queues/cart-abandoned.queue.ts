@@ -45,7 +45,10 @@ export async function runCartAbandonedJob(
 
   try {
     const cutoffDate = new Date(Date.now() - thresholdMinutes * 60 * 1000)
-    const abandonedCarts = await findAbandonedCartsForReminder(thresholdMinutes)
+    const abandonedCarts = await findAbandonedCartsForReminder(
+      thresholdMinutes,
+      cutoffDate,
+    )
     const scannedCount = abandonedCarts.length
 
     for (const cart of abandonedCarts) {
@@ -59,13 +62,17 @@ export async function runCartAbandonedJob(
         if (!claimed) {
           continue
         }
-        await sendAbandonedCartNotification({
+        const res = await sendAbandonedCartNotification({
           userId: cart.userId,
           email: cart.email,
           fullName: cart.fullName,
           itemCount: cart.itemCount,
         })
-        sentCount += 1
+        if (res.emailSent) {
+          sentCount += 1
+        } else {
+          await revertAbandonedCartReminder(cart.cartId, claimedAt).catch(() => {})
+        }
       } catch (err) {
         await revertAbandonedCartReminder(cart.cartId, claimedAt).catch(() => {})
         failedCount += 1

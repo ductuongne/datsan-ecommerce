@@ -1,10 +1,8 @@
 import type { MetadataRoute } from 'next'
+import { getServerApiBaseUrl } from '@/lib/api'
 import { SITE_URL } from '@/lib/seo'
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1').replace(
-  /\/$/,
-  '',
-)
+const API_BASE = getServerApiBaseUrl()
 
 async function fetchSlugs(path: string): Promise<Array<{ slug: string; updatedAt?: string }>> {
   try {

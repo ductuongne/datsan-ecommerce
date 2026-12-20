@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google'
+import { RealtimeNotificationBridge } from '@/components/layout/realtime-notification-bridge'
 import { QueryProvider } from '@/providers/query-provider'
 import { ToastProvider } from '@/providers/toast-provider'
 import { TrackingProvider } from '@/providers/tracking-provider'
@@ -41,6 +42,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-background text-primary font-sans">
         <QueryProvider>
           <ToastProvider>
+            <RealtimeNotificationBridge />
             <TrackingProvider>{children}</TrackingProvider>
           </ToastProvider>
         </QueryProvider>

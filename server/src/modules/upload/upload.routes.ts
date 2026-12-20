@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express'
 import { z } from 'zod'
+import { ForbiddenError } from '@/common/errors'
 import { storageService } from '@/common/service/storage.service'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
 import { uploadLimiter } from '@/middlewares/rate-limit.middleware'
@@ -16,6 +17,8 @@ const uploadBodySchema = z.object({
     .default('general'),
 })
 
+const PARTNER_ONLY_FOLDERS = new Set(['venues', 'shops', 'products'])
+
 export const uploadRouter = Router()
 
 uploadRouter.post(
@@ -24,6 +27,22 @@ uploadRouter.post(
   requireAuth,
   validateRequest({ body: uploadBodySchema }),
   async (req: Request, res: Response) => {
+    const { folder } = req.body as { folder: string }
+    const role = req.user?.role
+    if (folder === 'articles' && role !== 'ADMIN') {
+      throw new ForbiddenError(
+        'Chỉ quản trị viên mới được tải ảnh lên thư mục bài viết',
+      )
+    }
+    if (
+      PARTNER_ONLY_FOLDERS.has(folder) &&
+      role !== 'PARTNER' &&
+      role !== 'ADMIN'
+    ) {
+      throw new ForbiddenError(
+        'Chỉ đối tác hoặc quản trị viên mới được tải ảnh lên thư mục này',
+      )
+    }
     const result = await storageService.uploadBase64(req.body)
     return sendSuccess(res, result, 200)
   },

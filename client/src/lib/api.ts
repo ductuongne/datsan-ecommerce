@@ -19,6 +19,20 @@ export class ApiClientError extends Error {
   }
 }
 
+export function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiClientError) {
+    if (err.details) {
+      for (const messages of Object.values(err.details)) {
+        if (messages && messages.length > 0 && messages[0]) {
+          return messages[0]
+        }
+      }
+    }
+    return err.message || fallback
+  }
+  return fallback
+}
+
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
   /** Forwarded Cookie header when calling from Next.js Server Components */
@@ -40,13 +54,19 @@ const PUBLIC_AUTH_PATHS = new Set([
 
 let refreshPromise: Promise<boolean> | null = null
 
+export function getServerApiBaseUrl(): string {
+  const internalOrigin = (
+    process.env.API_INTERNAL_URL ||
+    (process.env.NEXT_PUBLIC_API_URL?.startsWith('http')
+      ? process.env.NEXT_PUBLIC_API_URL.replace(/\/api\/v1\/?$/, '')
+      : 'http://localhost:4000')
+  ).replace(/\/$/, '')
+  return `${internalOrigin}/api/v1`
+}
+
 function getApiBaseUrl(): string {
   if (typeof window === 'undefined') {
-    const internalOrigin = (process.env.API_INTERNAL_URL || 'http://localhost:4000').replace(
-      /\/$/,
-      '',
-    )
-    return `${internalOrigin}/api/v1`
+    return getServerApiBaseUrl()
   }
   return (process.env.NEXT_PUBLIC_API_URL || '/api/v1').replace(/\/$/, '')
 }
@@ -95,15 +115,28 @@ export async function apiFetch<T>(
           : JSON.stringify(body),
   })
 
+  const normalizedBasePath = normalizedPath.split('?')[0]
+
   if (
     response.status === 401 &&
     !skipAuthRefresh &&
     typeof window !== 'undefined' &&
-    !PUBLIC_AUTH_PATHS.has(normalizedPath)
+    !PUBLIC_AUTH_PATHS.has(normalizedBasePath)
   ) {
-    const refreshed = await refreshAuthSession()
-    if (refreshed) {
-      return apiFetch<T>(path, { ...options, skipAuthRefresh: true })
+    let shouldRefresh = true
+    if (normalizedBasePath === '/identity/auth/change-password') {
+      const clonedPayload = (await response.clone().json().catch(() => null)) as
+        | Partial<ApiErrorResponse>
+        | null
+      if (clonedPayload?.error?.message?.includes('Mật khẩu hiện tại')) {
+        shouldRefresh = false
+      }
+    }
+    if (shouldRefresh) {
+      const refreshed = await refreshAuthSession()
+      if (refreshed) {
+        return apiFetch<T>(path, { ...options, skipAuthRefresh: true })
+      }
     }
   }
 

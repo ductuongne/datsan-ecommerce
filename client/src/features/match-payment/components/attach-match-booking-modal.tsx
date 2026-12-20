@@ -3,9 +3,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
-import { formatVnd } from '@/lib/format'
-import { SlotPicker } from '@/features/booking-o2o/components/slot-picker'
+import { getApiErrorMessage } from '@/lib/api'
+import { formatVnd, getVietnamTodayIso } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
+import {
+  filterValidContiguousSlots,
+  SlotPicker,
+} from '@/features/booking-o2o/components/slot-picker'
 import { useVenueAvailability } from '@/features/booking-o2o/hooks/use-venue-availability'
 import { listVenues } from '@/features/booking-o2o/services/venue.service'
 import { useToast } from '@/providers/toast-provider'
@@ -27,6 +31,7 @@ export function AttachMatchBookingModal({
 
   const defaultDate = match.matchDate.slice(0, 10)
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search, 300)
   const [selectedVenue, setSelectedVenue] = useState<VenueSummaryItem | null>(null)
   const [bookingDate, setBookingDate] = useState(defaultDate)
   const [selectedCourt, setSelectedCourt] = useState<CourtAvailabilityItem | null>(null)
@@ -34,31 +39,36 @@ export function AttachMatchBookingModal({
   const [hostVoucherCode, setHostVoucherCode] = useState('')
 
   const venuesQuery = useQuery({
-    queryKey: ['match', 'attach-venues', match.sportType, match.province, search],
+    queryKey: ['match', 'attach-venues', match.sportType, match.province, debouncedSearch],
     queryFn: () =>
       listVenues({
         page: 1,
         limit: 8,
         sportType: match.sportType,
         province: match.province,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
       }),
     enabled: open,
   })
 
-  const availabilityQuery = useVenueAvailability(selectedVenue?.id, {
+  const availabilityQuery = useVenueAvailability(open ? selectedVenue?.id : undefined, {
     date: bookingDate,
     sportType: match.sportType,
     slotDurationMinutes: 60,
   })
+
+  const activeCourtFromQuery = availabilityQuery.data?.courts.find(
+    (c) => c.courtId === selectedCourt?.courtId,
+  )
+  const validSelectedSlots = filterValidContiguousSlots(selectedSlots, activeCourtFromQuery)
 
   const attachMutation = useMutation({
     mutationFn: () =>
       attachMatchBooking(match.id, {
         courtId: selectedCourt!.courtId,
         bookingDate,
-        startTime: selectedSlots[0].startTime,
-        endTime: selectedSlots[selectedSlots.length - 1].endTime,
+        startTime: validSelectedSlots[0].startTime,
+        endTime: validSelectedSlots[validSelectedSlots.length - 1].endTime,
         hostVoucherCode: hostVoucherCode.trim()
           ? hostVoucherCode.trim().toUpperCase()
           : undefined,
@@ -69,12 +79,12 @@ export function AttachMatchBookingModal({
       onClose()
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gắn sân cho kèo'
+      const msg = getApiErrorMessage(err, 'Không thể gắn sân cho kèo')
       showToast(msg, 'error')
     },
   })
 
-  const subtotal = selectedSlots.reduce(
+  const subtotal = validSelectedSlots.reduce(
     (sum, s) => sum + BigInt(Math.round(Number(s.price || 0))),
     BigInt(0),
   )
@@ -97,6 +107,7 @@ export function AttachMatchBookingModal({
           <Input
             label="Ngày đặt sân"
             type="date"
+            min={getVietnamTodayIso()}
             value={bookingDate}
             onChange={(e) => {
               setBookingDate(e.target.value)
@@ -151,7 +162,7 @@ export function AttachMatchBookingModal({
               <SlotPicker
                 courts={availabilityQuery.data?.courts ?? []}
                 selectedCourtId={selectedCourt?.courtId ?? null}
-                selectedSlots={selectedSlots}
+                selectedSlots={validSelectedSlots}
                 onSelectRange={(court, slots) => {
                   setSelectedCourt(slots.length > 0 ? court : null)
                   setSelectedSlots(slots)
@@ -161,12 +172,12 @@ export function AttachMatchBookingModal({
           </div>
         ) : null}
 
-        {selectedCourt && selectedSlots.length > 0 ? (
+        {selectedCourt && validSelectedSlots.length > 0 ? (
           <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-micro">
               <span className="font-bold text-primary">
-                {selectedCourt.name} | {selectedSlots[0].startTime} -{' '}
-                {selectedSlots[selectedSlots.length - 1].endTime}
+                {selectedCourt.name} | {validSelectedSlots[0].startTime} -{' '}
+                {validSelectedSlots[validSelectedSlots.length - 1].endTime}
               </span>
               <span className="font-mono text-body-bold font-bold tabular-nums text-booking">
                 Tổng dự kiến: {formatVnd(subtotal)}
@@ -189,7 +200,7 @@ export function AttachMatchBookingModal({
           <Button
             type="button"
             variant="booking"
-            disabled={!selectedCourt || selectedSlots.length === 0 || attachMutation.isPending}
+            disabled={!selectedCourt || validSelectedSlots.length === 0 || attachMutation.isPending}
             onClick={() => attachMutation.mutate()}
           >
             {attachMutation.isPending ? 'Đang giữ sân...' : 'Xác nhận giữ sân ghép kèo'}

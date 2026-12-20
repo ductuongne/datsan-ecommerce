@@ -34,7 +34,7 @@ export function proxy(request: NextRequest) {
   const payload = token ? decodeJwtPayload(token) : null
 
   const isAuthPage = pathname === '/login' || pathname === '/register'
-  const isUserRoute = pathname.startsWith('/tai-khoan')
+  const isUserRoute = pathname.startsWith('/tai-khoan') || pathname === '/shop/checkout'
   const isPartnerRoute = pathname.startsWith('/partner')
   const isAdminRoute = pathname.startsWith('/admin')
 
@@ -68,6 +68,7 @@ export const config = {
     '/tai-khoan/:path*',
     '/partner/:path*',
     '/admin/:path*',
+    '/shop/checkout',
     '/login',
     '/register',
   ],

@@ -154,7 +154,7 @@ describe('notification.service', () => {
           fullName: 'Nguyễn Văn A',
           itemCount: 2,
         }),
-      ).resolves.toBeUndefined()
+      ).resolves.toEqual({ emailSent: true })
     })
 
     it('ném lỗi ra ngoài và không emit socket nếu gửi email Brevo thất bại', async () => {

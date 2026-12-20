@@ -12,6 +12,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
+import { disconnectUserSockets } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as userRepo from './user.repo'
 import type {
@@ -326,6 +327,8 @@ export async function updateUserRole(
     throw new NotFoundError('Không tìm thấy người dùng')
   }
 
+  disconnectUserSockets(targetUserId)
+
   await recordSecurityAuditLog({
     req,
     actionType: SecurityActionType.ACCOUNT_LOCKED,
@@ -375,6 +378,10 @@ export async function updateUserStatus(
   )
   if (!updated) {
     throw new NotFoundError('Không tìm thấy người dùng')
+  }
+
+  if (isBanning) {
+    disconnectUserSockets(targetUserId)
   }
 
   const reasonSuffix = input.reason ? ` (reason: ${input.reason})` : ''

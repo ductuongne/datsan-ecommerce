@@ -6,6 +6,7 @@ import type {
   CreateTeamMatchRequest,
   JoinMatchRequest,
   ListPublicMatchesQuery,
+  SplitPaymentShareItem,
   TeamMatchItem,
 } from '@/types/match'
 
@@ -98,8 +99,8 @@ export async function detachMatchBooking(matchId: number): Promise<TeamMatchItem
 export async function applyShareVoucher(
   matchId: number,
   payload: ApplyShareVoucherRequest,
-): Promise<TeamMatchItem> {
-  const res = await apiFetch<TeamMatchItem>(
+): Promise<SplitPaymentShareItem> {
+  const res = await apiFetch<SplitPaymentShareItem>(
     `/match-payment/team-matches/${matchId}/my-share/voucher`,
     {
       method: 'POST',

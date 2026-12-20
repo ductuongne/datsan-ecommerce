@@ -2,13 +2,14 @@
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2, Upload } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
   ConfirmDialog,
   EmptyState,
   Input,
+  MediaUploadButton,
   Modal,
   Pagination,
   Select,
@@ -21,60 +22,106 @@ import {
   TableRow,
   Textarea,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
-import { uploadMediaFile } from '@/lib/upload'
+import { getApiErrorMessage } from '@/lib/api'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
 import {
   createArticle,
   deleteArticle,
+  getArticleById,
   listArticles,
+  updateArticle,
   updateArticleStatus,
 } from '../services/seo-article.service'
 import type { ArticleStatus, SeoArticleItem } from '@/types/analytics'
 import type { SportType } from '@/types/booking'
+
+const DEFAULT_ARTICLE_THUMB = '/images/hero-sports.png'
 
 export function AdminBlogView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [page, setPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<SeoArticleItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SeoArticleItem | null>(null)
 
   const [title, setTitle] = useState('')
   const [targetDistrict, setTargetDistrict] = useState('')
   const [sportType, setSportType] = useState<SportType | ''>('')
   const [content, setContent] = useState('')
-  const [thumbnailUrl, setThumbnailUrl] = useState('/images/hero-sports.png')
+  const [thumbnailUrl, setThumbnailUrl] = useState(DEFAULT_ARTICLE_THUMB)
   const [status, setStatus] = useState<ArticleStatus>('PUBLISHED')
-  const [uploading, setUploading] = useState(false)
+  const [loadingDetail, setLoadingDetail] = useState(false)
+
+  const resetForm = () => {
+    setEditing(null)
+    setTitle('')
+    setTargetDistrict('')
+    setSportType('')
+    setContent('')
+    setThumbnailUrl(DEFAULT_ARTICLE_THUMB)
+    setStatus('PUBLISHED')
+    setLoadingDetail(false)
+  }
+
+  const openCreate = () => {
+    resetForm()
+    setModalOpen(true)
+  }
+
+  const openEdit = async (article: SeoArticleItem) => {
+    setEditing(article)
+    setTitle(article.title)
+    setTargetDistrict(article.targetDistrict)
+    setSportType(article.sportType ?? '')
+    setContent(article.content ?? '')
+    setThumbnailUrl(article.thumbnailUrl || DEFAULT_ARTICLE_THUMB)
+    setStatus(article.status)
+    setModalOpen(true)
+    setLoadingDetail(true)
+    try {
+      const full = await getArticleById(article.id)
+      setContent(full.content ?? '')
+    } catch (err) {
+      showToast(getApiErrorMessage(err, 'Không thể tải nội dung bài viết'), 'error')
+      setModalOpen(false)
+    } finally {
+      setLoadingDetail(false)
+    }
+  }
 
   const articlesQuery = useQuery({
     queryKey: ['admin', 'articles', page],
     queryFn: () => listArticles({ includeAll: true, page, limit: 15 }),
   })
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      createArticle({
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         title: title.trim(),
         targetDistrict: targetDistrict.trim(),
         sportType: sportType || null,
         content: content.trim(),
         thumbnailUrl,
         status,
-      }),
+      }
+      if (editing) {
+        return updateArticle(editing.id, payload)
+      }
+      return createArticle(payload)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'articles'] })
       setModalOpen(false)
-      setTitle('')
-      setTargetDistrict('')
-      setContent('')
-      showToast('Đã tạo bài viết SEO mới', 'success')
+      resetForm()
+      showToast(editing ? 'Đã cập nhật bài viết SEO' : 'Đã tạo bài viết SEO mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo bài viết'
-      showToast(msg, 'error')
+      showToast(
+        getApiErrorMessage(err, editing ? 'Không thể cập nhật bài viết' : 'Không thể tạo bài viết'),
+        'error',
+      )
     },
   })
 
@@ -85,6 +132,9 @@ export function AdminBlogView() {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'articles'] })
       showToast('Đã cập nhật trạng thái bài viết', 'success')
     },
+    onError: (err) => {
+      showToast(getApiErrorMessage(err, 'Thao tác thất bại'), 'error')
+    },
   })
 
   const deleteMutation = useMutation({
@@ -94,23 +144,10 @@ export function AdminBlogView() {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'articles'] })
       showToast('Đã xóa bài viết', 'success')
     },
+    onError: (err) => {
+      showToast(getApiErrorMessage(err, 'Thao tác thất bại'), 'error')
+    },
   })
-
-  const handleUploadThumb = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setUploading(true)
-    try {
-      const res = await uploadMediaFile(file, 'articles')
-      setThumbnailUrl(res.url)
-    } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải ảnh thất bại'
-      showToast(msg, 'error')
-    } finally {
-      setUploading(false)
-      e.target.value = ''
-    }
-  }
 
   const articles = articlesQuery.data?.data ?? []
   const meta = articlesQuery.data?.meta
@@ -126,7 +163,7 @@ export function AdminBlogView() {
         </div>
         <Button
           variant="booking"
-          onClick={() => setModalOpen(true)}
+          onClick={openCreate}
           leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
         >
           Viết bài mới
@@ -162,6 +199,13 @@ export function AdminBlogView() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={() => void openEdit(a)}
+                        leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Sửa
+                      </Button>
                       {a.status !== 'PUBLISHED' ? (
                         <Button
                           variant="booking"
@@ -203,14 +247,17 @@ export function AdminBlogView() {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Tạo bài viết SEO mới"
+        onClose={() => {
+          setModalOpen(false)
+          resetForm()
+        }}
+        title={editing ? 'Chỉnh sửa bài viết SEO' : 'Tạo bài viết SEO mới'}
         maxWidthClassName="max-w-3xl"
       >
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            createMutation.mutate()
+            saveMutation.mutate()
           }}
           className="flex flex-col gap-4"
         >
@@ -245,6 +292,7 @@ export function AdminBlogView() {
               options={[
                 { value: 'PUBLISHED', label: 'Xuất bản ngay' },
                 { value: 'DRAFT', label: 'Bản nháp' },
+                ...(editing ? [{ value: 'ARCHIVED', label: 'Lưu trữ' }] : []),
               ]}
             />
           </div>
@@ -253,28 +301,42 @@ export function AdminBlogView() {
             label="Nội dung (Markdown)"
             rows={6}
             value={content}
+            disabled={loadingDetail}
+            placeholder={loadingDetail ? 'Đang tải nội dung bài viết...' : undefined}
             onChange={(e) => setContent(e.target.value)}
             required
           />
 
-          <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md bg-surface-muted px-3 py-2 text-label font-bold text-primary hover:bg-surface-muted-hover">
-            <Upload className="h-4 w-4" strokeWidth={1.75} />
-            <span>{uploading ? 'Đang tải...' : 'Tải ảnh bìa bài viết'}</span>
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              disabled={uploading}
-              onChange={(e) => void handleUploadThumb(e)}
+          <div className="flex flex-wrap items-center gap-3">
+            <MediaUploadButton
+              folder="articles"
+              label="Tải ảnh bìa bài viết"
+              onUploaded={setThumbnailUrl}
             />
-          </label>
+            <span className="truncate text-micro text-secondary">{thumbnailUrl}</span>
+          </div>
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setModalOpen(false)
+                resetForm()
+              }}
+            >
               Hủy
             </Button>
-            <Button type="submit" variant="booking" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Đang lưu...' : 'Lưu bài viết'}
+            <Button
+              type="submit"
+              variant="booking"
+              disabled={saveMutation.isPending || loadingDetail}
+            >
+              {saveMutation.isPending
+                ? 'Đang lưu...'
+                : editing
+                  ? 'Lưu thay đổi'
+                  : 'Lưu bài viết'}
             </Button>
           </div>
         </form>

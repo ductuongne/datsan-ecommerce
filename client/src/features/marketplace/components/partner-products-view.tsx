@@ -1,15 +1,17 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
   ConfirmDialog,
   EmptyState,
   Input,
+  MediaUploadButton,
   Modal,
   Pagination,
   Select,
@@ -22,9 +24,8 @@ import {
   TableRow,
   Textarea,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
-import { uploadMediaFile } from '@/lib/upload'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
 import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
@@ -50,11 +51,11 @@ export function PartnerProductsView() {
   const [businessType, setBusinessType] = useState<ProductBusinessType>('BOTH')
   const [salePrice, setSalePrice] = useState('0')
   const [onlineStockQty, setOnlineStockQty] = useState('10')
+  const [isSellOnline, setIsSellOnline] = useState(true)
   const [specs, setSpecs] = useState('')
   const [description, setDescription] = useState('')
   const [thumbnailUrl, setThumbnailUrl] = useState('/images/product-racket.png')
   const [status, setStatus] = useState<ProductStatus>('ACTIVE')
-  const [uploading, setUploading] = useState(false)
 
   const shopQuery = useQuery({
     queryKey: ['partner', 'shop', 'me'],
@@ -96,6 +97,7 @@ export function PartnerProductsView() {
     setBusinessType('BOTH')
     setSalePrice('250000')
     setOnlineStockQty('10')
+    setIsSellOnline(true)
     setSpecs('')
     setDescription('')
     setThumbnailUrl('/images/product-racket.png')
@@ -112,6 +114,7 @@ export function PartnerProductsView() {
     setBusinessType(p.businessType)
     setSalePrice(p.salePrice)
     setOnlineStockQty(String(p.onlineStockQty))
+    setIsSellOnline(p.isSellOnline)
     setSpecs(p.specs ?? '')
     setDescription(p.description)
     setThumbnailUrl(p.thumbnailUrl)
@@ -119,17 +122,24 @@ export function PartnerProductsView() {
     setModalOpen(true)
   }
 
+  const resolvedCategoryId = categoryId || String(categoriesQuery.data?.[0]?.id ?? '')
+
   const saveMutation = useMutation({
     mutationFn: () => {
+      if (!resolvedCategoryId) {
+        throw new Error('Vui lòng chọn danh mục sản phẩm')
+      }
+      const isRentalOnly = businessType === 'RENTAL_ONLY'
       const payload = {
-        categoryId: Number(categoryId),
+        categoryId: Number(resolvedCategoryId),
         brandName: brandName.trim(),
         sportType: sportType || null,
         name: name.trim(),
         specs: specs.trim() || null,
         businessType,
-        salePrice: salePrice.trim(),
-        onlineStockQty: Number(onlineStockQty) || 0,
+        isSellOnline: isRentalOnly ? false : isSellOnline,
+        salePrice: isRentalOnly ? '0' : salePrice.trim(),
+        onlineStockQty: isRentalOnly ? 0 : Number(onlineStockQty) || 0,
         description: description.trim(),
         thumbnailUrl,
         status,
@@ -145,7 +155,7 @@ export function PartnerProductsView() {
       showToast(editing ? 'Đã cập nhật sản phẩm' : 'Đã tạo sản phẩm mới', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể lưu sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể lưu sản phẩm')
       showToast(msg, 'error')
     },
   })
@@ -158,26 +168,10 @@ export function PartnerProductsView() {
       showToast('Đã xóa sản phẩm', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể xóa sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể xóa sản phẩm')
       showToast(msg, 'error')
     },
   })
-
-  const handleUploadThumb = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setUploading(true)
-    try {
-      const res = await uploadMediaFile(file, 'products')
-      setThumbnailUrl(res.url)
-    } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : 'Tải ảnh thất bại'
-      showToast(msg, 'error')
-    } finally {
-      setUploading(false)
-      e.target.value = ''
-    }
-  }
 
   if (shopQuery.isLoading) {
     return <Skeleton className="h-64 w-full" rounded="lg" />
@@ -199,9 +193,16 @@ export function PartnerProductsView() {
 
   const products = productsQuery.data?.data ?? []
   const meta = productsQuery.data?.meta
+  const isShopSuspended = shop.status === 'SUSPENDED'
 
   return (
     <div className="flex flex-col gap-6">
+      {isShopSuspended ? (
+        <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
+          Gian hàng của bạn đang tạm ngưng (SUSPENDED). Bạn không thể đăng sản phẩm mới cho tới khi được Quản trị viên mở lại.
+        </div>
+      ) : null}
+
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">Quản lý sản phẩm ({shop.name})</h1>
@@ -211,6 +212,7 @@ export function PartnerProductsView() {
         </div>
         <Button
           variant="shop"
+          disabled={isShopSuspended}
           onClick={openCreate}
           leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
         >
@@ -220,6 +222,16 @@ export function PartnerProductsView() {
 
       {productsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : productsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh sách sản phẩm"
+          description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void productsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : products.length === 0 ? (
         <EmptyState
           title="Chưa có sản phẩm nào"
@@ -341,7 +353,14 @@ export function PartnerProductsView() {
             <Select
               label="Loại hình"
               value={businessType}
-              onChange={(e) => setBusinessType(e.target.value as ProductBusinessType)}
+              onChange={(e) => {
+                const next = e.target.value as ProductBusinessType
+                setBusinessType(next)
+                if (next === 'RENTAL_ONLY') {
+                  setOnlineStockQty('0')
+                  setSalePrice('0')
+                }
+              }}
               options={[
                 { value: 'BOTH', label: 'Bán & Cho thuê' },
                 { value: 'SALE_ONLY', label: 'Chỉ bán' },
@@ -366,6 +385,7 @@ export function PartnerProductsView() {
               type="number"
               value={salePrice}
               onChange={(e) => setSalePrice(e.target.value)}
+              disabled={businessType === 'RENTAL_ONLY'}
               required
             />
             <Input
@@ -373,9 +393,21 @@ export function PartnerProductsView() {
               type="number"
               value={onlineStockQty}
               onChange={(e) => setOnlineStockQty(e.target.value)}
+              disabled={businessType === 'RENTAL_ONLY'}
               required
             />
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-micro text-primary">
+            <input
+              type="checkbox"
+              checked={businessType === 'RENTAL_ONLY' ? false : isSellOnline}
+              disabled={businessType === 'RENTAL_ONLY'}
+              onChange={(e) => setIsSellOnline(e.target.checked)}
+              className="h-4 w-4"
+            />
+            <span>Mở bán trực tuyến giao tận nơi</span>
+          </label>
 
           <Input
             label="Quy cách / Thông số"
@@ -392,17 +424,22 @@ export function PartnerProductsView() {
             required
           />
 
-          <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md bg-surface-muted px-3 py-2 text-label font-bold text-primary hover:bg-surface-muted-hover">
-            <Upload className="h-4 w-4" strokeWidth={1.75} />
-            <span>{uploading ? 'Đang tải...' : 'Tải ảnh đại diện sản phẩm'}</span>
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              disabled={uploading}
-              onChange={(e) => void handleUploadThumb(e)}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-surface-subtle">
+              <Image
+                src={thumbnailUrl || '/images/product-racket.png'}
+                alt="Ảnh đại diện sản phẩm"
+                fill
+                unoptimized={(thumbnailUrl || '').startsWith('http')}
+                className="object-cover"
+              />
+            </div>
+            <MediaUploadButton
+              folder="products"
+              label="Tải ảnh đại diện sản phẩm"
+              onUploaded={setThumbnailUrl}
             />
-          </label>
+          </div>
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>

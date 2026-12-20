@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, Input } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { trackEvent } from '@/lib/tracking'
 import { trackReferralClick } from '@/features/engage-promo/services/referral.service'
 import { useToast } from '@/providers/toast-provider'
@@ -108,7 +108,7 @@ export function RegisterForm() {
       showToast('Mã OTP xác thực đã được gửi tới email của bạn', 'success')
     } catch (err) {
       setServerError(
-        err instanceof ApiClientError ? err.message : 'Không thể đăng ký lúc này',
+        getApiErrorMessage(err, 'Không thể đăng ký lúc này'),
       )
     }
   }
@@ -126,7 +126,7 @@ export function RegisterForm() {
       setCooldown(60)
       showToast('Đã gửi lại mã OTP xác thực', 'success')
     } catch (err) {
-      setServerError(err instanceof ApiClientError ? err.message : 'Không thể gửi lại mã OTP')
+      setServerError(getApiErrorMessage(err, 'Không thể gửi lại mã OTP'))
     }
   }
 
@@ -146,20 +146,26 @@ export function RegisterForm() {
         email: email.trim().toLowerCase(),
         otp: parsed.data.otp,
       })
-      await loginMutation.mutateAsync({
-        email: email.trim().toLowerCase(),
-        password,
-      })
       try {
         window.sessionStorage.removeItem(REF_STORAGE_KEY)
       } catch {
         // Ignore storage errors
       }
-      showToast('Đăng ký tài khoản thành công', 'success')
-      router.push('/tai-khoan')
+      try {
+        await loginMutation.mutateAsync({
+          email: email.trim().toLowerCase(),
+          password,
+        })
+        showToast('Đăng ký tài khoản thành công', 'success')
+        router.push('/tai-khoan')
+      } catch {
+        showToast('Tài khoản đã được tạo. Vui lòng đăng nhập.', 'success')
+        router.push('/login')
+      }
+      return
     } catch (err) {
       setServerError(
-        err instanceof ApiClientError ? err.message : 'Xác thực OTP thất bại',
+        getApiErrorMessage(err, 'Xác thực OTP thất bại'),
       )
     }
   }
@@ -262,13 +268,29 @@ export function RegisterForm() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button
-              variant="secondary"
-              disabled={cooldown > 0 || registerMutation.isPending}
-              onClick={handleResendOtp}
-            >
-              {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={cooldown > 0 || registerMutation.isPending}
+                onClick={handleResendOtp}
+              >
+                {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isVerifying}
+                onClick={() => {
+                  setStep('FORM')
+                  setOtp('')
+                  setServerError(null)
+                  setFieldErrors({})
+                }}
+              >
+                Sửa email
+              </Button>
+            </div>
             <Button
               type="submit"
               variant="booking"

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge,
@@ -15,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../schemas/booking.schema'
@@ -59,13 +60,31 @@ export function PartnerBookingsView() {
       showToast('Đã hoàn tất ca sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể hoàn tất ca sân'
+      const msg = getApiErrorMessage(err, 'Không thể hoàn tất ca sân')
       showToast(msg, 'error')
     },
   })
 
   const bookings = bookingsQuery.data?.data ?? []
   const meta = bookingsQuery.data?.meta
+
+  if (venuesQuery.isLoading) {
+    return <Skeleton className="h-64 w-full" rounded="lg" />
+  }
+
+  if (venues.length === 0) {
+    return (
+      <EmptyState
+        title="Bạn chưa có cụm sân nào"
+        description="Hãy tạo cụm sân trước khi theo dõi lịch đặt sân từ khách hàng."
+        action={
+          <Link href="/partner/venues">
+            <Button variant="booking">Tạo cụm sân</Button>
+          </Link>
+        }
+      />
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -130,9 +149,7 @@ export function PartnerBookingsView() {
         <EmptyState
           title="Không thể tải lịch đặt sân"
           description={
-            bookingsQuery.error instanceof ApiClientError
-              ? bookingsQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(bookingsQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void bookingsQuery.refetch()}>

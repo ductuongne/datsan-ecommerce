@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { requireAuth } from '@/middlewares/guards/auth.guard'
+import { optionalAuth, requireAuth } from '@/middlewares/guards/auth.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
 import * as teamMatchController from './team-match.controller'
@@ -40,6 +40,7 @@ teamMatchRouter.get(
 
 teamMatchRouter.get(
   '/invite/:inviteCode',
+  optionalAuth,
   validateRequest({ params: inviteCodeParamSchema }),
   teamMatchController.getByInviteCode,
 )

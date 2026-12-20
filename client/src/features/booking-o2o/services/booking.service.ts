@@ -23,6 +23,7 @@ export async function listMyBookings(
   if (query.page) params.set('page', String(query.page))
   if (query.limit) params.set('limit', String(query.limit))
   if (query.status) params.set('status', query.status)
+  if (query.search) params.set('search', query.search)
   const qs = params.toString()
   return apiFetch<BookingItem[]>(`/booking-o2o/bookings/mine${qs ? `?${qs}` : ''}`)
 }

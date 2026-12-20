@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Copy, Ticket } from 'lucide-react'
 import { Badge, Button, EmptyState, Pagination, Skeleton, Tabs } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeShort, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listMyVouchers, listPublicVouchers } from '../services/voucher.service'
@@ -75,7 +75,7 @@ export function UserVouchersView() {
         <EmptyState
           title="Không thể tải danh sách voucher"
           description={
-            error instanceof ApiClientError ? error.message : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button

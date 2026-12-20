@@ -2,6 +2,7 @@ import type { Request } from 'express'
 import {
   BookingStatus,
   CourtStatus,
+  OrderStatus,
   PaymentMode,
   PaymentStatus,
   Prisma,
@@ -18,7 +19,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
-import { generateBusinessCode } from '@/common/helpers'
+import { extractClientIp, generateBusinessCode } from '@/common/helpers'
 import {
   generateQrCheckinToken,
   verifyQrCheckinToken,
@@ -180,7 +181,7 @@ function safeEmitCourtSlotUpdated(
   },
 ): void {
   try {
-    getIO().to(`venue:${venueId}`).emit('court_slot_updated', payload)
+    getIO().to(`venue:${venueId}:slots`).emit('court_slot_updated', payload)
   } catch {
     // WebSocket server might not be initialized in unit tests
   }
@@ -379,7 +380,7 @@ export async function getMyBookings(
   const skip = (query.page - 1) * query.limit
   const { totalItems, items } = await bookingRepo.listBookingsByUser(
     userId,
-    { status: query.status },
+    { status: query.status, search: query.search },
     skip,
     query.limit,
   )
@@ -503,6 +504,7 @@ export async function cancelBooking(
   now: Date = new Date(),
 ) {
   const result = await prisma.$transaction(async (tx) => {
+    await bookingRepo.lockBookingForUpdate(bookingId, tx)
     const booking = await bookingRepo.findBookingById(bookingId, tx)
     if (!booking) {
       throw new NotFoundError('Lịch đặt sân không tồn tại')
@@ -599,6 +601,18 @@ export async function cancelBooking(
       )
     }
 
+    const activeAttachedOrders = await tx.order.count({
+      where: {
+        bookingId,
+        status: { not: OrderStatus.CANCELLED },
+      },
+    })
+    if (activeAttachedOrders > 0) {
+      throw new BadRequestError(
+        'Lịch đặt sân đang có đơn dịch vụ/thuê dụng cụ đi kèm. Vui lòng hủy đơn dịch vụ trước khi hủy sân',
+      )
+    }
+
     const cancelReason =
       input.reason ?? 'Người dùng tự hủy trong thời hạn 60 phút sau thanh toán'
     const updatedCount = await bookingRepo.updateBookingStatusConditional(
@@ -627,6 +641,18 @@ export async function cancelBooking(
         userId,
         refundAmount: booking.finalAmount,
         reason: cancelReason,
+        ...(req
+          ? {
+              ipAddress: extractClientIp(
+                req.headers['x-forwarded-for'],
+                req.ip,
+              ).slice(0, 45),
+              userAgent: String(req.headers['user-agent'] || 'unknown').slice(
+                0,
+                500,
+              ),
+            }
+          : {}),
       },
       tx,
     )

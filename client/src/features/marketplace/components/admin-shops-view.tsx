@@ -17,7 +17,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { useToast } from '@/providers/toast-provider'
 import { listShops, updateShopCommission, updateShopStatus } from '../services/shop.service'
 import type { ShopItem, ShopStatus } from '@/types/shop'
@@ -49,7 +49,7 @@ export function AdminShopsView() {
       showToast('Đã cập nhật trạng thái cửa hàng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật trạng thái'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật trạng thái')
       showToast(msg, 'error')
     },
   })
@@ -62,7 +62,7 @@ export function AdminShopsView() {
       showToast('Đã cập nhật tỷ lệ hoa hồng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật hoa hồng'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật hoa hồng')
       showToast(msg, 'error')
     },
   })

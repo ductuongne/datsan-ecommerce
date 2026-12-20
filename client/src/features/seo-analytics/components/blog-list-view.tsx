@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi } from '@/lib/format'
 import { SPORT_LABELS, SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { listArticles } from '../services/seo-article.service'
@@ -81,9 +81,7 @@ export function BlogListView() {
         <EmptyState
           title="Không thể tải bài viết"
           description={
-            articlesQuery.error instanceof ApiClientError
-              ? articlesQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(articlesQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void articlesQuery.refetch()}>

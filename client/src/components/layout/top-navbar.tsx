@@ -3,16 +3,13 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useQuery } from '@tanstack/react-query'
 import { LogOut, Menu, ShoppingBag, User, X } from 'lucide-react'
 import { getButtonClassName } from '@/components/ui/button'
 import { useLogout, useMe } from '@/features/identity/hooks/use-auth'
-import { apiFetch } from '@/lib/api'
+import { useCart } from '@/features/marketplace/hooks/use-cart'
 import { cn } from '@/lib/cn'
 import { formatVnd } from '@/lib/format'
 import { connectSocket } from '@/lib/socket'
-import { getAnalyticsSessionId } from '@/lib/tracking'
-import type { CartViewData } from '@/types/shop'
 
 interface NavLinkItem {
   href: string
@@ -41,19 +38,7 @@ export function TopNavbar() {
     }
   }, [user])
 
-  const { data: cartData } = useQuery({
-    queryKey: ['cart', user?.id ?? 'guest'],
-    queryFn: async () => {
-      const res = await apiFetch<CartViewData>('/marketplace/cart', {
-        headers: {
-          'x-session-id': getAnalyticsSessionId(),
-        },
-      })
-      return res.data
-    },
-    retry: false,
-    staleTime: 30_000,
-  })
+  const { data: cartData } = useCart()
 
   const cartCount = cartData?.totalQuantity ?? 0
 
@@ -225,6 +210,24 @@ export function TopNavbar() {
               </Link>
               {user ? (
                 <>
+                  {user.role === 'PARTNER' ? (
+                    <Link
+                      href="/partner/dashboard"
+                      onClick={() => setMobileOpen(false)}
+                      className={getButtonClassName({ variant: 'secondary' })}
+                    >
+                      Cổng Đối tác
+                    </Link>
+                  ) : null}
+                  {user.role === 'ADMIN' ? (
+                    <Link
+                      href="/admin/dashboard"
+                      onClick={() => setMobileOpen(false)}
+                      className={getButtonClassName({ variant: 'secondary' })}
+                    >
+                      Quản trị
+                    </Link>
+                  ) : null}
                   <Link
                     href="/tai-khoan"
                     onClick={() => setMobileOpen(false)}

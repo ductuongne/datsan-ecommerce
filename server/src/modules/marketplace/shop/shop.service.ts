@@ -8,13 +8,14 @@ import {
   UserRole,
 } from '@/generated/prisma/client'
 import {
-  isValidVietnamProvince,
   normalizeLocationName,
+  resolveVietnamProvince,
 } from '@/common/constants/districts'
 import { BOOKING_CONSTANTS } from '@/common/constants'
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
 import { toSlug } from '@/common/helpers'
@@ -48,6 +49,7 @@ export interface EnsurePartnerShopParams {
   openTime: Date
   closeTime: Date
   logoUrl?: string | null
+  initialStatus?: ShopStatus
 }
 
 function parseTimeStringToUtcDate(timeStr: string): Date {
@@ -89,18 +91,20 @@ async function attachAggregatedRatings<T extends { id: number }>(
 }
 
 function assertValidProvince(province: string): string {
-  const normalized = normalizeLocationName(province)
-  if (!isValidVietnamProvince(normalized)) {
+  const resolved = resolveVietnamProvince(province)
+  if (!resolved) {
     throw new BadRequestError(`Tỉnh/Thành phố "${province}" không hợp lệ`)
   }
-  return normalized
+  return resolved
 }
 
 export async function listShops(query: ListShopsQueryInput, actor?: ShopActor) {
   const skip = (query.page - 1) * query.limit
   const isAdminView = actor?.role === UserRole.ADMIN && query.includeAll === true
 
-  const province = query.province ? normalizeLocationName(query.province) : undefined
+  const province = query.province
+    ? (resolveVietnamProvince(query.province) ?? normalizeLocationName(query.province))
+    : undefined
   const district = query.district ? normalizeLocationName(query.district) : undefined
 
   const { totalItems, items } = await shopRepo.findShops(
@@ -312,8 +316,18 @@ export async function updateShop(
     throw new BadRequestError('Giờ đóng cửa phải sau giờ mở cửa')
   }
 
+  if (
+    actor?.role === UserRole.PARTNER &&
+    existing.status === ShopStatus.SUSPENDED
+  ) {
+    throw new ForbiddenError(
+      'Cửa hàng đang bị tạm ngưng hoạt động nên không thể chỉnh sửa',
+    )
+  }
+
   const requiresReapproval =
     actor?.role === UserRole.PARTNER &&
+    existing.status === ShopStatus.ACTIVE &&
     !existing.allowDelivery &&
     input.allowDelivery === true
 
@@ -417,7 +431,7 @@ export async function ensurePartnerShopInTx(
       closeTime: params.closeTime,
       logoUrl: params.logoUrl || DEFAULT_SHOP_LOGO_URL,
       seoMetadata: {},
-      status: ShopStatus.PENDING,
+      status: params.initialStatus ?? ShopStatus.PENDING,
     },
     tx,
   )

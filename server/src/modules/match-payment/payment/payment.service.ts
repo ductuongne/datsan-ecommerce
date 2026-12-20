@@ -10,6 +10,7 @@ import {
   SecurityActionType,
   SeverityLevel,
   TransactionType,
+  UserStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import {
@@ -102,24 +103,39 @@ function computeWebhookChecksum(req: Request, rawText: string): string {
   return createHash('sha256').update(rawText).digest('hex')
 }
 
+const MAX_PG_INT4 = 2_147_483_647
+
+function parsePositiveInt4(raw: string): number | null {
+  const num = Number(raw)
+  if (!Number.isInteger(num) || num <= 0 || num > MAX_PG_INT4) return null
+  return num
+}
+
 export function parseTransferContent(content: string): ParsedTransferTarget | null {
   const text = content.trim()
   if (!text) return null
 
   const combinedMatch = text.match(/\bGOPB(\d+)O(\d+)\b/i)
   if (combinedMatch) {
-    return {
-      kind: 'COMBINED',
-      bookingId: Number(combinedMatch[1]),
-      orderId: Number(combinedMatch[2]),
+    const bookingId = parsePositiveInt4(combinedMatch[1])
+    const orderId = parsePositiveInt4(combinedMatch[2])
+    if (bookingId && orderId) {
+      return {
+        kind: 'COMBINED',
+        bookingId,
+        orderId,
+      }
     }
   }
 
   const coverMatch = text.match(/\bSPSA(\d+)[0-9A-F]{4}\b/i)
   if (coverMatch) {
-    return {
-      kind: 'COVER_REMAINING',
-      bookingId: Number(coverMatch[1]),
+    const bookingId = parsePositiveInt4(coverMatch[1])
+    if (bookingId) {
+      return {
+        kind: 'COVER_REMAINING',
+        bookingId,
+      }
     }
   }
 
@@ -133,9 +149,12 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
 
   const topupMatch = text.match(/\bNAPVI(\d+)X[0-9A-F]{6}\b/i)
   if (topupMatch) {
-    return {
-      kind: 'WALLET_TOPUP',
-      userId: Number(topupMatch[1]),
+    const userId = parsePositiveInt4(topupMatch[1])
+    if (userId) {
+      return {
+        kind: 'WALLET_TOPUP',
+        userId,
+      }
     }
   }
 
@@ -204,12 +223,25 @@ function validateBookingPayable(
 
 function validateOrderPayable(
   order: NonNullable<Awaited<ReturnType<typeof paymentRepo.findOrderForPayment>>>,
+  now: Date = new Date(),
 ): void {
   if (order.status === OrderStatus.CANCELLED) {
     throw new BadRequestError('Đơn hàng đã bị hủy')
   }
   if (order.paymentStatus === PaymentStatus.PAID) {
     throw new BadRequestError('Đơn hàng này đã được thanh toán')
+  }
+  if (order.booking) {
+    if (order.booking.status === BookingStatus.CANCELLED) {
+      throw new BadRequestError('Lịch đặt sân gắn kèm đơn hàng đã bị hủy')
+    }
+    if (
+      order.booking.status === BookingStatus.PENDING_HOLD &&
+      order.booking.holdExpiresAt &&
+      order.booking.holdExpiresAt <= now
+    ) {
+      throw new BadRequestError('Lịch giữ chỗ sân gắn kèm đơn hàng đã hết hạn')
+    }
   }
 }
 
@@ -230,8 +262,11 @@ async function resolvePayableTarget(
 
     await assertAbacOwnership(actorUserId, booking.userId, 'Booking', booking.id, req)
     await assertAbacOwnership(actorUserId, order.userId, 'Order', order.id, req)
+    if (order.bookingId !== null && order.bookingId !== booking.id) {
+      throw new BadRequestError('Đơn hàng không gắn với lịch đặt sân này')
+    }
     validateBookingPayable(booking, now)
-    validateOrderPayable(order)
+    validateOrderPayable(order, now)
 
     return {
       userId: actorUserId,
@@ -263,7 +298,7 @@ async function resolvePayableTarget(
     const order = await paymentRepo.findOrderForPayment(input.orderId, db)
     if (!order) throw new NotFoundError('Đơn hàng không tồn tại')
     await assertAbacOwnership(actorUserId, order.userId, 'Order', order.id, req)
-    validateOrderPayable(order)
+    validateOrderPayable(order, now)
 
     return {
       userId: actorUserId,
@@ -288,7 +323,11 @@ async function resolvePayableTarget(
     if (share.status !== PaymentStatus.PENDING) {
       throw new BadRequestError('Phần chia tiền không ở trạng thái chờ thanh toán')
     }
-    if (share.expiresAt <= now || share.booking.status !== BookingStatus.PENDING_HOLD) {
+    if (
+      share.expiresAt <= now ||
+      share.booking.status !== BookingStatus.PENDING_HOLD ||
+      (share.booking.holdExpiresAt && share.booking.holdExpiresAt <= now)
+    ) {
       throw new BadRequestError('Phần chia tiền hoặc lịch giữ sân đã hết hạn')
     }
 
@@ -349,47 +388,17 @@ export async function payWithWallet(
   const result = await prisma.$transaction(async (tx) => {
     const target = await resolvePayableTarget(userId, input, tx, req, now)
 
-    if (target.amount > 0n) {
-      const deducted = await paymentRepo.deductWalletAtomic(
-        userId,
-        target.amount,
-        tx,
-      )
-      if (deducted !== 1) {
-        throw new BadRequestError('Số dư ví không đủ để thanh toán')
-      }
-    }
-
-    const txRecord = await paymentRepo.createPaymentTransaction(
-      {
-        userId,
-        bookingId: target.bookingId ?? null,
-        orderId: target.orderId ?? null,
-        splitShareId: target.splitShareId ?? null,
-        transactionType: TransactionType.PAYMENT,
-        provider: PaymentProvider.INTERNAL_WALLET,
-        providerTransId: `WALLET-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`,
-        amount: target.amount,
-        checksumSignature: createHash('sha256')
-          .update(`wallet:${userId}:${target.transferContent}:${target.amount.toString()}`)
-          .digest('hex'),
-        rawWebhookPayload: safeJsonStringify({
-          method: 'INTERNAL_WALLET',
-          target,
-        }),
-        status: PaymentStatus.PAID,
-      },
-      tx,
-    )
-
     let extendedHoldUntil: Date | null = null
     let bookingConfirmed = false
+    let participantIds: number[] = []
 
+    // 1. Khóa & chuyển trạng thái đích TRƯỚC (đồng bộ thứ tự khóa TeamMatch -> Booking/Order -> User)
     if (target.coverRemainingMatchId !== undefined) {
       const coverRes: {
         bookingId: number
         paidShareCount: number
         totalCoveredAmount?: bigint
+        participantIds?: number[]
       } = await markRemainingSharesPaidByHostInTx(
         tx,
         target.coverRemainingMatchId,
@@ -405,6 +414,7 @@ export async function payWithWallet(
         )
       }
       bookingConfirmed = true
+      participantIds = coverRes.participantIds ?? []
     } else if (target.splitShareId !== undefined) {
       const shareRes = await markSplitSharePaidInTx(tx, target.splitShareId, now)
       if (!shareRes.updated) {
@@ -414,6 +424,7 @@ export async function payWithWallet(
       }
       extendedHoldUntil = shareRes.extendedHoldUntil
       bookingConfirmed = shareRes.bookingConfirmed
+      participantIds = shareRes.participantIds ?? []
     } else {
       if (target.bookingId !== undefined) {
         const bookingRes = await confirmBookingPaidInTx(tx, target.bookingId, now)
@@ -437,6 +448,41 @@ export async function payWithWallet(
       }
     }
 
+    // 2. Sau khi đã giữ khóa Booking/Order mới khóa dòng User để trừ ví
+    if (target.amount > 0n) {
+      const deducted = await paymentRepo.deductWalletAtomic(
+        userId,
+        target.amount,
+        tx,
+      )
+      if (deducted !== 1) {
+        throw new BadRequestError('Số dư ví không đủ để thanh toán')
+      }
+    }
+
+    // 3. Tạo bản ghi PaymentTransaction & xét thưởng giới thiệu
+    const txRecord = await paymentRepo.createPaymentTransaction(
+      {
+        userId,
+        bookingId: target.bookingId ?? null,
+        orderId: target.orderId ?? null,
+        splitShareId: target.splitShareId ?? null,
+        transactionType: TransactionType.PAYMENT,
+        provider: PaymentProvider.INTERNAL_WALLET,
+        providerTransId: `WALLET-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`,
+        amount: target.amount,
+        checksumSignature: createHash('sha256')
+          .update(`wallet:${userId}:${target.transferContent}:${target.amount.toString()}`)
+          .digest('hex'),
+        rawWebhookPayload: safeJsonStringify({
+          method: 'INTERNAL_WALLET',
+          target,
+        }),
+        status: PaymentStatus.PAID,
+      },
+      tx,
+    )
+
     const rewardVoucher = await processReferralRewardOnFirstPayment(userId, tx)
 
     return {
@@ -445,6 +491,7 @@ export async function payWithWallet(
       extendedHoldUntil,
       bookingConfirmed,
       rewardVoucher,
+      participantIds,
     }
   })
 
@@ -480,10 +527,23 @@ export async function payWithWallet(
     })
   }
   if (result.extendedHoldUntil && result.target.bookingId !== undefined) {
-    safeEmitToUser(userId, 'match_hold_extended', {
-      bookingId: result.target.bookingId,
-      holdExpiresAt: result.extendedHoldUntil,
-    })
+    const recipients = new Set<number>([userId, ...result.participantIds])
+    for (const uid of recipients) {
+      safeEmitToUser(uid, 'match_hold_extended', {
+        bookingId: result.target.bookingId,
+        holdExpiresAt: result.extendedHoldUntil,
+      })
+    }
+  }
+  if (result.participantIds.length > 0) {
+    for (const uid of result.participantIds) {
+      if (uid !== userId) {
+        safeEmitToUser(uid, 'match_share_updated', {
+          bookingId: result.target.bookingId ?? null,
+          bookingConfirmed: result.bookingConfirmed,
+        })
+      }
+    }
   }
   if (result.rewardVoucher) {
     notifyReferralRewardEarned(result.rewardVoucher)
@@ -535,6 +595,9 @@ export async function handleSepayWebhook(
   if (payload.transferType.toLowerCase() !== 'in') {
     return { ignored: true, reason: 'NON_INBOUND_TRANSFER' }
   }
+  if (payload.transferAmount <= 0n) {
+    return { ignored: true, reason: 'ZERO_AMOUNT' }
+  }
 
   const existing = await paymentRepo.findTransactionByProviderTransId(
     PaymentProvider.VIETQR,
@@ -577,6 +640,9 @@ export async function handleSepayWebhook(
     }
     userId = user.id
     expectedAmount = payload.transferAmount
+    if (user.status !== UserStatus.ACTIVE) {
+      invalidReason = 'USER_ACCOUNT_BANNED'
+    }
   } else if (parsed.kind === 'BOOKING') {
     const booking = await paymentRepo.findBookingByCode(parsed.bookingCode)
     if (!booking) {
@@ -610,7 +676,12 @@ export async function handleSepayWebhook(
     expectedAmount = order.finalTotal
     if (
       order.status === OrderStatus.CANCELLED ||
-      order.paymentStatus === PaymentStatus.PAID
+      order.paymentStatus === PaymentStatus.PAID ||
+      (order.booking &&
+        (order.booking.status === BookingStatus.CANCELLED ||
+          (order.booking.status === BookingStatus.PENDING_HOLD &&
+            order.booking.holdExpiresAt &&
+            order.booking.holdExpiresAt <= now)))
     ) {
       invalidReason = 'ORDER_NOT_PAYABLE'
     }
@@ -631,6 +702,7 @@ export async function handleSepayWebhook(
     expectedAmount = booking.finalAmount + order.finalTotal
     if (
       booking.userId !== order.userId ||
+      (order.bookingId !== null && order.bookingId !== booking.id) ||
       booking.paymentMode === PaymentMode.SPLIT_MATCH ||
       booking.status === BookingStatus.CANCELLED ||
       booking.paymentStatus === PaymentStatus.PAID ||
@@ -734,7 +806,20 @@ export async function handleSepayWebhook(
 
   if (invalidReason || payload.transferAmount < expectedAmount) {
     const errorCode = invalidReason ?? 'UNDERPAID_AMOUNT'
-    return recordFailedWebhookTx(errorCode)
+    const failed = await recordFailedWebhookTx(errorCode)
+    notifyAdmins({
+      type: 'SYSTEM_ALERT',
+      title: 'Giao dịch VietQR cần đối soát',
+      message: `Giao dịch ${payload.id} (${payload.transferAmount.toString()}đ) của User #${userId} lỗi: ${errorCode} (cần ${expectedAmount.toString()}đ).`,
+      data: {
+        userId,
+        providerTransId: payload.id,
+        errorCode,
+        transferAmount: payload.transferAmount.toString(),
+        expectedAmount: expectedAmount.toString(),
+      },
+    })
+    return failed
   }
 
   let txResult: {
@@ -743,6 +828,7 @@ export async function handleSepayWebhook(
     bookingConfirmed: boolean
     rewardVoucher: Awaited<ReturnType<typeof processReferralRewardOnFirstPayment>>
     overpaidRefundAmount: bigint
+    participantIds: number[]
   }
 
   try {
@@ -769,6 +855,7 @@ export async function handleSepayWebhook(
 
       let extendedHoldUntil: Date | null = null
       let bookingConfirmed = false
+      let participantIds: number[] = []
       let rewardVoucher: Awaited<
         ReturnType<typeof processReferralRewardOnFirstPayment>
       > = null
@@ -782,6 +869,7 @@ export async function handleSepayWebhook(
             bookingId: number
             paidShareCount: number
             totalCoveredAmount?: bigint
+            participantIds?: number[]
           }
           try {
             coverRes = await markRemainingSharesPaidByHostInTx(
@@ -796,6 +884,7 @@ export async function handleSepayWebhook(
             }
             throw err
           }
+          participantIds = coverRes.participantIds ?? []
           const coveredAmount = coverRes.totalCoveredAmount ?? expectedAmount
           if (coveredAmount > payload.transferAmount) {
             throw new WebhookTargetConflictError('UNDERPAID_AMOUNT')
@@ -829,6 +918,7 @@ export async function handleSepayWebhook(
           }
           extendedHoldUntil = shareRes.extendedHoldUntil
           bookingConfirmed = shareRes.bookingConfirmed
+          participantIds = shareRes.participantIds ?? []
         } else {
           if (bookingId !== null) {
             const bookingRes = await confirmBookingPaidInTx(tx, bookingId, now)
@@ -847,6 +937,31 @@ export async function handleSepayWebhook(
             }
           }
         }
+        if (coverMatchId === null && payload.transferAmount > expectedAmount) {
+          overpaidRefundAmount = payload.transferAmount - expectedAmount
+          await paymentRepo.creditWallet(userId, overpaidRefundAmount, tx)
+          await paymentRepo.createPaymentTransaction(
+            {
+              userId,
+              bookingId,
+              orderId,
+              splitShareId,
+              transactionType: TransactionType.WALLET_REFUND,
+              provider: PaymentProvider.INTERNAL_WALLET,
+              providerTransId: `OVERPAY-${payload.id}`,
+              amount: overpaidRefundAmount,
+              checksumSignature: 'system-internal-overpay-refund',
+              rawWebhookPayload: safeJsonStringify({
+                reason: 'Hoàn tiền dư do chuyển khoản vượt số tiền cần thanh toán',
+                originalTransId: payload.id,
+                expectedAmount: expectedAmount.toString(),
+                transferAmount: payload.transferAmount.toString(),
+              }),
+              status: PaymentStatus.PAID,
+            },
+            tx,
+          )
+        }
         rewardVoucher = await processReferralRewardOnFirstPayment(userId, tx)
       }
 
@@ -856,6 +971,7 @@ export async function handleSepayWebhook(
         bookingConfirmed,
         rewardVoucher,
         overpaidRefundAmount,
+        participantIds,
       }
     })
   } catch (err) {
@@ -896,7 +1012,7 @@ export async function handleSepayWebhook(
       actionType: SecurityActionType.WALLET_REFUND,
       targetEntity: 'PaymentTransaction',
       targetId: txResult.transaction.id,
-      details: `Refunded excess ${txResult.overpaidRefundAmount.toString()}đ to Host #${userId} wallet for COVER_REMAINING (${payload.id})`,
+      details: `Refunded excess ${txResult.overpaidRefundAmount.toString()}đ to User #${userId} wallet for ${parsed.kind} (${payload.id})`,
       severity: SeverityLevel.INFO,
       userId,
     })
@@ -917,10 +1033,23 @@ export async function handleSepayWebhook(
     safeEmitToRoom(`shop:${shopId}`, 'order_paid', { orderId })
   }
   if (txResult.extendedHoldUntil && bookingId !== null) {
-    safeEmitToUser(userId, 'match_hold_extended', {
-      bookingId,
-      holdExpiresAt: txResult.extendedHoldUntil,
-    })
+    const recipients = new Set<number>([userId, ...txResult.participantIds])
+    for (const uid of recipients) {
+      safeEmitToUser(uid, 'match_hold_extended', {
+        bookingId,
+        holdExpiresAt: txResult.extendedHoldUntil,
+      })
+    }
+  }
+  if (txResult.participantIds.length > 0) {
+    for (const uid of txResult.participantIds) {
+      if (uid !== userId) {
+        safeEmitToUser(uid, 'match_share_updated', {
+          bookingId,
+          bookingConfirmed: txResult.bookingConfirmed,
+        })
+      }
+    }
   }
   if (txResult.rewardVoucher) {
     notifyReferralRewardEarned(txResult.rewardVoucher)

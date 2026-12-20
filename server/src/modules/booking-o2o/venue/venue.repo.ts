@@ -298,6 +298,9 @@ export async function findMapMetaCounts(params: {
   const provinceFilter: Prisma.VenueWhereInput = params.province
     ? { province: { equals: params.province, mode: 'insensitive' } }
     : {}
+  const hasAvailableCourt: Prisma.VenueWhereInput = {
+    courts: { some: { status: CourtStatus.AVAILABLE } },
+  }
   const sportFilter: Prisma.VenueWhereInput = params.sportType
     ? {
         courts: {
@@ -307,7 +310,7 @@ export async function findMapMetaCounts(params: {
           },
         },
       }
-    : {}
+    : hasAvailableCourt
 
   const sportTypes = Object.values(SportType)
 
@@ -325,7 +328,11 @@ export async function findMapMetaCounts(params: {
       where: { status: VenueStatus.ACTIVE, ...sportFilter },
     }),
     prisma.venue.count({
-      where: { status: VenueStatus.ACTIVE, ...provinceFilter },
+      where: {
+        status: VenueStatus.ACTIVE,
+        ...provinceFilter,
+        ...hasAvailableCourt,
+      },
     }),
     prisma.venue.groupBy({
       by: ['province'],
@@ -377,8 +384,17 @@ export async function findMapVenuePinCandidates(
         }
       : {}
 
+  const openWindowFilter: Prisma.VenueWhereInput =
+    filter.slotStartTime && filter.slotEndTime
+      ? {
+          openTime: { lte: filter.slotStartTime },
+          closeTime: { gte: filter.slotEndTime },
+        }
+      : {}
+
   const where: Prisma.VenueWhereInput = {
     status: VenueStatus.ACTIVE,
+    ...openWindowFilter,
     ...(filter.minLat !== undefined && filter.maxLat !== undefined
       ? { latitude: { gte: filter.minLat, lte: filter.maxLat } }
       : {}),
@@ -433,7 +449,7 @@ export async function findMapVenuePinCandidates(
 
   return prisma.venue.findMany({
     where,
-    take: 1000,
+    orderBy: [{ averageRating: 'desc' }, { reviewCount: 'desc' }, { id: 'asc' }],
     select: {
       id: true,
       name: true,
@@ -445,6 +461,11 @@ export async function findMapVenuePinCandidates(
       amenities: true,
       averageRating: true,
       reviewCount: true,
+      _count: {
+        select: {
+          courts: { where: { status: CourtStatus.AVAILABLE } },
+        },
+      },
       courts: {
         where: {
           status: CourtStatus.AVAILABLE,

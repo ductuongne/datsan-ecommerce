@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { UserRole, UserStatus } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
 import {
-  isValidVietnamProvince,
   normalizeLocationName,
+  resolveVietnamProvince,
 } from '@/common/constants/districts'
 
 const VIETNAM_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
@@ -75,7 +75,14 @@ const addressBaseFields = {
   province: z
     .string()
     .trim()
-    .refine(isValidVietnamProvince, 'Tỉnh/thành phố không hợp lệ'),
+    .transform((val, ctx) => {
+      const resolved = resolveVietnamProvince(val)
+      if (!resolved) {
+        ctx.addIssue({ code: 'custom', message: 'Tỉnh/thành phố không hợp lệ' })
+        return z.NEVER
+      }
+      return resolved
+    }),
 }
 
 export const userAddressSchema = z.object({

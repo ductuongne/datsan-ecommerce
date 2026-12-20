@@ -30,6 +30,11 @@ export async function getArticleBySlug(slug: string): Promise<SeoArticleItem> {
   return res.data
 }
 
+export async function getArticleById(id: number): Promise<SeoArticleItem> {
+  const res = await apiFetch<SeoArticleItem>(`/seo-analytics/articles/${id}`)
+  return res.data
+}
+
 export async function createArticle(payload: CreateArticleRequest): Promise<SeoArticleItem> {
   const res = await apiFetch<SeoArticleItem>('/seo-analytics/articles', {
     method: 'POST',

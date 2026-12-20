@@ -1,7 +1,7 @@
 'use client'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
@@ -46,8 +46,7 @@ export function useAddToCart() {
       showToast('Đã thêm sản phẩm vào giỏ hàng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể thêm vào giỏ hàng'
-      showToast(msg, 'error')
+      showToast(getApiErrorMessage(err, 'Không thể thêm vào giỏ hàng'), 'error')
     },
   })
 }
@@ -62,8 +61,7 @@ export function useUpdateCartItem() {
       void queryClient.invalidateQueries({ queryKey: ['cart'] })
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật số lượng'
-      showToast(msg, 'error')
+      showToast(getApiErrorMessage(err, 'Không thể cập nhật số lượng'), 'error')
     },
   })
 }
@@ -79,8 +77,7 @@ export function useRemoveCartItem() {
       showToast('Đã xóa sản phẩm khỏi giỏ hàng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể xóa sản phẩm'
-      showToast(msg, 'error')
+      showToast(getApiErrorMessage(err, 'Không thể xóa sản phẩm'), 'error')
     },
   })
 }

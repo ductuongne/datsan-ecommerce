@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Send, X } from 'lucide-react'
 import { Button, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatVnd } from '@/lib/format'
 import { useMe } from '@/features/identity/hooks/use-auth'
@@ -50,12 +50,13 @@ export function AiAssistantWidget() {
 
   const askMutation = useMutation({
     mutationFn: (message: string) => askAiAssistant({ chatId, message }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       setInput('')
-      void queryClient.invalidateQueries({ queryKey: ['ai', 'messages', chatId] })
+      void queryClient.invalidateQueries({ queryKey: ['ai', 'session', me?.id] })
+      void queryClient.invalidateQueries({ queryKey: ['ai', 'messages', data.chatId] })
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Trợ lý AI tạm bận'
+      const msg = getApiErrorMessage(err, 'Trợ lý AI tạm bận')
       showToast(msg, 'error')
     },
   })
@@ -147,7 +148,27 @@ export function AiAssistantWidget() {
           ) : (
             <>
               <div className="flex flex-1 flex-col gap-2 overflow-y-auto py-2">
-                {messages.length === 0 ? (
+                {sessionQuery.isLoading || messagesQuery.isLoading ? (
+                  <Skeleton className="h-32 w-full" rounded="md" />
+                ) : sessionQuery.isError || messagesQuery.isError ? (
+                  <div className="flex flex-col items-center gap-2 rounded-md bg-surface-subtle p-4 text-center text-micro text-secondary">
+                    <p>
+                      {getApiErrorMessage(
+                        sessionQuery.error ?? messagesQuery.error,
+                        'Không thể tải lịch sử trò chuyện AI.',
+                      )}
+                    </p>
+                    <Button
+                      variant="booking"
+                      onClick={() => {
+                        if (sessionQuery.isError) void sessionQuery.refetch()
+                        if (messagesQuery.isError) void messagesQuery.refetch()
+                      }}
+                    >
+                      Thử lại
+                    </Button>
+                  </div>
+                ) : messages.length === 0 ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-micro text-secondary">
                       Chọn nhanh câu hỏi hoặc nhập yêu cầu của bạn:

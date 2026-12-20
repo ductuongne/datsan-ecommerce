@@ -338,7 +338,6 @@ export async function seedTransactions(
 
   await prisma.teamMatchMember.createMany({
     data: [
-      { teamMatchId: matchMatched.id, userId: users.user1.id, slots: 1 },
       { teamMatchId: matchMatched.id, userId: users.user2.id, slots: 1 },
     ],
   })
@@ -398,12 +397,11 @@ export async function seedTransactions(
 
   await prisma.teamMatchMember.createMany({
     data: [
-      { teamMatchId: matchOpen1.id, userId: users.user2.id, slots: 2 },
       { teamMatchId: matchOpen1.id, userId: users.user4.id, slots: 1 },
     ],
   })
 
-  const matchOpen2 = await prisma.teamMatch.create({
+  await prisma.teamMatch.create({
     data: {
       hostUserId: users.user3.id,
       hostTeamName: 'Cầu Giấy Pickleball Crew',
@@ -422,10 +420,6 @@ export async function seedTransactions(
       matchDeadline: daysFromNow(4, 14, 0),
       status: MatchStatus.WAITING_OPPONENT,
     },
-  })
-
-  await prisma.teamMatchMember.create({
-    data: { teamMatchId: matchOpen2.id, userId: users.user3.id, slots: 1 },
   })
 
   // 5. Orders + OrderItems

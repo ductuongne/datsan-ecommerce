@@ -15,7 +15,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listProducts, updateProduct } from '../services/product.service'
@@ -46,7 +46,7 @@ export function AdminProductsView() {
       showToast('Đã cập nhật trạng thái sản phẩm', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật sản phẩm')
       showToast(msg, 'error')
     },
   })

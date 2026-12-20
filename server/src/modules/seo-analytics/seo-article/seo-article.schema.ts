@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ArticleStatus, SportType } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
+import { httpUrlSchema } from '@/common/schemas'
 
 const booleanQuerySchema = z
   .enum(['true', 'false'])
@@ -13,8 +14,8 @@ export const seoMetadataSchema = z.object({
   keywords: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
   ogTitle: z.string().trim().max(160).optional(),
   ogDescription: z.string().trim().max(320).optional(),
-  ogImage: z.url('ogImage phải là URL hợp lệ').max(500).optional(),
-  canonicalUrl: z.url('canonicalUrl phải là URL hợp lệ').max(500).optional(),
+  ogImage: httpUrlSchema('ogImage phải là URL http/https hợp lệ').optional(),
+  canonicalUrl: httpUrlSchema('canonicalUrl phải là URL http/https hợp lệ').optional(),
 })
 
 export const articleIdParamsSchema = z.object({
@@ -65,7 +66,7 @@ export const createArticleBodySchema = z.object({
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug chỉ gồm chữ thường, số và dấu gạch ngang')
     .optional(),
   content: z.string().trim().min(20, 'Nội dung bài viết tối thiểu 20 ký tự'),
-  thumbnailUrl: z.url('thumbnailUrl phải là URL hợp lệ').max(500),
+  thumbnailUrl: httpUrlSchema('thumbnailUrl phải là URL http/https hợp lệ'),
   seoMetadata: seoMetadataSchema.optional(),
   status: z.enum(ArticleStatus).optional().default(ArticleStatus.DRAFT),
 })

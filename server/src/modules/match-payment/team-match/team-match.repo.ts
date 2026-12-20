@@ -391,6 +391,8 @@ export async function refundShareToWalletInTx(
     shareId: number
     refundAmount: bigint
     reason: string
+    ipAddress?: string
+    userAgent?: string
   },
   tx: Prisma.TransactionClient,
 ) {
@@ -426,8 +428,8 @@ export async function refundShareToWalletInTx(
     data: {
       userId: params.userId,
       actionType: SecurityActionType.WALLET_REFUND,
-      ipAddress: '127.0.0.1',
-      userAgent: 'system-cron',
+      ipAddress: params.ipAddress ?? '127.0.0.1',
+      userAgent: params.userAgent ?? 'system-cron',
       targetEntity: 'SplitPaymentShare',
       targetId: params.shareId,
       details: `Refunded ${params.refundAmount.toString()}đ to User #${params.userId} wallet (${params.reason})`,
@@ -445,6 +447,16 @@ export async function findExpiredMatches(
     where: {
       status: { in: [MatchStatus.WAITING_OPPONENT, MatchStatus.MATCHED] },
       matchDeadline: { lt: now },
+      OR: [
+        { bookingId: null },
+        { booking: { status: BookingStatus.CANCELLED } },
+        {
+          booking: {
+            status: BookingStatus.PENDING_HOLD,
+            OR: [{ holdExpiresAt: null }, { holdExpiresAt: { lte: now } }],
+          },
+        },
+      ],
     },
     orderBy: { matchDeadline: 'asc' },
     take: limit,
@@ -454,6 +466,15 @@ export async function findExpiredMatches(
       bookingId: true,
       status: true,
       members: { select: { userId: true } },
+      booking: {
+        select: {
+          courtId: true,
+          bookingDate: true,
+          startTime: true,
+          endTime: true,
+          court: { select: { venueId: true } },
+        },
+      },
     },
   })
 }

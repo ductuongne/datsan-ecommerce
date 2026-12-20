@@ -92,7 +92,7 @@ export async function trackEvent(
   req: Request,
   userId?: number,
 ) {
-  const ipAddress = extractClientIp(req.headers['x-forwarded-for'], req.ip)
+  const ipAddress = extractClientIp(req.headers['x-forwarded-for'], req.ip).slice(0, 45)
   let isSuspiciousClick = false
 
   try {

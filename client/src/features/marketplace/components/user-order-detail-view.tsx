@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Star } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { ReviewFormModal } from '@/features/engage-promo/components/review-form-modal'
@@ -18,7 +18,7 @@ async function resolveOrderByCodeOrId(codeOrId: string) {
   if (/^\d+$/.test(codeOrId)) {
     return getOrderById(Number(codeOrId))
   }
-  const listRes = await listOrders({ page: 1, limit: 50 })
+  const listRes = await listOrders({ page: 1, limit: 20, search: codeOrId })
   const matched = listRes.data.find(
     (o) => o.orderCode.toUpperCase() === codeOrId.toUpperCase(),
   )
@@ -55,7 +55,7 @@ export function UserOrderDetailView({ code }: { code: string }) {
       void queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] })
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể hủy đơn hàng'
+      const msg = getApiErrorMessage(err, 'Không thể hủy đơn hàng')
       showToast(msg, 'error')
     },
   })
@@ -120,6 +120,37 @@ export function UserOrderDetailView({ code }: { code: string }) {
               {PAYMENT_STATUS_LABELS[order.paymentStatus]}
             </Badge>
           </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {order.deliveryInfo ? (
+            <div className="rounded-lg bg-surface-subtle p-4 text-micro">
+              <p className="font-bold text-primary">Thông tin giao hàng</p>
+              <p className="mt-1 text-primary">
+                {order.deliveryInfo.receiverName} | {order.deliveryInfo.phoneNumber}
+              </p>
+              <p className="text-secondary">
+                {order.deliveryInfo.fullAddress}, {order.deliveryInfo.district},{' '}
+                {order.deliveryInfo.province}
+              </p>
+            </div>
+          ) : order.pickupInfo ? (
+            <div className="rounded-lg bg-surface-subtle p-4 text-micro">
+              <p className="font-bold text-primary">Thông tin nhận tại sân</p>
+              <p className="mt-1 text-primary">
+                {order.pickupInfo.receiverName} | {order.pickupInfo.phoneNumber}
+              </p>
+              {order.pickupInfo.pickupNote ? (
+                <p className="text-secondary">Ghi chú: {order.pickupInfo.pickupNote}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {order.status === 'CANCELLED' && order.cancelReason ? (
+            <div className="rounded-lg bg-error-soft p-3 text-micro text-error">
+              Lý do hủy: {order.cancelReason}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-2">

@@ -209,6 +209,15 @@ export async function createCourt(
   }
 
   await assertVenueOwnership(venue, actor, 'Venue', venue.id, req)
+  if (
+    actor.role === UserRole.PARTNER &&
+    (venue.status === VenueStatus.SUSPENDED ||
+      venue.status === VenueStatus.REJECTED)
+  ) {
+    throw new ForbiddenError(
+      'Cụm sân đang bị tạm ngưng hoặc từ chối nên không thể thêm sân con',
+    )
+  }
 
   return courtRepo.createCourt({
     venueId: input.venueId,
@@ -233,6 +242,15 @@ export async function updateCourt(
   }
 
   await assertVenueOwnership(court.venue, actor, 'Court', court.id, req)
+  if (
+    actor.role === UserRole.PARTNER &&
+    (court.venue.status === VenueStatus.SUSPENDED ||
+      court.venue.status === VenueStatus.REJECTED)
+  ) {
+    throw new ForbiddenError(
+      'Cụm sân đang bị tạm ngưng hoặc từ chối nên không thể cập nhật sân con',
+    )
+  }
 
   return courtRepo.updateCourt(courtId, {
     ...(input.sportType !== undefined ? { sportType: input.sportType } : {}),
@@ -333,6 +351,12 @@ export async function getVenueAvailability(
     bookingsByCourt.set(booking.courtId, list)
   }
 
+  const vnNow = new Date(now.getTime() + 7 * 60 * 60 * 1000)
+  const vnTodayIso = vnNow.toISOString().slice(0, 10)
+  const vnNowMinutes = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes()
+  const isToday = query.date === vnTodayIso
+  const isPastDate = query.date < vnTodayIso
+
   const courtItems = courts.map((court) => {
     const courtBookings = bookingsByCourt.get(court.id) ?? []
 
@@ -340,6 +364,7 @@ export async function getVenueAvailability(
       const isBooked = courtBookings.some(
         (b) => b.startMin < win.endMin && b.endMin > win.startMin,
       )
+      const isPast = isPastDate || (isToday && win.startMin <= vnNowMinutes)
       const { courtPrice, slotCategory } = calculateCourtPrice({
         basePricePerHour: court.basePricePerHour,
         pricingRules: court.pricingRules,
@@ -352,6 +377,7 @@ export async function getVenueAvailability(
         startTime: win.startTime,
         endTime: win.endTime,
         isBooked,
+        isPast,
         price: courtPrice,
         slotCategory,
       }
