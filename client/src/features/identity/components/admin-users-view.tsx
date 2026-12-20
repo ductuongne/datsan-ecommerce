@@ -38,6 +38,10 @@ export function AdminUsersView() {
   const [status, setStatus] = useState<UserStatus | ''>('')
   const [page, setPage] = useState(1)
   const [banTarget, setBanTarget] = useState<AdminUserItem | null>(null)
+  const [roleTarget, setRoleTarget] = useState<{
+    user: AdminUserItem
+    nextRole: UserRole
+  } | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', q, role, status, page],
@@ -55,6 +59,7 @@ export function AdminUsersView() {
     mutationFn: ({ id, nextRole }: { id: number; nextRole: UserRole }) =>
       updateAdminUserRole(id, nextRole),
     onSuccess: () => {
+      setRoleTarget(null)
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
       showToast('Đã cập nhật vai trò người dùng', 'success')
     },
@@ -188,9 +193,12 @@ export function AdminUsersView() {
                         aria-label={`Vai trò của ${u.fullName}`}
                         value={u.role}
                         disabled={isSelf || roleMutation.isPending}
-                        onChange={(e) =>
-                          roleMutation.mutate({ id: u.id, nextRole: e.target.value as UserRole })
-                        }
+                        onChange={(e) => {
+                          const nextRole = e.target.value as UserRole
+                          if (nextRole !== u.role) {
+                            setRoleTarget({ user: u, nextRole })
+                          }
+                        }}
                         className="h-9 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
                       >
                         <option value="USER">USER</option>
@@ -239,6 +247,22 @@ export function AdminUsersView() {
           ) : null}
         </section>
       )}
+
+      <ConfirmDialog
+        open={Boolean(roleTarget)}
+        onClose={() => setRoleTarget(null)}
+        onConfirm={() => {
+          if (!roleTarget) return
+          roleMutation.mutate({
+            id: roleTarget.user.id,
+            nextRole: roleTarget.nextRole,
+          })
+        }}
+        title="Xác nhận đổi vai trò"
+        message={`Đổi vai trò của "${roleTarget?.user.email ?? ''}" từ ${roleTarget?.user.role ?? ''} sang ${roleTarget?.nextRole ?? ''}? Phiên đăng nhập hiện tại của người dùng sẽ bị thu hồi.`}
+        confirmText="Đổi vai trò"
+        isSubmitting={roleMutation.isPending}
+      />
 
       <ConfirmDialog
         open={Boolean(banTarget)}

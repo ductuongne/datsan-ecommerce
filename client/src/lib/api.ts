@@ -115,15 +115,28 @@ export async function apiFetch<T>(
           : JSON.stringify(body),
   })
 
+  const normalizedBasePath = normalizedPath.split('?')[0]
+
   if (
     response.status === 401 &&
     !skipAuthRefresh &&
     typeof window !== 'undefined' &&
-    !PUBLIC_AUTH_PATHS.has(normalizedPath)
+    !PUBLIC_AUTH_PATHS.has(normalizedBasePath)
   ) {
-    const refreshed = await refreshAuthSession()
-    if (refreshed) {
-      return apiFetch<T>(path, { ...options, skipAuthRefresh: true })
+    let shouldRefresh = true
+    if (normalizedBasePath === '/identity/auth/change-password') {
+      const clonedPayload = (await response.clone().json().catch(() => null)) as
+        | Partial<ApiErrorResponse>
+        | null
+      if (clonedPayload?.error?.message?.includes('Mật khẩu hiện tại')) {
+        shouldRefresh = false
+      }
+    }
+    if (shouldRefresh) {
+      const refreshed = await refreshAuthSession()
+      if (refreshed) {
+        return apiFetch<T>(path, { ...options, skipAuthRefresh: true })
+      }
     }
   }
 

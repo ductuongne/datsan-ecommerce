@@ -18,6 +18,15 @@ function getDefaultDate(): string {
   return getVietnamTodayIso(new Date(Date.now() + 24 * 60 * 60 * 1000))
 }
 
+function toVietnamIso(datetimeLocal: string): string {
+  const trimmed = datetimeLocal.trim()
+  if (/[zZ]|[+-]\d{2}:\d{2}$/.test(trimmed)) return new Date(trimmed).toISOString()
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? `${trimmed}:00`
+    : trimmed
+  return new Date(`${normalized}+07:00`).toISOString()
+}
+
 function getDefaultDeadline(matchDate: string): string {
   return `${matchDate}T16:00`
 }
@@ -85,12 +94,9 @@ export function CreateMatchModal({
       return
     }
 
-    const deadlineWithTz = /(?:Z|[+-]\d{2}:\d{2})$/.test(parsed.data.matchDeadline)
-      ? parsed.data.matchDeadline
-      : `${parsed.data.matchDeadline}:00+07:00`
     createMutation.mutate({
       ...parsed.data,
-      matchDeadline: new Date(deadlineWithTz).toISOString(),
+      matchDeadline: toVietnamIso(parsed.data.matchDeadline),
     })
   }
 

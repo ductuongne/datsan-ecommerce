@@ -130,9 +130,12 @@ export function ProductDetailView({ slug }: { slug: string }) {
                   <input
                     type="number"
                     min={1}
-                    max={Math.max(1, product.onlineStockQty)}
+                    max={Math.min(50, Math.max(1, product.onlineStockQty))}
                     value={quantity}
-                    onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
+                    onChange={(e) => {
+                      const maxQty = Math.min(50, Math.max(1, product.onlineStockQty))
+                      setQuantity(Math.min(maxQty, Math.max(1, Number(e.target.value) || 1)))
+                    }}
                     className="h-11 w-20 rounded-md border border-outline bg-surface px-3 font-mono text-body tabular-nums text-primary"
                   />
                 </label>

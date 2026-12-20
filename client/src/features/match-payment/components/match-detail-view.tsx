@@ -37,7 +37,6 @@ import {
 } from '../services/match.service'
 import { AttachMatchBookingModal } from './attach-match-booking-modal'
 import { VietQrPaymentModal } from './viet-qr-payment-modal'
-import type { SplitPaymentShareItem } from '@/types/match'
 
 export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   const router = useRouter()
@@ -54,7 +53,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [detachOpen, setDetachOpen] = useState(false)
   const [shareVoucherCode, setShareVoucherCode] = useState('')
-  const [payingShare, setPayingShare] = useState<SplitPaymentShareItem | null>(null)
+  const [payingShareId, setPayingShareId] = useState<number | null>(null)
   const [coveringRemaining, setCoveringRemaining] = useState(false)
 
   const booking = match?.booking ?? null
@@ -184,6 +183,10 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   const effectiveJoinSlots = Math.min(joinSlots, Math.max(1, remainingSlots))
   const isHoldActive = booking?.status === 'PENDING_HOLD' && !countdown.isExpired
   const shares = booking?.splitShares ?? []
+  const payingShare =
+    payingShareId !== null
+      ? (shares.find((s) => s.id === payingShareId) ?? null)
+      : null
   const myPendingShare = me
     ? shares.find((s) => s.userId === me.id && s.status === 'PENDING')
     : undefined
@@ -492,7 +495,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                   <Button
                     variant="booking"
                     size="cta"
-                    onClick={() => setPayingShare(myPendingShare)}
+                    onClick={() => setPayingShareId(myPendingShare.id)}
                   >
                     Thanh toán suất của tôi ({formatVnd(getNetShareAmount(myPendingShare).toString())})
                   </Button>
@@ -543,7 +546,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       {payingShare ? (
         <VietQrPaymentModal
           open={Boolean(payingShare)}
-          onClose={() => setPayingShare(null)}
+          onClose={() => setPayingShareId(null)}
           title="Thanh toán suất ghép kèo"
           target={{ splitShareId: payingShare.id }}
           amount={getNetShareAmount(payingShare).toString()}

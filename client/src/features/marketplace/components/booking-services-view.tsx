@@ -314,6 +314,13 @@ export function BookingServicesView({ code }: { code: string }) {
                         <Badge variant="success">
                           Thuê: {formatVnd(vp.rentalPricePerSlot || '0')}/ca
                         </Badge>
+                      ) : vp.rentalStockQty > 0 && vp.rentalPricePerSlot && !canRentForBooking ? (
+                        <Badge variant="neutral">
+                          Thuê: {formatVnd(vp.rentalPricePerSlot)}/ca (cần thanh toán sân trước)
+                        </Badge>
+                      ) : null}
+                      {!canBuy && !canRent && vp.venueStockQty <= 0 && vp.rentalStockQty <= 0 ? (
+                        <Badge variant="neutral">Tạm hết hàng</Badge>
                       ) : null}
                     </div>
                   </div>

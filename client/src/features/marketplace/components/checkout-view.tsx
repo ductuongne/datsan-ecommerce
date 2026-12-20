@@ -329,7 +329,10 @@ export function CheckoutView() {
 
           <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
             {deliveryItems.map((item) => (
-              <div key={`${item.productId}-${item.type}`} className="flex justify-between gap-2">
+              <div
+                key={`${item.productId}-${item.type}-${item.venueId ?? 'online'}`}
+                className="flex justify-between gap-2"
+              >
                 <span className="truncate text-primary">
                   {item.productName} x{item.quantity}
                 </span>

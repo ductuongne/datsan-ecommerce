@@ -170,7 +170,8 @@ export function CartView() {
                             type="button"
                             aria-label="Tăng số lượng"
                             disabled={
-                              updateMutation.isPending || item.quantity >= item.availableStock
+                              updateMutation.isPending ||
+                              item.quantity >= Math.min(50, item.availableStock)
                             }
                             onClick={() =>
                               updateMutation.mutate({

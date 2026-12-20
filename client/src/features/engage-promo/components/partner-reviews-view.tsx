@@ -273,7 +273,10 @@ export function PartnerReviewsView() {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (replyText.trim().length < 2) return
+            if (replyText.trim().length < 2) {
+              showToast('Nội dung phản hồi tối thiểu 2 ký tự', 'error')
+              return
+            }
             replyMutation.mutate()
           }}
           className="flex flex-col gap-4"

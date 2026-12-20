@@ -43,17 +43,17 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-primary/40 p-4"
+      className="fixed inset-0 z-[1250] flex items-center justify-center bg-primary/40 p-4"
       onClick={onClose}
     >
       <div
         className={cn(
-          'w-full rounded-lg bg-surface p-6 shadow-xl',
+          'flex max-h-[90dvh] w-full flex-col rounded-lg bg-surface p-6 shadow-xl',
           maxWidthClassName,
         )}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex shrink-0 items-start justify-between gap-4">
           <div>
             <h2 id={titleId} className="text-h2 font-bold text-primary">
               {title}
@@ -72,10 +72,10 @@ export function Modal({
           </button>
         </div>
 
-        <div className="mt-4">{children}</div>
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
 
         {footer ? (
-          <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+          <div className="mt-6 flex shrink-0 flex-wrap items-center justify-end gap-3">
             {footer}
           </div>
         ) : null}

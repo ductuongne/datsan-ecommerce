@@ -30,7 +30,11 @@ import {
 } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
-import { VIETNAM_DEFAULT_CENTER } from '@/lib/geo'
+import {
+  findProvinceByName,
+  findProvinceBySlug,
+  VIETNAM_DEFAULT_CENTER,
+} from '@/lib/geo'
 import { trackEvent } from '@/lib/tracking'
 import { useDebounce } from '@/hooks/use-debounce'
 import { useToast } from '@/providers/toast-provider'
@@ -82,9 +86,11 @@ export function SanBaseView() {
   const [selectedSport, setSelectedSport] = useState<SportType | 'ALL'>(
     () => (searchParams.get('sportType') as SportType | null) || 'ALL',
   )
-  const [province, setProvince] = useState<string>(
-    () => searchParams.get('province') || 'ALL',
-  )
+  const [province, setProvince] = useState<string>(() => {
+    const raw = searchParams.get('province')?.trim()
+    if (!raw || raw === 'ALL') return 'ALL'
+    return findProvinceBySlug(raw)?.name ?? findProvinceByName(raw)?.name ?? raw
+  })
   const [keyword, setKeyword] = useState<string>(
     () => searchParams.get('search') || '',
   )
