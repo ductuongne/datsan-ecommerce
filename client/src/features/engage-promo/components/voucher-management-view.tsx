@@ -402,6 +402,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
         title="Xóa voucher"
         message={`Xác nhận xóa mã voucher "${deleteTarget?.code ?? ''}"?`}
         confirmText="Xóa"
+        confirmVariant="danger"
         isSubmitting={deleteMutation.isPending}
       />
     </div>

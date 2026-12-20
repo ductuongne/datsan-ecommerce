@@ -586,6 +586,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
         title="Rời phòng ghép kèo"
         message="Bạn có chắc chắn muốn rời khỏi phòng ghép kèo này?"
         confirmText="Rời phòng"
+        confirmVariant="danger"
         isSubmitting={leaveMutation.isPending}
       />
 
@@ -596,6 +597,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
         title="Hủy phòng ghép kèo"
         message="Phòng ghép kèo sẽ bị đóng và không thể khôi phục."
         confirmText="Hủy phòng"
+        confirmVariant="danger"
         isSubmitting={cancelMutation.isPending}
       />
 
@@ -606,6 +608,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
         title="Gỡ sân khỏi phòng kèo"
         message="Lịch giữ sân hiện tại sẽ bị hủy để bạn chọn sân khác."
         confirmText="Gỡ sân"
+        confirmVariant="danger"
         isSubmitting={detachMutation.isPending}
       />
     </main>

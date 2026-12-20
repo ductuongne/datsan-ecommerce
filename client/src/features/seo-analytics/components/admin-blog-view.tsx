@@ -351,6 +351,7 @@ export function AdminBlogView() {
         title="Xóa bài viết"
         message={`Xác nhận xóa bài viết "${deleteTarget?.title ?? ''}"?`}
         confirmText="Xóa"
+        confirmVariant="danger"
         isSubmitting={deleteMutation.isPending}
       />
     </div>

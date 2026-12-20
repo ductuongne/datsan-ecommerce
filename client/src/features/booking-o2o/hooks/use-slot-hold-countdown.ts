@@ -45,14 +45,17 @@ export function useSlotHoldCountdown(
     const targetMs = new Date(expiresAt).getTime()
     if (Number.isNaN(targetMs)) return
 
-    const timer = window.setInterval(() => {
+    const tick = () => {
       const nextNow = Date.now()
       setNowMs(nextNow)
       if (nextNow >= targetMs && !expiredNotifiedRef.current) {
         expiredNotifiedRef.current = true
         onExpireRef.current?.()
       }
-    }, 1000)
+    }
+
+    const immediateTimer = window.setTimeout(tick, 0)
+    const timer = window.setInterval(tick, 1000)
 
     const socket = getSocket()
     const handleBookingExpired = (payload?: { bookingId?: number }) => {
@@ -100,6 +103,7 @@ export function useSlotHoldCountdown(
     socket.on('split_share_expired', handleShareExpired)
 
     return () => {
+      window.clearTimeout(immediateTimer)
       window.clearInterval(timer)
       socket.off('booking_expired', handleBookingExpired)
       socket.off('split_share_expired', handleShareExpired)

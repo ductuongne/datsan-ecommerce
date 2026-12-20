@@ -252,6 +252,7 @@ export function UserOrderDetailView({ code }: { code: string }) {
         title="Xác nhận hủy đơn hàng"
         message="Bạn có chắc chắn muốn hủy đơn hàng này?"
         confirmText="Hủy đơn"
+        confirmVariant="danger"
         isSubmitting={cancelMutation.isPending}
       />
 

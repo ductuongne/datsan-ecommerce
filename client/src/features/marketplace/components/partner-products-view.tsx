@@ -72,8 +72,9 @@ export function PartnerProductsView() {
   const shop = shopQuery.data
 
   const categoriesQuery = useQuery({
-    queryKey: ['marketplace', 'categories'],
+    queryKey: ['marketplace', 'categories', 'flat'],
     queryFn: () => listCategories(),
+    staleTime: 60_000,
   })
 
   const productsQuery = useQuery({
@@ -461,6 +462,7 @@ export function PartnerProductsView() {
         title="Xác nhận xóa sản phẩm"
         message={`Bạn có chắc muốn xóa sản phẩm "${deleteTarget?.name ?? ''}"?`}
         confirmText="Xóa"
+        confirmVariant="danger"
         isSubmitting={deleteMutation.isPending}
       />
     </div>

@@ -346,6 +346,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
             : 'Bạn có chắc chắn muốn hủy lịch đặt sân này? Khung giờ sẽ được mở lại cho người khác.'
         }
         confirmText="Xác nhận hủy"
+        confirmVariant="danger"
         isSubmitting={cancelMutation.isPending}
       />
     </div>

@@ -277,6 +277,7 @@ export function AdminUsersView() {
         title={banTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
         message={`Xác nhận thay đổi trạng thái tài khoản "${banTarget?.email ?? ''}"?`}
         confirmText="Xác nhận"
+        confirmVariant={banTarget?.status === 'ACTIVE' ? 'danger' : 'booking'}
         isSubmitting={statusMutation.isPending}
       />
     </div>
