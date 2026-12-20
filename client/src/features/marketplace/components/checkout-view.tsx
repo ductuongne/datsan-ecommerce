@@ -36,9 +36,9 @@ export function CheckoutView() {
   const addressesQuery = useMyAddresses()
 
   const group =
-    cartQuery.data?.shopGroups.find((g) => g.shopId === shopIdParam) ??
-    cartQuery.data?.shopGroups[0] ??
-    null
+    shopIdParam > 0
+      ? (cartQuery.data?.shopGroups.find((g) => g.shopId === shopIdParam) ?? null)
+      : (cartQuery.data?.shopGroups[0] ?? null)
 
   const savedAddresses = addressesQuery.data ?? []
   const defaultAddr =
@@ -138,24 +138,7 @@ export function CheckoutView() {
     )
   }
 
-  if (!group && !createdOrder) {
-    return (
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
-        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
-        <EmptyState
-          title="Không có sản phẩm để thanh toán"
-          description="Vui lòng chọn sản phẩm vào giỏ hàng trước khi thanh toán."
-          action={
-            <Link href="/shop">
-              <Button variant="shop">Về cửa hàng</Button>
-            </Link>
-          }
-        />
-      </main>
-    )
-  }
-
-  if (!group && createdOrder) {
+  if (createdOrder) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
         <EmptyState
@@ -184,6 +167,23 @@ export function CheckoutView() {
           onPaid={() => {
             router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
           }}
+        />
+      </main>
+    )
+  }
+
+  if (!group) {
+    return (
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
+        <EmptyState
+          title="Không có sản phẩm để thanh toán"
+          description="Vui lòng chọn sản phẩm vào giỏ hàng trước khi thanh toán."
+          action={
+            <Link href="/shop">
+              <Button variant="shop">Về cửa hàng</Button>
+            </Link>
+          }
         />
       </main>
     )
@@ -423,22 +423,6 @@ export function CheckoutView() {
           </Button>
         </aside>
       </form>
-
-      {createdOrder ? (
-        <VietQrPaymentModal
-          open={payOpen}
-          onClose={() => {
-            setPayOpen(false)
-            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
-          }}
-          title={`Thanh toán đơn hàng ${createdOrder.orderCode}`}
-          target={{ orderId: createdOrder.id }}
-          amount={createdOrder.finalTotal}
-          onPaid={() => {
-            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
-          }}
-        />
-      ) : null}
     </main>
   )
 }

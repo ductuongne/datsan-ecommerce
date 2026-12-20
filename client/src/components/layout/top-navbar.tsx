@@ -1,15 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { LogOut, Menu, ShoppingBag, User, X } from 'lucide-react'
 import { getButtonClassName } from '@/components/ui/button'
 import { useLogout, useMe } from '@/features/identity/hooks/use-auth'
 import { useCart } from '@/features/marketplace/hooks/use-cart'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatVnd } from '@/lib/format'
-import { connectSocket } from '@/lib/socket'
+import { useToast } from '@/providers/toast-provider'
 
 interface NavLinkItem {
   href: string
@@ -27,16 +28,11 @@ const PUBLIC_NAV_LINKS: readonly NavLinkItem[] = [
 export function TopNavbar() {
   const pathname = usePathname()
   const router = useRouter()
+  const { showToast } = useToast()
   const [mobileOpen, setMobileOpen] = useState(false)
 
   const { data: user } = useMe()
   const logoutMutation = useLogout()
-
-  useEffect(() => {
-    if (user) {
-      connectSocket()
-    }
-  }, [user])
 
   const { data: cartData } = useCart()
 
@@ -46,9 +42,13 @@ export function TopNavbar() {
     pathname === href || (href !== '/' && pathname.startsWith(`${href}/`))
 
   const handleLogout = async () => {
-    await logoutMutation.mutateAsync()
-    setMobileOpen(false)
-    router.push('/')
+    try {
+      await logoutMutation.mutateAsync()
+      setMobileOpen(false)
+      router.push('/')
+    } catch (err) {
+      showToast(getApiErrorMessage(err, 'Không thể đăng xuất lúc này'), 'error')
+    }
   }
 
   return (

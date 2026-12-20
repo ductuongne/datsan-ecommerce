@@ -225,6 +225,7 @@ export function PartnerOrdersView() {
         title="Hủy đơn hàng"
         message={`Xác nhận hủy đơn ${cancelTarget?.orderCode ?? ''}?`}
         confirmText="Hủy đơn"
+        confirmVariant="danger"
         isSubmitting={updateStatusMutation.isPending}
       />
     </div>

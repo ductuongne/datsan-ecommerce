@@ -244,6 +244,7 @@ export function AdminCategoriesView() {
         title="Xóa danh mục"
         message={`Xác nhận xóa danh mục "${deleteTarget?.name ?? ''}"?`}
         confirmText="Xóa"
+        confirmVariant="danger"
         isSubmitting={deleteMutation.isPending}
       />
     </div>

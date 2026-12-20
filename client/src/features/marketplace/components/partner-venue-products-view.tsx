@@ -380,6 +380,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
         title="Gỡ sản phẩm khỏi sân"
         message="Sản phẩm sẽ không còn hiển thị tại quầy dịch vụ của cụm sân này."
         confirmText="Gỡ bỏ"
+        confirmVariant="danger"
         isSubmitting={deleteMutation.isPending}
       />
     </div>

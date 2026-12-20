@@ -26,7 +26,7 @@ export function ShopBaseView() {
   const [page, setPage] = useState<number>(1)
 
   const categoriesQuery = useQuery({
-    queryKey: ['marketplace', 'categories'],
+    queryKey: ['marketplace', 'categories', 'flat'],
     queryFn: () => listCategories(),
     staleTime: 60_000,
   })

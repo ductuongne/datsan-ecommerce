@@ -131,6 +131,8 @@ export function ProfileAccountView() {
 
     try {
       await updateProfileMutation.mutateAsync(parsed.data)
+      setFullNameInput(null)
+      setPhoneInput(null)
       showToast('Đã cập nhật hồ sơ cá nhân', 'success')
     } catch (err) {
       showToast(
@@ -594,7 +596,13 @@ export function ProfileAccountView() {
 
       <Modal
         open={pwOpen}
-        onClose={() => setPwOpen(false)}
+        onClose={() => {
+          setPwOpen(false)
+          setCurrentPassword('')
+          setNewPassword('')
+          setConfirmNewPassword('')
+          setPwError(null)
+        }}
         title="Đổi mật khẩu"
         description="Cập nhật mật khẩu mới cho tài khoản của bạn."
       >
