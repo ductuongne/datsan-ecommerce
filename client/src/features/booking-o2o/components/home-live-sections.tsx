@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
@@ -8,16 +8,36 @@ import { MapPin, Search, ShoppingBag, Star } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton, getButtonClassName } from '@/components/ui'
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeRange } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { findProvinceByName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { listProducts } from '@/features/marketplace/services/product.service'
 import { ProductCard } from '@/features/marketplace/components/product-card'
 import { SPORT_LABELS } from '../schemas/booking.schema'
+import { getIpLocation } from '../services/venue.service'
 import type { VenueSummaryItem } from '@/types/booking'
 import type { TeamMatchItem } from '@/types/match'
 
 export function HomeQuickSearchBar() {
   const [province, setProvince] = useState('TP. Hồ Chí Minh')
   const [sportType, setSportType] = useState('FOOTBALL')
+  const [detectedByIp, setDetectedByIp] = useState(false)
+  const hasManuallySelectedRef = useRef(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getIpLocation()
+      .then((loc) => {
+        if (cancelled || hasManuallySelectedRef.current) return
+        const matched = findProvinceByName(loc.province) ?? findProvinceByName(loc.city)
+        if (matched) {
+          setProvince(matched.name)
+          setDetectedByIp(!loc.isFallback)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const searchHref = `/san?province=${encodeURIComponent(province)}&sportType=${encodeURIComponent(sportType)}`
 
@@ -27,11 +47,18 @@ export function HomeQuickSearchBar() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="home-province" className="text-label font-bold text-primary">
             Tỉnh / Thành phố
+            {detectedByIp ? (
+              <span className="ml-1.5 font-normal text-secondary">(theo IP)</span>
+            ) : null}
           </label>
           <select
             id="home-province"
             value={province}
-            onChange={(e) => setProvince(e.target.value)}
+            onChange={(e) => {
+              hasManuallySelectedRef.current = true
+              setDetectedByIp(false)
+              setProvince(e.target.value)
+            }}
             className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
           >
             {VIETNAM_PROVINCES.map((p) => (
