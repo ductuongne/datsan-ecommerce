@@ -9,6 +9,7 @@ function RouteTracker() {
   const searchParams = useSearchParams()
 
   useEffect(() => {
+    if (pathname.startsWith('/admin') || pathname.startsWith('/partner')) return
     const query = searchParams.toString()
     captureUtmParams(new URLSearchParams(query))
     const pageUrl = query ? `${pathname}?${query}` : pathname

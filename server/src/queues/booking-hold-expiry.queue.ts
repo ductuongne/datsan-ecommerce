@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import cron, { ScheduledTask } from 'node-cron'
-import { BookingStatus, PaymentMode } from '@/generated/prisma/client'
+import {
+  BookingStatus,
+  OrderStatus,
+  PaymentMode,
+  PaymentStatus,
+} from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { createLogger } from '@/common/logger'
 import { getIO } from '@/common/websocket'
 import { findExpiredHolds } from '@/modules/booking-o2o/booking/booking.repo'
 import { expireBookingHoldInTx } from '@/modules/booking-o2o/booking/booking.service'
-import { findMatchByBookingId } from '@/modules/match-payment/team-match/team-match.repo'
+import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
+import {
+  findMatchByBookingId,
+  lockMatchForUpdate,
+} from '@/modules/match-payment/team-match/team-match.repo'
 import { releaseMatchBookingInTx } from '@/modules/match-payment/team-match/team-match.service'
 
 const logger = createLogger('BookingHoldExpiryCron')
@@ -67,6 +76,9 @@ export async function runBookingHoldExpiryJob(
             : null
 
         const didExpire = await prisma.$transaction(async (tx) => {
+          if (hold.paymentMode === PaymentMode.SPLIT_MATCH && matchInfo) {
+            await lockMatchForUpdate(matchInfo.id, tx)
+          }
           const res = await expireBookingHoldInTx(tx, hold.id, now)
           if (!res.expired) {
             return false
@@ -78,12 +90,24 @@ export async function runBookingHoldExpiryJob(
               'Hết thời gian giữ chỗ thanh toán',
             )
           }
+          const attachedPendingOrders = await tx.order.findMany({
+            where: {
+              bookingId: hold.id,
+              status: OrderStatus.PENDING,
+              paymentStatus: PaymentStatus.PENDING,
+            },
+            select: { id: true },
+          })
+          const expiryCutoff = new Date(now.getTime() + 60_000)
+          for (const attached of attachedPendingOrders) {
+            await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
+          }
           return true
         })
 
         if (didExpire) {
           expiredCount += 1
-          safeEmit(`venue:${hold.court.venueId}`, 'court_slot_updated', {
+          safeEmit(`venue:${hold.court.venueId}:slots`, 'court_slot_updated', {
             courtId: hold.courtId,
             bookingDate: hold.bookingDate.toISOString().slice(0, 10),
             startTime: formatDateTimeToHHMM(hold.startTime),

@@ -1,5 +1,5 @@
 import { Request, Response } from 'express'
-import { UnauthorizedError } from '@/common/errors'
+import { BadRequestError, UnauthorizedError } from '@/common/errors'
 import { sendSuccess } from '@/middlewares/interceptors/transform.interceptor'
 import * as cartService from './cart.service'
 import type {
@@ -10,10 +10,14 @@ import type {
 
 function extractOwner(req: Request): cartService.CartOwnerContext {
   const rawSession = req.headers['x-session-id']
-  const sessionId =
-    typeof rawSession === 'string' && rawSession.trim().length > 0
-      ? rawSession.trim()
-      : undefined
+  let sessionId: string | undefined
+  if (typeof rawSession === 'string' && rawSession.trim().length > 0) {
+    const trimmed = rawSession.trim()
+    if (trimmed.length > 120) {
+      throw new BadRequestError('Header x-session-id tối đa 120 ký tự')
+    }
+    sessionId = trimmed
+  }
 
   return {
     userId: req.user?.userId,

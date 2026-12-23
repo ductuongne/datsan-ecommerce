@@ -171,6 +171,7 @@ describe('payment.service - payWithWallet', () => {
       finalTotal: 0n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      booking: null,
     })
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
       id: 902,
@@ -189,6 +190,7 @@ describe('payment.service - payWithWallet', () => {
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      booking: null,
     })
     await expect(
       paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now),
@@ -222,7 +224,9 @@ describe('payment.service - payWithWallet', () => {
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      booking: null,
     })
+    vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)
     vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(0)
     await expect(
       paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now),

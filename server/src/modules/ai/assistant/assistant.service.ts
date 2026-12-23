@@ -72,13 +72,18 @@ export function detectBudgetVnd(rawText: string): bigint | undefined {
 
   const thousandMatch = /(\d+(?:[.,]\d+)?)\s*(?:k|nghin|ngan)\b/.exec(text)
   if (thousandMatch) {
-    const val = Number(thousandMatch[1].replace(',', '.'))
+    const rawNum = thousandMatch[1]
+    // "1.500k" hoặc "1,500k" là dấu tách hàng nghìn, không phải số thập phân
+    const normalized = /^\d{1,3}(?:[.,]\d{3})+$/.test(rawNum)
+      ? rawNum.replace(/[.,]/g, '')
+      : rawNum.replace(',', '.')
+    const val = Number(normalized)
     if (Number.isFinite(val) && val > 0) {
       return BigInt(Math.round(val * 1_000))
     }
   }
 
-  const vndMatch = /(\d{2,3}(?:[.,]\d{3})+)\s*(?:d|vnd|dong)?\b/.exec(text)
+  const vndMatch = /(\d{2,3}(?:[.,]\d{3})+|\d{5,9})\s*(?:d|vnd|dong)?\b/.exec(text)
   if (vndMatch) {
     const digits = vndMatch[1].replace(/[.,]/g, '')
     if (/^\d+$/.test(digits)) {
@@ -136,10 +141,11 @@ export function classifyIntent(rawText: string): AssistantIntent {
   if (/(ghep doi|tim doi|keo|chia tien|doi thu|cap keo|team match)/.test(text)) {
     return 'FIND_MATCH'
   }
-  if (/(?:\bmua\b|\bvot\b|\bgiay\b|\bbong\b(?!\s+(?:da|ro|chuyen|ban))|\bao dau\b|\bphu kien\b|\bdung cu\b|\bthue vot\b|\bshop\b|\bsan pham\b|cau long yonex|lining)/.test(text)) {
+  // Tránh khớp nhầm "quần vợt" thành tìm mua vợt
+  if (/(?:\bmua\b|(?<!quan\s)\bvot\b|\bgiay\b|\bbong\b(?!\s+(?:da|ro|chuyen|ban))|\bao dau\b|\bphu kien\b|\bdung cu\b|\bthue vot\b|\bshop\b|\bsan pham\b|cau long yonex|lining)/.test(text)) {
     return 'FIND_PRODUCT'
   }
-  if (/(san|dat san|khung gio|gan day|choi|bong da|cau long|pickleball|tennis|bong ro|bong chuyen)/.test(text)) {
+  if (/(san|dat san|khung gio|gan day|choi|bong da|cau long|pickleball|tennis|quan vot|bong ro|bong chuyen)/.test(text)) {
     return 'FIND_VENUE'
   }
 

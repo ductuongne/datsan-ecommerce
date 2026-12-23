@@ -3,22 +3,26 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Ticket } from 'lucide-react'
+import { PortalRoleGuard } from '@/components/layout/portal-role-guard'
 import { Button, EmptyState, Input, Select, Skeleton, Textarea } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
-import { getMyProfile } from '@/features/identity/services/user.service'
+import { useMyAddresses } from '@/features/identity/hooks/use-profile'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { useCart } from '../hooks/use-cart'
 import { deliveryInfoSchema } from '../schemas/shop.schema'
 import { createOrder } from '../services/order.service'
+import type { UserRole } from '@/types/auth'
 import type { VoucherValidationData } from '@/types/promo'
 import type { OrderDetailItem } from '@/types/shop'
+
+const CHECKOUT_ALLOWED_ROLES: readonly UserRole[] = ['USER', 'PARTNER', 'ADMIN']
 
 export function CheckoutView() {
   const router = useRouter()
@@ -29,26 +33,24 @@ export function CheckoutView() {
 
   const shopIdParam = Number(searchParams.get('shopId') || 0)
   const cartQuery = useCart()
-  const profileQuery = useQuery({
-    queryKey: ['identity', 'me', 'profile'],
-    queryFn: getMyProfile,
-  })
+  const addressesQuery = useMyAddresses()
 
   const group =
-    cartQuery.data?.shopGroups.find((g) => g.shopId === shopIdParam) ??
-    cartQuery.data?.shopGroups[0] ??
-    null
+    shopIdParam > 0
+      ? (cartQuery.data?.shopGroups.find((g) => g.shopId === shopIdParam) ?? null)
+      : (cartQuery.data?.shopGroups[0] ?? null)
 
+  const savedAddresses = addressesQuery.data ?? []
   const defaultAddr =
-    profileQuery.data?.addresses.find((a) => a.isDefault) ??
-    profileQuery.data?.addresses[0] ??
+    savedAddresses.find((a) => a.isDefault) ??
+    savedAddresses[0] ??
     null
 
-  const [receiverName, setReceiverName] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
-  const [province, setProvince] = useState('TP. Hồ Chí Minh')
-  const [district, setDistrict] = useState('')
-  const [fullAddress, setFullAddress] = useState('')
+  const [receiverName, setReceiverName] = useState<string | null>(null)
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
+  const [province, setProvince] = useState<string | null>(null)
+  const [district, setDistrict] = useState<string | null>(null)
+  const [fullAddress, setFullAddress] = useState<string | null>(null)
   const [customerNote, setCustomerNote] = useState('')
   const [voucherCode, setVoucherCode] = useState('')
   const [voucherPreview, setVoucherPreview] = useState<VoucherValidationData | null>(null)
@@ -67,14 +69,25 @@ export function CheckoutView() {
     })
   }, [group])
 
+  const formatFullStreet = (addr: { street: string; ward?: string } | null) =>
+    addr ? [addr.street, addr.ward].filter(Boolean).join(', ') : ''
+
+  const deliveryItems = (group?.items ?? []).filter(
+    (item) => item.type === 'SALE' && !item.venueId && item.isValid,
+  )
+  const deliverySubTotal = deliveryItems.reduce(
+    (sum, item) => sum + BigInt(item.lineTotal || '0'),
+    BigInt(0),
+  )
+
   const applySavedAddress = (addrId: string) => {
-    const found = profileQuery.data?.addresses.find((a) => a.id === addrId)
+    const found = savedAddresses.find((a) => a.id === addrId)
     if (!found) return
     setReceiverName(found.recipientName)
     setPhoneNumber(found.phoneNumber)
     setProvince(found.province)
     setDistrict(found.district)
-    setFullAddress(found.street)
+    setFullAddress(formatFullStreet(found))
   }
 
   const validateVoucherMutation = useMutation({
@@ -82,7 +95,7 @@ export function CheckoutView() {
       validateVoucher({
         code: voucherCode.trim().toUpperCase(),
         targetType: 'ORDER',
-        orderAmount: group!.subTotal,
+        orderAmount: deliverySubTotal.toString(),
         shopId: group!.shopId,
       }),
     onSuccess: (data) => {
@@ -91,7 +104,7 @@ export function CheckoutView() {
     },
     onError: (err) => {
       setVoucherPreview(null)
-      const msg = err instanceof ApiClientError ? err.message : 'Mã voucher không hợp lệ'
+      const msg = getApiErrorMessage(err, 'Mã voucher không hợp lệ')
       showToast(msg, 'error')
     },
   })
@@ -111,7 +124,7 @@ export function CheckoutView() {
       showToast(`Đã tạo đơn hàng ${order.orderCode}`, 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo đơn hàng'
+      const msg = getApiErrorMessage(err, 'Không thể tạo đơn hàng')
       setFormError(msg)
     },
   })
@@ -119,7 +132,42 @@ export function CheckoutView() {
   if (cartQuery.isLoading) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
         <Skeleton className="h-96 w-full" rounded="lg" />
+      </main>
+    )
+  }
+
+  if (createdOrder) {
+    return (
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+        <EmptyState
+          title={`Đơn hàng ${createdOrder.orderCode} đã được tạo`}
+          description="Hoàn tất thanh toán để cửa hàng tiến hành xử lý đơn của bạn."
+          action={
+            <div className="flex gap-2">
+              <Button variant="shop" onClick={() => setPayOpen(true)}>
+                Mở lại mã thanh toán
+              </Button>
+              <Link href={`/tai-khoan/orders/${createdOrder.orderCode}`}>
+                <Button variant="secondary">Xem chi tiết đơn</Button>
+              </Link>
+            </div>
+          }
+        />
+        <VietQrPaymentModal
+          open={payOpen}
+          onClose={() => {
+            setPayOpen(false)
+            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
+          }}
+          title={`Thanh toán đơn hàng ${createdOrder.orderCode}`}
+          target={{ orderId: createdOrder.id }}
+          amount={createdOrder.finalTotal}
+          onPaid={() => {
+            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
+          }}
+        />
       </main>
     )
   }
@@ -127,6 +175,7 @@ export function CheckoutView() {
   if (!group) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
         <EmptyState
           title="Không có sản phẩm để thanh toán"
           description="Vui lòng chọn sản phẩm vào giỏ hàng trước khi thanh toán."
@@ -140,15 +189,24 @@ export function CheckoutView() {
     )
   }
 
-  const resolvedReceiverName = receiverName || defaultAddr?.recipientName || ''
-  const resolvedPhone = phoneNumber || defaultAddr?.phoneNumber || ''
-  const resolvedProvince = province || defaultAddr?.province || 'TP. Hồ Chí Minh'
-  const resolvedDistrict = district || defaultAddr?.district || ''
-  const resolvedAddress = fullAddress || defaultAddr?.street || ''
+  if (!group) {
+    return null
+  }
+
+  const resolvedReceiverName = receiverName ?? defaultAddr?.recipientName ?? ''
+  const resolvedPhone = phoneNumber ?? defaultAddr?.phoneNumber ?? ''
+  const resolvedProvince = province ?? defaultAddr?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedDistrict = district ?? defaultAddr?.district ?? ''
+  const resolvedAddress = fullAddress ?? formatFullStreet(defaultAddr)
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
     setFormError(null)
+
+    if (!group.allowDelivery || deliveryItems.length === 0) {
+      setFormError('Cửa hàng không hỗ trợ giao hàng hoặc không có sản phẩm giao tận nhà hợp lệ')
+      return
+    }
 
     const parsed = deliveryInfoSchema.safeParse({
       receiverName: resolvedReceiverName,
@@ -168,7 +226,7 @@ export function CheckoutView() {
       shopId: group.shopId,
       channel: 'MARKETPLACE',
       fulfillmentType: 'DELIVERY',
-      items: group.items.map((item) => ({
+      items: deliveryItems.map((item) => ({
         productId: item.productId,
         itemType: item.type,
         quantity: item.quantity,
@@ -185,6 +243,7 @@ export function CheckoutView() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
+      <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
       <div>
         <Link
           href="/shop/cart"
@@ -199,9 +258,9 @@ export function CheckoutView() {
         <section className="flex flex-col gap-4 rounded-lg bg-surface p-6 lg:col-span-7">
           <h1 className="text-h2 font-bold text-primary">Thông tin giao hàng ({group.shopName})</h1>
 
-          {(profileQuery.data?.addresses ?? []).length > 0 ? (
+          {savedAddresses.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {profileQuery.data?.addresses.map((addr) => (
+              {savedAddresses.map((addr) => (
                 <button
                   key={addr.id}
                   type="button"
@@ -269,8 +328,11 @@ export function CheckoutView() {
           <h2 className="text-h2 font-bold text-primary">Tóm tắt đơn hàng</h2>
 
           <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
-            {group.items.map((item) => (
-              <div key={`${item.productId}-${item.type}`} className="flex justify-between gap-2">
+            {deliveryItems.map((item) => (
+              <div
+                key={`${item.productId}-${item.type}-${item.venueId ?? 'online'}`}
+                className="flex justify-between gap-2"
+              >
                 <span className="truncate text-primary">
                   {item.productName} x{item.quantity}
                 </span>
@@ -285,7 +347,10 @@ export function CheckoutView() {
             <input
               type="text"
               value={voucherCode}
-              onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setVoucherCode(e.target.value.toUpperCase())
+                if (voucherPreview) setVoucherPreview(null)
+              }}
               placeholder="Mã giảm giá của Shop"
               className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
             />
@@ -299,12 +364,23 @@ export function CheckoutView() {
               Áp mã
             </Button>
           </div>
+          {voucherCode.trim() && !voucherPreview ? (
+            <p className="-mt-2 text-micro text-secondary">
+              Nhấn &quot;Áp mã&quot; để áp dụng mã giảm giá trước khi đặt.
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
             <div className="flex justify-between">
               <span className="text-secondary">Tạm tính hàng hóa</span>
               <span className="font-mono font-bold tabular-nums text-primary">
-                {formatVnd(group.subTotal)}
+                {formatVnd(deliverySubTotal.toString())}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-secondary">Phí vận chuyển</span>
+              <span className="font-mono font-bold tabular-nums text-primary">
+                {formatVnd(30_000)}
               </span>
             </div>
             {voucherPreview ? (
@@ -318,7 +394,14 @@ export function CheckoutView() {
             <div className="flex justify-between pt-2">
               <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
               <span className="font-mono text-h2 font-bold tabular-nums text-shop">
-                {formatVnd(voucherPreview ? voucherPreview.finalAmount : group.subTotal)}
+                {formatVnd(
+                  (() => {
+                    const shippingFee = BigInt(30_000)
+                    const discount = BigInt(voucherPreview?.discountAmount || '0')
+                    const total = deliverySubTotal + shippingFee
+                    return (total > discount ? total - discount : BigInt(0)).toString()
+                  })(),
+                )}
               </span>
             </div>
           </div>
@@ -329,29 +412,17 @@ export function CheckoutView() {
             type="submit"
             variant="shop"
             size="cta"
-            disabled={createOrderMutation.isPending}
+            disabled={
+              createOrderMutation.isPending ||
+              !group.allowDelivery ||
+              deliveryItems.length === 0
+            }
             className="w-full"
           >
             {createOrderMutation.isPending ? 'Đang tạo đơn...' : 'Đặt hàng & Thanh toán'}
           </Button>
         </aside>
       </form>
-
-      {createdOrder ? (
-        <VietQrPaymentModal
-          open={payOpen}
-          onClose={() => {
-            setPayOpen(false)
-            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
-          }}
-          title={`Thanh toán đơn hàng ${createdOrder.orderCode}`}
-          target={{ orderId: createdOrder.id }}
-          amount={createdOrder.finalTotal}
-          onPaid={() => {
-            router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
-          }}
-        />
-      ) : null}
     </main>
   )
 }

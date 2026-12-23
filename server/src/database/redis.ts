@@ -6,7 +6,7 @@ import { parseJson } from '@/common/helpers'
 export const redisClient = new Redis(envConfig.REDIS_URL, {
   maxRetriesPerRequest: null, // Bắt buộc cho BullMQ Worker
   tls: envConfig.REDIS_URL.startsWith('rediss://')
-    ? { rejectUnauthorized: false }
+    ? { rejectUnauthorized: envConfig.NODE_ENV === 'production' }
     : undefined,
   connectTimeout: 10_000,
 })

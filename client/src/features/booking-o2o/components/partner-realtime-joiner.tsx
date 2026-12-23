@@ -36,12 +36,19 @@ export function PartnerRealtimeJoiner() {
     if (venues.length === 0 && !shop) return
 
     const socket = connectSocket()
-    for (const v of venues) {
-      socket.emit('join_venue', { venueId: v.id })
+    const joinRooms = () => {
+      for (const v of venues) {
+        socket.emit('join_venue', { venueId: v.id })
+      }
+      if (shop) {
+        socket.emit('join_shop', { shopId: shop.id })
+      }
     }
-    if (shop) {
-      socket.emit('join_shop', { shopId: shop.id })
+
+    if (socket.connected) {
+      joinRooms()
     }
+    socket.on('connect', joinRooms)
 
     const handleBookingPaid = () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'bookings'] })
@@ -59,6 +66,7 @@ export function PartnerRealtimeJoiner() {
     socket.on('order_paid', handleOrderPaid)
 
     return () => {
+      socket.off('connect', joinRooms)
       socket.off('booking_paid', handleBookingPaid)
       socket.off('order_paid', handleOrderPaid)
     }

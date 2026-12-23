@@ -9,6 +9,7 @@ export interface PaymentSuccessEventPayload {
   bookingId?: number | null
   orderId?: number | null
   splitShareId?: number | null
+  kind?: string
 }
 
 interface UsePaymentPollingOptions {
@@ -42,6 +43,17 @@ export function usePaymentPolling({
 
     socket.on('payment_success', handlePaymentSuccess)
 
+    const handleReconnect = () => {
+      if (onFallbackPollRef.current) {
+        void onFallbackPollRef.current().then((isPaid) => {
+          if (isPaid) {
+            onPaidRef.current()
+          }
+        })
+      }
+    }
+    socket.on('connect', handleReconnect)
+
     const timer = window.setInterval(() => {
       if (!socket.connected && onFallbackPollRef.current) {
         void onFallbackPollRef.current().then((isPaid) => {
@@ -54,6 +66,7 @@ export function usePaymentPolling({
 
     return () => {
       socket.off('payment_success', handlePaymentSuccess)
+      socket.off('connect', handleReconnect)
       window.clearInterval(timer)
     }
   }, [enabled, intervalMs])

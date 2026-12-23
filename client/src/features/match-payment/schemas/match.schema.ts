@@ -65,8 +65,12 @@ export const createTeamMatchSchema = z
         message: 'Giờ kết thúc phải sau giờ bắt đầu',
       })
     }
-    const deadlineMs = new Date(data.matchDeadline).getTime()
-    const startMs = new Date(`${data.matchDate}T${data.preferredStartTime}:00`).getTime()
+    const hasTzSuffix = /(?:Z|[+-]\d{2}:\d{2})$/.test(data.matchDeadline)
+    const normalizedDeadline = hasTzSuffix
+      ? data.matchDeadline
+      : `${data.matchDeadline}:00+07:00`
+    const deadlineMs = new Date(normalizedDeadline).getTime()
+    const startMs = new Date(`${data.matchDate}T${data.preferredStartTime}:00+07:00`).getTime()
     if (Number.isNaN(deadlineMs) || (!Number.isNaN(startMs) && deadlineMs >= startMs)) {
       ctx.addIssue({
         code: 'custom',

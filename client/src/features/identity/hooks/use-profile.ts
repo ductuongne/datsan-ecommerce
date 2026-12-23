@@ -43,6 +43,8 @@ export function useAddAddress() {
     mutationFn: (payload: CreateAddressRequest) => userService.addAddress(payload),
     onSuccess: (addresses) => {
       queryClient.setQueryData(MY_ADDRESSES_QUERY_KEY, addresses)
+      void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     },
   })
 }
@@ -54,6 +56,8 @@ export function useUpdateAddress() {
       userService.updateAddress(addressId, payload),
     onSuccess: (addresses) => {
       queryClient.setQueryData(MY_ADDRESSES_QUERY_KEY, addresses)
+      void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     },
   })
 }
@@ -64,6 +68,8 @@ export function useSetDefaultAddress() {
     mutationFn: (addressId: string) => userService.setDefaultAddress(addressId),
     onSuccess: (addresses) => {
       queryClient.setQueryData(MY_ADDRESSES_QUERY_KEY, addresses)
+      void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     },
   })
 }
@@ -74,6 +80,8 @@ export function useDeleteAddress() {
     mutationFn: (addressId: string) => userService.deleteAddress(addressId),
     onSuccess: (addresses) => {
       queryClient.setQueryData(MY_ADDRESSES_QUERY_KEY, addresses)
+      void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     },
   })
 }

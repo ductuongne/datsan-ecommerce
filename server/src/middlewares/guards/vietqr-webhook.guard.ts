@@ -27,8 +27,9 @@ export const vietQrWebhookGuard = (req: Request, _res: Response, next: NextFunct
 
   // Case 1: SePay API Key header ("Authorization: Apikey <secret>")
   const authHeader = req.headers.authorization
-  if (authHeader?.startsWith('Apikey ')) {
-    const providedKey = authHeader.slice(7).trim()
+  const apiKeyMatch = authHeader?.match(/^Apikey\s+(.+)$/i)
+  if (apiKeyMatch) {
+    const providedKey = apiKeyMatch[1].trim()
     if (safeCompare(providedKey, secret)) {
       return next()
     }

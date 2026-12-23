@@ -33,8 +33,8 @@ export function useLogin() {
       return user
     },
     onSuccess: (user) => {
+      queryClient.clear()
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, user)
-      void queryClient.invalidateQueries({ queryKey: ['cart'] })
       connectSocket()
     },
   })
@@ -58,10 +58,8 @@ export function useLogout() {
     mutationFn: () => authService.logout(),
     onSuccess: () => {
       disconnectSocket()
+      queryClient.clear()
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, null)
-      void queryClient.invalidateQueries({ queryKey: ['cart'] })
-      void queryClient.removeQueries({ queryKey: ['identity'] })
-      void queryClient.removeQueries({ queryKey: ['wallet'] })
     },
   })
 }
@@ -87,5 +85,9 @@ export function useResetPassword() {
 export function useChangePassword() {
   return useMutation({
     mutationFn: (payload: ChangePasswordRequest) => authService.changePassword(payload),
+    onSuccess: () => {
+      disconnectSocket()
+      connectSocket()
+    },
   })
 }

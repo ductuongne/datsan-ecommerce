@@ -1,30 +1,43 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, Search, ShoppingBag, Star } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton, getButtonClassName } from '@/components/ui'
-import { apiFetch, ApiClientError } from '@/lib/api'
-import { formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { apiFetch, getApiErrorMessage } from '@/lib/api'
+import { formatDateVi, formatTimeRange } from '@/lib/format'
+import { findProvinceByName, VIETNAM_PROVINCES } from '@/lib/geo'
+import { listProducts } from '@/features/marketplace/services/product.service'
+import { ProductCard } from '@/features/marketplace/components/product-card'
+import { SPORT_LABELS } from '../schemas/booking.schema'
+import { getIpLocation } from '../services/venue.service'
 import type { VenueSummaryItem } from '@/types/booking'
 import type { TeamMatchItem } from '@/types/match'
-import type { ProductItem } from '@/types/shop'
-
-const SPORT_LABELS: Record<string, string> = {
-  FOOTBALL: 'Bóng đá',
-  BADMINTON: 'Cầu lông',
-  PICKLEBALL: 'Pickleball',
-  TENNIS: 'Tennis',
-  BASKETBALL: 'Bóng rổ',
-  VOLLEYBALL: 'Bóng chuyền',
-}
 
 export function HomeQuickSearchBar() {
   const [province, setProvince] = useState('TP. Hồ Chí Minh')
   const [sportType, setSportType] = useState('FOOTBALL')
+  const [detectedByIp, setDetectedByIp] = useState(false)
+  const hasManuallySelectedRef = useRef(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getIpLocation()
+      .then((loc) => {
+        if (cancelled || hasManuallySelectedRef.current) return
+        const matched = findProvinceByName(loc.province) ?? findProvinceByName(loc.city)
+        if (matched) {
+          setProvince(matched.name)
+          setDetectedByIp(!loc.isFallback)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const searchHref = `/san?province=${encodeURIComponent(province)}&sportType=${encodeURIComponent(sportType)}`
 
@@ -34,11 +47,18 @@ export function HomeQuickSearchBar() {
         <div className="flex flex-col gap-1.5">
           <label htmlFor="home-province" className="text-label font-bold text-primary">
             Tỉnh / Thành phố
+            {detectedByIp ? (
+              <span className="ml-1.5 font-normal text-secondary">(theo IP)</span>
+            ) : null}
           </label>
           <select
             id="home-province"
             value={province}
-            onChange={(e) => setProvince(e.target.value)}
+            onChange={(e) => {
+              hasManuallySelectedRef.current = true
+              setDetectedByIp(false)
+              setProvince(e.target.value)
+            }}
             className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
           >
             {VIETNAM_PROVINCES.map((p) => (
@@ -103,9 +123,7 @@ export function HomeLiveSections() {
   const productsQuery = useQuery({
     queryKey: ['home', 'products'],
     queryFn: async () => {
-      const res = await apiFetch<ProductItem[]>(
-        '/marketplace/products?page=1&limit=4&isSellOnline=true',
-      )
+      const res = await listProducts({ page: 1, limit: 4 })
       return res.data
     },
   })
@@ -134,11 +152,7 @@ export function HomeLiveSections() {
         ) : venuesQuery.isError ? (
           <EmptyState
             title="Không thể tải danh sách cụm sân"
-            description={
-              venuesQuery.error instanceof ApiClientError
-                ? venuesQuery.error.message
-                : 'Vui lòng thử lại sau.'
-            }
+            description={getApiErrorMessage(venuesQuery.error, 'Vui lòng thử lại sau.')}
             action={
               <Button variant="booking" onClick={() => void venuesQuery.refetch()}>
                 Thử lại
@@ -234,11 +248,7 @@ export function HomeLiveSections() {
         ) : matchesQuery.isError ? (
           <EmptyState
             title="Không thể tải danh sách kèo"
-            description={
-              matchesQuery.error instanceof ApiClientError
-                ? matchesQuery.error.message
-                : 'Vui lòng thử lại sau.'
-            }
+            description={getApiErrorMessage(matchesQuery.error, 'Vui lòng thử lại sau.')}
             action={
               <Button variant="booking" onClick={() => void matchesQuery.refetch()}>
                 Thử lại
@@ -329,11 +339,7 @@ export function HomeLiveSections() {
         ) : productsQuery.isError ? (
           <EmptyState
             title="Không thể tải sản phẩm"
-            description={
-              productsQuery.error instanceof ApiClientError
-                ? productsQuery.error.message
-                : 'Vui lòng thử lại sau.'
-            }
+            description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
             action={
               <Button variant="shop" onClick={() => void productsQuery.refetch()}>
                 Thử lại
@@ -352,53 +358,14 @@ export function HomeLiveSections() {
           />
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {productsQuery.data.map((product) => {
-              const thumb = product.thumbnailUrl || '/images/product-racket.png'
-              return (
-                <Link
-                  key={product.id}
-                  href={`/shop/product/${product.slug}`}
-                  className="flex flex-col overflow-hidden rounded-lg bg-surface hover:bg-surface-subtle"
-                >
-                  <div className="relative aspect-[4/3] w-full bg-surface-subtle">
-                    <Image
-                      src={thumb}
-                      alt={product.name}
-                      fill
-                      unoptimized={thumb.startsWith('http')}
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      className="object-cover"
-                    />
-                    <div className="absolute top-3 left-3">
-                      <Badge variant="shop">
-                        {product.businessType === 'RENTAL_ONLY'
-                          ? 'Thuê tại sân'
-                          : product.businessType === 'BOTH'
-                            ? 'Mua & Thuê'
-                            : 'Mua lẻ'}
-                      </Badge>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-1 flex-col justify-between gap-3 p-5">
-                    <div className="flex flex-col gap-1">
-                      <p className="text-micro font-bold text-secondary">{product.brandName}</p>
-                      <h3 className="text-body-bold font-bold text-primary">{product.name}</h3>
-                      <p className="text-micro text-secondary">{product.shop?.name ?? ''}</p>
-                    </div>
-
-                    <div className="flex items-end justify-between gap-2 pt-1">
-                      <p className="font-mono text-h2 font-bold tabular-nums text-shop">
-                        {formatVnd(product.salePrice)}
-                      </p>
-                      <span className="font-mono text-micro tabular-nums text-secondary">
-                        Còn {product.onlineStockQty}
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              )
-            })}
+            {productsQuery.data.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                pageUrl="/"
+                showAddToCart={false}
+              />
+            ))}
           </div>
         )}
       </section>

@@ -16,17 +16,25 @@ function formatCountdown(totalSeconds: number): string {
   return `${mm}:${ss}`
 }
 
+export interface SlotHoldCountdownFilter {
+  bookingId?: number
+  splitShareId?: number
+}
+
 export function useSlotHoldCountdown(
   expiresAt: string | null | undefined,
   onExpire?: () => void,
+  filter?: SlotHoldCountdownFilter,
 ) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const onExpireRef = useRef(onExpire)
+  const filterRef = useRef(filter)
   const expiredNotifiedRef = useRef(false)
 
   useEffect(() => {
     onExpireRef.current = onExpire
-  }, [onExpire])
+    filterRef.current = filter
+  }, [onExpire, filter])
 
   useEffect(() => {
     expiredNotifiedRef.current = false
@@ -37,30 +45,68 @@ export function useSlotHoldCountdown(
     const targetMs = new Date(expiresAt).getTime()
     if (Number.isNaN(targetMs)) return
 
-    const timer = window.setInterval(() => {
+    const tick = () => {
       const nextNow = Date.now()
       setNowMs(nextNow)
       if (nextNow >= targetMs && !expiredNotifiedRef.current) {
         expiredNotifiedRef.current = true
         onExpireRef.current?.()
       }
-    }, 1000)
+    }
+
+    const immediateTimer = window.setTimeout(tick, 0)
+    const timer = window.setInterval(tick, 1000)
 
     const socket = getSocket()
-    const handleSocketExpired = () => {
+    const handleBookingExpired = (payload?: { bookingId?: number }) => {
+      const activeFilter = filterRef.current
+      if (
+        activeFilter?.bookingId &&
+        payload?.bookingId &&
+        payload.bookingId !== activeFilter.bookingId
+      ) {
+        return
+      }
       if (!expiredNotifiedRef.current) {
         expiredNotifiedRef.current = true
+        setNowMs(targetMs)
+        onExpireRef.current?.()
+      }
+    }
+    const handleShareExpired = (payload?: {
+      splitShareId?: number
+      bookingId?: number
+    }) => {
+      const activeFilter = filterRef.current
+      if (
+        activeFilter?.splitShareId &&
+        payload?.splitShareId &&
+        payload.splitShareId !== activeFilter.splitShareId
+      ) {
+        return
+      }
+      if (
+        activeFilter?.bookingId &&
+        payload?.bookingId &&
+        payload.bookingId !== activeFilter.bookingId
+      ) {
+        return
+      }
+      if (!expiredNotifiedRef.current) {
+        expiredNotifiedRef.current = true
+        setNowMs(targetMs)
         onExpireRef.current?.()
       }
     }
 
-    socket.on('booking_expired', handleSocketExpired)
-    socket.on('split_share_expired', handleSocketExpired)
+    socket.on('booking_expired', handleBookingExpired)
+    socket.on('split_share_expired', handleShareExpired)
 
     return () => {
+      window.clearTimeout(immediateTimer)
       window.clearInterval(timer)
-      socket.off('booking_expired', handleSocketExpired)
-      socket.off('split_share_expired', handleSocketExpired)
+      socket.off('booking_expired', handleBookingExpired)
+      socket.off('split_share_expired', handleShareExpired)
     }
   }, [expiresAt])
 

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { httpUrlSchema } from '@/common/schemas'
 
 const booleanQuerySchema = z
   .enum(['true', 'false'])
@@ -31,7 +32,7 @@ export const createCategoryBodySchema = z.object({
     .max(180, 'Slug tối đa 180 ký tự')
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug chỉ gồm chữ thường, số và dấu gạch ngang')
     .optional(),
-  iconUrl: z.url('iconUrl không đúng định dạng URL').max(500).nullable().optional(),
+  iconUrl: httpUrlSchema('iconUrl không đúng định dạng URL http/https').nullable().optional(),
   isVisible: z.boolean().optional().default(true),
 })
 

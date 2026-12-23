@@ -11,6 +11,7 @@ async function sendViaBrevo(to: string, subject: string, htmlContent: string) {
 
   const response = await fetch(mailConfig.brevoEndpoint, {
     method: 'POST',
+    signal: AbortSignal.timeout(10_000),
     headers: {
       accept: 'application/json',
       'api-key': mailConfig.brevoApiKey,

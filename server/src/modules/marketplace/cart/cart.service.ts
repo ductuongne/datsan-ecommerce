@@ -351,7 +351,15 @@ async function buildCartView(
     if (product.status !== ProductStatus.ACTIVE || product.shop.status !== ShopStatus.ACTIVE) {
       invalidReason = 'Sản phẩm hoặc cửa hàng hiện đang tạm ngưng hoạt động'
     } else if (item.type === OrderItemType.RENTAL) {
-      if (!vp || !vp.isAvailable || vp.venue.status !== VenueStatus.ACTIVE || vp.rentalPricePerSlot === null) {
+      if (product.businessType === ProductBusinessType.SALE_ONLY) {
+        invalidReason = 'Sản phẩm này chỉ bán, không hỗ trợ cho thuê'
+      } else if (
+        !vp ||
+        !vp.isAvailable ||
+        vp.venue.status !== VenueStatus.ACTIVE ||
+        vp.rentalPricePerSlot === null ||
+        vp.rentalPricePerSlot <= 0n
+      ) {
         invalidReason = 'Dụng cụ không còn sẵn sàng cho thuê tại sân'
       } else {
         unitPrice = vp.rentalPricePerSlot
@@ -360,19 +368,23 @@ async function buildCartView(
           invalidReason = `Chỉ còn ${availableStock} sản phẩm cho thuê tại sân`
         }
       }
+    } else if (product.businessType === ProductBusinessType.RENTAL_ONLY) {
+      invalidReason = 'Sản phẩm này chỉ cho thuê, không hỗ trợ bán lẻ'
     } else if (item.venueId !== undefined) {
       if (!vp || !vp.isAvailable || vp.venue.status !== VenueStatus.ACTIVE) {
         invalidReason = 'Sản phẩm không còn bán tại cụm sân này'
       } else {
         unitPrice = vp.venueSalePrice ?? product.salePrice
         availableStock = vp.venueStockQty
-        if (item.quantity > availableStock) {
+        if (unitPrice <= 0n) {
+          invalidReason = 'Sản phẩm chưa có giá bán hợp lệ tại sân'
+        } else if (item.quantity > availableStock) {
           invalidReason = `Chỉ còn ${availableStock} sản phẩm tại sân`
         }
       }
     } else {
-      if (!product.isSellOnline || !product.shop.allowDelivery) {
-        invalidReason = 'Sản phẩm không hỗ trợ giao hàng tận nhà'
+      if (!product.isSellOnline || !product.shop.allowDelivery || product.salePrice <= 0n) {
+        invalidReason = 'Sản phẩm không hỗ trợ giao hàng tận nhà hoặc chưa có giá hợp lệ'
       } else {
         unitPrice = product.salePrice
         availableStock = product.onlineStockQty
@@ -668,8 +680,10 @@ export async function removeItemsFromUserCartInTx(
  */
 export async function findAbandonedCartsForReminder(
   thresholdMinutes: number = CART_CONSTANTS.ABANDONED_THRESHOLD_MINUTES,
+  cutoffDateOverride?: Date,
 ) {
-  const cutoffDate = new Date(Date.now() - thresholdMinutes * 60 * 1000)
+  const cutoffDate =
+    cutoffDateOverride ?? new Date(Date.now() - thresholdMinutes * 60 * 1000)
   const carts = await cartRepo.findAbandonedCartsBefore(cutoffDate)
 
   return carts

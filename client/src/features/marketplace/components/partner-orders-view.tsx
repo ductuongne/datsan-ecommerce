@@ -16,15 +16,17 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
 import { listOrders, updateOrderStatus } from '../services/order.service'
+import { OrderDetailModal } from './order-detail-modal'
 import type { OrderDetailItem, OrderStatus } from '@/types/shop'
 
 function getNextStatus(order: OrderDetailItem): { status: OrderStatus; label: string } | null {
+  if (order.paymentStatus !== 'PAID') return null
   if (order.status === 'PENDING') return { status: 'CONFIRMED', label: 'Xác nhận đơn' }
   if (order.status === 'CONFIRMED') return { status: 'PREPARING', label: 'Chuẩn bị hàng' }
   if (order.status === 'PREPARING') {
@@ -42,6 +44,7 @@ export function PartnerOrdersView() {
   const { showToast } = useToast()
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
   const [page, setPage] = useState(1)
+  const [detailOrder, setDetailOrder] = useState<OrderDetailItem | null>(null)
   const [cancelTarget, setCancelTarget] = useState<OrderDetailItem | null>(null)
 
   const ordersQuery = useQuery({
@@ -64,7 +67,7 @@ export function PartnerOrdersView() {
       showToast('Đã cập nhật trạng thái đơn hàng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật đơn hàng'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật đơn hàng')
       showToast(msg, 'error')
     },
   })
@@ -106,9 +109,7 @@ export function PartnerOrdersView() {
         <EmptyState
           title="Không thể tải đơn hàng"
           description={
-            ordersQuery.error instanceof ApiClientError
-              ? ordersQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(ordersQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="shop" onClick={() => void ordersQuery.refetch()}>
@@ -137,6 +138,10 @@ export function PartnerOrdersView() {
             <TableBody>
               {orders.map((order) => {
                 const next = getNextStatus(order)
+                const canCancel =
+                  order.status === 'PENDING' ||
+                  order.status === 'CONFIRMED' ||
+                  order.status === 'PREPARING'
                 return (
                   <TableRow key={order.id}>
                     <TableCell className="font-mono font-bold tabular-nums">
@@ -161,6 +166,9 @@ export function PartnerOrdersView() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" onClick={() => setDetailOrder(order)}>
+                          Chi tiết
+                        </Button>
                         {next ? (
                           <Button
                             variant="shop"
@@ -175,7 +183,14 @@ export function PartnerOrdersView() {
                             {next.label}
                           </Button>
                         ) : null}
-                        {order.status === 'PENDING' ? (
+                        {!next &&
+                        order.status === 'PENDING' &&
+                        order.paymentStatus !== 'PAID' ? (
+                          <span className="self-center text-micro text-secondary">
+                            Chờ thanh toán
+                          </span>
+                        ) : null}
+                        {canCancel ? (
                           <Button
                             variant="danger"
                             onClick={() => setCancelTarget(order)}
@@ -197,6 +212,8 @@ export function PartnerOrdersView() {
         </section>
       )}
 
+      <OrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} />
+
       <ConfirmDialog
         open={Boolean(cancelTarget)}
         onClose={() => setCancelTarget(null)}
@@ -208,6 +225,7 @@ export function PartnerOrdersView() {
         title="Hủy đơn hàng"
         message={`Xác nhận hủy đơn ${cancelTarget?.orderCode ?? ''}?`}
         confirmText="Hủy đơn"
+        confirmVariant="danger"
         isSubmitting={updateStatusMutation.isPending}
       />
     </div>

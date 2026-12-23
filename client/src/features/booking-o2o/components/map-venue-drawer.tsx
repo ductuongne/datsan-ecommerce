@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Clock,
   ExternalLink,
@@ -17,12 +17,14 @@ import {
 } from 'lucide-react'
 import { Badge, Button, Input, Skeleton, Tabs, getButtonClassName } from '@/components/ui'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
+import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
+import { useVenueAvailability } from '../hooks/use-venue-availability'
 import { createBooking } from '../services/booking.service'
-import { getVenueAvailability } from '../services/court.service'
 import { getMapVenueDetail } from '../services/venue.service'
-import { SlotPicker } from './slot-picker'
+import { filterValidContiguousSlots, SlotPicker } from './slot-picker'
 import type { AvailabilitySlot, CourtAvailabilityItem } from '@/types/booking'
 
 interface MapVenueDrawerProps {
@@ -39,7 +41,9 @@ export function MapVenueDrawer({
   onClose,
 }: MapVenueDrawerProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const { data: me } = useMe()
   const [selectedDate, setSelectedDate] = useState<string>(
     () => initialDate || getVietnamTodayIso(),
   )
@@ -67,19 +71,21 @@ export function MapVenueDrawer({
       }),
   })
 
-  const availabilityQuery = useQuery({
-    queryKey: ['venues', 'availability', venueId, selectedDate],
-    enabled: venueId !== null,
-    queryFn: () =>
-      getVenueAvailability(venueId!, {
-        date: selectedDate,
-        slotDurationMinutes: 60,
-      }),
+  const availabilityQuery = useVenueAvailability(venueId ?? undefined, {
+    date: selectedDate,
+    slotDurationMinutes: 60,
   })
 
   const bookingMutation = useMutation({
     mutationFn: createBooking,
     onSuccess: (booking) => {
+      void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
+      void trackEvent({
+        eventType: 'BOOKING_CREATED',
+        pageUrl: '/san',
+        targetEntityType: 'Booking',
+        targetEntityId: booking.id,
+      })
       showToast('Đã giữ chỗ sân trong 10 phút. Đang chuyển tới thanh toán...', 'success')
       router.push(`/tai-khoan/bookings/${booking.bookingCode}`)
     },
@@ -88,10 +94,7 @@ export function MapVenueDrawer({
         router.push(`/login?next=${encodeURIComponent('/san')}`)
         return
       }
-      showToast(
-        err instanceof Error ? err.message : 'Không thể đặt sân lúc này',
-        'error',
-      )
+      showToast(getApiErrorMessage(err, 'Không thể đặt sân lúc này'), 'error')
     },
   })
 
@@ -101,20 +104,36 @@ export function MapVenueDrawer({
 
   const detail = detailQuery.data
   const coverUrl = detail?.imageUrls[0] || '/images/hero-sports.png'
-  const startTime = selectedSlots[0]?.startTime
-  const endTime = selectedSlots[selectedSlots.length - 1]?.endTime
-  const totalSelectedPrice = selectedSlots.reduce(
+  const activeCourtFromQuery = availabilityQuery.data?.courts.find(
+    (c) => c.courtId === selectedCourt?.courtId,
+  )
+  const validSelectedSlots = filterValidContiguousSlots(selectedSlots, activeCourtFromQuery)
+  const startTime = validSelectedSlots[0]?.startTime
+  const endTime = validSelectedSlots[validSelectedSlots.length - 1]?.endTime
+  const totalSelectedPrice = validSelectedSlots.reduce(
     (sum, s) => sum + Number(s.price),
     0,
   )
 
   const handleConfirmQuickBooking = () => {
+    if (!me) {
+      router.push(`/login?next=${encodeURIComponent('/san')}`)
+      return
+    }
+    if (validSelectedSlots.length !== selectedSlots.length) {
+      setSelectedSlots(validSelectedSlots)
+      showToast('Một số khung giờ bạn chọn vừa được đặt, vui lòng chọn lại', 'error')
+      return
+    }
     if (!selectedCourt || !startTime || !endTime) return
+    const utm = getUtmAttribution()
     bookingMutation.mutate({
       courtId: selectedCourt.courtId,
       bookingDate: selectedDate,
       startTime,
       endTime,
+      sessionId: getAnalyticsSessionId(),
+      ...utm,
     })
   }
 
@@ -252,6 +271,7 @@ export function MapVenueDrawer({
                       <Input
                         label="Chọn ngày đá"
                         type="date"
+                        min={getVietnamTodayIso()}
                         value={selectedDate}
                         onChange={(e) => {
                           setSelectedDate(e.target.value)
@@ -275,7 +295,7 @@ export function MapVenueDrawer({
                     <SlotPicker
                       courts={availabilityQuery.data?.courts ?? []}
                       selectedCourtId={selectedCourt?.courtId ?? null}
-                      selectedSlots={selectedSlots}
+                      selectedSlots={validSelectedSlots}
                       onSelectRange={(court, slots) => {
                         setSelectedCourt(court)
                         setSelectedSlots(slots)

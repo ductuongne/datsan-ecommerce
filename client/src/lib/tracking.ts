@@ -122,6 +122,7 @@ export async function trackEvent(payload: TrackEventPayload): Promise<void> {
         deviceType: payload.deviceType ?? detectDeviceType(),
         ...utm,
         ...payload,
+        pageUrl: payload.pageUrl.slice(0, 500),
       },
     })
   } catch {

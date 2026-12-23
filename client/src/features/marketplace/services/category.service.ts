@@ -5,9 +5,15 @@ import type {
   UpdateCategoryRequest,
 } from '@/types/shop'
 
-export async function listCategories(includeHidden = false): Promise<CategoryItem[]> {
-  const qs = includeHidden ? '?includeHidden=true' : ''
-  const res = await apiFetch<CategoryItem[]>(`/marketplace/categories${qs}`)
+export async function listCategories(options?: {
+  includeHidden?: boolean
+  tree?: boolean
+}): Promise<CategoryItem[]> {
+  const qs = new URLSearchParams()
+  if (options?.includeHidden) qs.set('includeHidden', 'true')
+  if (options?.tree) qs.set('tree', 'true')
+  const str = qs.toString()
+  const res = await apiFetch<CategoryItem[]>(`/marketplace/categories${str ? `?${str}` : ''}`)
   return res.data
 }
 

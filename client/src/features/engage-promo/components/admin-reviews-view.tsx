@@ -15,7 +15,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listReviews, toggleReviewVisibility } from '../services/review.service'
@@ -38,7 +38,7 @@ export function AdminReviewsView() {
       showToast('Đã cập nhật hiển thị đánh giá', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật đánh giá'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật đánh giá')
       showToast(msg, 'error')
     },
   })

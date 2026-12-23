@@ -38,6 +38,7 @@ export function useTeamMatch(inviteCode: string) {
     socket.on('match_hold_extended', handleHoldExtended)
     socket.on('match_expired', invalidateMatch)
     socket.on('split_share_expired', invalidateMatch)
+    socket.on('match_share_updated', invalidateMatch)
     socket.on('payment_success', handlePaymentSuccess)
 
     return () => {
@@ -47,6 +48,7 @@ export function useTeamMatch(inviteCode: string) {
       socket.off('match_hold_extended', handleHoldExtended)
       socket.off('match_expired', invalidateMatch)
       socket.off('split_share_expired', invalidateMatch)
+      socket.off('match_share_updated', invalidateMatch)
       socket.off('payment_success', handlePaymentSuccess)
     }
   }, [inviteCode, queryClient, showToast])

@@ -59,6 +59,23 @@ export async function runMatchAutoCancelJob(
         )
         if (res.expired) {
           expiredCount += 1
+          if (res.cancelledBooking && match.booking) {
+            const start = `${String(match.booking.startTime.getUTCHours()).padStart(2, '0')}:${String(match.booking.startTime.getUTCMinutes()).padStart(2, '0')}`
+            const end = `${String(match.booking.endTime.getUTCHours()).padStart(2, '0')}:${String(match.booking.endTime.getUTCMinutes()).padStart(2, '0')}`
+            try {
+              getIO()
+                .to(`venue:${match.booking.court.venueId}:slots`)
+                .emit('court_slot_updated', {
+                  courtId: match.booking.courtId,
+                  bookingDate: match.booking.bookingDate.toISOString().slice(0, 10),
+                  startTime: start,
+                  endTime: end,
+                  status: 'CANCELLED',
+                })
+            } catch {
+              // WebSocket server might not be initialized in unit tests
+            }
+          }
           const participantIds = new Set<number>([
             match.hostUserId,
             ...match.members.map((m) => m.userId),

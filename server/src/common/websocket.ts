@@ -23,10 +23,26 @@ function parseCookieHeader(header?: string): Record<string, string> {
     const index = part.indexOf('=')
     if (index === -1) return acc
     const key = part.slice(0, index).trim()
-    const value = decodeURIComponent(part.slice(index + 1).trim())
-    acc[key] = value
+    const rawValue = part.slice(index + 1).trim()
+    try {
+      acc[key] = decodeURIComponent(rawValue)
+    } catch {
+      acc[key] = rawValue
+    }
     return acc
   }, {})
+}
+
+function parsePositiveEntityId(
+  payload: unknown,
+  key: 'venueId' | 'shopId',
+): number | null {
+  const raw =
+    typeof payload === 'object' && payload !== null && key in payload
+      ? (payload as Record<string, unknown>)[key]
+      : payload
+  const id = Number(raw)
+  return Number.isInteger(id) && id > 0 ? id : null
 }
 
 export function initWebSocket(httpServer: HttpServer): SocketIOServer {
@@ -37,7 +53,9 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
   const redisOptions = {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
-    tls: envConfig.REDIS_URL.startsWith('rediss://') ? { rejectUnauthorized: false } : undefined,
+    tls: envConfig.REDIS_URL.startsWith('rediss://')
+      ? { rejectUnauthorized: envConfig.NODE_ENV === 'production' }
+      : undefined,
   }
 
   pubClient = new Redis(envConfig.REDIS_URL, redisOptions)
@@ -113,35 +131,65 @@ export function initWebSocket(httpServer: HttpServer): SocketIOServer {
 
     logger.info({ socketId: socket.id, userId, role }, 'WebSocket client connected')
 
-    socket.on('join_venue', async (venueId: number) => {
-      try {
-        const venue = await prisma.venue.findUnique({
-          where: { id: Number(venueId) },
-          select: { ownerId: true },
-        })
-        if (!venue || (venue.ownerId !== userId && role !== 'ADMIN')) {
-          socket.emit('ws_error', { message: 'Bạn không có quyền truy cập phòng cụm sân này' })
-          return
-        }
-        socket.join(`venue:${venueId}`)
-      } catch (err) {
-        logger.error({ err, userId, venueId }, 'join_venue failed')
+    socket.on('join_venue_slots', (payload: unknown) => {
+      const id = parsePositiveEntityId(payload, 'venueId')
+      if (!id) {
+        socket.emit('ws_error', { message: 'venueId không hợp lệ' })
+        return
+      }
+      socket.join(`venue:${id}:slots`)
+    })
+
+    socket.on('leave_venue_slots', (payload: unknown) => {
+      const id = parsePositiveEntityId(payload, 'venueId')
+      if (id) {
+        socket.leave(`venue:${id}:slots`)
       }
     })
 
-    socket.on('join_shop', async (shopId: number) => {
+    socket.on('join_venue', async (payload: unknown) => {
+      const id = parsePositiveEntityId(payload, 'venueId')
+      if (!id) {
+        socket.emit('ws_error', { message: 'venueId không hợp lệ' })
+        return
+      }
+      try {
+        const venue = await prisma.venue.findUnique({
+          where: { id },
+          select: { ownerId: true },
+        })
+        if (!venue || (venue.ownerId !== userId && role !== 'ADMIN')) {
+          socket.emit('ws_error', {
+            message: 'Bạn không có quyền truy cập phòng cụm sân này',
+          })
+          return
+        }
+        socket.join(`venue:${id}`)
+      } catch (err) {
+        logger.error({ err, userId, venueId: id }, 'join_venue failed')
+      }
+    })
+
+    socket.on('join_shop', async (payload: unknown) => {
+      const id = parsePositiveEntityId(payload, 'shopId')
+      if (!id) {
+        socket.emit('ws_error', { message: 'shopId không hợp lệ' })
+        return
+      }
       try {
         const shop = await prisma.shop.findUnique({
-          where: { id: Number(shopId) },
+          where: { id },
           select: { ownerId: true },
         })
         if (!shop || (shop.ownerId !== userId && role !== 'ADMIN')) {
-          socket.emit('ws_error', { message: 'Bạn không có quyền truy cập phòng cửa hàng này' })
+          socket.emit('ws_error', {
+            message: 'Bạn không có quyền truy cập phòng cửa hàng này',
+          })
           return
         }
-        socket.join(`shop:${shopId}`)
+        socket.join(`shop:${id}`)
       } catch (err) {
-        logger.error({ err, userId, shopId }, 'join_shop failed')
+        logger.error({ err, userId, shopId: id }, 'join_shop failed')
       }
     })
 
@@ -159,6 +207,11 @@ export function getIO(): SocketIOServer {
     throw new Error('WebSocket server has not been initialized. Call initWebSocket() first.')
   }
   return io
+}
+
+export function disconnectUserSockets(userId: number): void {
+  if (!io) return
+  io.in(`user:${userId}`).disconnectSockets(true)
 }
 
 export async function closeWebSocket(): Promise<void> {

@@ -58,8 +58,14 @@ export async function toggleReviewVisibility(
   reviewId: number,
   isHidden: boolean,
   reason?: string,
-): Promise<ReviewItem> {
-  const res = await apiFetch<ReviewItem>(`/engage-promo/reviews/${reviewId}/visibility`, {
+): Promise<{
+  review: ReviewItem
+  ratingSummary: { averageRating: number; reviewCount: number }
+}> {
+  const res = await apiFetch<{
+    review: ReviewItem
+    ratingSummary: { averageRating: number; reviewCount: number }
+  }>(`/engage-promo/reviews/${reviewId}/visibility`, {
     method: 'PATCH',
     body: { isHidden, ...(reason ? { reason } : {}) },
   })

@@ -22,7 +22,7 @@ import {
   TableRow,
   Tabs,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
@@ -131,10 +131,12 @@ export function ProfileAccountView() {
 
     try {
       await updateProfileMutation.mutateAsync(parsed.data)
+      setFullNameInput(null)
+      setPhoneInput(null)
       showToast('Đã cập nhật hồ sơ cá nhân', 'success')
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Cập nhật hồ sơ thất bại',
+        getApiErrorMessage(err, 'Cập nhật hồ sơ thất bại'),
         'error',
       )
     }
@@ -150,7 +152,7 @@ export function ProfileAccountView() {
       showToast('Đã cập nhật ảnh đại diện', 'success')
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Tải ảnh đại diện thất bại',
+        getApiErrorMessage(err, 'Tải ảnh đại diện thất bại'),
         'error',
       )
     } finally {
@@ -182,7 +184,7 @@ export function ProfileAccountView() {
       setNewPassword('')
       setConfirmNewPassword('')
     } catch (err) {
-      setPwError(err instanceof ApiClientError ? err.message : 'Đổi mật khẩu thất bại')
+      setPwError(getApiErrorMessage(err, 'Đổi mật khẩu thất bại'))
     }
   }
 
@@ -249,7 +251,7 @@ export function ProfileAccountView() {
       setAddrModalOpen(false)
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Lưu địa chỉ thất bại',
+        getApiErrorMessage(err, 'Lưu địa chỉ thất bại'),
         'error',
       )
     }
@@ -263,7 +265,7 @@ export function ProfileAccountView() {
       setDeletingAddrId(null)
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.message : 'Không thể xóa địa chỉ',
+        getApiErrorMessage(err, 'Không thể xóa địa chỉ'),
         'error',
       )
     }
@@ -284,9 +286,7 @@ export function ProfileAccountView() {
       <EmptyState
         title="Không thể tải thông tin tài khoản"
         description={
-          profileQuery.error instanceof ApiClientError
-            ? profileQuery.error.message
-            : 'Vui lòng thử lại sau.'
+          getApiErrorMessage(profileQuery.error, 'Vui lòng thử lại sau.')
         }
         action={
           <Button variant="booking" onClick={() => void profileQuery.refetch()}>
@@ -449,7 +449,16 @@ export function ProfileAccountView() {
                         <Button
                           variant="ghost"
                           disabled={setDefaultAddressMutation.isPending}
-                          onClick={() => setDefaultAddressMutation.mutate(addr.id)}
+                          onClick={() =>
+                            setDefaultAddressMutation.mutate(addr.id, {
+                              onError: (err) => {
+                                showToast(
+                                  getApiErrorMessage(err, 'Không thể đặt địa chỉ mặc định'),
+                                  'error',
+                                )
+                              },
+                            })
+                          }
                           leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
                         >
                           Đặt mặc định
@@ -507,9 +516,7 @@ export function ProfileAccountView() {
           <EmptyState
             title="Không thể tải lịch sử giao dịch"
             description={
-              txQuery.error instanceof ApiClientError
-                ? txQuery.error.message
-                : 'Vui lòng thử lại sau.'
+              getApiErrorMessage(txQuery.error, 'Vui lòng thử lại sau.')
             }
             action={
               <Button variant="booking" onClick={() => void txQuery.refetch()}>
@@ -589,7 +596,13 @@ export function ProfileAccountView() {
 
       <Modal
         open={pwOpen}
-        onClose={() => setPwOpen(false)}
+        onClose={() => {
+          setPwOpen(false)
+          setCurrentPassword('')
+          setNewPassword('')
+          setConfirmNewPassword('')
+          setPwError(null)
+        }}
         title="Đổi mật khẩu"
         description="Cập nhật mật khẩu mới cho tài khoản của bạn."
       >
@@ -689,8 +702,9 @@ export function ProfileAccountView() {
             <input
               type="checkbox"
               checked={addrIsDefault}
+              disabled={Boolean(editingAddr?.isDefault)}
               onChange={(e) => setAddrIsDefault(e.target.checked)}
-              className="h-4 w-4"
+              className="h-4 w-4 disabled:opacity-50"
             />
             <span>Đặt làm địa chỉ mặc định</span>
           </label>

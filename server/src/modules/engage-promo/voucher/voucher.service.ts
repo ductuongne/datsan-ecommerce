@@ -4,6 +4,7 @@ import {
   Prisma,
   SecurityActionType,
   SeverityLevel,
+  ShopStatus,
   UserRole,
   VoucherAppliesTo,
   VoucherCategory,
@@ -226,6 +227,27 @@ export async function evaluateVoucherForUser(
   }
 
   assertAppliesToMatch(voucher.appliesTo, params.targetType)
+
+  if (
+    voucher.voucherCategory === VoucherCategory.MATCH_INVITE &&
+    params.targetType !== 'SPLIT_SHARE'
+  ) {
+    throw new BadRequestError(
+      'Mã voucher này chỉ áp dụng cho phòng ghép đội chia tiền',
+    )
+  }
+
+  if (voucher.voucherCategory === VoucherCategory.NEW_USER) {
+    const hasPriorPaid = await voucherRepo.hasUserCompletedAnyPaidTransaction(
+      params.userId,
+      db,
+    )
+    if (hasPriorPaid) {
+      throw new BadRequestError(
+        'Mã voucher này chỉ dành cho giao dịch đầu tiên của thành viên mới',
+      )
+    }
+  }
 
   if (voucher.shopId !== null) {
     if (params.targetType !== 'ORDER' || params.shopId !== voucher.shopId) {
@@ -481,6 +503,11 @@ export async function createVoucher(
     const partnerShop = await voucherRepo.findShopByOwnerId(actor.userId)
     if (!partnerShop) {
       throw new ForbiddenError('Bạn chưa có cửa hàng để tạo voucher')
+    }
+    if (partnerShop.status === ShopStatus.SUSPENDED) {
+      throw new ForbiddenError(
+        'Cửa hàng của bạn đang bị tạm ngưng nên không thể tạo voucher',
+      )
     }
     if (input.shopId !== undefined && input.shopId !== null && input.shopId !== partnerShop.id) {
       throw new ForbiddenError('Bạn chỉ được tạo voucher cho cửa hàng của chính mình')

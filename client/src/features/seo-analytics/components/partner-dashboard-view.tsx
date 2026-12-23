@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ShoppingBag, TrendingUp, Wallet } from 'lucide-react'
 import {
@@ -15,60 +16,51 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { apiFetch, ApiClientError } from '@/lib/api'
+import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import {
+  getAnalyticsOverview,
+  getBookingHeatmap,
+  getRevenueBreakdown,
+} from '../services/analytics.service'
 import {
   createPresetDateRange,
   DashboardDateRangePicker,
   resolveApiDateRange,
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
-import {
-  BookingHeatmapGrid,
-  RevenueBreakdownBars,
-} from './dashboard-summary-charts'
-import type {
-  AnalyticsOverviewData,
-  BookingHeatmapData,
-  RevenueBreakdownData,
-} from '@/types/analytics'
+import { BookingHeatmapGrid } from './dashboard-summary-charts'
 import type { VenueSummaryItem } from '@/types/booking'
 import type { OrderDetailItem } from '@/types/shop'
+
+const RevenueBreakdownEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.RevenueBreakdownEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
 
 export function PartnerDashboardView() {
   const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
     createPresetDateRange(30),
   )
   const { from, to, cacheKey, label } = resolveApiDateRange(dateRange)
+  const diffDays =
+    (new Date(dateRange.toDate).getTime() - new Date(dateRange.fromDate).getTime()) /
+    (24 * 60 * 60 * 1000)
+  const granularity: 'day' | 'month' = diffDays > 35 ? 'month' : 'day'
 
   const overviewQuery = useQuery({
     queryKey: ['partner', 'analytics', 'overview', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<AnalyticsOverviewData>(
-        `/seo-analytics/analytics/overview?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getAnalyticsOverview({ from, to }),
   })
 
   const revenueQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'revenue', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<RevenueBreakdownData>(
-        `/seo-analytics/analytics/revenue-breakdown?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&granularity=day`,
-      )
-      return res.data
-    },
+    queryKey: ['partner', 'analytics', 'revenue', cacheKey, granularity],
+    queryFn: () => getRevenueBreakdown({ from, to }, granularity),
   })
 
   const heatmapQuery = useQuery({
     queryKey: ['partner', 'analytics', 'heatmap', cacheKey],
-    queryFn: async () => {
-      const res = await apiFetch<BookingHeatmapData>(
-        `/seo-analytics/analytics/heatmap?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      )
-      return res.data
-    },
+    queryFn: () => getBookingHeatmap({ from, to }),
   })
 
   const venuesQuery = useQuery({
@@ -82,7 +74,9 @@ export function PartnerDashboardView() {
   const ordersQuery = useQuery({
     queryKey: ['partner', 'orders', 'recent'],
     queryFn: async () => {
-      const res = await apiFetch<OrderDetailItem[]>('/marketplace/orders?page=1&limit=5')
+      const res = await apiFetch<OrderDetailItem[]>(
+        '/marketplace/orders?scope=shop&page=1&limit=5',
+      )
       return res.data
     },
   })
@@ -111,9 +105,7 @@ export function PartnerDashboardView() {
         <EmptyState
           title="Không thể tải số liệu tổng quan"
           description={
-            overviewQuery.error instanceof ApiClientError
-              ? overviewQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(overviewQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void overviewQuery.refetch()}>
@@ -175,9 +167,12 @@ export function PartnerDashboardView() {
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
           <h2 className="text-h2 font-bold text-primary">Doanh thu Sân vs Phụ trợ</h2>
           {revenueQuery.isLoading ? (
-            <Skeleton className="h-56 w-full" rounded="lg" />
+            <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
-            <RevenueBreakdownBars series={revenueQuery.data?.series ?? []} />
+            <RevenueBreakdownEChart
+              series={revenueQuery.data?.series ?? []}
+              granularity={revenueQuery.data?.granularity ?? granularity}
+            />
           )}
         </div>
 

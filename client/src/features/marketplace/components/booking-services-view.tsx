@@ -4,10 +4,12 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
+import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
+import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import { getBookingById, listMyBookings } from '@/features/booking-o2o/services/booking.service'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
@@ -24,11 +26,22 @@ interface SelectedServiceLine {
   rentalSlots: number
 }
 
+function calculateMaxRentalSlots(startTime: string, endTime: string): number {
+  const start = new Date(startTime)
+  const end = new Date(endTime)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 1
+  const startMinutes = start.getUTCHours() * 60 + start.getUTCMinutes()
+  const endMinutes = end.getUTCHours() * 60 + end.getUTCMinutes()
+  const diffMinutes = endMinutes - startMinutes
+  if (diffMinutes <= 0) return 1
+  return Math.max(1, Math.ceil(diffMinutes / 60))
+}
+
 async function resolveBooking(codeOrId: string) {
   if (/^\d+$/.test(codeOrId)) {
     return getBookingById(Number(codeOrId))
   }
-  const res = await listMyBookings({ page: 1, limit: 50 })
+  const res = await listMyBookings({ page: 1, limit: 20, search: codeOrId })
   const matched = res.data.find(
     (b) => b.bookingCode.toUpperCase() === codeOrId.toUpperCase(),
   )
@@ -43,8 +56,8 @@ export function BookingServicesView({ code }: { code: string }) {
   const { data: me } = useMe()
 
   const [lines, setLines] = useState<SelectedServiceLine[]>([])
-  const [receiverName, setReceiverName] = useState('')
-  const [phoneNumber, setPhoneNumber] = useState('')
+  const [receiverName, setReceiverName] = useState<string | null>(null)
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
   const [pickupNote, setPickupNote] = useState('')
   const [createdOrder, setCreatedOrder] = useState<OrderDetailItem | null>(null)
   const [payCombined, setPayCombined] = useState(false)
@@ -57,6 +70,13 @@ export function BookingServicesView({ code }: { code: string }) {
 
   const booking = bookingQuery.data
   const venueId = booking?.court?.venueId
+  const holdCountdown = useSlotHoldCountdown(
+    booking?.status === 'PENDING_HOLD' ? booking.holdExpiresAt : null,
+  )
+  const isHoldExpired =
+    booking?.status === 'PENDING_HOLD' &&
+    Boolean(booking.holdExpiresAt) &&
+    holdCountdown.isExpired
 
   const venueProductsQuery = useQuery({
     queryKey: ['marketplace', 'venue-products', venueId],
@@ -74,9 +94,16 @@ export function BookingServicesView({ code }: { code: string }) {
       return
     }
     setLines((prev) => {
+      const maxStock =
+        itemType === 'RENTAL' ? vp.rentalStockQty : vp.venueStockQty
       const idx = prev.findIndex(
         (l) => l.venueProduct.id === vp.id && l.itemType === itemType,
       )
+      const currentQty = idx >= 0 ? prev[idx].quantity : 0
+      if (currentQty + 1 > maxStock) {
+        showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
+        return prev
+      }
       if (idx >= 0) {
         const next = [...prev]
         next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 }
@@ -91,14 +118,21 @@ export function BookingServicesView({ code }: { code: string }) {
     onSuccess: (order) => {
       setCreatedOrder(order)
       const canCombine =
-        booking?.status === 'PENDING_HOLD' && booking.paymentMode === 'FULL_PAYMENT'
+        booking?.status === 'PENDING_HOLD' &&
+        booking.paymentMode === 'FULL_PAYMENT' &&
+        !isHoldExpired
       setPayCombined(Boolean(canCombine))
       setPayOpen(true)
+      void trackEvent({
+        eventType: 'PURCHASE',
+        pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
+        targetEntityType: 'Order',
+        targetEntityId: order.id,
+      })
       showToast(`Đã tạo đơn tại sân ${order.orderCode}`, 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể tạo đơn tại sân'
-      showToast(msg, 'error')
+      showToast(getApiErrorMessage(err, 'Không thể tạo đơn tại sân'), 'error')
     },
   })
 
@@ -120,9 +154,68 @@ export function BookingServicesView({ code }: { code: string }) {
     )
   }
 
+  const bookingLockedForService =
+    booking.status === 'CANCELLED' || booking.status === 'COMPLETED' || isHoldExpired
+
+  if (bookingLockedForService) {
+    return (
+      <EmptyState
+        title="Không thể đặt thêm dịch vụ cho lịch này"
+        description={
+          booking.status === 'CANCELLED'
+            ? 'Lịch đặt sân đã bị hủy.'
+            : booking.status === 'COMPLETED'
+              ? 'Lịch đặt sân đã hoàn thành.'
+              : 'Thời gian giữ chỗ đã hết hạn.'
+        }
+        action={
+          <Link href={`/tai-khoan/bookings/${booking.bookingCode}`}>
+            <Button variant="booking">Quay lại chi tiết lịch đặt</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
   const venueProducts = venueProductsQuery.data ?? []
-  const resolvedName = receiverName || me?.fullName || ''
-  const resolvedPhone = phoneNumber || me?.phoneNumber || ''
+  const resolvedName = receiverName ?? me?.fullName ?? ''
+  const resolvedPhone = phoneNumber ?? me?.phoneNumber ?? ''
+  const canRentForBooking =
+    booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN'
+  const maxRentalSlots = calculateMaxRentalSlots(booking.startTime, booking.endTime)
+
+  const updateLineQuantity = (index: number, delta: number) => {
+    setLines((prev) => {
+      const target = prev[index]
+      if (!target) return prev
+      const maxStock =
+        target.itemType === 'RENTAL'
+          ? target.venueProduct.rentalStockQty
+          : target.venueProduct.venueStockQty
+      const nextQty = target.quantity + delta
+      if (nextQty <= 0) {
+        return prev.filter((_, i) => i !== index)
+      }
+      if (nextQty > maxStock) {
+        showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
+        return prev
+      }
+      const next = [...prev]
+      next[index] = { ...target, quantity: nextQty }
+      return next
+    })
+  }
+
+  const updateLineRentalSlots = (index: number, slots: number) => {
+    const clamped = Math.min(Math.max(1, slots), maxRentalSlots)
+    setLines((prev) => {
+      const target = prev[index]
+      if (!target) return prev
+      const next = [...prev]
+      next[index] = { ...target, rentalSlots: clamped }
+      return next
+    })
+  }
 
   const estimatedOrderTotal = lines.reduce((sum, l) => {
     const unit =
@@ -144,6 +237,7 @@ export function BookingServicesView({ code }: { code: string }) {
       return
     }
 
+    const utm = getUtmAttribution()
     createOrderMutation.mutate({
       shopId: activeShopId,
       venueId,
@@ -157,6 +251,8 @@ export function BookingServicesView({ code }: { code: string }) {
         rentalSlots: l.itemType === 'RENTAL' ? l.rentalSlots : 1,
       })),
       pickupInfo: parsed.data,
+      sessionId: getAnalyticsSessionId(),
+      ...utm,
       clearFromCart: false,
     })
   }
@@ -196,7 +292,10 @@ export function BookingServicesView({ code }: { code: string }) {
               const p = vp.product
               if (!p) return null
               const canBuy = vp.venueStockQty > 0
-              const canRent = vp.rentalStockQty > 0 && Boolean(vp.rentalPricePerSlot)
+              const canRent =
+                canRentForBooking &&
+                vp.rentalStockQty > 0 &&
+                Boolean(vp.rentalPricePerSlot)
 
               return (
                 <div
@@ -215,6 +314,13 @@ export function BookingServicesView({ code }: { code: string }) {
                         <Badge variant="success">
                           Thuê: {formatVnd(vp.rentalPricePerSlot || '0')}/ca
                         </Badge>
+                      ) : vp.rentalStockQty > 0 && vp.rentalPricePerSlot && !canRentForBooking ? (
+                        <Badge variant="neutral">
+                          Thuê: {formatVnd(vp.rentalPricePerSlot)}/ca (cần thanh toán sân trước)
+                        </Badge>
+                      ) : null}
+                      {!canBuy && !canRent && vp.venueStockQty <= 0 && vp.rentalStockQty <= 0 ? (
+                        <Badge variant="neutral">Tạm hết hàng</Badge>
                       ) : null}
                     </div>
                   </div>
@@ -258,23 +364,70 @@ export function BookingServicesView({ code }: { code: string }) {
               {lines.map((line, index) => (
                 <div
                   key={`${line.venueProduct.id}-${line.itemType}`}
-                  className="flex items-center justify-between gap-2 rounded-md bg-surface-subtle p-3 text-micro"
+                  className="flex flex-col gap-2 rounded-md bg-surface-subtle p-3 text-micro"
                 >
-                  <div>
-                    <p className="font-bold text-primary">{line.venueProduct.product?.name}</p>
-                    <p className="text-secondary">
-                      {line.itemType === 'RENTAL' ? 'Thuê tại sân' : 'Mua tại quầy'} x{' '}
-                      {line.quantity}
-                    </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-primary">{line.venueProduct.product?.name}</p>
+                      <p className="text-secondary">
+                        {line.itemType === 'RENTAL' ? 'Thuê tại sân' : 'Mua tại quầy'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Xóa món"
+                      onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
+                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-error-soft hover:text-error"
+                    >
+                      <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Xóa món"
-                    onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
-                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-error-soft hover:text-error"
-                  >
-                    <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                  </button>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="Giảm số lượng"
+                        onClick={() => updateLineQuantity(index, -1)}
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
+                      >
+                        <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                      <span className="min-w-8 text-center font-mono text-label font-bold tabular-nums text-primary">
+                        {line.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Tăng số lượng"
+                        onClick={() => updateLineQuantity(index, 1)}
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
+                      >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                    </div>
+
+                    {line.itemType === 'RENTAL' && maxRentalSlots > 1 ? (
+                      <label className="inline-flex items-center gap-1.5 text-micro text-secondary">
+                        <span>Số ca:</span>
+                        <select
+                          aria-label="Chọn số ca thuê"
+                          value={line.rentalSlots}
+                          onChange={(e) =>
+                            updateLineRentalSlots(index, Number(e.target.value))
+                          }
+                          className="h-8 rounded-md border border-outline bg-surface px-2 font-mono text-micro font-bold text-primary"
+                        >
+                          {Array.from({ length: maxRentalSlots }, (_, i) => i + 1).map(
+                            (slot) => (
+                              <option key={slot} value={slot}>
+                                {slot} ca
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -306,14 +459,28 @@ export function BookingServicesView({ code }: { code: string }) {
             </span>
           </div>
 
-          <Button
-            variant="shop"
-            size="cta"
-            disabled={lines.length === 0 || createOrderMutation.isPending}
-            onClick={handleSubmitOrder}
-          >
-            {createOrderMutation.isPending ? 'Đang tạo đơn...' : 'Tạo đơn & Thanh toán'}
-          </Button>
+          {createdOrder ? (
+            <div className="flex flex-col gap-2">
+              <Button variant="shop" size="cta" onClick={() => setPayOpen(true)}>
+                Mở lại mã thanh toán ({createdOrder.orderCode})
+              </Button>
+              <Link
+                href={`/tai-khoan/orders/${createdOrder.orderCode}`}
+                className="text-center text-label font-bold text-shop hover:underline"
+              >
+                Xem chi tiết đơn hàng
+              </Link>
+            </div>
+          ) : (
+            <Button
+              variant="shop"
+              size="cta"
+              disabled={lines.length === 0 || createOrderMutation.isPending}
+              onClick={handleSubmitOrder}
+            >
+              {createOrderMutation.isPending ? 'Đang tạo đơn...' : 'Tạo đơn & Thanh toán'}
+            </Button>
+          )}
         </aside>
       </div>
 
@@ -339,6 +506,7 @@ export function BookingServicesView({ code }: { code: string }) {
           expiresAt={payCombined ? booking.holdExpiresAt : null}
           onPaid={() => {
             void queryClient.invalidateQueries({ queryKey: ['booking', 'detail', code] })
+            void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
             void queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] })
             router.push(`/tai-khoan/orders/${createdOrder.orderCode}`)
           }}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarRange, X } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { cn } from '@/lib/cn'
+import { getVietnamTodayIso } from '@/lib/format'
 
 export type DateRangePreset = 7 | 30 | 90 | 'custom'
 
@@ -13,38 +14,19 @@ export interface DashboardDateRangeValue {
   toDate: string
 }
 
-function toLocalYmd(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 function formatYmdToVi(ymd: string): string {
   const [year, month, day] = ymd.split('-')
   if (!year || !month || !day) return ymd
   return `${day}/${month}/${year}`
 }
 
-function parseLocalBoundary(ymd: string, endOfDay: boolean): Date {
-  const [yearStr, monthStr, dayStr] = ymd.split('-')
-  const year = Number(yearStr)
-  const month = Number(monthStr)
-  const day = Number(dayStr)
-  if (!year || !month || !day) return new Date()
-  if (endOfDay) {
-    return new Date(year, month - 1, day, 23, 59, 59, 999)
-  }
-  return new Date(year, month - 1, day, 0, 0, 0, 0)
-}
-
 export function createPresetDateRange(days: 7 | 30 | 90): DashboardDateRangeValue {
-  const today = new Date()
-  const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days)
+  const todayIso = getVietnamTodayIso()
+  const fromIso = getVietnamTodayIso(new Date(Date.now() - days * 24 * 60 * 60 * 1000))
   return {
     preset: days,
-    fromDate: toLocalYmd(from),
-    toDate: toLocalYmd(today),
+    fromDate: fromIso,
+    toDate: todayIso,
   }
 }
 
@@ -54,8 +36,8 @@ export function resolveApiDateRange(value: DashboardDateRangeValue): {
   cacheKey: string
   label: string
 } {
-  const from = parseLocalBoundary(value.fromDate, false).toISOString()
-  const to = parseLocalBoundary(value.toDate, true).toISOString()
+  const from = new Date(`${value.fromDate}T00:00:00.000+07:00`).toISOString()
+  const to = new Date(`${value.toDate}T23:59:59.999+07:00`).toISOString()
   const cacheKey = `${value.preset}:${value.fromDate}:${value.toDate}`
   const label =
     value.preset === 'custom'
@@ -84,7 +66,7 @@ export function DashboardDateRangePicker({
   const [error, setError] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const today = toLocalYmd(new Date())
+  const today = getVietnamTodayIso()
 
   useEffect(() => {
     if (!open) return

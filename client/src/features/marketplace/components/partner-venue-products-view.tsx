@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -14,7 +14,7 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listProducts } from '../services/product.service'
@@ -23,16 +23,19 @@ import {
   assignVenueProduct,
   deleteVenueProduct,
   listVenueProducts,
+  updateVenueProduct,
 } from '../services/venue-product.service'
+import type { VenueProductItem } from '@/types/shop'
 
 export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
   const [assignOpen, setAssignOpen] = useState(false)
+  const [editingVp, setEditingVp] = useState<VenueProductItem | null>(null)
   const [productId, setProductId] = useState('')
-  const [venueStockQty, setVenueStockQty] = useState('10')
-  const [rentalStockQty, setRentalStockQty] = useState('5')
+  const [venueStockQty, setVenueStockQty] = useState('0')
+  const [rentalStockQty, setRentalStockQty] = useState('0')
   const [venueSalePrice, setVenueSalePrice] = useState('')
   const [rentalPricePerSlot, setRentalPricePerSlot] = useState('')
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null)
@@ -44,37 +47,92 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
 
   const shopQuery = useQuery({
     queryKey: ['partner', 'shop', 'me'],
-    queryFn: getMyShop,
+    queryFn: async () => {
+      try {
+        return await getMyShop()
+      } catch (err) {
+        if (err instanceof ApiClientError && err.statusCode === 404) return null
+        throw err
+      }
+    },
     retry: false,
   })
 
   const shopProductsQuery = useQuery({
     queryKey: ['partner', 'shop-products', shopQuery.data?.id],
-    queryFn: () => listProducts({ shopId: shopQuery.data!.id, includeAll: true, limit: 50 }),
+    queryFn: () => listProducts({ shopId: shopQuery.data!.id, includeAll: true, limit: 100 }),
     enabled: Boolean(shopQuery.data?.id) && assignOpen,
   })
+
+  const selectedShopProduct = (shopProductsQuery.data?.data ?? []).find(
+    (p) => String(p.id) === productId,
+  )
+  const activeBusinessType =
+    editingVp?.product?.businessType ?? selectedShopProduct?.businessType
+  const isSaleOnly = activeBusinessType === 'SALE_ONLY'
+  const isRentalOnly = activeBusinessType === 'RENTAL_ONLY'
+
+  const resetForm = () => {
+    setEditingVp(null)
+    setProductId('')
+    setVenueStockQty('0')
+    setRentalStockQty('0')
+    setVenueSalePrice('')
+    setRentalPricePerSlot('')
+  }
 
   const assignMutation = useMutation({
     mutationFn: () =>
       assignVenueProduct({
         venueId,
         productId: Number(productId),
-        venueStockQty: Number(venueStockQty) || 0,
-        rentalStockQty: Number(rentalStockQty) || 0,
-        venueSalePrice: venueSalePrice.trim() || null,
-        rentalPricePerSlot: rentalPricePerSlot.trim() || null,
+        venueStockQty: isRentalOnly ? 0 : Number(venueStockQty) || 0,
+        rentalStockQty: isSaleOnly ? 0 : Number(rentalStockQty) || 0,
+        venueSalePrice: isRentalOnly ? null : venueSalePrice.trim() || null,
+        rentalPricePerSlot: isSaleOnly ? null : rentalPricePerSlot.trim() || null,
         isAvailable: true,
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'venue-products', venueId] })
       setAssignOpen(false)
+      resetForm()
       showToast('Đã phân bổ sản phẩm về cụm sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể phân bổ sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể phân bổ sản phẩm')
       showToast(msg, 'error')
     },
   })
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      updateVenueProduct(editingVp!.id, {
+        venueStockQty: isRentalOnly ? 0 : Number(venueStockQty) || 0,
+        rentalStockQty: isSaleOnly ? 0 : Number(rentalStockQty) || 0,
+        venueSalePrice: isRentalOnly ? null : venueSalePrice.trim() || null,
+        rentalPricePerSlot: isSaleOnly ? null : rentalPricePerSlot.trim() || null,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'venue-products', venueId] })
+      setAssignOpen(false)
+      resetForm()
+      showToast('Đã cập nhật cấu hình sản phẩm tại sân', 'success')
+    },
+    onError: (err) => {
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật sản phẩm')
+      showToast(msg, 'error')
+    },
+  })
+
+  const openEditModal = (vp: VenueProductItem) => {
+    setEditingVp(vp)
+    setProductId(String(vp.productId))
+    setVenueStockQty(String(vp.venueStockQty))
+    setRentalStockQty(String(vp.rentalStockQty))
+    setVenueSalePrice(vp.venueSalePrice ?? '')
+    setRentalPricePerSlot(vp.rentalPricePerSlot ?? '')
+    setAssignOpen(true)
+  }
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => deleteVenueProduct(id),
@@ -84,12 +142,37 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
       showToast('Đã gỡ sản phẩm khỏi sân', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể gỡ sản phẩm'
+      const msg = getApiErrorMessage(err, 'Không thể gỡ sản phẩm')
       showToast(msg, 'error')
     },
   })
 
   const items = venueProductsQuery.data ?? []
+
+  if (!shopQuery.isLoading && !shopQuery.data) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div>
+          <Link
+            href="/partner/venues"
+            className="inline-flex items-center gap-1.5 text-label font-bold text-secondary hover:text-primary"
+          >
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+            <span>Quay lại quản lý cụm sân</span>
+          </Link>
+        </div>
+        <EmptyState
+          title="Bạn chưa khởi tạo gian hàng"
+          description="Hãy tạo gian hàng trước khi phân bổ nước uống hoặc dụng cụ cho thuê xuống cụm sân."
+          action={
+            <Link href="/partner/shop">
+              <Button variant="shop">Tạo gian hàng</Button>
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -112,7 +195,10 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
         </div>
         <Button
           variant="shop"
-          onClick={() => setAssignOpen(true)}
+          onClick={() => {
+            resetForm()
+            setAssignOpen(true)
+          }}
           leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
         >
           Thêm sản phẩm vào sân
@@ -147,39 +233,80 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
                 </div>
               </div>
 
-              <Button
-                variant="danger"
-                onClick={() => setDeleteTargetId(vp.id)}
-                leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
-              >
-                Gỡ khỏi sân
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => openEditModal(vp)}
+                  leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                >
+                  Chỉnh sửa
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => setDeleteTargetId(vp.id)}
+                  leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
+                >
+                  Gỡ khỏi sân
+                </Button>
+              </div>
             </div>
           ))}
         </div>
       )}
 
-      <Modal open={assignOpen} onClose={() => setAssignOpen(false)} title="Phân bổ sản phẩm vào sân">
+      <Modal
+        open={assignOpen}
+        onClose={() => {
+          setAssignOpen(false)
+          resetForm()
+        }}
+        title={
+          editingVp
+            ? `Chỉnh sửa ${editingVp.product?.name ?? 'sản phẩm tại sân'}`
+            : 'Phân bổ sản phẩm vào sân'
+        }
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            assignMutation.mutate()
+            if (editingVp) {
+              updateMutation.mutate()
+            } else {
+              assignMutation.mutate()
+            }
           }}
           className="flex flex-col gap-4"
         >
-          <Select
-            label="Chọn sản phẩm từ Shop"
-            value={productId}
-            onChange={(e) => setProductId(e.target.value)}
-            options={[
-              { value: '', label: 'Chọn sản phẩm...' },
-              ...(shopProductsQuery.data?.data ?? []).map((p) => ({
-                value: String(p.id),
-                label: p.name,
-              })),
-            ]}
-            required
-          />
+          {!editingVp ? (
+            <Select
+              label="Chọn sản phẩm từ Shop"
+              value={productId}
+              onChange={(e) => {
+                const nextId = e.target.value
+                setProductId(nextId)
+                const prod = (shopProductsQuery.data?.data ?? []).find(
+                  (p) => String(p.id) === nextId,
+                )
+                if (prod?.businessType === 'SALE_ONLY') {
+                  setRentalStockQty('0')
+                  setRentalPricePerSlot('')
+                } else if (prod?.businessType === 'RENTAL_ONLY') {
+                  setVenueStockQty('0')
+                  setVenueSalePrice('')
+                }
+              }}
+              options={[
+                { value: '', label: 'Chọn sản phẩm...' },
+                ...(shopProductsQuery.data?.data ?? [])
+                  .filter((p) => !items.some((vp) => vp.productId === p.id))
+                  .map((p) => ({
+                    value: String(p.id),
+                    label: p.name,
+                  })),
+              ]}
+              required
+            />
+          ) : null}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
@@ -187,6 +314,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
               type="number"
               value={venueStockQty}
               onChange={(e) => setVenueStockQty(e.target.value)}
+              disabled={isRentalOnly}
             />
             <Input
               label="Giá bán tại sân (VND)"
@@ -194,6 +322,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
               value={venueSalePrice}
               onChange={(e) => setVenueSalePrice(e.target.value)}
               placeholder="Để trống lấy giá gốc"
+              disabled={isRentalOnly}
             />
           </div>
 
@@ -203,21 +332,40 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
               type="number"
               value={rentalStockQty}
               onChange={(e) => setRentalStockQty(e.target.value)}
+              disabled={isSaleOnly}
             />
             <Input
               label="Giá thuê / ca (VND)"
               type="number"
               value={rentalPricePerSlot}
               onChange={(e) => setRentalPricePerSlot(e.target.value)}
+              disabled={isSaleOnly}
             />
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setAssignOpen(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setAssignOpen(false)
+                resetForm()
+              }}
+            >
               Hủy
             </Button>
-            <Button type="submit" variant="shop" disabled={!productId || assignMutation.isPending}>
-              {assignMutation.isPending ? 'Đang lưu...' : 'Xác nhận'}
+            <Button
+              type="submit"
+              variant="shop"
+              disabled={
+                (!editingVp && !productId) ||
+                assignMutation.isPending ||
+                updateMutation.isPending
+              }
+            >
+              {assignMutation.isPending || updateMutation.isPending
+                ? 'Đang lưu...'
+                : 'Xác nhận'}
             </Button>
           </div>
         </form>
@@ -232,6 +380,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
         title="Gỡ sản phẩm khỏi sân"
         message="Sản phẩm sẽ không còn hiển thị tại quầy dịch vụ của cụm sân này."
         confirmText="Gỡ bỏ"
+        confirmVariant="danger"
         isSubmitting={deleteMutation.isPending}
       />
     </div>

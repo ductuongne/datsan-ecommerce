@@ -2,10 +2,11 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ShoppingBag } from 'lucide-react'
 import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { UserBookingsView } from '@/features/booking-o2o/components/user-bookings-view'
@@ -29,7 +30,10 @@ const ORDER_TABS: ReadonlyArray<{ value: OrderStatus | 'ALL'; label: string }> =
 
 export function UserOrdersView() {
   const queryClient = useQueryClient()
-  const [section, setSection] = useState<OrderSection>('BOOKINGS')
+  const searchParams = useSearchParams()
+  const initialSection: OrderSection =
+    searchParams.get('tab') === 'bookings' ? 'BOOKINGS' : 'PRODUCTS'
+  const [section, setSection] = useState<OrderSection>(initialSection)
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'ALL'>('ALL')
   const [page, setPage] = useState(1)
   const [payingOrder, setPayingOrder] = useState<OrderDetailItem | null>(null)
@@ -122,11 +126,7 @@ export function UserOrdersView() {
           ) : ordersQuery.isError ? (
             <EmptyState
               title="Không thể tải danh sách đơn hàng"
-              description={
-                ordersQuery.error instanceof ApiClientError
-                  ? ordersQuery.error.message
-                  : 'Vui lòng thử lại sau.'
-              }
+              description={getApiErrorMessage(ordersQuery.error, 'Vui lòng thử lại sau.')}
               action={
                 <Button variant="shop" onClick={() => void ordersQuery.refetch()}>
                   Thử lại

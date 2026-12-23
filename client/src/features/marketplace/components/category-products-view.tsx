@@ -1,17 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ShoppingBag } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
-import { formatVnd } from '@/lib/format'
-import { useAddToCart } from '../hooks/use-cart'
-import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
+import { getApiErrorMessage } from '@/lib/api'
 import { listCategories } from '../services/category.service'
 import { listProducts } from '../services/product.service'
+import { ProductCard } from './product-card'
 import type { CategoryItem } from '@/types/shop'
 
 function findCategoryBySlug(categories: CategoryItem[], slug: string): CategoryItem | null {
@@ -27,11 +24,10 @@ function findCategoryBySlug(categories: CategoryItem[], slug: string): CategoryI
 
 export function CategoryProductsView({ categorySlug }: { categorySlug: string }) {
   const [page, setPage] = useState(1)
-  const addToCartMutation = useAddToCart()
 
   const categoriesQuery = useQuery({
-    queryKey: ['marketplace', 'categories'],
-    queryFn: () => listCategories(),
+    queryKey: ['marketplace', 'categories', 'tree'],
+    queryFn: () => listCategories({ tree: true }),
   })
 
   const category = categoriesQuery.data
@@ -45,7 +41,6 @@ export function CategoryProductsView({ categorySlug }: { categorySlug: string })
         page,
         limit: 12,
         categoryId: category?.id,
-        isSellOnline: true,
       }),
     enabled: Boolean(category),
   })
@@ -112,11 +107,7 @@ export function CategoryProductsView({ categorySlug }: { categorySlug: string })
       ) : productsQuery.isError ? (
         <EmptyState
           title="Không thể tải sản phẩm"
-          description={
-            productsQuery.error instanceof ApiClientError
-              ? productsQuery.error.message
-              : 'Vui lòng thử lại sau.'
-          }
+          description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
           action={
             <Button variant="shop" onClick={() => void productsQuery.refetch()}>
               Thử lại
@@ -136,53 +127,13 @@ export function CategoryProductsView({ categorySlug }: { categorySlug: string })
       ) : (
         <>
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product) => {
-              const thumb = product.thumbnailUrl || '/images/product-racket.png'
-              return (
-                <article
-                  key={product.id}
-                  className="flex flex-col justify-between gap-3 rounded-lg bg-surface p-4"
-                >
-                  <Link href={`/shop/product/${product.slug}`} className="flex flex-col gap-3">
-                    <div className="relative aspect-square w-full overflow-hidden rounded-md bg-surface-subtle">
-                      <Image
-                        src={thumb}
-                        alt={product.name}
-                        fill
-                        unoptimized={thumb.startsWith('http')}
-                        sizes="(max-width: 1024px) 50vw, 25vw"
-                        className="object-cover"
-                      />
-                    </div>
-                    <div>
-                      <Badge variant="neutral">{BUSINESS_TYPE_LABELS[product.businessType]}</Badge>
-                      <h2 className="mt-1.5 line-clamp-2 text-body-bold font-bold text-primary">
-                        {product.name}
-                      </h2>
-                      <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-shop">
-                        {formatVnd(product.salePrice)}
-                      </p>
-                    </div>
-                  </Link>
-
-                  <Button
-                    variant="shop"
-                    disabled={addToCartMutation.isPending || product.onlineStockQty <= 0}
-                    onClick={() =>
-                      addToCartMutation.mutate({
-                        productId: product.id,
-                        type: 'SALE',
-                        quantity: 1,
-                        pageUrl: `/shop/${categorySlug}`,
-                      })
-                    }
-                    leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
-                  >
-                    {product.onlineStockQty > 0 ? 'Thêm vào giỏ' : 'Hết hàng'}
-                  </Button>
-                </article>
-              )
-            })}
+            {products.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                pageUrl={`/shop/${categorySlug}`}
+              />
+            ))}
           </section>
 
           {meta ? (

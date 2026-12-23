@@ -42,6 +42,16 @@ export function sanitizeArticleHtml(rawHtml: string): string {
   return sanitizeHtml(rawHtml, SANITIZE_OPTIONS).trim()
 }
 
+export function sanitizeArticleMarkdown(rawContent: string): string {
+  // Loại bỏ hoàn toàn thẻ script/style/iframe/object/embed và event handler inline mà không làm hỏng cú pháp Markdown
+  return rawContent
+    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed)\b[^>]*\/?>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript\s*:/gi, '')
+    .trim()
+}
+
 function stripHtmlToPlainText(html: string): string {
   return sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} })
     .replace(/\s+/g, ' ')
@@ -181,7 +191,7 @@ export async function createArticle(authorId: number, input: CreateArticleBodyIn
     throw new ConflictError(`Slug "${slug}" đã tồn tại`)
   }
 
-  const sanitizedContent = sanitizeArticleHtml(input.content)
+  const sanitizedContent = sanitizeArticleMarkdown(input.content)
   if (stripHtmlToPlainText(sanitizedContent).length === 0) {
     throw new BadRequestError('Nội dung bài viết không hợp lệ sau khi lọc mã độc HTML')
   }
@@ -234,7 +244,7 @@ export async function updateArticle(id: number, input: UpdateArticleBodyInput) {
 
   let sanitizedContent: string | undefined
   if (input.content !== undefined) {
-    sanitizedContent = sanitizeArticleHtml(input.content)
+    sanitizedContent = sanitizeArticleMarkdown(input.content)
     if (stripHtmlToPlainText(sanitizedContent).length === 0) {
       throw new BadRequestError('Nội dung bài viết không hợp lệ sau khi lọc mã độc HTML')
     }

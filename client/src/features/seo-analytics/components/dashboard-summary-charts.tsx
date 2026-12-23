@@ -80,12 +80,21 @@ export function BookingHeatmapGrid({ cells }: { cells: BookingHeatmapCell[] }) {
     { dow: 6, label: 'T7' },
     { dow: 0, label: 'CN' },
   ]
-  const hours = [7, 9, 17, 19, 21]
+  const slots = [
+    { label: '05-08h', min: 5, max: 8 },
+    { label: '08-11h', min: 8, max: 11 },
+    { label: '11-14h', min: 11, max: 14 },
+    { label: '14-17h', min: 14, max: 17 },
+    { label: '17-20h', min: 17, max: 20 },
+    { label: '20-23h', min: 20, max: 24 },
+  ] as const
   const countMap = new Map<string, number>()
   let maxBookings = 1
 
   for (const c of cells) {
-    const key = `${c.dayOfWeek}:${c.hour}`
+    const slot = slots.find((s) => c.hour >= s.min && c.hour < s.max)
+    if (!slot) continue
+    const key = `${c.dayOfWeek}:${slot.label}`
     const next = (countMap.get(key) ?? 0) + c.bookings
     countMap.set(key, next)
     if (next > maxBookings) maxBookings = next
@@ -93,22 +102,22 @@ export function BookingHeatmapGrid({ cells }: { cells: BookingHeatmapCell[] }) {
 
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
-      <div className="grid grid-cols-[40px_repeat(5,1fr)] gap-2 text-center font-mono text-micro font-bold text-secondary">
+      <div className="grid grid-cols-[40px_repeat(6,1fr)] gap-2 text-center font-mono text-micro font-bold text-secondary">
         <span />
-        {hours.map((h) => (
-          <span key={h}>{String(h).padStart(2, '0')}h</span>
+        {slots.map((slot) => (
+          <span key={slot.label}>{slot.label}</span>
         ))}
       </div>
       {days.map((day) => (
-        <div key={day.dow} className="grid grid-cols-[40px_repeat(5,1fr)] items-center gap-2">
+        <div key={day.dow} className="grid grid-cols-[40px_repeat(6,1fr)] items-center gap-2">
           <span className="font-mono text-micro font-bold text-secondary">{day.label}</span>
-          {hours.map((h) => {
-            const count = countMap.get(`${day.dow}:${h}`) ?? 0
+          {slots.map((slot) => {
+            const count = countMap.get(`${day.dow}:${slot.label}`) ?? 0
             const ratio = count / maxBookings
             return (
               <div
-                key={`${day.dow}-${h}`}
-                title={`${day.label} ${h}:00 - ${count} lượt`}
+                key={`${day.dow}-${slot.label}`}
+                title={`${day.label} ${slot.label} - ${count} lượt`}
                 className={
                   ratio >= 0.66
                     ? 'h-7 rounded-md bg-booking'

@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, Input, Modal } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { useToast } from '@/providers/toast-provider'
 import {
   forgotPasswordSchema,
@@ -21,7 +21,14 @@ import {
 
 function getSafeNextPath(nextParam: string | null): string | null {
   if (!nextParam) return null
-  if (!nextParam.startsWith('/') || nextParam.startsWith('//')) return null
+  if (
+    !nextParam.startsWith('/') ||
+    nextParam.startsWith('//') ||
+    nextParam.startsWith('/\\') ||
+    /[\r\n]/.test(nextParam)
+  ) {
+    return null
+  }
   return nextParam
 }
 
@@ -91,9 +98,7 @@ export function LoginForm() {
       }
     } catch (err) {
       setServerError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Đăng nhập thất bại, vui lòng kiểm tra lại thông tin',
+        getApiErrorMessage(err, 'Đăng nhập thất bại, vui lòng kiểm tra lại thông tin'),
       )
     }
   }
@@ -111,7 +116,7 @@ export function LoginForm() {
       setCooldown(60)
       showToast('Mã OTP khôi phục đã được gửi tới email', 'success')
     } catch (err) {
-      setForgotError(err instanceof ApiClientError ? err.message : 'Không thể gửi mã OTP')
+      setForgotError(getApiErrorMessage(err, 'Không thể gửi mã OTP'))
     }
   }
 
@@ -130,7 +135,7 @@ export function LoginForm() {
       setResetToken(res.resetToken)
       setForgotStep('RESET')
     } catch (err) {
-      setForgotError(err instanceof ApiClientError ? err.message : 'Mã OTP không chính xác')
+      setForgotError(getApiErrorMessage(err, 'Mã OTP không chính xác'))
     }
   }
 
@@ -156,7 +161,7 @@ export function LoginForm() {
       setNewPassword('')
       setConfirmNewPassword('')
     } catch (err) {
-      setForgotError(err instanceof ApiClientError ? err.message : 'Không thể đặt lại mật khẩu')
+      setForgotError(getApiErrorMessage(err, 'Không thể đặt lại mật khẩu'))
     }
   }
 
@@ -275,13 +280,27 @@ export function LoginForm() {
               microText={`Đã gửi tới ${forgotEmail}.`}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                variant="secondary"
-                disabled={cooldown > 0 || forgotMutation.isPending}
-                onClick={handleSendForgotEmail}
-              >
-                {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={cooldown > 0 || forgotMutation.isPending}
+                  onClick={handleSendForgotEmail}
+                >
+                  {cooldown > 0 ? `Gửi lại (${cooldown}s)` : 'Gửi lại OTP'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={verifyOtpMutation.isPending}
+                  onClick={() => {
+                    setForgotStep('EMAIL')
+                    setForgotOtp('')
+                    setForgotError(null)
+                  }}
+                >
+                  Đổi email
+                </Button>
+              </div>
               <Button
                 variant="booking"
                 isLoading={verifyOtpMutation.isPending}

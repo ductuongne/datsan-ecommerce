@@ -6,6 +6,29 @@ import { formatSlotCategory, formatVnd } from '@/lib/format'
 import { SPORT_LABELS } from '../schemas/booking.schema'
 import type { AvailabilitySlot, CourtAvailabilityItem } from '@/types/booking'
 
+export function filterValidContiguousSlots(
+  selectedSlots: AvailabilitySlot[],
+  latestCourt?: CourtAvailabilityItem,
+): AvailabilitySlot[] {
+  if (!latestCourt || selectedSlots.length === 0) return []
+  const valid = selectedSlots.filter((sel) => {
+    const latest = latestCourt.slots.find(
+      (s) => s.startTime === sel.startTime && s.endTime === sel.endTime,
+    )
+    return Boolean(latest && !latest.isBooked && !latest.isPast)
+  })
+  if (valid.length <= 1) return valid
+  const contiguous: AvailabilitySlot[] = [valid[0]]
+  for (let i = 1; i < valid.length; i += 1) {
+    if (valid[i].startTime === contiguous[contiguous.length - 1].endTime) {
+      contiguous.push(valid[i])
+    } else {
+      break
+    }
+  }
+  return contiguous
+}
+
 interface SlotPickerProps {
   courts: CourtAvailabilityItem[]
   selectedCourtId: number | null
@@ -28,7 +51,7 @@ export function SlotPicker({
   }
 
   const handleSlotClick = (court: CourtAvailabilityItem, slot: AvailabilitySlot) => {
-    if (slot.isBooked) return
+    if (slot.isBooked || slot.isPast) return
 
     if (selectedCourtId !== court.courtId || selectedSlots.length === 0) {
       onSelectRange(court, [slot])
@@ -41,6 +64,16 @@ export function SlotPicker({
     if (alreadySelected) {
       if (selectedSlots.length === 1) {
         onSelectRange(court, [])
+      } else if (
+        selectedSlots[0].startTime === slot.startTime &&
+        selectedSlots[0].endTime === slot.endTime
+      ) {
+        onSelectRange(court, selectedSlots.slice(1))
+      } else if (
+        selectedSlots[selectedSlots.length - 1].startTime === slot.startTime &&
+        selectedSlots[selectedSlots.length - 1].endTime === slot.endTime
+      ) {
+        onSelectRange(court, selectedSlots.slice(0, -1))
       } else {
         onSelectRange(court, [slot])
       }
@@ -80,6 +113,7 @@ export function SlotPicker({
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
             {court.slots.map((slot) => {
+              const isUnavailable = slot.isBooked || Boolean(slot.isPast)
               const isSelected =
                 selectedCourtId === court.courtId &&
                 selectedSlots.some(
@@ -90,11 +124,11 @@ export function SlotPicker({
                 <button
                   key={`${court.courtId}-${slot.startTime}`}
                   type="button"
-                  disabled={slot.isBooked}
+                  disabled={isUnavailable}
                   onClick={() => handleSlotClick(court, slot)}
                   className={cn(
                     'flex min-h-14 flex-col items-start justify-between gap-1 rounded-md p-2.5 text-left',
-                    slot.isBooked
+                    isUnavailable
                       ? 'cursor-not-allowed bg-surface-muted text-secondary line-through'
                       : isSelected
                         ? 'cursor-pointer bg-booking text-on-brand'
@@ -114,7 +148,11 @@ export function SlotPicker({
                         isSelected ? 'text-on-brand/90' : 'text-secondary',
                       )}
                     >
-                      {slot.isBooked ? 'Đã đặt' : formatSlotCategory(slot.slotCategory)}
+                      {slot.isBooked
+                        ? 'Đã đặt'
+                        : slot.isPast
+                          ? 'Đã qua giờ'
+                          : formatSlotCategory(slot.slotCategory)}
                     </span>
                   </div>
                 </button>

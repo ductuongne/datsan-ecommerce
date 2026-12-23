@@ -172,7 +172,6 @@ export interface ListProductsQuery {
   categoryId?: number
   sportType?: SportType
   businessType?: ProductBusinessType
-  isSellOnline?: boolean
   minPrice?: string
   maxPrice?: string
   status?: ProductStatus
@@ -326,6 +325,26 @@ export interface OrderDetailItem {
   createdAt: string
   items?: OrderItemDto[]
   shop?: Pick<ShopItem, 'id' | 'name' | 'slug' | 'phoneNumber'>
+  user?: {
+    id: number
+    fullName: string
+    email: string
+    phoneNumber: string
+  }
+  venue?: {
+    id: number
+    name: string
+    slug: string
+    district: string
+  } | null
+  booking?: {
+    id: number
+    bookingCode: string
+    bookingDate: string
+    startTime: string
+    endTime: string
+    status: string
+  } | null
 }
 
 export interface CreateOrderItemInput {
@@ -370,4 +389,5 @@ export interface ListOrdersQuery {
   status?: OrderStatus
   paymentStatus?: PaymentStatus
   channel?: OrderChannel
+  search?: string
 }

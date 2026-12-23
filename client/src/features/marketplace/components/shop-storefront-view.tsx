@@ -4,18 +4,17 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Clock, MapPin, Phone, ShoppingBag } from 'lucide-react'
+import { Clock, MapPin, Phone } from 'lucide-react'
 import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
-import { formatTimeShort, formatVnd } from '@/lib/format'
+import { getApiErrorMessage } from '@/lib/api'
+import { formatTimeShort } from '@/lib/format'
 import { SupportChatButton } from '@/features/engage-promo/components/support-chat-button'
-import { useAddToCart } from '../hooks/use-cart'
 import { listProducts } from '../services/product.service'
 import { getShopBySlug } from '../services/shop.service'
+import { ProductCard } from './product-card'
 
 export function ShopStorefrontView({ slug }: { slug: string }) {
   const [page, setPage] = useState(1)
-  const addToCartMutation = useAddToCart()
 
   const shopQuery = useQuery({
     queryKey: ['marketplace', 'shop', slug],
@@ -44,11 +43,10 @@ export function ShopStorefrontView({ slug }: { slug: string }) {
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
         <EmptyState
           title="Không tìm thấy gian hàng"
-          description={
-            shopQuery.error instanceof ApiClientError
-              ? shopQuery.error.message
-              : 'Gian hàng không tồn tại hoặc đã tạm ngưng.'
-          }
+          description={getApiErrorMessage(
+            shopQuery.error,
+            'Gian hàng không tồn tại hoặc đã tạm ngưng.',
+          )}
           action={
             <Link href="/shop">
               <Button variant="shop">Về cửa hàng</Button>
@@ -103,6 +101,16 @@ export function ShopStorefrontView({ slug }: { slug: string }) {
 
       {productsQuery.isLoading ? (
         <Skeleton className="h-72 w-full" rounded="lg" />
+      ) : productsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải sản phẩm của gian hàng"
+          description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void productsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : products.length === 0 ? (
         <EmptyState
           title="Gian hàng chưa có sản phẩm"
@@ -111,52 +119,14 @@ export function ShopStorefrontView({ slug }: { slug: string }) {
       ) : (
         <>
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product) => {
-              const thumb = product.thumbnailUrl || '/images/product-racket.png'
-              return (
-                <article
-                  key={product.id}
-                  className="flex flex-col justify-between gap-3 rounded-lg bg-surface p-4"
-                >
-                  <Link href={`/shop/product/${product.slug}`} className="flex flex-col gap-3">
-                    <div className="relative aspect-square w-full overflow-hidden rounded-md bg-surface-subtle">
-                      <Image
-                        src={thumb}
-                        alt={product.name}
-                        fill
-                        unoptimized={thumb.startsWith('http')}
-                        sizes="(max-width: 1024px) 50vw, 25vw"
-                        className="object-cover"
-                      />
-                    </div>
-                    <div>
-                      <h2 className="line-clamp-2 text-body-bold font-bold text-primary">
-                        {product.name}
-                      </h2>
-                      <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-shop">
-                        {formatVnd(product.salePrice)}
-                      </p>
-                    </div>
-                  </Link>
-
-                  <Button
-                    variant="shop"
-                    disabled={addToCartMutation.isPending || product.onlineStockQty <= 0}
-                    onClick={() =>
-                      addToCartMutation.mutate({
-                        productId: product.id,
-                        type: 'SALE',
-                        quantity: 1,
-                        pageUrl: `/cua-hang/${slug}`,
-                      })
-                    }
-                    leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
-                  >
-                    {product.onlineStockQty > 0 ? 'Thêm vào giỏ' : 'Hết hàng'}
-                  </Button>
-                </article>
-              )
-            })}
+            {products.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                pageUrl={`/cua-hang/${slug}`}
+                shopAllowDelivery={shop.allowDelivery}
+              />
+            ))}
           </section>
 
           {meta ? (

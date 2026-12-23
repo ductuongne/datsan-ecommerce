@@ -26,7 +26,13 @@ interface VenueMapProps {
   commitRequestId?: number
   userCoords?: { lat: number; lng: number } | null
   radiusMeters?: number | null
-  centerOverride?: { lat: number; lng: number; zoom?: number; key?: number } | null
+  centerOverride?: {
+    lat: number
+    lng: number
+    zoom?: number
+    key?: number
+    commitViewport?: boolean
+  } | null
 }
 
 function escapeHtml(text: string): string {
@@ -99,6 +105,7 @@ export function VenueMap({
   const onZoomChangeRef = useRef(onZoomChange)
   const onDirtyChangeRef = useRef(onDirtyChange)
   const programMoveRef = useRef(false)
+  const programCommitRef = useRef(false)
   const initialViewRef = useRef({
     lat: centerOverride?.lat ?? VIETNAM_DEFAULT_CENTER.lat,
     lng: centerOverride?.lng ?? VIETNAM_DEFAULT_CENTER.lng,
@@ -151,17 +158,21 @@ export function VenueMap({
     map.on('moveend', () => {
       if (programMoveRef.current) {
         programMoveRef.current = false
-        const b = map.getBounds()
+        const shouldCommit = programCommitRef.current
+        programCommitRef.current = false
         onDirtyChangeRef.current?.(false)
-        onViewportCommitRef.current?.({
-          zoom: map.getZoom(),
-          bounds: {
-            swLat: b.getSouthWest().lat,
-            swLng: b.getSouthWest().lng,
-            neLat: b.getNorthEast().lat,
-            neLng: b.getNorthEast().lng,
-          },
-        })
+        if (shouldCommit) {
+          const b = map.getBounds()
+          onViewportCommitRef.current?.({
+            zoom: map.getZoom(),
+            bounds: {
+              swLat: b.getSouthWest().lat,
+              swLng: b.getSouthWest().lng,
+              neLat: b.getNorthEast().lat,
+              neLng: b.getNorthEast().lng,
+            },
+          })
+        }
         return
       }
       onDirtyChangeRef.current?.(true)
@@ -188,6 +199,7 @@ export function VenueMap({
     const map = mapRef.current
     if (!map || !centerOverride) return
     programMoveRef.current = true
+    programCommitRef.current = Boolean(centerOverride.commitViewport)
     map.setView([centerOverride.lat, centerOverride.lng], centerOverride.zoom ?? 13, {
       animate: false,
     })
@@ -229,6 +241,7 @@ export function VenueMap({
         )
         marker.on('click', () => {
           programMoveRef.current = true
+          programCommitRef.current = true
           const bounds = L.latLngBounds(
             [node.bounds.swLat, node.bounds.swLng],
             [node.bounds.neLat, node.bounds.neLng],

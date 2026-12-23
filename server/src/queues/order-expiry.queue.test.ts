@@ -20,7 +20,7 @@ vi.mock('@/common/logger', () => ({
 
 vi.mock('@/database/redis', () => ({
   setNxWithTtl: vi.fn(),
-  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('@/database/prisma', () => ({
@@ -40,7 +40,7 @@ vi.mock('@/modules/marketplace/order/order.service', () => ({
 }))
 
 import { prisma } from '@/database/prisma'
-import { deleteKeys, setNxWithTtl } from '@/database/redis'
+import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
 import { findExpiredUnpaidOrders } from '@/modules/marketplace/order/order.repo'
 import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
@@ -94,7 +94,10 @@ describe('order-expiry.queue', () => {
         data: { orderId: 101, status: 'CANCELLED' },
       }),
     )
-    expect(deleteKeys).toHaveBeenCalledWith('cron:lock:order-expiry')
+    expect(releaseLockIfMatch).toHaveBeenCalledWith(
+      'cron:lock:order-expiry',
+      expect.any(String),
+    )
   })
 
   it('startOrderExpiryCron đăng ký lịch */5 * * * *', () => {

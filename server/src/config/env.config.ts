@@ -3,35 +3,68 @@ import { z } from 'zod'
 
 dotenv.config()
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.coerce.number().int().positive().default(4000),
-  CLIENT_URL: z.url().default('http://localhost:3000'),
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
-  ACCESS_TOKEN_SECRET: z.string().min(16, 'ACCESS_TOKEN_SECRET must be at least 16 chars'),
-  ACCESS_TOKEN_EXPIRES_IN: z.string().default('1h'),
-  REFRESH_TOKEN_SECRET: z.string().min(16, 'REFRESH_TOKEN_SECRET must be at least 16 chars'),
-  REFRESH_TOKEN_EXPIRES_IN: z.string().default('7d'),
-  RESET_TOKEN_SECRET: z.string().min(16).default('change-this-reset-secret-key-dev'),
-  QR_HMAC_SECRET: z.string().min(16).default('change-this-qr-hmac-secret-key-dev'),
-  SEPAY_QR_BASE_URL: z.string().default('https://qr.sepay.vn/img'),
-  SEPAY_ACCOUNT_NUMBER: z.string().optional(),
-  SEPAY_BANK_CODE: z.string().optional(),
-  SEPAY_ACCOUNT_NAME: z.string().default('DATSANVN PLATFORM'),
-  SEPAY_WEBHOOK_SECRET: z.string().optional(),
-  S3_ENDPOINT: z.string().optional(),
-  S3_REGION: z.string().default('ap-southeast-1'),
-  S3_ACCESS_KEY: z.string().optional(),
-  S3_SECRET_KEY: z.string().optional(),
-  S3_BUCKET_NAME: z.string().default('sports-uploads'),
-  S3_PUBLIC_BASE_URL: z.string().optional(),
-  MAIL_USER: z.string().optional(),
-  MAIL_PASS: z.string().optional(),
-  BREVO_API_KEY: z.string().optional(),
-  BREVO_SENDER_EMAIL: z.string().optional(),
-  BREVO_SENDER_NAME: z.string().default('DatSanVN'),
-})
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    PORT: z.coerce.number().int().positive().default(4000),
+    CLIENT_URL: z.url().default('http://localhost:3000'),
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+    ACCESS_TOKEN_SECRET: z.string().min(16, 'ACCESS_TOKEN_SECRET must be at least 16 chars'),
+    ACCESS_TOKEN_EXPIRES_IN: z.string().default('1h'),
+    REFRESH_TOKEN_SECRET: z.string().min(16, 'REFRESH_TOKEN_SECRET must be at least 16 chars'),
+    REFRESH_TOKEN_EXPIRES_IN: z.string().default('7d'),
+    RESET_TOKEN_SECRET: z.string().min(16).default('change-this-reset-secret-key-dev'),
+    QR_HMAC_SECRET: z.string().min(16).default('change-this-qr-hmac-secret-key-dev'),
+    SEPAY_QR_BASE_URL: z.string().default('https://qr.sepay.vn/img'),
+    SEPAY_ACCOUNT_NUMBER: z.string().optional(),
+    SEPAY_BANK_CODE: z.string().optional(),
+    SEPAY_ACCOUNT_NAME: z.string().default('DATSANVN PLATFORM'),
+    SEPAY_WEBHOOK_SECRET: z.string().optional(),
+    S3_ENDPOINT: z.string().optional(),
+    S3_REGION: z.string().default('ap-southeast-1'),
+    S3_ACCESS_KEY: z.string().optional(),
+    S3_SECRET_KEY: z.string().optional(),
+    S3_BUCKET_NAME: z.string().default('sports-uploads'),
+    S3_PUBLIC_BASE_URL: z.string().optional(),
+    MAIL_USER: z.string().optional(),
+    MAIL_PASS: z.string().optional(),
+    BREVO_API_KEY: z.string().optional(),
+    BREVO_SENDER_EMAIL: z.string().optional(),
+    BREVO_SENDER_NAME: z.string().default('DatSanVN'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production') {
+      if (data.RESET_TOKEN_SECRET === 'change-this-reset-secret-key-dev') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RESET_TOKEN_SECRET'],
+          message: 'Bắt buộc cấu hình RESET_TOKEN_SECRET riêng trên production',
+        })
+      }
+      if (data.QR_HMAC_SECRET === 'change-this-qr-hmac-secret-key-dev') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['QR_HMAC_SECRET'],
+          message: 'Bắt buộc cấu hình QR_HMAC_SECRET riêng trên production',
+        })
+      }
+      if (!data.SEPAY_WEBHOOK_SECRET || data.SEPAY_WEBHOOK_SECRET.length < 16) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SEPAY_WEBHOOK_SECRET'],
+          message: 'Bắt buộc cấu hình SEPAY_WEBHOOK_SECRET (>= 16 ký tự) trên production',
+        })
+      }
+      if (!data.SEPAY_ACCOUNT_NUMBER || !data.SEPAY_BANK_CODE) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SEPAY_ACCOUNT_NUMBER'],
+          message: 'Bắt buộc cấu hình SEPAY_ACCOUNT_NUMBER và SEPAY_BANK_CODE trên production',
+        })
+      }
+    }
+  })
 
 const parseResult = envSchema.safeParse(process.env)
 

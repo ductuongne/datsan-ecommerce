@@ -1,5 +1,6 @@
 import {
   DiscountType,
+  PaymentStatus,
   Prisma,
   VoucherAppliesTo,
   VoucherCategory,
@@ -128,6 +129,27 @@ export async function countActiveUserRedemptions(
       releasedAt: null,
     },
   })
+}
+
+export async function hasUserCompletedAnyPaidTransaction(
+  userId: number,
+  db: DbClient = prisma,
+): Promise<boolean> {
+  const [paidBooking, paidOrder, paidShare] = await Promise.all([
+    db.booking.findFirst({
+      where: { userId, paymentStatus: PaymentStatus.PAID },
+      select: { id: true },
+    }),
+    db.order.findFirst({
+      where: { userId, paymentStatus: PaymentStatus.PAID },
+      select: { id: true },
+    }),
+    db.splitPaymentShare.findFirst({
+      where: { userId, status: PaymentStatus.PAID },
+      select: { id: true },
+    }),
+  ])
+  return Boolean(paidBooking || paidOrder || paidShare)
 }
 
 export async function createVoucher(data: {

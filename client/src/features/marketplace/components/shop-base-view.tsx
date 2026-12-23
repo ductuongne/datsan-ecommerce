@@ -1,24 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, ShoppingBag, Star } from 'lucide-react'
-import {
-  Badge,
-  Button,
-  EmptyState,
-  Pagination,
-  Skeleton,
-  getButtonClassName,
-} from '@/components/ui'
-import { apiFetch, ApiClientError } from '@/lib/api'
+import { useQuery } from '@tanstack/react-query'
+import { Search, ShoppingBag } from 'lucide-react'
+import { Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { formatVnd } from '@/lib/format'
-import { getAnalyticsSessionId, trackEvent } from '@/lib/tracking'
-import { useToast } from '@/providers/toast-provider'
-import type { CategoryItem, ProductItem } from '@/types/shop'
+import { listCategories } from '../services/category.service'
+import { listProducts } from '../services/product.service'
+import { ProductCard } from './product-card'
+import type { ProductBusinessType } from '@/types/shop'
 
 const BUSINESS_TYPES = [
   { value: 'ALL', label: 'Tất cả hình thức' },
@@ -28,67 +20,29 @@ const BUSINESS_TYPES = [
 ] as const
 
 export function ShopBaseView() {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
-
   const [categoryId, setCategoryId] = useState<number | 'ALL'>('ALL')
   const [businessFilter, setBusinessFilter] = useState<string>('ALL')
   const [keyword, setKeyword] = useState<string>('')
   const [page, setPage] = useState<number>(1)
 
   const categoriesQuery = useQuery({
-    queryKey: ['marketplace', 'categories'],
-    queryFn: async () => {
-      const res = await apiFetch<CategoryItem[]>('/marketplace/categories')
-      return res.data
-    },
+    queryKey: ['marketplace', 'categories', 'flat'],
+    queryFn: () => listCategories(),
     staleTime: 60_000,
   })
 
   const productsQuery = useQuery({
     queryKey: ['marketplace', 'products', page, categoryId, businessFilter, keyword],
-    queryFn: async () => {
-      const params = new URLSearchParams()
-      params.set('page', String(page))
-      params.set('limit', '9')
-      params.set('isSellOnline', 'true')
-      if (categoryId !== 'ALL') params.set('categoryId', String(categoryId))
-      if (businessFilter !== 'ALL') params.set('businessType', businessFilter)
-      if (keyword.trim()) params.set('search', keyword.trim())
-      return apiFetch<ProductItem[]>(`/marketplace/products?${params.toString()}`)
-    },
-  })
-
-  const addToCartMutation = useMutation({
-    mutationFn: async (productId: number) => {
-      return apiFetch('/marketplace/cart/items', {
-        method: 'POST',
-        headers: {
-          'x-session-id': getAnalyticsSessionId(),
-        },
-        body: {
-          productId,
-          type: 'SALE',
-          quantity: 1,
-        },
-      })
-    },
-    onSuccess: (_data, productId) => {
-      void queryClient.invalidateQueries({ queryKey: ['cart'] })
-      void trackEvent({
-        eventType: 'ADD_TO_CART',
-        pageUrl: '/shop',
-        targetEntityType: 'PRODUCT',
-        targetEntityId: productId,
-      })
-      showToast('Đã thêm sản phẩm vào giỏ hàng', 'success')
-    },
-    onError: (err) => {
-      showToast(
-        err instanceof ApiClientError ? err.message : 'Không thể thêm vào giỏ hàng',
-        'error',
-      )
-    },
+    queryFn: () =>
+      listProducts({
+        page,
+        limit: 9,
+        ...(categoryId !== 'ALL' ? { categoryId } : {}),
+        ...(businessFilter !== 'ALL'
+          ? { businessType: businessFilter as ProductBusinessType }
+          : {}),
+        ...(keyword.trim() ? { search: keyword.trim() } : {}),
+      }),
   })
 
   const categories = categoriesQuery.data ?? []
@@ -238,11 +192,7 @@ export function ShopBaseView() {
           ) : productsQuery.isError ? (
             <EmptyState
               title="Không thể tải danh sách sản phẩm"
-              description={
-                productsQuery.error instanceof ApiClientError
-                  ? productsQuery.error.message
-                  : 'Vui lòng thử lại sau.'
-              }
+              description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
               action={
                 <Button variant="shop" onClick={() => void productsQuery.refetch()}>
                   Thử lại
@@ -270,95 +220,9 @@ export function ShopBaseView() {
           ) : (
             <>
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
-                {products.map((product) => {
-                  const thumb = product.thumbnailUrl || '/images/product-racket.png'
-                  const isRentalOnly = product.businessType === 'RENTAL_ONLY'
-                  return (
-                    <div
-                      key={product.id}
-                      className="flex flex-col overflow-hidden rounded-lg bg-surface hover:bg-surface-subtle"
-                    >
-                      <Link
-                        href={`/shop/product/${product.slug}`}
-                        className="relative aspect-[4/3] w-full bg-surface-subtle"
-                      >
-                        <Image
-                          src={thumb}
-                          alt={product.name}
-                          fill
-                          unoptimized={thumb.startsWith('http')}
-                          sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
-                          className="object-cover"
-                        />
-                        <div className="absolute top-3 left-3">
-                          <Badge variant="shop">
-                            {isRentalOnly
-                              ? 'Thuê tại sân'
-                              : product.businessType === 'BOTH'
-                                ? 'Mua & Thuê'
-                                : 'Mua lẻ'}
-                          </Badge>
-                        </div>
-                      </Link>
-
-                      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
-                        <div className="flex flex-col gap-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-micro font-bold text-secondary">
-                              {product.brandName}
-                            </span>
-                            <span className="inline-flex items-center gap-1 font-mono text-micro font-bold tabular-nums text-primary">
-                              <Star className="h-4 w-4 text-shop" strokeWidth={1.75} />
-                              {Number(product.averageRating || 0).toFixed(1)} ({product.reviewCount})
-                            </span>
-                          </div>
-                          <Link
-                            href={`/shop/product/${product.slug}`}
-                            className="text-body-bold font-bold text-primary hover:underline"
-                          >
-                            {product.name}
-                          </Link>
-                          <p className="text-micro text-secondary">
-                            Gian hàng: {product.shop?.name ?? 'DatSanVN'}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-col gap-3">
-                          <div className="flex items-end justify-between gap-2">
-                            <div>
-                              <p className="font-mono text-h2 font-bold tabular-nums text-shop">
-                                {formatVnd(product.salePrice)}
-                              </p>
-                              <p className="text-micro text-secondary">
-                                {isRentalOnly ? 'Giá thuê tham khảo' : 'Giá niêm yết'}
-                              </p>
-                            </div>
-                            <span className="font-mono text-micro tabular-nums text-secondary">
-                              Còn {product.onlineStockQty}
-                            </span>
-                          </div>
-                          {isRentalOnly ? (
-                            <Link
-                              href={`/shop/product/${product.slug}`}
-                              className={getButtonClassName({ variant: 'shop', size: 'cta' })}
-                            >
-                              Xem chi tiết
-                            </Link>
-                          ) : (
-                            <Button
-                              variant="shop"
-                              size="cta"
-                              disabled={addToCartMutation.isPending || product.onlineStockQty <= 0}
-                              onClick={() => addToCartMutation.mutate(product.id)}
-                            >
-                              {product.onlineStockQty <= 0 ? 'Hết hàng' : 'Thêm vào giỏ'}
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
+                {products.map((product) => (
+                  <ProductCard key={product.id} product={product} pageUrl="/shop" />
+                ))}
               </div>
 
               {meta ? (

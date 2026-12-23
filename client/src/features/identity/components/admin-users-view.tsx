@@ -16,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
-import { ApiClientError } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { useMe } from '../hooks/use-auth'
@@ -26,7 +26,7 @@ import {
   updateAdminUserRole,
   updateAdminUserStatus,
 } from '../services/admin-user.service'
-import type { UserProfile, UserRole, UserStatus } from '@/types/auth'
+import type { AdminUserItem, UserRole, UserStatus } from '@/types/auth'
 
 export function AdminUsersView() {
   const queryClient = useQueryClient()
@@ -37,7 +37,11 @@ export function AdminUsersView() {
   const [role, setRole] = useState<UserRole | ''>('')
   const [status, setStatus] = useState<UserStatus | ''>('')
   const [page, setPage] = useState(1)
-  const [banTarget, setBanTarget] = useState<UserProfile | null>(null)
+  const [banTarget, setBanTarget] = useState<AdminUserItem | null>(null)
+  const [roleTarget, setRoleTarget] = useState<{
+    user: AdminUserItem
+    nextRole: UserRole
+  } | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', q, role, status, page],
@@ -55,11 +59,12 @@ export function AdminUsersView() {
     mutationFn: ({ id, nextRole }: { id: number; nextRole: UserRole }) =>
       updateAdminUserRole(id, nextRole),
     onSuccess: () => {
+      setRoleTarget(null)
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
       showToast('Đã cập nhật vai trò người dùng', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể đổi vai trò'
+      const msg = getApiErrorMessage(err, 'Không thể đổi vai trò')
       showToast(msg, 'error')
     },
   })
@@ -73,7 +78,7 @@ export function AdminUsersView() {
       showToast('Đã cập nhật trạng thái tài khoản', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể cập nhật trạng thái'
+      const msg = getApiErrorMessage(err, 'Không thể cập nhật trạng thái')
       showToast(msg, 'error')
     },
   })
@@ -85,7 +90,7 @@ export function AdminUsersView() {
       showToast('Đã gỡ khóa đăng nhập tạm thời', 'success')
     },
     onError: (err) => {
-      const msg = err instanceof ApiClientError ? err.message : 'Không thể mở khóa'
+      const msg = getApiErrorMessage(err, 'Không thể mở khóa')
       showToast(msg, 'error')
     },
   })
@@ -152,9 +157,7 @@ export function AdminUsersView() {
         <EmptyState
           title="Không thể tải danh sách người dùng"
           description={
-            usersQuery.error instanceof ApiClientError
-              ? usersQuery.error.message
-              : 'Vui lòng thử lại sau.'
+            getApiErrorMessage(usersQuery.error, 'Vui lòng thử lại sau.')
           }
           action={
             <Button variant="booking" onClick={() => void usersQuery.refetch()}>
@@ -190,9 +193,12 @@ export function AdminUsersView() {
                         aria-label={`Vai trò của ${u.fullName}`}
                         value={u.role}
                         disabled={isSelf || roleMutation.isPending}
-                        onChange={(e) =>
-                          roleMutation.mutate({ id: u.id, nextRole: e.target.value as UserRole })
-                        }
+                        onChange={(e) => {
+                          const nextRole = e.target.value as UserRole
+                          if (nextRole !== u.role) {
+                            setRoleTarget({ user: u, nextRole })
+                          }
+                        }}
                         className="h-9 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
                       >
                         <option value="USER">USER</option>
@@ -212,7 +218,11 @@ export function AdminUsersView() {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           variant="secondary"
-                          disabled={isSelf || unlockMutation.isPending}
+                          disabled={
+                            isSelf ||
+                            unlockMutation.isPending ||
+                            (u.failedLoginCount === 0 && !u.lockedUntil)
+                          }
                           onClick={() => unlockMutation.mutate(u.id)}
                         >
                           Mở khóa tạm
@@ -239,6 +249,22 @@ export function AdminUsersView() {
       )}
 
       <ConfirmDialog
+        open={Boolean(roleTarget)}
+        onClose={() => setRoleTarget(null)}
+        onConfirm={() => {
+          if (!roleTarget) return
+          roleMutation.mutate({
+            id: roleTarget.user.id,
+            nextRole: roleTarget.nextRole,
+          })
+        }}
+        title="Xác nhận đổi vai trò"
+        message={`Đổi vai trò của "${roleTarget?.user.email ?? ''}" từ ${roleTarget?.user.role ?? ''} sang ${roleTarget?.nextRole ?? ''}? Phiên đăng nhập hiện tại của người dùng sẽ bị thu hồi.`}
+        confirmText="Đổi vai trò"
+        isSubmitting={roleMutation.isPending}
+      />
+
+      <ConfirmDialog
         open={Boolean(banTarget)}
         onClose={() => setBanTarget(null)}
         onConfirm={() => {
@@ -251,6 +277,7 @@ export function AdminUsersView() {
         title={banTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
         message={`Xác nhận thay đổi trạng thái tài khoản "${banTarget?.email ?? ''}"?`}
         confirmText="Xác nhận"
+        confirmVariant={banTarget?.status === 'ACTIVE' ? 'danger' : 'booking'}
         isSubmitting={statusMutation.isPending}
       />
     </div>
