@@ -43,6 +43,7 @@ import {
   evaluateVoucherForUser,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { creditOrderPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import {
   notifyShopOwner,
   notifyUser,
@@ -771,6 +772,22 @@ export async function updateOrderStatus(
       }
     } else if (input.status === OrderStatus.COMPLETED) {
       await restoreRentalStockOnCompleteInTx(tx, order)
+      const voucherShopId =
+        order.voucherDiscount > 0n
+          ? await orderRepo.findOrderVoucherShopId(order.id, order.voucherCode, tx)
+          : null
+      await creditOrderPartnerPayoutInTx(tx, {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        shopId: order.shopId,
+        partnerUserId: order.shop.ownerId,
+        itemsSubTotal: order.itemsSubTotal,
+        shippingFee: order.shippingFee,
+        voucherDiscount: order.voucherDiscount,
+        voucherShopId,
+        platformCommission: order.platformCommission,
+        req,
+      })
     }
 
     const refreshed = await orderRepo.findOrderById(orderId, tx)
