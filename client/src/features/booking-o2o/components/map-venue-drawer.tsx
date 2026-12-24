@@ -18,7 +18,7 @@ import {
 import { Badge, Button, Input, Skeleton, Tabs, getButtonClassName } from '@/components/ui'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
-import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
+import { getAnalyticsSessionId, getUtmAttribution } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
 import { useVenueAvailability } from '../hooks/use-venue-availability'
@@ -80,12 +80,6 @@ export function MapVenueDrawer({
     mutationFn: createBooking,
     onSuccess: (booking) => {
       void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
-      void trackEvent({
-        eventType: 'BOOKING_CREATED',
-        pageUrl: '/san',
-        targetEntityType: 'Booking',
-        targetEntityId: booking.id,
-      })
       showToast('Đã giữ chỗ sân trong 10 phút. Đang chuyển tới thanh toán...', 'success')
       router.push(`/tai-khoan/bookings/${booking.bookingCode}`)
     },

@@ -13,14 +13,25 @@ import type {
   UtmAttributionItem,
 } from '@/types/analytics'
 
-function useEChart(option: echarts.EChartsCoreOption | null) {
+function useEChart(
+  option: echarts.EChartsCoreOption | null,
+  onPointClick?: (params: { name?: string; seriesName?: string; data?: unknown }) => void,
+) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
+  const onClickRef = useRef(onPointClick)
+
+  useEffect(() => {
+    onClickRef.current = onPointClick
+  }, [onPointClick])
 
   useEffect(() => {
     if (!containerRef.current) return
     const chart = echarts.init(containerRef.current)
     chartRef.current = chart
+    chart.on('click', (params: { name?: string; seriesName?: string; data?: unknown }) => {
+      onClickRef.current?.(params)
+    })
 
     const observer = new ResizeObserver(() => {
       chart.resize()
@@ -157,7 +168,13 @@ export function BookingHeatmapEChart({ cells }: { cells: BookingHeatmapCell[] })
   return <div ref={ref} className="h-64 w-full" />
 }
 
-export function DistrictRankingEChart({ districts }: { districts: DistrictDensityItem[] }) {
+export function DistrictRankingEChart({
+  districts,
+  onSelectDistrict,
+}: {
+  districts: DistrictDensityItem[]
+  onSelectDistrict?: (district: string) => void
+}) {
   const top = [...districts]
     .sort((a, b) => Number(b.totalRevenue || 0) - Number(a.totalRevenue || 0))
     .slice(0, 8)
@@ -165,8 +182,20 @@ export function DistrictRankingEChart({ districts }: { districts: DistrictDensit
 
   const option: echarts.EChartsCoreOption = {
     animation: false,
-    tooltip: { trigger: 'axis' },
-    grid: { top: 10, left: 120, right: 30, bottom: 25 },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: Array<{ dataIndex: number }>) => {
+        const d = top[params[0]?.dataIndex ?? -1]
+        if (!d) return ''
+        return [
+          `<strong>${d.district}</strong>`,
+          `Tổng doanh thu: ${formatVnd(d.totalRevenue)}`,
+          `Tiền sân (${d.bookingCount} lượt): ${formatVnd(d.courtRevenue)}`,
+          `Đơn hàng (${d.orderCount} đơn): ${formatVnd(d.orderRevenue)}`,
+        ].join('<br/>')
+      },
+    },
+    grid: { top: 10, left: 130, right: 30, bottom: 25 },
     xAxis: { type: 'value' },
     yAxis: { type: 'category', data: top.map((d) => d.district) },
     series: [
@@ -179,7 +208,9 @@ export function DistrictRankingEChart({ districts }: { districts: DistrictDensit
     ],
   }
 
-  const ref = useEChart(top.length > 0 ? option : null)
+  const ref = useEChart(top.length > 0 ? option : null, (p) => {
+    if (p.name) onSelectDistrict?.(p.name)
+  })
   if (top.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
@@ -187,7 +218,7 @@ export function DistrictRankingEChart({ districts }: { districts: DistrictDensit
       </div>
     )
   }
-  return <div ref={ref} className="h-64 w-full" />
+  return <div ref={ref} className="h-64 w-full cursor-pointer" />
 }
 
 export function ConversionFunnelEChart({ stages }: { stages: FunnelStageItem[] }) {

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Request } from 'express'
 import {
   BookingStatus,
+  EventType,
   OrderStatus,
   PaymentMode,
   PaymentProvider,
@@ -30,6 +31,7 @@ import {
   processReferralRewardOnFirstPayment,
 } from '@/modules/engage-promo/referral/referral.service'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import {
   markRemainingSharesPaidByHostInTx,
   markSplitSharePaidInTx,
@@ -115,7 +117,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
   const text = content.trim()
   if (!text) return null
 
-  const combinedMatch = text.match(/\bGOPB(\d+)O(\d+)\b/i)
+  const combinedMatch = text.match(/GOPB(\d+)O(\d+)(?!\d)/i)
   if (combinedMatch) {
     const bookingId = parsePositiveInt4(combinedMatch[1])
     const orderId = parsePositiveInt4(combinedMatch[2])
@@ -128,7 +130,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const coverMatch = text.match(/\bSPSA(\d+)[0-9A-F]{4}\b/i)
+  const coverMatch = text.match(/SPSA(\d+)[0-9A-F]{4}/i)
   if (coverMatch) {
     const bookingId = parsePositiveInt4(coverMatch[1])
     if (bookingId) {
@@ -139,7 +141,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const shareMatch = text.match(/\b(SPS\d+U\d+[0-9A-F]{4})\b/i)
+  const shareMatch = text.match(/(SPS\d+U\d+[0-9A-F]{4})/i)
   if (shareMatch) {
     return {
       kind: 'SPLIT_SHARE',
@@ -147,7 +149,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const topupMatch = text.match(/\bNAPVI(\d+)X[0-9A-F]{6}\b/i)
+  const topupMatch = text.match(/NAPVI(\d+)X[0-9A-F]{6}/i)
   if (topupMatch) {
     const userId = parsePositiveInt4(topupMatch[1])
     if (userId) {
@@ -158,7 +160,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const bkMatch = text.match(/\bBK[-\s]?(\d{8})[-\s]?([0-9A-F]{8})\b/i)
+  const bkMatch = text.match(/BK[-\s]?(\d{8})[-\s]?([0-9A-F]{8})/i)
   if (bkMatch) {
     return {
       kind: 'BOOKING',
@@ -166,7 +168,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const ordMatch = text.match(/\bORD[-\s]?(\d{8})[-\s]?([0-9A-F]{8})\b/i)
+  const ordMatch = text.match(/ORD[-\s]?(\d{8})[-\s]?([0-9A-F]{8})/i)
   if (ordMatch) {
     return {
       kind: 'ORDER',
@@ -524,6 +526,16 @@ export async function payWithWallet(
   if (result.target.orderId !== undefined && result.target.shopId !== undefined) {
     safeEmitToRoom(`shop:${result.target.shopId}`, 'order_paid', {
       orderId: result.target.orderId,
+    })
+  }
+  if (result.target.orderId !== undefined) {
+    void recordServerAnalyticsEvent({
+      eventType: EventType.PURCHASE,
+      userId,
+      pageUrl: `/shop/checkout`,
+      targetEntityType: 'Order',
+      targetEntityId: result.target.orderId,
+      req,
     })
   }
   if (result.extendedHoldUntil && result.target.bookingId !== undefined) {
@@ -1031,6 +1043,16 @@ export async function handleSepayWebhook(
   }
   if (orderId !== null && shopId !== undefined) {
     safeEmitToRoom(`shop:${shopId}`, 'order_paid', { orderId })
+  }
+  if (orderId !== null) {
+    void recordServerAnalyticsEvent({
+      eventType: EventType.PURCHASE,
+      userId,
+      pageUrl: `/shop/checkout`,
+      targetEntityType: 'Order',
+      targetEntityId: orderId,
+      req,
+    })
   }
   if (txResult.extendedHoldUntil && bookingId !== null) {
     const recipients = new Set<number>([userId, ...txResult.participantIds])

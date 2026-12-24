@@ -15,6 +15,10 @@ export interface AnalyticsRangeParams {
   to: string
   venueId?: number
   shopId?: number
+  district?: string
+  sportType?: string
+  utmSource?: string
+  deviceType?: string
 }
 
 function buildRangeQs(params: AnalyticsRangeParams, extra?: Record<string, string>): string {
@@ -23,6 +27,10 @@ function buildRangeQs(params: AnalyticsRangeParams, extra?: Record<string, strin
   qs.set('to', params.to)
   if (params.venueId) qs.set('venueId', String(params.venueId))
   if (params.shopId) qs.set('shopId', String(params.shopId))
+  if (params.district) qs.set('district', params.district)
+  if (params.sportType) qs.set('sportType', params.sportType)
+  if (params.utmSource) qs.set('utmSource', params.utmSource)
+  if (params.deviceType) qs.set('deviceType', params.deviceType)
   if (extra) {
     for (const [k, v] of Object.entries(extra)) {
       qs.set(k, v)

@@ -3,6 +3,7 @@ import type { Request } from 'express'
 import {
   BookingStatus,
   MatchStatus,
+  OrderStatus,
   PaymentMode,
   PaymentStatus,
   Prisma,
@@ -33,6 +34,7 @@ import {
   createBookingInTx,
   extendBookingHoldInTx,
 } from '@/modules/booking-o2o/booking/booking.service'
+import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
 import {
   applyVoucherInTx,
   releaseVoucherInTx,
@@ -229,7 +231,7 @@ export async function createTeamMatch(
     hostTeamName: input.hostTeamName,
     sportType: input.sportType,
     skillLevel: input.skillLevel,
-    province: normalizeLocationName(input.province),
+    province: resolveVietnamProvince(input.province) ?? normalizeLocationName(input.province),
     district: normalizeLocationName(input.district),
     matchDate: parseIsoDateToUtcMidnight(input.matchDate),
     preferredStartTime: parseTimeStringToUtcDate(input.preferredStartTime),
@@ -676,6 +678,19 @@ export async function detachMatchBookingByHost(
       'Host hủy giữ sân',
       auditMeta,
     )
+
+    const attachedPendingOrders = await tx.order.findMany({
+      where: {
+        bookingId: match.bookingId,
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.PENDING,
+      },
+      select: { id: true },
+    })
+    const expiryCutoff = new Date(Date.now() + 60_000)
+    for (const attached of attachedPendingOrders) {
+      await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
+    }
 
     const updatedMatch = await teamMatchRepo.findMatchById(matchId, tx)
     return {

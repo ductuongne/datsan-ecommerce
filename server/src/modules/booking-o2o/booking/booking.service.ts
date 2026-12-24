@@ -2,6 +2,7 @@ import type { Request } from 'express'
 import {
   BookingStatus,
   CourtStatus,
+  EventType,
   OrderStatus,
   PaymentMode,
   PaymentStatus,
@@ -26,6 +27,7 @@ import {
 } from '@/common/helpers/qr.helper'
 import { getIO } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import {
   applyVoucherInTx,
   evaluateVoucherForUser,
@@ -368,6 +370,20 @@ export async function createBooking(
     startTime: input.startTime,
     endTime: input.endTime,
     status: booking.status,
+  })
+
+  void recordServerAnalyticsEvent({
+    eventType: EventType.BOOKING_CREATED,
+    userId,
+    sessionId: booking.sessionId,
+    pageUrl: `/san`,
+    targetEntityType: 'Booking',
+    targetEntityId: booking.id,
+    utmSource: booking.utmSource,
+    utmMedium: booking.utmMedium,
+    utmCampaign: booking.utmCampaign,
+    searchDistrict: booking.district,
+    req,
   })
 
   return booking

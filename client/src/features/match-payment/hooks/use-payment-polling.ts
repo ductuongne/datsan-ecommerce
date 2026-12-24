@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { connectSocket, getSocket } from '@/lib/socket'
 
 export interface PaymentSuccessEventPayload {
@@ -25,6 +25,9 @@ export function usePaymentPolling({
   onFallbackPoll,
   intervalMs = 4000,
 }: UsePaymentPollingOptions) {
+  const [isSocketConnected, setIsSocketConnected] = useState(
+    () => getSocket().connected,
+  )
   const onPaidRef = useRef(onPaid)
   const onFallbackPollRef = useRef(onFallbackPoll)
 
@@ -37,13 +40,13 @@ export function usePaymentPolling({
     if (!enabled) return
 
     const socket = connectSocket()
+
     const handlePaymentSuccess = (payload: PaymentSuccessEventPayload) => {
       onPaidRef.current(payload)
     }
 
-    socket.on('payment_success', handlePaymentSuccess)
-
-    const handleReconnect = () => {
+    const handleConnect = () => {
+      setIsSocketConnected(true)
       if (onFallbackPollRef.current) {
         void onFallbackPollRef.current().then((isPaid) => {
           if (isPaid) {
@@ -52,7 +55,11 @@ export function usePaymentPolling({
         })
       }
     }
-    socket.on('connect', handleReconnect)
+    const handleDisconnect = () => setIsSocketConnected(false)
+
+    socket.on('payment_success', handlePaymentSuccess)
+    socket.on('connect', handleConnect)
+    socket.on('disconnect', handleDisconnect)
 
     const timer = window.setInterval(() => {
       if (!socket.connected && onFallbackPollRef.current) {
@@ -66,12 +73,11 @@ export function usePaymentPolling({
 
     return () => {
       socket.off('payment_success', handlePaymentSuccess)
-      socket.off('connect', handleReconnect)
+      socket.off('connect', handleConnect)
+      socket.off('disconnect', handleDisconnect)
       window.clearInterval(timer)
     }
   }, [enabled, intervalMs])
 
-  return {
-    isSocketConnected: getSocket().connected,
-  }
+  return { isSocketConnected }
 }

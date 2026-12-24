@@ -100,25 +100,32 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
             {(order.items ?? []).length === 0 ? (
               <p className="text-secondary">Không có dữ liệu chi tiết sản phẩm.</p>
             ) : (
-              (order.items ?? []).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-primary">{item.productName}</p>
-                    <p className="text-secondary">
-                      {item.itemType === 'RENTAL'
-                        ? `Thuê (${item.rentalSlots} ca)`
-                        : 'Mua'}{' '}
-                      × {item.quantity}
-                    </p>
+              (order.items ?? []).map((item) => {
+                const lineTotal =
+                  BigInt(item.unitPrice || '0') *
+                  BigInt(item.quantity) *
+                  BigInt(item.itemType === 'RENTAL' ? item.rentalSlots : 1)
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-primary">{item.productName}</p>
+                      <p className="text-secondary">
+                        {item.itemType === 'RENTAL'
+                          ? `Thuê (${item.rentalSlots} ca)`
+                          : 'Mua'}{' '}
+                        × {item.quantity} ·{' '}
+                        <span className="font-mono tabular-nums">{formatVnd(item.unitPrice)}</span>
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold tabular-nums text-primary">
+                      {formatVnd(lineTotal)}
+                    </span>
                   </div>
-                  <span className="shrink-0 font-mono font-bold tabular-nums text-primary">
-                    {formatVnd(item.unitPrice)}
-                  </span>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
 

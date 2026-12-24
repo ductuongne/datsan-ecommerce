@@ -16,8 +16,8 @@ import {
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import {
-  isValidVietnamProvince,
   normalizeLocationName,
+  resolveVietnamProvince,
 } from '@/common/constants/districts'
 import {
   BadRequestError,
@@ -263,8 +263,8 @@ export async function createOrder(
       if (!input.deliveryInfo) {
         throw new BadRequestError('Vui lòng cung cấp thông tin giao hàng')
       }
-      const province = normalizeLocationName(input.deliveryInfo.province)
-      if (!isValidVietnamProvince(province)) {
+      const province = resolveVietnamProvince(input.deliveryInfo.province)
+      if (!province) {
         throw new BadRequestError(`Tỉnh/Thành phố "${input.deliveryInfo.province}" không hợp lệ`)
       }
       shippingDistrict = normalizeLocationName(input.deliveryInfo.district)

@@ -135,10 +135,16 @@ export async function getOverview(
 ) {
   const filter = await buildScopeFilter(query, actor, req)
 
+  const canScopeTraffic =
+    actor.role === UserRole.ADMIN &&
+    !filter.venueId &&
+    !filter.sportType &&
+    !filter.district
+
   const [bookingAgg, orderAgg, trafficSummary] = await Promise.all([
     analyticsRepo.findBookingSummary(filter),
     analyticsRepo.findOrderSummary(filter),
-    actor.role === UserRole.ADMIN
+    canScopeTraffic
       ? analyticsRepo.findTrafficSummary(filter.from, filter.to, filter.utmSource)
       : Promise.resolve(null),
   ])
@@ -166,9 +172,9 @@ export async function getOverview(
             totalEvents: trafficSummary.totalEvents,
             validSessions: trafficSummary.validSessions,
             suspiciousClicks: trafficSummary.suspiciousClicks,
-            conversionRatePercent: toRatePercent(
-              totalTransactions,
-              trafficSummary.validSessions,
+            conversionRatePercent: Math.min(
+              100,
+              toRatePercent(totalTransactions, trafficSummary.validSessions),
             ),
           }
         : {}),
@@ -255,39 +261,36 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     utmSource: query.utmSource,
     deviceType: query.deviceType,
   }
-  const [rows, combinedStages] = await Promise.all([
+  const [rows, seq] = await Promise.all([
     analyticsRepo.findFunnelEventCounts(funnelFilter),
-    analyticsRepo.findFunnelCombinedStageCounts(funnelFilter),
+    analyticsRepo.findSequentialFunnelCounts(funnelFilter),
   ])
-
-  const byType = new Map(rows.map((row) => [row.eventType, row]))
-  const sessionsOf = (type: EventType) => byType.get(type)?.uniqueSessions ?? 0
 
   const stageDefinitions = [
     {
       stage: 'PAGE_VIEW',
       label: 'Truy cập trang',
-      sessions: sessionsOf(EventType.PAGE_VIEW),
+      sessions: seq.pageViewSessions,
     },
     {
       stage: 'VIEW_DETAIL',
       label: 'Xem sân / sản phẩm',
-      sessions: combinedStages.viewDetailSessions,
+      sessions: seq.viewDetailSessions,
     },
     {
       stage: 'ADD_TO_CART',
       label: 'Thêm vào giỏ hàng',
-      sessions: sessionsOf(EventType.ADD_TO_CART),
+      sessions: seq.addToCartSessions,
     },
     {
       stage: 'BEGIN_CHECKOUT',
       label: 'Bắt đầu thanh toán',
-      sessions: sessionsOf(EventType.BEGIN_CHECKOUT),
+      sessions: seq.beginCheckoutSessions,
     },
     {
       stage: 'CONVERSION',
       label: 'Đặt sân / Mua hàng thành công',
-      sessions: combinedStages.conversionSessions,
+      sessions: seq.conversionSessions,
     },
   ]
 
@@ -306,6 +309,53 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     period: { from, to },
     stages,
     rawByEventType: rows,
+  }
+}
+
+export async function recordServerAnalyticsEvent(params: {
+  eventType: EventType
+  userId?: number | null
+  sessionId?: string | null
+  pageUrl: string
+  targetEntityType?: string | null
+  targetEntityId?: number | null
+  utmSource?: string | null
+  utmMedium?: string | null
+  utmCampaign?: string | null
+  searchDistrict?: string | null
+  req?: Request
+}): Promise<void> {
+  try {
+    const ipAddress = params.req
+      ? extractClientIp(params.req.headers['x-forwarded-for'], params.req.ip).slice(0, 45)
+      : '127.0.0.1'
+    await analyticsRepo.createTrafficEventLog({
+      userId: params.userId ?? null,
+      sessionId: (
+        params.sessionId ||
+        `srv-${params.targetEntityType ?? 'evt'}-${params.targetEntityId ?? Date.now()}`
+      ).slice(0, 120),
+      eventType: params.eventType,
+      pageUrl: params.pageUrl.slice(0, 500),
+      targetEntityType: params.targetEntityType ?? null,
+      targetEntityId: params.targetEntityId ?? null,
+      utmSource: params.utmSource ?? null,
+      utmMedium: params.utmMedium ?? null,
+      utmCampaign: params.utmCampaign ?? null,
+      deviceType: null,
+      ipAddress,
+      userLatitude: null,
+      userLongitude: null,
+      searchDistrict: params.searchDistrict
+        ? normalizeLocationName(params.searchDistrict)
+        : null,
+      isSuspiciousClick: false,
+    })
+  } catch (err) {
+    logger.warn(
+      { err, eventType: params.eventType },
+      'Failed to record server analytics event',
+    )
   }
 }
 

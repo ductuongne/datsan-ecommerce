@@ -42,14 +42,70 @@ export function sanitizeArticleHtml(rawHtml: string): string {
   return sanitizeHtml(rawHtml, SANITIZE_OPTIONS).trim()
 }
 
+const DANGEROUS_TAG_BLOCK =
+  /<\s*(script|style|iframe|object|embed|svg|math|form|input|textarea|button|meta|link|base)\b[\s\S]*?<\s*\/\s*\1\s*>/gi
+const DANGEROUS_TAG_OPEN =
+  /<\s*\/?\s*(script|style|iframe|object|embed|svg|math|form|input|textarea|button|meta|link|base)\b[^>]*\/?>/gi
+const DANGEROUS_TAG_UNCLOSED =
+  /<\s*(script|style|iframe|object|embed|svg|math)\b[\s\S]*$/gi
+const EVENT_HANDLER_IN_TAG =
+  /(<[^>]*?)[\s/]+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi
+const DANGEROUS_URI_SCHEME =
+  /(javascript|vbscript|data\s*:\s*text\/html)\s*:/gi
+
+function decodeNumericEntities(input: string): string {
+  return input
+    .replace(/&#x([0-9a-f]+);?/gi, (match, hex: string) => {
+      const cp = parseInt(hex, 16)
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+    })
+    .replace(/&#(\d+);?/g, (match, dec: string) => {
+      const cp = parseInt(dec, 10)
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+    })
+}
+
+function stripWhitespaceAndControls(input: string): string {
+  let out = ''
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i)
+    if (code > 0x20 && code !== 0x7f) {
+      out += input[i]
+    }
+  }
+  return out
+}
+
 export function sanitizeArticleMarkdown(rawContent: string): string {
-  // Loại bỏ hoàn toàn thẻ script/style/iframe/object/embed và event handler inline mà không làm hỏng cú pháp Markdown
-  return rawContent
-    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(script|style|iframe|object|embed)\b[^>]*\/?>/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript\s*:/gi, '')
-    .trim()
+  let cleaned = rawContent
+  let prev = ''
+  let iterations = 0
+
+  while (cleaned !== prev && iterations < 10) {
+    prev = cleaned
+    cleaned = cleaned
+      .replace(DANGEROUS_TAG_BLOCK, '')
+      .replace(DANGEROUS_TAG_OPEN, '')
+      .replace(DANGEROUS_TAG_UNCLOSED, '')
+      .replace(EVENT_HANDLER_IN_TAG, '$1')
+      .replace(
+        /(\b(?:href|src|action|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+        (_m, attr: string, dq?: string, sq?: string, uq?: string) => {
+          const rawVal = dq ?? sq ?? uq ?? ''
+          const decoded = stripWhitespaceAndControls(decodeNumericEntities(rawVal))
+          if (DANGEROUS_URI_SCHEME.test(decoded)) {
+            DANGEROUS_URI_SCHEME.lastIndex = 0
+            return `${attr}"#"`
+          }
+          DANGEROUS_URI_SCHEME.lastIndex = 0
+          return _m
+        },
+      )
+      .replace(DANGEROUS_URI_SCHEME, '')
+    iterations += 1
+  }
+
+  return cleaned.trim()
 }
 
 function stripHtmlToPlainText(html: string): string {

@@ -30,7 +30,7 @@ import type {
 } from './shop.schema'
 
 const DEFAULT_COMMISSION_PERCENT = BOOKING_CONSTANTS.DEFAULT_COMMISSION_RATE * 100
-const DEFAULT_SHOP_LOGO_URL = 'https://cdn.datsanvn.local/defaults/shop-logo.png'
+const DEFAULT_SHOP_LOGO_URL = '/images/product-racket.png'
 
 export interface ShopActor {
   userId: number

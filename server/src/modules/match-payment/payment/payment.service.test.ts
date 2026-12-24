@@ -37,6 +37,10 @@ vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
 
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
   confirmBookingPaidInTx: vi.fn().mockResolvedValue({ updated: true, booking: {} }),
 }))
@@ -171,6 +175,10 @@ describe('payment.service - payWithWallet', () => {
       finalTotal: 0n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
       booking: null,
     })
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
@@ -190,6 +198,10 @@ describe('payment.service - payWithWallet', () => {
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
       booking: null,
     })
     await expect(
@@ -224,6 +236,10 @@ describe('payment.service - payWithWallet', () => {
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
       booking: null,
     })
     vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)

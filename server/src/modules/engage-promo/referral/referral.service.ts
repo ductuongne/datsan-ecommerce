@@ -1,15 +1,20 @@
 import { randomBytes } from 'node:crypto'
+import type { Request } from 'express'
 import {
   DiscountType,
+  EventType,
   Prisma,
   ReferralStatus,
   VoucherAppliesTo,
   VoucherCategory,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { setNxWithTtl } from '@/database/redis'
 import { envConfig } from '@/config/env.config'
 import { NotFoundError, isUniqueConstraintPrismaError } from '@/common/errors'
+import { extractClientIp } from '@/common/helpers'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import * as referralRepo from './referral.repo'
 import type { GetMyReferralsQueryInput } from './referral.schema'
 
@@ -124,7 +129,9 @@ export async function getMyReferralOverview(
       totalRegistered: totalItems,
       totalRewarded: countByStatus.get(ReferralStatus.REWARDED) ?? 0,
       conversionRate:
-        link.clickCount > 0 ? Math.round((totalItems / link.clickCount) * 10000) / 100 : 0,
+        link.clickCount > 0
+          ? Math.min(100, Math.round((totalItems / link.clickCount) * 10000) / 100)
+          : 0,
     },
     records,
     pagination: {
@@ -139,13 +146,32 @@ export async function getMyReferralOverview(
 /**
  * Public API: Ghi nhận lượt click vào link giới thiệu.
  */
-export async function trackReferralClick(code: string) {
+export async function trackReferralClick(code: string, req?: Request) {
   const normalizedCode = code.trim().toUpperCase()
+  if (req) {
+    const ip = extractClientIp(req.headers['x-forwarded-for'], req.ip)
+    const isNewClick = await setNxWithTtl(
+      `referral:click:${normalizedCode}:${ip}`,
+      '1',
+      3600,
+    ).catch(() => true)
+    if (!isNewClick) {
+      return { code: normalizedCode, tracked: false }
+    }
+  }
   const updated = await referralRepo.incrementClickCountByCode(normalizedCode)
 
   if (updated.count === 0) {
     throw new NotFoundError('Mã giới thiệu không tồn tại')
   }
+
+  void recordServerAnalyticsEvent({
+    eventType: EventType.CLICK_REFERRAL,
+    pageUrl: `/register?ref=${normalizedCode}`,
+    utmSource: 'referral',
+    utmCampaign: normalizedCode,
+    req,
+  })
 
   return { code: normalizedCode, tracked: true }
 }

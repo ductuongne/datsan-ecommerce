@@ -21,6 +21,14 @@ vi.mock('@/database/prisma', () => ({
   },
 }))
 
+vi.mock('@/database/redis', () => ({
+  setNxWithTtl: vi.fn().mockResolvedValue(true),
+}))
+
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))

@@ -8,7 +8,7 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
-import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
+import { getAnalyticsSessionId, getUtmAttribution } from '@/lib/tracking'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import { getBookingById, listMyBookings } from '@/features/booking-o2o/services/booking.service'
 import { useMe } from '@/features/identity/hooks/use-auth'
@@ -123,12 +123,6 @@ export function BookingServicesView({ code }: { code: string }) {
         !isHoldExpired
       setPayCombined(Boolean(canCombine))
       setPayOpen(true)
-      void trackEvent({
-        eventType: 'PURCHASE',
-        pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
-        targetEntityType: 'Order',
-        targetEntityId: order.id,
-      })
       showToast(`Đã tạo đơn tại sân ${order.orderCode}`, 'success')
     },
     onError: (err) => {
