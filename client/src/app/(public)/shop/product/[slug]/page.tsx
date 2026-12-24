@@ -104,6 +104,7 @@ export default async function ProductDetailPage({
           thumbnailUrl: product.thumbnailUrl,
           imageUrls: product.imageUrls,
           salePrice: product.salePrice,
+          includeOffer: product.businessType !== 'RENTAL_ONLY',
           inStock:
             product.status === 'ACTIVE' &&
             (product.businessType === 'RENTAL_ONLY' ||

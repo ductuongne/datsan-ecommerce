@@ -132,6 +132,7 @@ export function buildProductJsonLd(product: {
   imageUrls?: string[]
   salePrice: string
   inStock: boolean
+  includeOffer?: boolean
   averageRating?: number
   reviewCount?: number
   reviews?: JsonLdReviewItem[]
@@ -153,15 +154,19 @@ export function buildProductJsonLd(product: {
       '@type': 'Brand',
       name: product.brandName,
     },
-    offers: {
-      '@type': 'Offer',
-      url: `${SITE_URL}/shop/product/${product.slug}`,
-      priceCurrency: 'VND',
-      price: product.salePrice,
-      availability: product.inStock
-        ? 'https://schema.org/InStock'
-        : 'https://schema.org/OutOfStock',
-    },
+    ...(product.includeOffer !== false
+      ? {
+          offers: {
+            '@type': 'Offer',
+            url: `${SITE_URL}/shop/product/${product.slug}`,
+            priceCurrency: 'VND',
+            price: product.salePrice,
+            availability: product.inStock
+              ? 'https://schema.org/InStock'
+              : 'https://schema.org/OutOfStock',
+          },
+        }
+      : {}),
     ...(product.reviewCount && product.reviewCount > 0
       ? {
           aggregateRating: {

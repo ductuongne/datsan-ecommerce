@@ -156,7 +156,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
     },
   })
 
-  const handleHoldBooking = () => {
+  const handleHoldBooking = async () => {
     if (!me) {
       router.push(`/login?next=${encodeURIComponent(`/san/${slug}`)}`)
       return
@@ -168,7 +168,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
       return
     }
     if (!selectedCourt || validSelectedSlots.length === 0) return
-    void trackEvent({
+    await trackEvent({
       eventType: 'BEGIN_CHECKOUT',
       pageUrl: `/san/${slug}`,
       targetEntityType: 'Court',
@@ -500,7 +500,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
             variant="booking"
             size="cta"
             disabled={validSelectedSlots.length === 0 || createBookingMutation.isPending}
-            onClick={handleHoldBooking}
+            onClick={() => void handleHoldBooking()}
             className="w-full"
           >
             {createBookingMutation.isPending ? 'Đang giữ chỗ...' : 'Giữ sân 10 phút'}

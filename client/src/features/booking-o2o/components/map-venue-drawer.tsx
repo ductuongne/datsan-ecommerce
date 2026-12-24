@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -50,6 +50,7 @@ export function MapVenueDrawer({
   const [activeTab, setActiveTab] = useState<'booking' | 'products'>('booking')
   const [selectedCourt, setSelectedCourt] = useState<CourtAvailabilityItem | null>(null)
   const [selectedSlots, setSelectedSlots] = useState<AvailabilitySlot[]>([])
+  const trackedVenueIdRef = useRef<number | null>(null)
 
   // Escape để đóng drawer
   useEffect(() => {
@@ -98,11 +99,22 @@ export function MapVenueDrawer({
     },
   })
 
+  const detail = detailQuery.data
+
+  useEffect(() => {
+    if (!detail || trackedVenueIdRef.current === detail.id) return
+    trackedVenueIdRef.current = detail.id
+    void trackEvent({
+      eventType: 'VIEW_VENUE',
+      pageUrl: `/san/${detail.slug}`,
+      targetEntityType: 'Venue',
+      targetEntityId: detail.id,
+    })
+  }, [detail])
+
   if (venueId === null) {
     return null
   }
-
-  const detail = detailQuery.data
   const coverUrl = detail?.imageUrls[0] || '/images/hero-sports.png'
   const activeCourtFromQuery = availabilityQuery.data?.courts.find(
     (c) => c.courtId === selectedCourt?.courtId,
@@ -115,7 +127,7 @@ export function MapVenueDrawer({
     0,
   )
 
-  const handleConfirmQuickBooking = () => {
+  const handleConfirmQuickBooking = async () => {
     if (!me) {
       router.push(`/login?next=${encodeURIComponent('/san')}`)
       return
@@ -126,7 +138,7 @@ export function MapVenueDrawer({
       return
     }
     if (!selectedCourt || !startTime || !endTime) return
-    void trackEvent({
+    await trackEvent({
       eventType: 'BEGIN_CHECKOUT',
       pageUrl: '/san',
       targetEntityType: 'Court',
@@ -383,7 +395,7 @@ export function MapVenueDrawer({
               variant="booking"
               className="shrink-0"
               disabled={bookingMutation.isPending}
-              onClick={handleConfirmQuickBooking}
+              onClick={() => void handleConfirmQuickBooking()}
             >
               {bookingMutation.isPending ? 'Đang giữ chỗ...' : 'Đặt sân ngay'}
             </Button>
