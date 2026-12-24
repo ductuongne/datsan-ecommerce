@@ -1,11 +1,11 @@
 # Báo Cáo Thống Kê Mô Tả Dữ Liệu Seed — DatSanVN
 
-> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-24T16:20:18.248Z`.
+> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-24T16:46:00.247Z`.
 > Phục vụ trực tiếp cho **Mục I.2.3** (mô tả dữ liệu thực nghiệm 6 tháng) trong báo cáo môn **Thương mại điện tử (ECOM430984)**.
 
 ## 1. Tổng hợp 25 bảng Prisma
 
-- **Tổng số bản ghi toàn hệ thống:** `10.040`
+- **Tổng số bản ghi toàn hệ thống:** `9.697`
 - **Số lỗi trùng lịch đặt sân (overlap):** `0`
 - **Số lỗi vượt hạn mức voucher:** `0`
 - **Số sự kiện click ảo (`isSuspiciousClick = true`):** `242`
@@ -13,108 +13,158 @@
 | Bảng (Model) | Số bản ghi | Từ ngày (min) | Đến ngày (max) |
 | --- | ---: | :---: | :---: |
 | `User` | 53 | 2026-07-13 | 2026-12-14 |
-| `SecurityAuditLog` | 158 | 2026-06-29 | 2026-12-23 |
+| `SecurityAuditLog` | 158 | 2026-06-30 | 2026-12-23 |
 | `Chat` | 3 | 2026-12-24 | 2026-12-24 |
 | `Message` | 7 | 2026-12-24 | 2026-12-24 |
 | `Venue` | 641 | 2026-12-24 | 2026-12-24 |
 | `Court` | 1325 | - | - |
-| `Booking` | 438 | 2026-06-26 | 2026-12-26 |
-| `TeamMatch` | 27 | 2026-07-13 | 2026-12-24 |
-| `TeamMatchMember` | 14 | 2026-07-14 | 2026-12-24 |
-| `SplitPaymentShare` | 26 | 2026-07-14 | 2026-12-24 |
-| `PaymentTransaction` | 721 | 2026-06-26 | 2026-12-24 |
+| `Booking` | 438 | 2026-06-27 | 2026-12-26 |
+| `TeamMatch` | 27 | 2026-07-19 | 2026-12-24 |
+| `TeamMatchMember` | 14 | 2026-07-20 | 2026-12-24 |
+| `SplitPaymentShare` | 26 | 2026-07-20 | 2026-12-24 |
+| `PaymentTransaction` | 722 | 2026-06-27 | 2026-12-24 |
 | `Shop` | 2 | 2026-12-24 | 2026-12-24 |
 | `Category` | 11 | - | - |
 | `Product` | 48 | 2026-12-24 | 2026-12-24 |
 | `VenueProduct` | 131 | - | - |
 | `Cart` | 5 | 2026-12-24 | 2026-12-24 |
-| `Order` | 243 | 2026-06-28 | 2026-12-24 |
-| `OrderItem` | 366 | - | - |
-| `Review` | 84 | 2026-07-06 | 2026-12-24 |
+| `Order` | 243 | 2026-06-27 | 2026-12-24 |
+| `OrderItem` | 418 | - | - |
+| `Review` | 84 | 2026-06-28 | 2026-12-23 |
 | `Voucher` | 29 | 2026-06-21 | 2026-12-20 |
-| `VoucherRedemption` | 132 | 2026-06-28 | 2026-12-26 |
+| `VoucherRedemption` | 145 | 2026-06-27 | 2026-12-25 |
 | `ReferralLink` | 17 | 2026-07-03 | 2026-11-29 |
 | `ReferralRecord` | 25 | 2026-07-28 | 2026-12-08 |
 | `SeoArticle` | 14 | 2026-07-22 | 2026-12-20 |
-| `TrafficEventLog` | 5520 | 2026-06-26 | 2026-12-26 |
+| `TrafficEventLog` | 5111 | 2026-06-27 | 2026-12-26 |
 
 ## 2. Phân bố Booking theo trạng thái
 
 | Trạng thái | Số lượng |
 | --- | ---: |
 | `PENDING_HOLD` | 20 |
-| `CONFIRMED` | 22 |
-| `CHECKED_IN` | 2 |
-| `COMPLETED` | 330 |
-| `CANCELLED` | 64 |
+| `CONFIRMED` | 34 |
+| `CHECKED_IN` | 1 |
+| `COMPLETED` | 318 |
+| `CANCELLED` | 65 |
 
 ## 3. Phân bố Booking theo môn thể thao (`sportType`)
 
 | Môn thể thao | Số lượng |
 | --- | ---: |
-| `FOOTBALL` | 143 |
-| `BADMINTON` | 121 |
-| `PICKLEBALL` | 94 |
-| `BASKETBALL` | 33 |
-| `TENNIS` | 33 |
-| `VOLLEYBALL` | 14 |
+| `FOOTBALL` | 218 |
+| `BADMINTON` | 96 |
+| `PICKLEBALL` | 76 |
+| `BASKETBALL` | 28 |
+| `TENNIS` | 12 |
+| `VOLLEYBALL` | 8 |
 
 ## 4. Top 10 khu vực/quận đặt sân (`district`)
 
 | Quận / Huyện | Số booking |
 | --- | ---: |
-| Trung tâm | 66 |
-| Xã Gia Lâm | 62 |
-| Phường Bình Trưng | 23 |
-| Cầu Giấy | 15 |
-| Phường Bạch Mai | 14 |
-| Phường Phương Liệt | 9 |
-| Phường Tân Hưng | 9 |
-| Hoàng Mai | 8 |
-| Phường Bồ Đề | 8 |
-| Phường Cầu Giấy | 8 |
+| Quận Bình Thạnh | 77 |
+| Quận Hải Châu | 53 |
+| Quận Cầu Giấy | 52 |
+| Huyện Gia Lâm | 29 |
+| Phường Tân Triều | 28 |
+| Phường Tam Hiệp | 19 |
+| TP. Thủ Đức | 19 |
+| Phường Bình Thủy | 19 |
+| Phường Lê Chân | 17 |
+| Phường Trảng Bom | 12 |
 
 ## 5. Phân bố Order theo trạng thái & kênh bán
 
 | Kênh bán (`channel`) | Số đơn |
 | --- | ---: |
-| `VENUE_PAGE` | 14 |
-| `MARKETPLACE` | 229 |
+| `VENUE_PAGE` | 116 |
+| `MARKETPLACE` | 127 |
 
 | Trạng thái (`status`) | Số đơn |
 | --- | ---: |
-| `PENDING` | 13 |
-| `CONFIRMED` | 9 |
-| `PREPARING` | 5 |
-| `SHIPPING` | 9 |
-| `COMPLETED` | 169 |
-| `CANCELLED` | 38 |
+| `PENDING` | 12 |
+| `CONFIRMED` | 13 |
+| `PREPARING` | 7 |
+| `SHIPPING` | 13 |
+| `COMPLETED` | 167 |
+| `CANCELLED` | 31 |
 
 ## 6. Phân bố Giao dịch thanh toán (`PaymentTransaction`)
 
 | Trạng thái | Số giao dịch |
 | --- | ---: |
-| `PAID` | 689 |
+| `PAID` | 690 |
 | `FAILED` | 32 |
+
+| Loại giao dịch (`transactionType`) | Số giao dịch |
+| --- | ---: |
+| `PAYMENT` | 648 |
+| `WALLET_REFUND` | 53 |
+| `WALLET_TOPUP` | 21 |
+
+| Mã lỗi thanh toán (`errorCode`) | Số giao dịch |
+| --- | ---: |
+| `BOOKING_STATE_CONFLICT` | 6 |
+| `UNDERPAID_AMOUNT` | 6 |
+| `USER_ACCOUNT_BANNED` | 5 |
+| `SHARE_STATE_CONFLICT` | 5 |
+| `ORDER_STATE_CONFLICT` | 5 |
+| `CHECKSUM_ERR` | 5 |
+
+## 6b. Khung giờ đặt sân (`slotCategory`) & Đánh giá (`Review`)
+
+| Khung giờ | Số booking |
+| --- | ---: |
+| `OFF_PEAK` | 90 |
+| `STANDARD` | 78 |
+| `PEAK_HOUR` | 270 |
+
+| Số sao (`rating`) | Số đánh giá |
+| --- | ---: |
+| 5 ★ | 48 |
+| 4 ★ | 30 |
+| 3 ★ | 4 |
+| 2 ★ | 2 |
+
+## 6c. Phân bố Nhật ký An ninh (`SecurityAuditLog`)
+
+| Mức độ (`severity`) | Số log |
+| --- | ---: |
+| `INFO` | 85 |
+| `WARNING` | 58 |
+| `CRITICAL` | 15 |
+
+| Hành động (`actionType`) | Số log |
+| --- | ---: |
+| `LOGIN_SUCCESS` | 46 |
+| `LOGIN_FAILED` | 39 |
+| `WALLET_TOPUP` | 21 |
+| `ABAC_DENIED` | 19 |
+| `ACCOUNT_LOCKED` | 15 |
+| `UPDATE_COMMISSION` | 8 |
+| `APPROVE_VENUE` | 5 |
+| `APPROVE_SHOP` | 4 |
+| `WALLET_DEDUCT` | 1 |
 
 ## 7. Phân bố TrafficEventLog theo `utmSource` & `eventType`
 
 | Nguồn (`utmSource`) | Số sự kiện |
 | --- | ---: |
-| `google` | 1813 |
-| `facebook` | 1342 |
-| `tiktok` | 911 |
-| `direct` | 785 |
-| `referral` | 669 |
+| `google` | 1576 |
+| `facebook` | 1278 |
+| `tiktok` | 961 |
+| `direct` | 816 |
+| `referral` | 480 |
 
 | Loại sự kiện (`eventType`) | Số sự kiện |
 | --- | ---: |
-| `PAGE_VIEW` | 1839 |
-| `ADD_TO_CART` | 921 |
-| `VIEW_VENUE` | 779 |
-| `BEGIN_CHECKOUT` | 767 |
-| `VIEW_PRODUCT` | 444 |
+| `PAGE_VIEW` | 1737 |
+| `ADD_TO_CART` | 819 |
+| `VIEW_VENUE` | 787 |
+| `BEGIN_CHECKOUT` | 663 |
 | `BOOKING_CREATED` | 420 |
+| `VIEW_PRODUCT` | 335 |
 | `PURCHASE` | 240 |
 | `CLICK_REFERRAL` | 110 |
 

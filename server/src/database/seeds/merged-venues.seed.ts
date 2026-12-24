@@ -6,7 +6,12 @@ import {
   TimeSlotCategory,
   VenueStatus,
 } from '@/generated/prisma/client'
-import { buildImageUrl, timeOfDay, type SeedDbClient } from './helpers'
+import {
+  buildImageUrl,
+  normalizeSeedDistrict,
+  timeOfDay,
+  type SeedDbClient,
+} from './helpers'
 import type { SeedUsersResult } from './users.seed'
 
 interface MergedCourtRecord {
@@ -162,15 +167,21 @@ export async function seedMergedVenues(
       }
     })
 
+    const normalizedDistrict = normalizeSeedDistrict(
+      rec.district,
+      rec.fullAddress,
+      rec.province,
+    )
+
     await prisma.venue.create({
       data: {
         ownerId: owners[i % owners.length],
         name: rec.name,
         slug: rec.slug,
-        description: `${rec.name} tại ${rec.district}, ${rec.province}.`,
+        description: `${rec.name} tại ${normalizedDistrict}, ${rec.province}.`,
         phoneNumber: rec.phoneNumber,
         province: rec.province,
-        district: rec.district,
+        district: normalizedDistrict,
         fullAddress: rec.fullAddress,
         latitude: rec.latitude,
         longitude: rec.longitude,
@@ -183,7 +194,7 @@ export async function seedMergedVenues(
         reviewCount,
         seoMetadata: {
           metaTitle: `${rec.name} - Đặt sân ${rec.province}`,
-          metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${rec.district}, ${rec.province}.`,
+          metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${rec.province}.`,
         },
         status: VenueStatus.ACTIVE,
         courts: {

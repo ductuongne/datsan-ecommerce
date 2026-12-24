@@ -93,3 +93,47 @@ export function isVietnamWeekend(offsetDays: number, baseDate: Date = new Date()
   const dow = d.getUTCDay()
   return dow === 5 || dow === 6 || dow === 0
 }
+
+const DISTRICT_ALIAS_MAP: ReadonlyArray<[RegExp, string]> = [
+  [/cầu giấy|dịch vọng/i, 'Quận Cầu Giấy'],
+  [/bình thạnh/i, 'Quận Bình Thạnh'],
+  [/thảo điền|thủ đức|bình trưng|linh xuân|long bình|hiệp bình/i, 'TP. Thủ Đức'],
+  [/bạch mai|hai bà trưng/i, 'Quận Hai Bà Trưng'],
+  [/phương liệt|định công|hoàng mai|tương mai|yên sở/i, 'Quận Hoàng Mai'],
+  [/gia lâm/i, 'Huyện Gia Lâm'],
+  [/bồ đề|việt hưng|long biên/i, 'Quận Long Biên'],
+  [/tây hồ|quảng an/i, 'Quận Tây Hồ'],
+  [/hà đông|la khê/i, 'Quận Hà Đông'],
+  [/đống đa/i, 'Quận Đống Đa'],
+  [/thanh xuân/i, 'Quận Thanh Xuân'],
+  [/hoàn kiếm/i, 'Quận Hoàn Kiếm'],
+  [/ba đình/i, 'Quận Ba Đình'],
+  [/nam từ liêm|mỹ đình/i, 'Quận Nam Từ Liêm'],
+  [/bắc từ liêm/i, 'Quận Bắc Từ Liêm'],
+  [/hải châu|thạch thang|hòa cường/i, 'Quận Hải Châu'],
+  [/nhà bè/i, 'Huyện Nhà Bè'],
+  [/tân hưng|tân mỹ|quận 7/i, 'Quận 7'],
+  [/quận 1\b/i, 'Quận 1'],
+  [/quận 3\b/i, 'Quận 3'],
+  [/gò vấp/i, 'Quận Gò Vấp'],
+  [/phú nhuận/i, 'Quận Phú Nhuận'],
+  [/tân bình/i, 'Quận Tân Bình'],
+  [/tân phú/i, 'Quận Tân Phú'],
+  [/bình tân/i, 'Quận Bình Tân'],
+]
+
+export function normalizeSeedDistrict(
+  rawDistrict: string,
+  fullAddress: string,
+  province: string,
+): string {
+  const combined = `${rawDistrict} ${fullAddress}`
+  for (const [pattern, canonical] of DISTRICT_ALIAS_MAP) {
+    if (pattern.test(combined)) return canonical
+  }
+  const cleaned = rawDistrict.trim()
+  if (!cleaned || /^khu vực trung tâm$|^trung tâm$/i.test(cleaned)) {
+    return `Trung tâm ${province.replace(/^TP\.\s*/i, '')}`
+  }
+  return cleaned
+}

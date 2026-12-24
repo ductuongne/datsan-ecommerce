@@ -552,11 +552,19 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     )
   }
 
-  // Prioritize venues that have VenueProducts so auxiliary orders link cleanly
+  // Prioritize venues that have VenueProducts so auxiliary orders reach ~45-48%
   const venuesWithProducts = activeVenues.filter((v) => v.venueProducts.length > 0)
   const preferredCourtsForSport = (sport: SportType) => {
-    const all = courtsBySport.get(sport) ?? []
-    return all.length > 0 ? all : allCourts
+    const bySport = courtsBySport.get(sport) ?? []
+    const withProducts = bySport.filter((c) => c.hasVenueProducts)
+    if (withProducts.length > 0 && rng() < 0.65) {
+      return withProducts
+    }
+    const anyWithProducts = allCourts.filter((c) => c.hasVenueProducts)
+    if (anyWithProducts.length > 0 && rng() < 0.55) {
+      return anyWithProducts
+    }
+    return bySport.length > 0 ? bySport : allCourts
   }
 
   const SPORT_WEIGHTS = [

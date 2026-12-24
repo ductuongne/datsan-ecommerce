@@ -7,7 +7,12 @@ import {
   VenueStatus,
 } from '@/generated/prisma/client'
 import { toSlug } from '@/common/helpers'
-import { buildImageUrl, timeOfDay, type SeedDbClient } from './helpers'
+import {
+  buildImageUrl,
+  normalizeSeedDistrict,
+  timeOfDay,
+  type SeedDbClient,
+} from './helpers'
 import type { SeedUsersResult } from './users.seed'
 import type { OsmVenueRecord } from './fetch-osm-venues'
 
@@ -139,15 +144,21 @@ export async function seedOsmVenues(
       }
     })
 
+    const normalizedDistrict = normalizeSeedDistrict(
+      rec.district,
+      rec.fullAddress,
+      rec.province,
+    )
+
     await prisma.venue.create({
       data: {
         ownerId: owners[i % owners.length],
         name: rec.name,
         slug,
-        description: `${rec.name} tại ${rec.district}, ${rec.province}. Dữ liệu tọa độ thực tế từ ${rec.source}.`,
+        description: `${rec.name} tại ${normalizedDistrict}, ${rec.province}. Dữ liệu tọa độ thực tế từ ${rec.source}.`,
         phoneNumber: `090${String(1000000 + i).slice(-7)}`,
         province: rec.province,
-        district: rec.district,
+        district: normalizedDistrict,
         fullAddress: rec.fullAddress,
         latitude: rec.latitude,
         longitude: rec.longitude,
@@ -160,7 +171,7 @@ export async function seedOsmVenues(
         reviewCount,
         seoMetadata: {
           metaTitle: `${rec.name} - Đặt sân ${rec.province}`,
-          metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${rec.district}, ${rec.province}.`,
+          metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${rec.province}.`,
         },
         status: VenueStatus.ACTIVE,
         courts: {
