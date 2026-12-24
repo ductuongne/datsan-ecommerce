@@ -75,11 +75,11 @@ export function AiAssistantWidget() {
   }, [open, messages.length])
 
   return (
-    <div className="fixed right-4 bottom-4 z-[1150]">
+    <div className="fixed right-3 bottom-6 z-[1150] sm:right-4 sm:bottom-4">
       {open ? (
         <section
           aria-label="Trợ lý AI DatSanVN"
-          className="flex h-[30rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col justify-between rounded-lg bg-surface p-4 shadow-xl"
+          className="flex h-[min(30rem,calc(100dvh-5.5rem))] w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col justify-between rounded-lg bg-surface p-4 shadow-xl"
         >
           <div className="flex items-center justify-between pb-2">
             <div className="flex items-center gap-2">
@@ -237,10 +237,12 @@ export function AiAssistantWidget() {
         <Button
           variant="booking"
           size="cta"
+          aria-label="Mở Trợ lý AI"
           onClick={() => setOpen(true)}
-          leftIcon={<Bot className="h-4 w-4" strokeWidth={1.75} />}
+          className="h-11 w-11 rounded-full p-0 shadow-lg sm:w-auto sm:rounded-md sm:px-4"
         >
-          Trợ lý AI
+          <Bot className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" strokeWidth={1.75} />
+          <span className="hidden sm:inline">Trợ lý AI</span>
         </Button>
       )}
     </div>

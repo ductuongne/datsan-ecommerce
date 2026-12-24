@@ -9,6 +9,7 @@ import {
   CalendarClock,
   Check,
   ExternalLink,
+  List,
   LocateFixed,
   MapPin,
   PanelLeftClose,
@@ -134,7 +135,7 @@ export function SanBaseView() {
     key?: number
   } | null>(null)
 
-  const [isListOpen, setIsListOpen] = useState<boolean>(true)
+  const [listPanelPref, setListPanelPref] = useState<boolean | null>(null)
   const [sportsPanelPref, setSportsPanelPref] = useState<boolean | null>(null)
   const [activeVenueId, setActiveVenueId] = useState<number | null>(null)
 
@@ -283,7 +284,7 @@ export function SanBaseView() {
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = pinsInfiniteQuery
   useEffect(() => {
     const el = loadMoreRef.current
-    if (!el || !isListOpen) return
+    if (!el || listPanelPref === false) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
@@ -294,7 +295,7 @@ export function SanBaseView() {
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, isListOpen])
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, listPanelPref])
 
   const handleLocateGps = useCallback(() => {
     setIsLocating(true)
@@ -422,8 +423,12 @@ export function SanBaseView() {
     [metaQuery.data],
   )
 
+  const isDesktopListOpen = listPanelPref ?? true
+  const isMobileListOpen = listPanelPref === true
+  const isMobileSportsOpen = sportsPanelPref === true
+
   return (
-    <main className="relative h-[calc(100dvh-64px)] min-h-[580px] w-full overflow-hidden bg-surface-muted">
+    <main className="relative h-[calc(100dvh-64px)] min-h-[520px] w-full overflow-hidden bg-surface-muted">
       {/* Bản đồ toàn màn hình */}
       <div className="absolute inset-0">
         <VenueMap
@@ -443,253 +448,298 @@ export function SanBaseView() {
         />
       </div>
 
-      {/* Cụm tìm kiếm & chip lọc nổi phía trên giữa */}
-      <div className="pointer-events-none absolute top-2.5 right-3 left-3 z-[1000] flex flex-col items-center gap-1.5">
-        <div className="mx-auto flex w-full max-w-5xl shrink-0 flex-col items-center gap-1.5">
-          <div className="pointer-events-auto flex w-full flex-wrap items-center gap-1.5 rounded-2xl border border-surface-muted/80 bg-surface/95 p-1.5 shadow-lg backdrop-blur-md">
-            <div className="relative min-w-[200px] flex-1">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-secondary"
-                strokeWidth={1.75}
-              />
-              <input
-                type="text"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="Tìm theo tên sân, quận, đường phố..."
-                className="h-9 w-full rounded-xl bg-transparent pr-8 pl-10 text-micro text-primary outline-none placeholder:text-secondary"
-              />
-              {keyword ? (
+      {/* Overlay bố cục flex để các bảng không bao giờ đè lên thanh tìm kiếm */}
+      <div className="pointer-events-none absolute inset-0 z-[950] flex flex-col">
+        {/* Cụm tìm kiếm & chip lọc nổi phía trên giữa */}
+        <div className="flex shrink-0 flex-col items-center gap-1.5 px-2.5 pt-2.5 sm:px-3 md:px-4">
+          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-1.5">
+            <div className="pointer-events-auto flex w-full flex-col gap-1.5 rounded-2xl border border-surface-muted/80 bg-surface/95 p-1.5 shadow-lg backdrop-blur-md md:flex-row md:items-center md:gap-1.5">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-secondary"
+                  strokeWidth={1.75}
+                />
+                <input
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="Tìm theo tên sân, quận, đường phố..."
+                  className="h-9 w-full rounded-xl bg-transparent pr-8 pl-9 text-micro text-primary outline-none placeholder:text-secondary"
+                />
+                {keyword ? (
+                  <button
+                    type="button"
+                    aria-label="Xóa từ khóa"
+                    onClick={() => setKeyword('')}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-1 text-secondary hover:bg-surface-muted hover:text-primary"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
+
+              <span className="hidden h-6 w-px bg-surface-muted md:block" />
+
+              <div className="flex items-center gap-1.5 md:shrink-0">
                 <button
                   type="button"
-                  aria-label="Xóa từ khóa"
-                  onClick={() => setKeyword('')}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-full p-1 text-secondary hover:bg-surface-muted hover:text-primary"
+                  disabled={isLocating}
+                  onClick={handleLocateGps}
+                  className={cn(
+                    'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-2.5 text-micro font-bold text-on-brand hover:bg-booking-hover sm:px-3',
+                    isLocating ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                  )}
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <LocateFixed className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>{isLocating ? 'Đang định vị...' : 'Gần tôi'}</span>
                 </button>
-              ) : null}
+
+                <select
+                  aria-label="Bán kính tìm kiếm"
+                  value={radiusMeters}
+                  onChange={(e) => {
+                    setRadiusMeters(e.target.value)
+                    if (e.target.value !== '0') {
+                      setProvince('ALL')
+                      setViewportBounds(null)
+                    }
+                  }}
+                  className="h-9 min-w-0 flex-1 cursor-pointer rounded-xl border border-surface-muted bg-surface-subtle px-2 text-micro font-bold text-primary outline-none hover:bg-surface-muted md:w-auto md:flex-none md:px-2.5"
+                >
+                  {RADIUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  aria-label="Lọc sân trống theo giờ"
+                  onClick={() => setFilterAvailableSlot((prev) => !prev)}
+                  className={cn(
+                    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-micro font-bold sm:px-3',
+                    filterAvailableSlot
+                      ? 'bg-booking text-on-brand hover:bg-booking-hover'
+                      : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+                  )}
+                >
+                  <CalendarClock className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span className="hidden sm:inline">Sân trống</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="Lọc theo bộ môn"
+                  onClick={() => setSportsPanelPref((prev) => !prev)}
+                  className={cn(
+                    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-micro font-bold lg:hidden',
+                    selectedSport !== 'ALL' || isMobileSportsOpen
+                      ? 'bg-booking text-on-brand hover:bg-booking-hover'
+                      : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+                  )}
+                >
+                  <SlidersHorizontal className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span className="hidden sm:inline">
+                    {selectedSport === 'ALL' ? 'Bộ môn' : SPORT_LABELS[selectedSport]}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setListPanelPref((prev) => !(prev ?? true))}
+                  className={cn(
+                    'hidden h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold md:inline-flex',
+                    isDesktopListOpen
+                      ? 'bg-booking text-on-brand hover:bg-booking-hover'
+                      : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+                  )}
+                >
+                  {isDesktopListOpen ? (
+                    <PanelLeftClose className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  ) : (
+                    <PanelLeftOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  )}
+                  <span>{isDesktopListOpen ? 'Ẩn danh sách' : 'Hiện danh sách'}</span>
+                </button>
+              </div>
             </div>
 
-            <span className="hidden h-6 w-px bg-surface-muted md:block" />
-
-            <button
-              type="button"
-              disabled={isLocating}
-              onClick={handleLocateGps}
-              className={cn(
-                'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-3 text-micro font-bold text-on-brand hover:bg-booking-hover',
-                isLocating ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-              )}
-            >
-              <LocateFixed className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{isLocating ? 'Đang định vị...' : 'Gần tôi'}</span>
-            </button>
-
-            <select
-              aria-label="Bán kính tìm kiếm"
-              value={radiusMeters}
-              onChange={(e) => {
-                setRadiusMeters(e.target.value)
-                if (e.target.value !== '0') {
-                  setProvince('ALL')
-                  setViewportBounds(null)
-                }
-              }}
-              className="h-9 shrink-0 cursor-pointer rounded-xl border border-surface-muted bg-surface-subtle px-2.5 text-micro font-bold text-primary outline-none hover:bg-surface-muted"
-            >
-              {RADIUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() => setFilterAvailableSlot((prev) => !prev)}
-              className={cn(
-                'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold',
-                filterAvailableSlot
-                  ? 'bg-booking text-on-brand hover:bg-booking-hover'
-                  : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
-              )}
-            >
-              <CalendarClock className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span className="hidden sm:inline">Sân trống</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsListOpen((prev) => !prev)}
-              className={cn(
-                'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold',
-                isListOpen
-                  ? 'bg-booking text-on-brand hover:bg-booking-hover'
-                  : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
-              )}
-            >
-              {isListOpen ? (
-                <PanelLeftClose className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              ) : (
-                <PanelLeftOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              )}
-              <span>{isListOpen ? 'Ẩn danh sách' : 'Hiện danh sách'}</span>
-            </button>
-          </div>
-
-          {/* Hàng chip Tỉnh/Thành nổi trên bản đồ (ẩn thanh cuộn thô) */}
-          <div className="pointer-events-auto flex w-full items-center gap-1.5 overflow-x-auto [scrollbar-width:none] md:justify-center [&::-webkit-scrollbar]:hidden">
-            <button
-              type="button"
-              onClick={() => handleSelectProvince('ALL')}
-              className={cn(
-                'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
-                province === 'ALL'
-                  ? 'bg-booking text-on-brand'
-                  : 'bg-primary text-on-brand hover:bg-primary/90',
-              )}
-            >
-              <span>Toàn quốc</span>
-              <span className="rounded-full bg-surface/20 px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums">
-                {metaQuery.data?.totalNationwide ?? '...'}
-              </span>
-            </button>
-
-            {topProvinces.map((p) => (
+            {/* Hàng chip Tỉnh/Thành nổi trên bản đồ (ẩn thanh cuộn thô) */}
+            <div className="pointer-events-auto flex w-full items-center gap-1.5 overflow-x-auto pr-1 [scrollbar-width:none] md:justify-center [&::-webkit-scrollbar]:hidden">
               <button
-                key={p.slug}
                 type="button"
-                onClick={() => handleSelectProvince(p.name)}
+                onClick={() => handleSelectProvince('ALL')}
                 className={cn(
                   'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
-                  province === p.name
+                  province === 'ALL'
                     ? 'bg-booking text-on-brand'
                     : 'bg-primary text-on-brand hover:bg-primary/90',
                 )}
               >
-                <span>{p.name.replace(/^TP\.\s*/, '')}</span>
+                <span>Toàn quốc</span>
                 <span className="rounded-full bg-surface/20 px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums">
-                  {p.venueCount}
+                  {metaQuery.data?.totalNationwide ?? '...'}
                 </span>
               </button>
-            ))}
 
-            <select
-              aria-label="Chọn tỉnh thành"
-              value={province}
-              onChange={(e) => handleSelectProvince(e.target.value)}
-              className="h-8 w-28 shrink-0 cursor-pointer truncate rounded-full bg-primary px-2.5 text-micro font-bold text-on-brand shadow-md outline-none hover:bg-primary/90"
-            >
-              <option value="ALL">Tỉnh khác</option>
-              {(metaQuery.data?.provinces ?? []).map((p) => (
-                <option key={p.slug} value={p.name}>
-                  {p.name} ({p.venueCount})
-                </option>
+              {topProvinces.map((p) => (
+                <button
+                  key={p.slug}
+                  type="button"
+                  onClick={() => handleSelectProvince(p.name)}
+                  className={cn(
+                    'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
+                    province === p.name
+                      ? 'bg-booking text-on-brand'
+                      : 'bg-primary text-on-brand hover:bg-primary/90',
+                  )}
+                >
+                  <span>{p.name.replace(/^TP\.\s*/, '')}</span>
+                  <span className="rounded-full bg-surface/20 px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums">
+                    {p.venueCount}
+                  </span>
+                </button>
               ))}
-            </select>
-          </div>
 
-          {filterAvailableSlot ? (
-            <div className="pointer-events-auto flex w-fit max-w-full flex-wrap items-end gap-2.5 rounded-2xl border border-surface-muted/80 bg-surface/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md">
-              <div className="w-44">
-                <Input
-                  label="Ngày muốn đá"
-                  type="date"
-                  min={getVietnamTodayIso()}
-                  value={slotDate}
-                  onChange={(e) => setSlotDate(e.target.value)}
-                />
-              </div>
-              <div className="w-40">
-                <Input
-                  label="Từ giờ"
-                  type="time"
-                  value={slotStartTime}
-                  onChange={(e) => setSlotStartTime(e.target.value)}
-                />
-              </div>
-              <div className="w-40">
-                <Input
-                  label="Đến giờ"
-                  type="time"
-                  value={slotEndTime}
-                  onChange={(e) => setSlotEndTime(e.target.value)}
-                />
-              </div>
-              {slotStartTime >= slotEndTime ? (
-                <p className="pb-2.5 text-micro font-bold text-error">
-                  Giờ kết thúc phải sau giờ bắt đầu
-                </p>
-              ) : isSelectedSlotInPast ? (
-                <p className="pb-2.5 text-micro font-bold text-error">
-                  Khung giờ đã qua, vui lòng chọn giờ sau hiện tại hoặc ngày khác
-                </p>
-              ) : (
-                <p className="pb-2.5 text-micro text-booking">
-                  Còn trống {slotStartTime} - {slotEndTime}
-                </p>
-              )}
+              <select
+                aria-label="Chọn tỉnh thành"
+                value={province}
+                onChange={(e) => handleSelectProvince(e.target.value)}
+                className="h-8 w-auto max-w-[130px] shrink-0 cursor-pointer truncate rounded-full bg-primary px-2.5 text-micro font-bold text-on-brand shadow-md outline-none hover:bg-primary/90"
+              >
+                <option value="ALL">Tỉnh khác</option>
+                {(metaQuery.data?.provinces ?? []).map((p) => (
+                  <option key={p.slug} value={p.name}>
+                    {p.name} ({p.venueCount})
+                  </option>
+                ))}
+              </select>
             </div>
-          ) : null}
 
-          {isMapDirty ? (
-            <button
-              type="button"
-              onClick={() => setCommitRequestId((prev) => prev + 1)}
-              className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-surface-muted bg-surface px-3.5 text-micro font-bold text-primary shadow-md hover:bg-surface-subtle"
-            >
-              <RotateCcw className="h-3.5 w-3.5 shrink-0 text-booking" strokeWidth={2} />
-              <span>Tìm sân trong khu vực này</span>
-            </button>
-          ) : null}
-
-          {viewportBounds !== null ? (
-            <button
-              type="button"
-              onClick={() => setViewportBounds(null)}
-              className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
-            >
-              <span>Đang lọc trong khung bản đồ</span>
-              <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-            </button>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Thẻ danh sách cụm sân nổi bên trái bản đồ (đặt sát dưới hàng chip) */}
-      {isListOpen ? (
-        <section
-          aria-label="Danh sách cụm sân"
-          className="pointer-events-auto absolute top-[102px] bottom-3 left-3 z-[950] flex w-[372px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-surface-muted/80 bg-surface/95 shadow-xl backdrop-blur-md md:left-4"
-        >
-              <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-body-bold font-bold text-primary">
-                      <span className="font-mono tabular-nums">{totalVenuesFound}</span>{' '}
-                      cụm sân
-                    </p>
-                    {locationLabel ? (
-                      <Badge variant={isGpsExact ? 'success' : 'neutral'}>
-                        {isGpsExact ? 'GPS' : 'IP'}
-                      </Badge>
-                    ) : null}
-                  </div>
-                  <p className="truncate text-micro text-secondary">
-                    {locationLabel
-                      ? isGpsExact
-                        ? `${locationLabel} • Bấm sân để đặt lịch`
-                        : `${locationLabel} • Bật GPS để chính xác hơn`
-                      : 'Bấm sân để xem lịch trống'}
-                  </p>
+            {filterAvailableSlot ? (
+              <div className="pointer-events-auto grid w-full max-w-2xl grid-cols-2 items-end gap-2 rounded-2xl border border-surface-muted/80 bg-surface/95 px-3 py-2.5 shadow-lg backdrop-blur-md sm:flex sm:w-fit sm:flex-wrap sm:gap-2.5 sm:px-3.5">
+                <div className="col-span-2 sm:w-44">
+                  <Input
+                    label="Ngày muốn đá"
+                    type="date"
+                    min={getVietnamTodayIso()}
+                    value={slotDate}
+                    onChange={(e) => setSlotDate(e.target.value)}
+                  />
                 </div>
+                <div className="sm:w-36">
+                  <Input
+                    label="Từ giờ"
+                    type="time"
+                    value={slotStartTime}
+                    onChange={(e) => setSlotStartTime(e.target.value)}
+                  />
+                </div>
+                <div className="sm:w-36">
+                  <Input
+                    label="Đến giờ"
+                    type="time"
+                    value={slotEndTime}
+                    onChange={(e) => setSlotEndTime(e.target.value)}
+                  />
+                </div>
+                {slotStartTime >= slotEndTime ? (
+                  <p className="col-span-2 text-micro font-bold text-error sm:pb-2.5">
+                    Giờ kết thúc phải sau giờ bắt đầu
+                  </p>
+                ) : isSelectedSlotInPast ? (
+                  <p className="col-span-2 text-micro font-bold text-error sm:pb-2.5">
+                    Khung giờ đã qua, vui lòng chọn giờ sau hiện tại hoặc ngày khác
+                  </p>
+                ) : (
+                  <p className="col-span-2 text-micro text-booking sm:pb-2.5">
+                    Còn trống {slotStartTime} - {slotEndTime}
+                  </p>
+                )}
+              </div>
+            ) : null}
 
+            {isMapDirty ? (
+              <button
+                type="button"
+                onClick={() => setCommitRequestId((prev) => prev + 1)}
+                className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-surface-muted bg-surface px-3.5 text-micro font-bold text-primary shadow-md hover:bg-surface-subtle"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-booking" strokeWidth={2} />
+                <span>Tìm sân trong khu vực này</span>
+              </button>
+            ) : null}
+
+            {viewportBounds !== null ? (
+              <button
+                type="button"
+                onClick={() => setViewportBounds(null)}
+                className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
+              >
+                <span>Đang lọc trong khung bản đồ</span>
+                <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Không gian bên dưới thanh tìm kiếm: Danh sách bên trái & Bộ môn bên phải */}
+        <div className="relative flex min-h-0 flex-1 items-start justify-between gap-3 px-2.5 pt-2 pb-3 sm:px-3 md:px-4">
+          {/* Backdrop cho bottom sheet danh sách trên mobile */}
+          {isMobileListOpen ? (
+            <div
+              aria-hidden="true"
+              onClick={() => setListPanelPref(false)}
+              className="pointer-events-auto fixed inset-0 z-[1070] bg-primary/35 md:hidden"
+            />
+          ) : null}
+
+          {/* Danh sách cụm sân: bottom sheet trên mobile, floating panel bên trái trên tablet/desktop */}
+          <section
+            aria-label="Danh sách cụm sân"
+            className={cn(
+              'pointer-events-auto flex-col overflow-hidden bg-surface shadow-2xl md:static md:z-auto md:h-full md:w-[340px] md:rounded-2xl md:border md:border-surface-muted/80 md:bg-surface/95 md:shadow-xl md:backdrop-blur-md lg:w-[372px]',
+              isMobileListOpen
+                ? 'fixed inset-x-0 bottom-0 z-[1080] flex h-[68dvh] max-h-[78dvh] rounded-t-2xl border-t border-surface-muted/80'
+                : listPanelPref === false
+                  ? 'hidden'
+                  : 'hidden md:flex',
+            )}
+          >
+            {/* Thanh kéo trang trí trên mobile */}
+            <div className="flex justify-center pt-2 pb-1 md:hidden">
+              <span className="h-1 w-10 rounded-full bg-surface-muted" />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-3.5 py-2.5 sm:px-4 sm:py-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-body-bold font-bold text-primary">
+                    <span className="font-mono tabular-nums">{totalVenuesFound}</span>{' '}
+                    cụm sân
+                  </p>
+                  {locationLabel ? (
+                    <Badge variant={isGpsExact ? 'success' : 'neutral'}>
+                      {isGpsExact ? 'GPS' : 'IP'}
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="truncate text-micro text-secondary">
+                  {locationLabel
+                    ? isGpsExact
+                      ? `${locationLabel} • Bấm sân để đặt lịch`
+                      : `${locationLabel} • Bật GPS để chính xác hơn`
+                    : 'Bấm sân để xem lịch trống'}
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
                 <Select
                   aria-label="Sắp xếp danh sách sân"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as MapPinSortBy)}
-                  className="h-9 w-32 shrink-0 text-micro"
+                  className="h-9 w-[7.25rem] shrink-0 text-micro sm:w-32"
                 >
                   <option value="most_courts">Nhiều sân</option>
                   <option value="distance" disabled={!coords}>
@@ -698,338 +748,394 @@ export function SanBaseView() {
                   <option value="rating">Đánh giá cao</option>
                   <option value="price_asc">Giá thấp nhất</option>
                 </Select>
+                <button
+                  type="button"
+                  aria-label="Đóng danh sách sân"
+                  onClick={() => setListPanelPref(false)}
+                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary md:hidden"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
               </div>
-
-              <div className="flex-1 overflow-y-auto p-3 [scrollbar-width:thin]">
-                {pinsInfiniteQuery.isLoading ? (
-                  <div className="flex flex-col gap-3">
-                    <Skeleton className="h-28 w-full" rounded="lg" />
-                    <Skeleton className="h-28 w-full" rounded="lg" />
-                    <Skeleton className="h-28 w-full" rounded="lg" />
-                    <Skeleton className="h-28 w-full" rounded="lg" />
-                  </div>
-                ) : pinsInfiniteQuery.isError ? (
-                  <EmptyState
-                    title="Không thể tải danh sách sân"
-                    description={
-                      pinsInfiniteQuery.error instanceof Error
-                        ? pinsInfiniteQuery.error.message
-                        : 'Vui lòng thử lại sau.'
-                    }
-                    action={
-                      <Button
-                        type="button"
-                        variant="booking"
-                        onClick={() => void pinsInfiniteQuery.refetch()}
-                      >
-                        Thử lại
-                      </Button>
-                    }
-                  />
-                ) : allListItems.length === 0 ? (
-                  <EmptyState
-                    title="Không tìm thấy cụm sân phù hợp"
-                    description="Thử mở rộng bán kính hoặc đặt lại bộ lọc để xem toàn quốc."
-                    action={
-                      <Button type="button" variant="booking" onClick={handleResetFilters}>
-                        Xem toàn quốc
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <div className="flex flex-col gap-2.5">
-                    {allListItems.map((venue) => {
-                      const thumbUrl = venue.thumbnailUrl || '/images/hero-sports.png'
-                      return (
-                        <article
-                          key={venue.id}
-                          onClick={() => {
-                            setActiveVenueId(venue.id)
-                            setCenterOverride({
-                              lat: venue.latitude,
-                              lng: venue.longitude,
-                              zoom: Math.max(mapZoom, 14),
-                              key: Date.now(),
-                            })
-                          }}
-                          className={cn(
-                            'flex cursor-pointer flex-col gap-2.5 rounded-xl border p-3 hover:border-booking/60 hover:bg-surface-subtle',
-                            activeVenueId === venue.id
-                              ? 'border-booking bg-booking-soft/50'
-                              : 'border-surface-muted bg-surface',
-                          )}
-                        >
-                          <div className="flex gap-3">
-                            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-surface-muted">
-                              <Image
-                                src={thumbUrl}
-                                alt={venue.name}
-                                fill
-                                unoptimized={thumbUrl.startsWith('http')}
-                                sizes="80px"
-                                className="object-cover"
-                              />
-                              <span className="absolute right-1 bottom-1 left-1 truncate rounded bg-primary/85 px-1.5 py-0.5 text-center font-mono text-[11px] font-bold text-on-brand">
-                                {venue.courtCount} sân con
-                              </span>
-                            </div>
-
-                            <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <h3 className="truncate text-body-bold font-bold text-primary">
-                                  {venue.name}
-                                </h3>
-                                <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-micro font-bold text-primary">
-                                  <Star
-                                    className="h-3.5 w-3.5 text-shop"
-                                    strokeWidth={1.75}
-                                  />
-                                  {venue.averageRating.toFixed(1)}
-                                </span>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {venue.distanceKm !== null ? (
-                                  <span className="rounded-md bg-booking-soft px-1.5 py-0.5 font-mono text-xs font-bold text-booking">
-                                    {venue.distanceKm} km
-                                  </span>
-                                ) : (
-                                  <span className="rounded-md bg-shop-soft px-1.5 py-0.5 text-xs font-bold text-shop">
-                                    Chờ GPS
-                                  </span>
-                                )}
-                                <span className="truncate text-micro text-secondary">
-                                  {venue.district}, {venue.province.replace(/^TP\.\s*/, '')}
-                                </span>
-                              </div>
-
-                              <p className="flex items-center gap-1 truncate text-micro text-secondary">
-                                <MapPin className="h-3.5 w-3.5 shrink-0 text-booking" />
-                                <span className="truncate">{venue.fullAddress}</span>
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 pt-0.5">
-                            <div className="flex items-center gap-2">
-                              <a
-                                href={`https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={`Mở ${venue.name} trên Google Maps`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary"
-                              >
-                                <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
-                              </a>
-                              <span className="font-mono text-label font-bold text-booking">
-                                {venue.minPricePerHour
-                                  ? `Từ ${formatVnd(venue.minPricePerHour)}/h`
-                                  : 'Liên hệ'}
-                              </span>
-                            </div>
-
-                            <Button
-                              type="button"
-                              variant="booking"
-                              className="h-9 rounded-lg px-3.5 text-micro"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setActiveVenueId(venue.id)
-                              }}
-                            >
-                              Đặt sân
-                            </Button>
-                          </div>
-                        </article>
-                      )
-                    })}
-
-                    <div ref={loadMoreRef} className="py-2 text-center">
-                      {pinsInfiniteQuery.isFetchingNextPage ? (
-                        <Skeleton className="h-16 w-full" rounded="lg" />
-                      ) : pinsInfiniteQuery.hasNextPage ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="h-9 px-3 text-micro"
-                          onClick={() => void pinsInfiniteQuery.fetchNextPage()}
-                        >
-                          Tải thêm sân
-                        </Button>
-                      ) : (
-                        <p className="text-micro text-secondary">
-                          Đã hiển thị toàn bộ {totalVenuesFound} cụm sân
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
-          ) : null}
-
-      {/* Bảng lọc bộ môn nổi bên phải bản đồ (thu gọn được, không đè zoom & AI) */}
-      {activeVenueId === null ? (
-        <div className="pointer-events-none absolute top-[102px] right-3 z-[950] flex flex-col items-end md:right-4">
-          <div
-            className={cn(
-              'pointer-events-auto items-center gap-1 rounded-full shadow-lg',
-              sportsPanelPref === true
-                ? 'hidden'
-                : sportsPanelPref === false
-                  ? 'inline-flex'
-                  : 'inline-flex lg:hidden',
-              selectedSport !== 'ALL'
-                ? 'bg-booking text-on-brand'
-                : 'border border-surface-muted/80 bg-surface/95 text-primary backdrop-blur-md hover:bg-surface',
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => setSportsPanelPref(true)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              <span>
-                {selectedSport === 'ALL' ? 'Bộ môn' : SPORT_LABELS[selectedSport]}
-              </span>
-            </button>
-            {selectedSport !== 'ALL' ? (
-              <button
-                type="button"
-                aria-label="Bỏ lọc môn thể thao"
-                onClick={() => setSelectedSport('ALL')}
-                className="mr-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-surface/20"
-              >
-                <X className="h-3.5 w-3.5" strokeWidth={2} />
-              </button>
-            ) : null}
-          </div>
-
-          <aside
-            aria-label="Lọc theo môn thể thao"
-            className={cn(
-              'pointer-events-auto w-[220px] flex-col overflow-hidden rounded-2xl border border-surface-muted/80 bg-surface/95 shadow-xl backdrop-blur-md',
-              sportsPanelPref === true
-                ? 'flex'
-                : sportsPanelPref === false
-                  ? 'hidden'
-                  : 'hidden lg:flex',
-            )}
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-3.5 py-2.5">
-              <div className="flex items-center gap-1.5">
-                <SlidersHorizontal
-                  className="h-3.5 w-3.5 text-booking"
-                  strokeWidth={2}
-                />
-                <h2 className="text-micro font-bold text-primary">Bộ môn</h2>
-              </div>
-              <button
-                type="button"
-                aria-label="Thu gọn bảng bộ môn"
-                onClick={() => setSportsPanelPref(false)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-secondary hover:bg-surface-muted hover:text-primary"
-              >
-                <PanelRightClose className="h-4 w-4" strokeWidth={1.75} />
-              </button>
             </div>
 
-            <div className="flex flex-col gap-1 p-2">
-              <button
-                type="button"
-                onClick={() => setSelectedSport('ALL')}
-                className={cn(
-                  'flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 text-micro font-bold',
-                  selectedSport === 'ALL'
-                    ? 'bg-booking text-on-brand'
-                    : 'text-primary hover:bg-surface-subtle',
-                )}
-              >
-                <span className="truncate">Tất cả môn</span>
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums',
-                    selectedSport === 'ALL'
-                      ? 'bg-surface/20 text-on-brand'
-                      : 'bg-surface-muted text-secondary',
-                  )}
-                >
-                  {metaQuery.data?.totalInSelectedProvince ??
-                    metaQuery.data?.totalNationwide ??
-                    '...'}
-                </span>
-              </button>
-
-              {metaQuery.isLoading ? (
-                <div className="flex flex-col gap-1 py-0.5">
-                  <Skeleton className="h-8 w-full" rounded="lg" />
-                  <Skeleton className="h-8 w-full" rounded="lg" />
-                  <Skeleton className="h-8 w-full" rounded="lg" />
+            <div className="flex-1 overflow-y-auto p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:thin] sm:p-3">
+              {pinsInfiniteQuery.isLoading ? (
+                <div className="flex flex-col gap-3">
+                  <Skeleton className="h-28 w-full" rounded="lg" />
+                  <Skeleton className="h-28 w-full" rounded="lg" />
+                  <Skeleton className="h-28 w-full" rounded="lg" />
+                  <Skeleton className="h-28 w-full" rounded="lg" />
                 </div>
-              ) : (
-                (metaQuery.data?.sports ?? []).map((s) => {
-                  const isActive = selectedSport === s.sportType
-                  const isEmpty = s.venueCount === 0
-                  return (
-                    <button
-                      key={s.sportType}
+              ) : pinsInfiniteQuery.isError ? (
+                <EmptyState
+                  title="Không thể tải danh sách sân"
+                  description={
+                    pinsInfiniteQuery.error instanceof Error
+                      ? pinsInfiniteQuery.error.message
+                      : 'Vui lòng thử lại sau.'
+                  }
+                  action={
+                    <Button
                       type="button"
-                      onClick={() => setSelectedSport(s.sportType)}
-                      className={cn(
-                        'flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 text-micro font-bold',
-                        isActive
-                          ? 'bg-booking text-on-brand'
-                          : 'text-primary hover:bg-surface-subtle',
-                        !isActive && isEmpty ? 'opacity-55' : '',
-                      )}
+                      variant="booking"
+                      onClick={() => void pinsInfiniteQuery.refetch()}
                     >
-                      <span className="truncate">{SPORT_LABELS[s.sportType]}</span>
-                      <span
+                      Thử lại
+                    </Button>
+                  }
+                />
+              ) : allListItems.length === 0 ? (
+                <EmptyState
+                  title="Không tìm thấy cụm sân phù hợp"
+                  description="Thử mở rộng bán kính hoặc đặt lại bộ lọc để xem toàn quốc."
+                  action={
+                    <Button type="button" variant="booking" onClick={handleResetFilters}>
+                      Xem toàn quốc
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {allListItems.map((venue) => {
+                    const thumbUrl = venue.thumbnailUrl || '/images/hero-sports.png'
+                    return (
+                      <article
+                        key={venue.id}
+                        onClick={() => {
+                          setActiveVenueId(venue.id)
+                          if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                            setListPanelPref(false)
+                          }
+                          setCenterOverride({
+                            lat: venue.latitude,
+                            lng: venue.longitude,
+                            zoom: Math.max(mapZoom, 14),
+                            key: Date.now(),
+                          })
+                        }}
                         className={cn(
-                          'rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums',
-                          isActive
-                            ? 'bg-surface/20 text-on-brand'
-                            : 'bg-surface-muted text-secondary',
+                          'flex cursor-pointer flex-col gap-2 rounded-xl border p-2.5 hover:border-booking/60 hover:bg-surface-subtle sm:gap-2.5 sm:p-3',
+                          activeVenueId === venue.id
+                            ? 'border-booking bg-booking-soft/50'
+                            : 'border-surface-muted bg-surface',
                         )}
                       >
-                        {s.venueCount}
-                      </span>
-                    </button>
-                  )
-                })
+                        <div className="flex gap-2.5 sm:gap-3">
+                          <div className="relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-lg bg-surface-muted sm:h-20 sm:w-20">
+                            <Image
+                              src={thumbUrl}
+                              alt={venue.name}
+                              fill
+                              unoptimized={thumbUrl.startsWith('http')}
+                              sizes="80px"
+                              className="object-cover"
+                            />
+                            <span className="absolute right-1 bottom-1 left-1 truncate rounded bg-primary/85 px-1 py-0.5 text-center font-mono text-[10px] font-bold text-on-brand sm:px-1.5 sm:text-[11px]">
+                              {venue.courtCount} sân con
+                            </span>
+                          </div>
+
+                          <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="truncate text-body-bold font-bold text-primary">
+                                {venue.name}
+                              </h3>
+                              <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-micro font-bold text-primary">
+                                <Star
+                                  className="h-3.5 w-3.5 text-shop"
+                                  strokeWidth={1.75}
+                                />
+                                {venue.averageRating.toFixed(1)}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {venue.distanceKm !== null ? (
+                                <span className="rounded-md bg-booking-soft px-1.5 py-0.5 font-mono text-xs font-bold text-booking">
+                                  {venue.distanceKm} km
+                                </span>
+                              ) : (
+                                <span className="rounded-md bg-shop-soft px-1.5 py-0.5 text-xs font-bold text-shop">
+                                  Chờ GPS
+                                </span>
+                              )}
+                              <span className="truncate text-micro text-secondary">
+                                {venue.district}, {venue.province.replace(/^TP\.\s*/, '')}
+                              </span>
+                            </div>
+
+                            <p className="flex items-center gap-1 truncate text-micro text-secondary">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-booking" />
+                              <span className="truncate">{venue.fullAddress}</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <a
+                              href={`https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`Mở ${venue.name} trên Google Maps`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary"
+                            >
+                              <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
+                            </a>
+                            <span className="truncate font-mono text-label font-bold text-booking">
+                              {venue.minPricePerHour
+                                ? `Từ ${formatVnd(venue.minPricePerHour)}/h`
+                                : 'Liên hệ'}
+                            </span>
+                          </div>
+
+                          <Button
+                            type="button"
+                            variant="booking"
+                            className="h-9 shrink-0 rounded-lg px-3.5 text-micro"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                setListPanelPref(false)
+                              }
+                              setActiveVenueId(venue.id)
+                            }}
+                          >
+                            Đặt sân
+                          </Button>
+                        </div>
+                      </article>
+                    )
+                  })}
+
+                  <div ref={loadMoreRef} className="py-2 text-center">
+                    {pinsInfiniteQuery.isFetchingNextPage ? (
+                      <Skeleton className="h-16 w-full" rounded="lg" />
+                    ) : pinsInfiniteQuery.hasNextPage ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-9 px-3 text-micro"
+                        onClick={() => void pinsInfiniteQuery.fetchNextPage()}
+                      >
+                        Tải thêm sân
+                      </Button>
+                    ) : (
+                      <p className="text-micro text-secondary">
+                        Đã hiển thị toàn bộ {totalVenuesFound} cụm sân
+                      </p>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
+          </section>
 
-            <div className="border-t border-surface-muted/80 p-2">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={onlyOpenNow}
-                onClick={() => setOnlyOpenNow((prev) => !prev)}
+          {/* Spacer đẩy bảng bộ môn sang phải khi danh sách đang đóng */}
+          <div className="hidden flex-1 md:block" />
+
+          {/* Bảng lọc bộ môn nổi bên phải (desktop >= lg) & bottom sheet (mobile/tablet < lg) */}
+          {activeVenueId === null ? (
+            <div className="pointer-events-none flex flex-col items-end">
+              {/* Pill mở lại bảng bộ môn khi bị thu gọn trên desktop >= lg */}
+              <div
                 className={cn(
-                  'flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 text-micro font-bold',
-                  onlyOpenNow
-                    ? 'bg-booking-soft text-booking'
-                    : 'text-secondary hover:bg-surface-subtle hover:text-primary',
+                  'pointer-events-auto hidden items-center gap-1 rounded-full shadow-lg',
+                  sportsPanelPref === false ? 'lg:inline-flex' : 'lg:hidden',
+                  selectedSport !== 'ALL'
+                    ? 'bg-booking text-on-brand'
+                    : 'border border-surface-muted/80 bg-surface/95 text-primary backdrop-blur-md hover:bg-surface',
                 )}
               >
-                <span className="truncate">Đang mở cửa</span>
-                <span
-                  className={cn(
-                    'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border',
-                    onlyOpenNow
-                      ? 'border-booking bg-booking text-on-brand'
-                      : 'border-secondary/40 bg-surface',
-                  )}
+                <button
+                  type="button"
+                  onClick={() => setSportsPanelPref(true)}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold"
                 >
-                  {onlyOpenNow ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}
-                </span>
-              </button>
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>
+                    {selectedSport === 'ALL' ? 'Bộ môn' : SPORT_LABELS[selectedSport]}
+                  </span>
+                </button>
+                {selectedSport !== 'ALL' ? (
+                  <button
+                    type="button"
+                    aria-label="Bỏ lọc môn thể thao"
+                    onClick={() => setSelectedSport('ALL')}
+                    className="mr-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-surface/20"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
+                ) : null}
+              </div>
+
+              {/* Backdrop khi mở bộ lọc môn trên mobile/tablet */}
+              {isMobileSportsOpen ? (
+                <div
+                  aria-hidden="true"
+                  onClick={() => setSportsPanelPref(false)}
+                  className="pointer-events-auto fixed inset-0 z-[1070] bg-primary/35 lg:hidden"
+                />
+              ) : null}
+
+              <aside
+                aria-label="Lọc theo môn thể thao"
+                className={cn(
+                  'pointer-events-auto flex-col overflow-hidden bg-surface shadow-2xl lg:static lg:z-auto lg:max-h-full lg:w-[220px] lg:rounded-2xl lg:border lg:border-surface-muted/80 lg:bg-surface/95 lg:shadow-xl lg:backdrop-blur-md',
+                  isMobileSportsOpen
+                    ? 'fixed inset-x-0 bottom-0 z-[1080] flex max-h-[75dvh] rounded-t-2xl border-t border-surface-muted/80 lg:flex'
+                    : sportsPanelPref === false
+                      ? 'hidden'
+                      : 'hidden lg:flex',
+                )}
+              >
+                <div className="flex justify-center pt-2 pb-1 lg:hidden">
+                  <span className="h-1 w-10 rounded-full bg-surface-muted" />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-4 py-2.5 lg:px-3.5">
+                  <div className="flex items-center gap-1.5">
+                    <SlidersHorizontal
+                      className="h-3.5 w-3.5 text-booking"
+                      strokeWidth={2}
+                    />
+                    <h2 className="text-body-bold font-bold text-primary lg:text-micro">
+                      Bộ môn
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Thu gọn bảng bộ môn"
+                    onClick={() => setSportsPanelPref(false)}
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-secondary hover:bg-surface-muted hover:text-primary lg:h-7 lg:w-7"
+                  >
+                    <PanelRightClose className="hidden h-4 w-4 lg:block" strokeWidth={1.75} />
+                    <X className="h-4 w-4 lg:hidden" strokeWidth={1.75} />
+                  </button>
+                </div>
+
+                <div className="flex flex-1 flex-col gap-1 overflow-y-auto p-3 lg:p-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSport('ALL')
+                      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                        setSportsPanelPref(false)
+                      }
+                    }}
+                    className={cn(
+                      'flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                      selectedSport === 'ALL'
+                        ? 'bg-booking text-on-brand'
+                        : 'text-primary hover:bg-surface-subtle',
+                    )}
+                  >
+                    <span className="truncate">Tất cả môn</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums',
+                        selectedSport === 'ALL'
+                          ? 'bg-surface/20 text-on-brand'
+                          : 'bg-surface-muted text-secondary',
+                      )}
+                    >
+                      {metaQuery.data?.totalInSelectedProvince ??
+                        metaQuery.data?.totalNationwide ??
+                        '...'}
+                    </span>
+                  </button>
+
+                  {metaQuery.isLoading ? (
+                    <div className="flex flex-col gap-1 py-0.5">
+                      <Skeleton className="h-9 w-full lg:h-8" rounded="lg" />
+                      <Skeleton className="h-9 w-full lg:h-8" rounded="lg" />
+                      <Skeleton className="h-9 w-full lg:h-8" rounded="lg" />
+                    </div>
+                  ) : (
+                    (metaQuery.data?.sports ?? []).map((s) => {
+                      const isActive = selectedSport === s.sportType
+                      const isEmpty = s.venueCount === 0
+                      return (
+                        <button
+                          key={s.sportType}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSport(s.sportType)
+                            if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                              setSportsPanelPref(false)
+                            }
+                          }}
+                          className={cn(
+                            'flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                            isActive
+                              ? 'bg-booking text-on-brand'
+                              : 'text-primary hover:bg-surface-subtle',
+                            !isActive && isEmpty ? 'opacity-55' : '',
+                          )}
+                        >
+                          <span className="truncate">{SPORT_LABELS[s.sportType]}</span>
+                          <span
+                            className={cn(
+                              'rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums',
+                              isActive
+                                ? 'bg-surface/20 text-on-brand'
+                                : 'bg-surface-muted text-secondary',
+                            )}
+                          >
+                            {s.venueCount}
+                          </span>
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+
+                <div className="border-t border-surface-muted/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:p-2">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={onlyOpenNow}
+                    onClick={() => setOnlyOpenNow((prev) => !prev)}
+                    className={cn(
+                      'flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                      onlyOpenNow
+                        ? 'bg-booking-soft text-booking'
+                        : 'text-secondary hover:bg-surface-subtle hover:text-primary',
+                    )}
+                  >
+                    <span className="truncate">Đang mở cửa</span>
+                    <span
+                      className={cn(
+                        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                        onlyOpenNow
+                          ? 'border-booking bg-booking text-on-brand'
+                          : 'border-secondary/40 bg-surface',
+                      )}
+                    >
+                      {onlyOpenNow ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}
+                    </span>
+                  </button>
+                </div>
+              </aside>
             </div>
-          </aside>
+          ) : null}
         </div>
+      </div>
+
+      {/* Nút nổi dưới giữa trên mobile để mở danh sách cụm sân bằng một chạm */}
+      {!isMobileListOpen && !isMobileSportsOpen && activeVenueId === null ? (
+        <button
+          type="button"
+          onClick={() => setListPanelPref(true)}
+          className="fixed bottom-6 left-1/2 z-[1000] inline-flex h-10 -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 text-micro font-bold text-on-brand shadow-xl hover:bg-primary/90 md:hidden"
+        >
+          <List className="h-4 w-4 shrink-0" strokeWidth={2} />
+          <span>
+            Xem <span className="font-mono tabular-nums">{totalVenuesFound}</span> cụm sân
+          </span>
+        </button>
       ) : null}
 
       <MapVenueDrawer

@@ -306,7 +306,7 @@ export function VenueMap({
   }, [userCoords, radiusMeters])
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-surface-muted [&_.leaflet-bottom.leaflet-right]:bottom-16 [&_.leaflet-tile-pane]:brightness-[1.03] [&_.leaflet-tile-pane]:contrast-[0.98] [&_.leaflet-tile-pane]:saturate-[0.78]">
+    <div className="relative h-full w-full overflow-hidden bg-surface-muted [&_.leaflet-control-zoom]:mr-3 [&_.leaflet-control-zoom]:mb-20 sm:[&_.leaflet-control-zoom]:mr-4 sm:[&_.leaflet-control-zoom]:mb-[4.5rem] [&_.leaflet-tile-pane]:brightness-[1.03] [&_.leaflet-tile-pane]:contrast-[0.98] [&_.leaflet-tile-pane]:saturate-[0.78]">
       <div ref={containerRef} className="h-full w-full" />
     </div>
   )

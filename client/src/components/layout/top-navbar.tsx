@@ -52,7 +52,7 @@ export function TopNavbar() {
   }
 
   return (
-    <header className="sticky top-0 z-40 h-16 bg-surface shadow-xs">
+    <header className="sticky top-0 z-[1100] h-16 bg-surface shadow-xs">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5 text-h2 font-bold text-primary">
