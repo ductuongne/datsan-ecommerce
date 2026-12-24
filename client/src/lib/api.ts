@@ -53,6 +53,41 @@ const PUBLIC_AUTH_PATHS = new Set([
 ])
 
 let refreshPromise: Promise<boolean> | null = null
+let csrfTokenPromise: Promise<string | null> | null = null
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined') return null
+  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/)
+  return match ? decodeURIComponent(match[1]) : null
+}
+
+async function ensureCsrfToken(forceRefresh = false): Promise<string | null> {
+  if (typeof window === 'undefined') return null
+  if (!forceRefresh) {
+    const existing = readCsrfCookie()
+    if (existing) return existing
+  }
+  if (!csrfTokenPromise) {
+    csrfTokenPromise = fetch(`${getApiBaseUrl()}/identity/auth/csrf-token`, {
+      method: 'GET',
+      credentials: 'include',
+    })
+      .then(async (res) => {
+        if (!res.ok) return null
+        const json = (await res.json().catch(() => null)) as
+          | { data?: { csrfToken?: string } }
+          | null
+        return json?.data?.csrfToken ?? readCsrfCookie()
+      })
+      .catch(() => null)
+      .finally(() => {
+        csrfTokenPromise = null
+      })
+  }
+  return csrfTokenPromise
+}
 
 export function getServerApiBaseUrl(): string {
   const internalOrigin = (
@@ -93,6 +128,7 @@ export async function apiFetch<T>(
 ): Promise<ApiSuccessResponse<T>> {
   const { body, cookie, headers, skipAuthRefresh = false, ...rest } = options
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const normalizedBasePath = normalizedPath.split('?')[0]
   const url = `${getApiBaseUrl()}${normalizedPath}`
 
   const requestHeaders = new Headers(headers)
@@ -101,6 +137,19 @@ export async function apiFetch<T>(
   }
   if (cookie) {
     requestHeaders.set('Cookie', cookie)
+  }
+
+  const method = (rest.method ?? 'GET').toUpperCase()
+  if (
+    typeof window !== 'undefined' &&
+    MUTATING_METHODS.has(method) &&
+    !PUBLIC_AUTH_PATHS.has(normalizedBasePath) &&
+    !requestHeaders.has('X-CSRF-Token')
+  ) {
+    const csrfToken = await ensureCsrfToken()
+    if (csrfToken) {
+      requestHeaders.set('X-CSRF-Token', csrfToken)
+    }
   }
 
   const response = await fetch(url, {
@@ -114,8 +163,6 @@ export async function apiFetch<T>(
           ? body
           : JSON.stringify(body),
   })
-
-  const normalizedBasePath = normalizedPath.split('?')[0]
 
   if (
     response.status === 401 &&

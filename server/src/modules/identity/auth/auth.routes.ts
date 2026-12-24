@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
+import { issueCsrfToken } from '@/middlewares/guards/csrf.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import {
   otpLimiter,
@@ -18,6 +19,8 @@ import {
 } from './auth.schema'
 
 export const authRouter = Router()
+
+authRouter.get('/csrf-token', issueCsrfToken)
 
 authRouter.post(
   '/register',

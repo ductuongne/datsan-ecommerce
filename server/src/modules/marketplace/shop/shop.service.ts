@@ -385,13 +385,32 @@ export async function updateShopStatus(
   return updated
 }
 
-export async function updateShopCommission(id: number, commissionRate: number) {
+export async function updateShopCommission(
+  id: number,
+  commissionRate: number,
+  adminId?: number,
+  req?: Request,
+) {
   const existing = await shopRepo.findShopById(id)
   if (!existing) {
     throw new NotFoundError('Cửa hàng không tồn tại')
   }
 
-  return shopRepo.updateShop(id, { commissionRate })
+  const updated = await shopRepo.updateShop(id, { commissionRate })
+
+  if (req && adminId !== undefined) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.UPDATE_COMMISSION,
+      targetEntity: 'Shop',
+      targetId: id,
+      details: `[ADMIN_UPDATE_COMMISSION] Admin #${adminId} updated Shop #${id} commissionRate: ${existing.commissionRate.toString()}% -> ${commissionRate}%`,
+      severity: SeverityLevel.WARNING,
+      userId: adminId,
+    })
+  }
+
+  return updated
 }
 
 /**

@@ -44,6 +44,14 @@ bookingRouter.post(
 )
 
 bookingRouter.get(
+  '/:id/ticket/pdf',
+  generalApiLimiter,
+  requireAuth,
+  validateRequest({ params: bookingIdParamSchema }),
+  bookingController.downloadTicketPdf,
+)
+
+bookingRouter.get(
   '/:id',
   generalApiLimiter,
   requireAuth,
