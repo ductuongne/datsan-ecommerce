@@ -68,6 +68,34 @@ function buildPricingRules(offPeak: bigint, standard: bigint, peak: bigint) {
   ]
 }
 
+const KNOWN_BROKEN_IMAGE_PATTERNS = [
+  'photo-1558618666-fcd25c85f82e',
+  'photo-1613918431703-aa50889e3be4',
+  'media.sanbong.vn',
+  'crlf2697.example',
+]
+
+function resolveMergedVenueImageUrl(
+  rawUrl: string | null,
+  primarySport?: SportType,
+): string {
+  const fallbackFile =
+    primarySport === SportType.FOOTBALL
+      ? 'venue-football.png'
+      : primarySport === SportType.BADMINTON
+        ? 'venue-badminton.png'
+        : primarySport === SportType.PICKLEBALL
+          ? 'venue-pickleball.png'
+          : 'hero-sports.png'
+  if (!rawUrl || /[\r\n\t]/.test(rawUrl)) {
+    return buildImageUrl(fallbackFile)
+  }
+  if (KNOWN_BROKEN_IMAGE_PATTERNS.some((pat) => rawUrl.includes(pat))) {
+    return buildImageUrl(fallbackFile)
+  }
+  return rawUrl
+}
+
 function parseTimeOfDay(timeStr: string, fallbackHour: number, fallbackMin: number): Date {
   const match = /^(\d{1,2}):(\d{2})/.exec(timeStr.trim())
   if (!match) return timeOfDay(fallbackHour, fallbackMin)
@@ -114,7 +142,7 @@ export async function seedMergedVenues(
 
     const rating = (4.2 + ((i * 7) % 8) * 0.1).toFixed(2)
     const reviewCount = 3 + ((i * 5) % 35)
-    const imageUrl = rec.imageUrl ?? buildImageUrl('hero-sports.png')
+    const imageUrl = resolveMergedVenueImageUrl(rec.imageUrl, rec.courts[0]?.sportType)
 
     const courtsData = rec.courts.map((c, cIdx) => {
       const cfg = SPORT_PRICING_CONFIG[c.sportType] ?? SPORT_PRICING_CONFIG.FOOTBALL
