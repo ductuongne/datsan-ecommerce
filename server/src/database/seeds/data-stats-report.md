@@ -1,6 +1,6 @@
 # Báo Cáo Thống Kê Mô Tả Dữ Liệu Seed — DatSanVN
 
-> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-24T16:46:00.247Z`.
+> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-24T17:09:52.388Z`.
 > Phục vụ trực tiếp cho **Mục I.2.3** (mô tả dữ liệu thực nghiệm 6 tháng) trong báo cáo môn **Thương mại điện tử (ECOM430984)**.
 
 ## 1. Tổng hợp 25 bảng Prisma
@@ -167,6 +167,42 @@
 | `VIEW_PRODUCT` | 335 |
 | `PURCHASE` | 240 |
 | `CLICK_REFERRAL` | 110 |
+
+## 7b. Sản phẩm theo Danh mục & Loại hình kinh doanh (`businessType`)
+
+| Danh mục | Loại hình (`businessType`) | Số sản phẩm |
+| --- | --- | ---: |
+| Bóng chuyền | `BOTH` | 1 |
+| Bóng chuyền | `SALE_ONLY` | 1 |
+| Bóng đá | `BOTH` | 2 |
+| Bóng đá | `RENTAL_ONLY` | 2 |
+| Bóng đá | `SALE_ONLY` | 4 |
+| Bóng rổ | `BOTH` | 1 |
+| Bóng rổ | `SALE_ONLY` | 3 |
+| Cầu & Phụ kiện | `SALE_ONLY` | 4 |
+| Giày bóng đá | `SALE_ONLY` | 1 |
+| Nước uống & Điện giải | `SALE_ONLY` | 10 |
+| Pickleball | `BOTH` | 2 |
+| Pickleball | `RENTAL_ONLY` | 1 |
+| Pickleball | `SALE_ONLY` | 2 |
+| Tennis | `BOTH` | 1 |
+| Tennis | `SALE_ONLY` | 3 |
+| Thể thao khác | `SALE_ONLY` | 5 |
+| Vợt cầu lông | `BOTH` | 2 |
+| Vợt cầu lông | `RENTAL_ONLY` | 1 |
+| Vợt cầu lông | `SALE_ONLY` | 2 |
+
+## 7c. Doanh thu 3 nguồn theo tháng (đơn PAID, không hủy)
+
+| Tháng | Doanh thu sân (đ) | Phụ trợ tại sân (đ) | Sàn TMĐT (đ) | Tổng cộng (đ) |
+| --- | ---: | ---: | ---: | ---: |
+| 2026-06 | 2.959.000 | 965.000 | 1.260.000 | 5.184.000 |
+| 2026-07 | 12.216.500 | 8.635.000 | 15.545.000 | 36.396.500 |
+| 2026-08 | 15.302.500 | 22.623.000 | 18.785.000 | 56.710.500 |
+| 2026-09 | 19.966.500 | 19.640.000 | 32.053.000 | 71.659.500 |
+| 2026-10 | 22.337.000 | 30.922.000 | 38.505.000 | 91.764.000 |
+| 2026-11 | 24.360.500 | 14.314.000 | 23.994.000 | 62.668.500 |
+| 2026-12 | 25.043.000 | 27.358.000 | 36.152.000 | 88.553.000 |
 
 ## 8. Nguồn dữ liệu
 

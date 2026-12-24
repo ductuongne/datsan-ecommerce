@@ -95,6 +95,8 @@ export async function generateSeedStatsReport(
     trafficByUtm,
     trafficByEvent,
     suspiciousClickCount,
+    productsByCategoryBusiness,
+    monthlyRevenue3Sources,
     overlapRows,
     badVoucherRows,
   ] = await Promise.all([
@@ -135,6 +137,48 @@ export async function generateSeedStatsReport(
     `,
     prisma.trafficEventLog.groupBy({ by: ['eventType'], _count: { _all: true }, orderBy: { _count: { eventType: 'desc' } } }),
     prisma.trafficEventLog.count({ where: { isSuspiciousClick: true } }),
+    prisma.$queryRaw<Array<{ category: string; businessType: string; count: number }>>`
+      SELECT c."name" AS "category",
+             p."businessType"::text AS "businessType",
+             COUNT(*)::int AS "count"
+      FROM "Product" p
+      JOIN "Category" c ON c."id" = p."categoryId"
+      GROUP BY 1, 2
+      ORDER BY 1 ASC, 2 ASC
+    `,
+    prisma.$queryRaw<
+      Array<{
+        month: string
+        courtRevenue: string
+        auxRevenue: string
+        marketplaceRevenue: string
+        totalRevenue: string
+      }>
+    >`
+      WITH court AS (
+        SELECT TO_CHAR(date_trunc('month', "createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM') AS month,
+               COALESCE(SUM("finalAmount"), 0)::bigint AS revenue
+        FROM "Booking"
+        WHERE "paymentStatus" = 'PAID' AND "status" <> 'CANCELLED'
+        GROUP BY 1
+      ),
+      ord AS (
+        SELECT TO_CHAR(date_trunc('month', "createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM') AS month,
+               COALESCE(SUM(CASE WHEN "venueId" IS NOT NULL THEN "finalTotal" ELSE 0 END), 0)::bigint AS aux_rev,
+               COALESCE(SUM(CASE WHEN "venueId" IS NULL THEN "finalTotal" ELSE 0 END), 0)::bigint AS market_rev
+        FROM "Order"
+        WHERE "paymentStatus" = 'PAID' AND "status" <> 'CANCELLED'
+        GROUP BY 1
+      )
+      SELECT COALESCE(court.month, ord.month) AS "month",
+             COALESCE(court.revenue, 0)::bigint::text AS "courtRevenue",
+             COALESCE(ord.aux_rev, 0)::bigint::text AS "auxRevenue",
+             COALESCE(ord.market_rev, 0)::bigint::text AS "marketplaceRevenue",
+             (COALESCE(court.revenue, 0) + COALESCE(ord.aux_rev, 0) + COALESCE(ord.market_rev, 0))::bigint::text AS "totalRevenue"
+      FROM court
+      FULL OUTER JOIN ord ON court.month = ord.month
+      ORDER BY 1 ASC
+    `,
     prisma.$queryRaw<Array<{ cnt: number }>>`
       SELECT COUNT(*)::int AS cnt
       FROM "Booking" a
@@ -258,6 +302,23 @@ export async function generateSeedStatsReport(
       '| Loại sự kiện (`eventType`) | Số sự kiện |',
       '| --- | ---: |',
       ...trafficByEvent.map((r) => `| \`${r.eventType}\` | ${r._count._all} |`),
+      '',
+      '## 7b. Sản phẩm theo Danh mục & Loại hình kinh doanh (`businessType`)',
+      '',
+      '| Danh mục | Loại hình (`businessType`) | Số sản phẩm |',
+      '| --- | --- | ---: |',
+      ...productsByCategoryBusiness.map(
+        (r) => `| ${r.category} | \`${r.businessType}\` | ${r.count} |`,
+      ),
+      '',
+      '## 7c. Doanh thu 3 nguồn theo tháng (đơn PAID, không hủy)',
+      '',
+      '| Tháng | Doanh thu sân (đ) | Phụ trợ tại sân (đ) | Sàn TMĐT (đ) | Tổng cộng (đ) |',
+      '| --- | ---: | ---: | ---: | ---: |',
+      ...monthlyRevenue3Sources.map((r) => {
+        const fmt = (v: string) => BigInt(v).toLocaleString('vi-VN')
+        return `| ${r.month} | ${fmt(r.courtRevenue)} | ${fmt(r.auxRevenue)} | ${fmt(r.marketplaceRevenue)} | ${fmt(r.totalRevenue)} |`
+      }),
       '',
       '## 8. Nguồn dữ liệu',
       '',
