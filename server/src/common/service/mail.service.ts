@@ -86,3 +86,82 @@ export const sendAbandonedCartReminderEmail = async (
   `
   return sendViaBrevo(to, `Giỏ hàng của bạn đang chờ – ${mailConfig.senderName}`, html)
 }
+
+function formatVndMail(amount: bigint): string {
+  return `${amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} đ`
+}
+
+export const sendBookingConfirmationEmail = async (params: {
+  to: string
+  fullName: string
+  bookingCode: string
+  venueName: string
+  courtName: string
+  bookingDateLabel: string
+  timeRangeLabel: string
+  finalAmount: bigint
+  ticketUrl: string
+}) => {
+  const safeName = escapeHtml(params.fullName)
+  const safeCode = escapeHtml(params.bookingCode)
+  const safeVenue = escapeHtml(params.venueName)
+  const safeCourt = escapeHtml(params.courtName)
+  const safeDate = escapeHtml(params.bookingDateLabel)
+  const safeTime = escapeHtml(params.timeRangeLabel)
+  const safeTicketUrl = sanitizeHttpUrl(params.ticketUrl)
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:540px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:8px">
+      <h2 style="color:#047857;margin-top:0">Xác nhận đặt sân thành công</h2>
+      <p style="color:#334155">Xin chào <strong>${safeName}</strong>, lịch đặt sân của bạn đã được thanh toán và xác nhận.</p>
+      <div style="background:#f8fafc;padding:16px;border-radius:6px;margin:16px 0;font-size:14px;color:#0f172a">
+        <p style="margin:4px 0"><strong>Mã đặt sân:</strong> ${safeCode}</p>
+        <p style="margin:4px 0"><strong>Cụm sân:</strong> ${safeVenue} — ${safeCourt}</p>
+        <p style="margin:4px 0"><strong>Thời gian:</strong> ${safeDate} | ${safeTime}</p>
+        <p style="margin:4px 0"><strong>Đã thanh toán:</strong> ${formatVndMail(params.finalAmount)}</p>
+      </div>
+      <p style="margin:20px 0">
+        <a href="${safeTicketUrl}" style="background:#047857;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:6px;font-weight:bold">
+          Mở vé QR check-in
+        </a>
+      </p>
+      <p style="color:#64748b;font-size:13px">Mẹo: Mời thêm đội bạn qua link giới thiệu trong tài khoản để nhận voucher thưởng 50.000 đ!</p>
+    </div>
+  `
+  return sendViaBrevo(
+    params.to,
+    `Xác nhận đặt sân ${params.bookingCode} – ${mailConfig.senderName}`,
+    html,
+  )
+}
+
+export const sendOrderConfirmationEmail = async (params: {
+  to: string
+  fullName: string
+  orderCode: string
+  finalTotal: bigint
+  orderUrl: string
+}) => {
+  const safeName = escapeHtml(params.fullName)
+  const safeCode = escapeHtml(params.orderCode)
+  const safeOrderUrl = sanitizeHttpUrl(params.orderUrl)
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:540px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:8px">
+      <h2 style="color:#c2410c;margin-top:0">Xác nhận đơn hàng ${safeCode}</h2>
+      <p style="color:#334155">Xin chào <strong>${safeName}</strong>, đơn hàng dụng cụ thể thao của bạn đã được thanh toán thành công.</p>
+      <p style="font-size:15px;color:#0f172a"><strong>Tổng thanh toán:</strong> ${formatVndMail(params.finalTotal)}</p>
+      <p style="margin:20px 0">
+        <a href="${safeOrderUrl}" style="background:#c2410c;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:6px;font-weight:bold">
+          Theo dõi đơn hàng
+        </a>
+      </p>
+      <p style="color:#64748b;font-size:13px">Cảm ơn bạn đã mua sắm tại ${mailConfig.senderName}.</p>
+    </div>
+  `
+  return sendViaBrevo(
+    params.to,
+    `Xác nhận đơn hàng ${params.orderCode} – ${mailConfig.senderName}`,
+    html,
+  )
+}

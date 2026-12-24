@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
 import { findProvinceBySlug } from '@/lib/geo'
-import { SITE_URL } from '@/lib/seo'
+import { buildBreadcrumbJsonLd, serializeJsonLd, SITE_URL } from '@/lib/seo'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import type { SportType, VenueSummaryItem } from '@/types/booking'
 
@@ -81,13 +81,22 @@ export async function generateMetadata({
   const location = resolveLocationSegment(district)
   const sportKey = sport.toUpperCase() as SportType
   const sportLabel = SPORT_LABELS[sportKey] || sport
+  const title = `Đặt sân ${sportLabel} tại ${location.label}`
+  const description = `Tìm và đặt sân ${sportLabel} tại ${location.label}, xem lịch trống realtime và giữ chỗ 10 phút qua VietQR.`
+  const canonical = `${SITE_URL}/san/khu-vuc/${district}/${sport}`
 
   return {
-    title: `Đặt sân ${sportLabel} tại ${location.label} | DatSanVN`,
-    description: `Tìm và đặt sân ${sportLabel} tại ${location.label}, xem lịch trống realtime và giữ chỗ 10 phút qua VietQR.`,
-    alternates: {
-      canonical: `${SITE_URL}/san/khu-vuc/${district}/${sport}`,
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      type: 'website',
+      locale: 'vi_VN',
+      url: canonical,
+      title,
+      description,
     },
+    twitter: { card: 'summary_large_image', title, description },
   }
 }
 
@@ -125,8 +134,21 @@ export default async function LocalSeoVenuePage({
     ? `/san?province=${encodeURIComponent(location.province)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
     : `/san?search=${encodeURIComponent(districtName)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
 
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: 'Trang chủ', path: '/' },
+    { name: 'Tìm sân', path: '/san' },
+    {
+      name: `${sportLabel} tại ${districtName}`,
+      path: `/san/khu-vuc/${district}/${sport}`,
+    },
+  ])
+
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
+      />
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <Badge variant="success">{sportLabel}</Badge>

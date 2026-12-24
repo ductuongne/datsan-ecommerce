@@ -126,6 +126,12 @@ export function MapVenueDrawer({
       return
     }
     if (!selectedCourt || !startTime || !endTime) return
+    void trackEvent({
+      eventType: 'BEGIN_CHECKOUT',
+      pageUrl: '/san',
+      targetEntityType: 'Court',
+      targetEntityId: selectedCourt.courtId,
+    })
     const utm = getUtmAttribution()
     bookingMutation.mutate({
       courtId: selectedCourt.courtId,
@@ -297,8 +303,17 @@ export function MapVenueDrawer({
                       selectedCourtId={selectedCourt?.courtId ?? null}
                       selectedSlots={validSelectedSlots}
                       onSelectRange={(court, slots) => {
+                        const hadNoSelection = selectedSlots.length === 0
                         setSelectedCourt(court)
                         setSelectedSlots(slots)
+                        if (hadNoSelection && slots.length >= 1) {
+                          void trackEvent({
+                            eventType: 'ADD_TO_CART',
+                            pageUrl: '/san',
+                            targetEntityType: 'Court',
+                            targetEntityId: court.courtId,
+                          })
+                        }
                       }}
                     />
                   )}

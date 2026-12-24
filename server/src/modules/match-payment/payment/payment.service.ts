@@ -22,7 +22,12 @@ import {
 } from '@/common/errors'
 import { buildVietQrUrl } from '@/common/helpers'
 import { createLogger } from '@/common/logger'
+import {
+  sendBookingConfirmationEmail,
+  sendOrderConfirmationEmail,
+} from '@/common/service/mail.service'
 import { getIO } from '@/common/websocket'
+import { envConfig } from '@/config/env.config'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
 import {
@@ -92,6 +97,62 @@ function safeEmitToRoom(room: string, event: string, payload: unknown): void {
     getIO().to(room).emit(event, payload)
   } catch {
     // WebSocket server might not be initialized in unit tests
+  }
+}
+
+function formatBookingDateUtc(d: Date): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(d)
+}
+
+function formatTimeUtc(d: Date): string {
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+}
+
+async function notifyPaymentConfirmationEmails(params: {
+  bookingId?: number | null
+  orderId?: number | null
+  bookingConfirmed: boolean
+}) {
+  const clientBase = (envConfig.CLIENT_URL || 'http://localhost:3000').replace(
+    /\/$/,
+    '',
+  )
+  if (params.bookingConfirmed && params.bookingId) {
+    const b = await paymentRepo.findBookingForPayment(params.bookingId)
+    if (b?.user?.email && b.court?.venue?.name) {
+      void sendBookingConfirmationEmail({
+        to: b.user.email,
+        fullName: b.user.fullName,
+        bookingCode: b.bookingCode,
+        venueName: b.court.venue.name,
+        courtName: b.court.name,
+        bookingDateLabel: formatBookingDateUtc(b.bookingDate),
+        timeRangeLabel: `${formatTimeUtc(b.startTime)} - ${formatTimeUtc(b.endTime)}`,
+        finalAmount: b.finalAmount,
+        ticketUrl: `${clientBase}/tai-khoan/bookings/${b.bookingCode}`,
+      }).catch((err) => {
+        logger.warn({ err, bookingId: b.id }, 'Gửi email xác nhận đặt sân thất bại')
+      })
+    }
+  }
+  if (params.orderId) {
+    const o = await paymentRepo.findOrderForPayment(params.orderId)
+    if (o?.user?.email) {
+      void sendOrderConfirmationEmail({
+        to: o.user.email,
+        fullName: o.user.fullName,
+        orderCode: o.orderCode,
+        finalTotal: o.finalTotal,
+        orderUrl: `${clientBase}/tai-khoan/orders/${o.orderCode}`,
+      }).catch((err) => {
+        logger.warn({ err, orderId: o.id }, 'Gửi email xác nhận đơn hàng thất bại')
+      })
+    }
   }
 }
 
@@ -548,6 +609,11 @@ export async function payWithWallet(
   if (result.rewardVoucher) {
     notifyReferralRewardEarned(result.rewardVoucher)
   }
+  void notifyPaymentConfirmationEmails({
+    bookingId: result.target.bookingId,
+    orderId: result.target.orderId,
+    bookingConfirmed: result.bookingConfirmed,
+  })
 
   return result.transaction
 }
@@ -1053,6 +1119,13 @@ export async function handleSepayWebhook(
   }
   if (txResult.rewardVoucher) {
     notifyReferralRewardEarned(txResult.rewardVoucher)
+  }
+  if (parsed.kind !== 'WALLET_TOPUP') {
+    void notifyPaymentConfirmationEmails({
+      bookingId,
+      orderId,
+      bookingConfirmed: txResult.bookingConfirmed,
+    })
   }
 
   return {

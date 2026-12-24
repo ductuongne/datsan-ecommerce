@@ -73,9 +73,18 @@ export function VenueDetailView({ slug }: { slug: string }) {
   })
 
   const handleSelectRange = (court: CourtAvailabilityItem, slots: AvailabilitySlot[]) => {
+    const hadNoSelection = selectedSlots.length === 0
     setSelectedCourt(slots.length > 0 ? court : null)
     setSelectedSlots(slots)
     setVoucherPreview(null)
+    if (hadNoSelection && slots.length >= 1) {
+      void trackEvent({
+        eventType: 'ADD_TO_CART',
+        pageUrl: `/san/${slug}`,
+        targetEntityType: 'Court',
+        targetEntityId: court.courtId,
+      })
+    }
   }
 
   const activeCourtFromQuery = availabilityQuery.data?.courts.find(
@@ -159,6 +168,12 @@ export function VenueDetailView({ slug }: { slug: string }) {
       return
     }
     if (!selectedCourt || validSelectedSlots.length === 0) return
+    void trackEvent({
+      eventType: 'BEGIN_CHECKOUT',
+      pageUrl: `/san/${slug}`,
+      targetEntityType: 'Court',
+      targetEntityId: selectedCourt.courtId,
+    })
     createBookingMutation.mutate()
   }
 
