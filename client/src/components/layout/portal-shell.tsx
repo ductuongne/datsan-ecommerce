@@ -27,9 +27,9 @@ export function PortalShell({
       <PortalRoleGuard allowedRoles={allowedRoles} />
       {headerExtra}
       <div className="flex w-full flex-col lg:flex-row">
-        <RoleSidebar role={role} />
+        <RoleSidebar role={role} portalTitle={title} portalBadgeLabel={badgeLabel} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-16 items-center justify-between bg-surface px-4 lg:px-6">
+          <header className="hidden h-16 items-center justify-between bg-surface px-6 lg:flex">
             <div className="flex items-center gap-3">
               <p className="text-body-bold font-bold text-primary">{title}</p>
               <span

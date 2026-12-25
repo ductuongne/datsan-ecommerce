@@ -9,6 +9,7 @@ import {
   FileText,
   FolderTree,
   Gift,
+  Home,
   LayoutDashboard,
   MapPin,
   Menu,
@@ -114,7 +115,15 @@ function getGroupsByRole(role: SidebarRole): readonly SidebarGroup[] {
   return USER_GROUPS
 }
 
-export function RoleSidebar({ role }: { role: SidebarRole }) {
+export function RoleSidebar({
+  role,
+  portalTitle,
+  portalBadgeLabel,
+}: {
+  role: SidebarRole
+  portalTitle?: string
+  portalBadgeLabel?: string
+}) {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -198,18 +207,57 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
 
   return (
     <>
-      <div className="flex items-center justify-between rounded-lg bg-surface p-3 lg:hidden">
-        <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
-        <button
-          type="button"
-          aria-label="Mở menu quản trị"
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen(true)}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
-        >
-          <Menu className="h-5 w-5" strokeWidth={1.75} />
-        </button>
-      </div>
+      {isPortal ? (
+        <div className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 bg-surface px-3 py-2 shadow-xs lg:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              aria-label="Mở menu quản trị"
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen(true)}
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
+            >
+              <Menu className="h-5 w-5" strokeWidth={1.75} />
+            </button>
+            <p className="truncate text-body-bold font-bold text-primary">
+              {portalTitle ?? ROLE_TITLES[role]}
+            </p>
+            {portalBadgeLabel ? (
+              <span
+                className={cn(
+                  'hidden shrink-0 rounded-md px-2 py-1 text-label font-bold sm:inline-flex',
+                  role === 'PARTNER'
+                    ? 'bg-booking-soft text-booking'
+                    : 'bg-surface-muted text-primary',
+                )}
+              >
+                {portalBadgeLabel}
+              </span>
+            ) : null}
+          </div>
+          <Link
+            href="/"
+            aria-label="Trang chủ"
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-micro font-bold text-secondary hover:bg-surface-subtle hover:text-primary"
+          >
+            <Home className="h-4 w-4" strokeWidth={1.75} />
+            <span className="hidden sm:inline">Trang chủ</span>
+          </Link>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between rounded-lg bg-surface p-3 lg:hidden">
+          <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
+          <button
+            type="button"
+            aria-label="Mở menu quản trị"
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen(true)}
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
+          >
+            <Menu className="h-5 w-5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
 
       <aside
         className={cn(
@@ -229,7 +277,7 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
           onClick={() => setMobileOpen(false)}
         >
           <aside
-            className="h-full w-72 overflow-y-auto bg-surface p-4 shadow-xl"
+            className="h-full w-72 max-w-[85vw] overflow-y-auto bg-surface p-4 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">

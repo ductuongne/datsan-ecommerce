@@ -55,7 +55,7 @@ export function TableHeaderCell({
 }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn('px-4 py-3 text-label font-bold text-primary', className)}
+      className={cn('whitespace-nowrap px-4 py-3 text-label font-bold text-primary', className)}
       {...props}
     />
   )
