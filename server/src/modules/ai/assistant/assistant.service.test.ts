@@ -83,6 +83,9 @@ describe('assistant.service', () => {
       expect(assistantService.detectDistrict('Tìm sân Q.7 tối nay')).toBe('Quận 7')
       expect(assistantService.detectDistrict('Sân cầu lông ở Thủ Đức')).toBe('TP. Thủ Đức')
       expect(assistantService.detectDistrict('Khu vực Bình Thạnh')).toBe('Quận Bình Thạnh')
+      expect(assistantService.detectDistrict('Sân bóng ở Bình Thủy')).toBe('Quận Bình Thủy')
+      expect(assistantService.detectDistrict('Sân bóng đá Biên Hòa')).toBe('TP. Biên Hòa')
+      expect(assistantService.detectDistrict('Sân ở Hải An')).toBe('Quận Hải An')
       expect(assistantService.detectDistrict('Tìm sân đẹp')).toBeUndefined()
     })
 

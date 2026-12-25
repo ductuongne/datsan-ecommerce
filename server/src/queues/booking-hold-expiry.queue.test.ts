@@ -42,8 +42,12 @@ vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
 }))
 
 vi.mock('@/modules/match-payment/team-match/team-match.repo', () => ({
-  findMatchesByBookingIds: vi.fn(),
+  findMatchesByBookingIds: vi.fn().mockResolvedValue([]),
   lockMatchForUpdate: vi.fn().mockResolvedValue(null),
+}))
+
+vi.mock('@/modules/marketplace/order/order.repo', () => ({
+  findAttachedPendingOrdersByBooking: vi.fn().mockResolvedValue([]),
 }))
 
 vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({

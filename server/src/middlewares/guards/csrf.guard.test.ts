@@ -45,6 +45,17 @@ describe('csrfGuard', () => {
       nextWebhook,
     )
     expect(fnWebhook).toHaveBeenCalledWith()
+
+    const { fn: fnRef, next: nextRef } = makeNext()
+    csrfGuard(
+      makeReq({
+        originalUrl: '/api/v1/engage-promo/referrals/REF10ABC/click',
+        cookies: { access_token: 'tok' },
+      }),
+      {} as Response,
+      nextRef,
+    )
+    expect(fnRef).toHaveBeenCalledWith()
   })
 
   it('không miễn CSRF khi request có auth cookie kèm Authorization: Bearer giả', () => {

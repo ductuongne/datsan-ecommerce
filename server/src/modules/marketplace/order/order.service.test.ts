@@ -72,7 +72,18 @@ vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))
 
+vi.mock('@/common/helpers/pdf.helper', () => ({
+  generateOrderInvoicePdf: vi.fn().mockResolvedValue({
+    buffer: Buffer.from('%PDF-1.4'),
+    signature: 'b'.repeat(64),
+    issuedAt: '2026-12-25T00:00:00.000Z',
+    filename: 'invoice-ORD-20261214-ABCD1234.pdf',
+  }),
+}))
+
 vi.mock('./order.repo')
+
+import { generateOrderInvoicePdf } from '@/common/helpers/pdf.helper'
 
 import { prisma } from '@/database/prisma'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
@@ -1042,6 +1053,22 @@ describe('order.service', () => {
         expect.objectContaining({ code: 'SALE20K' }),
         fakeTx,
         fakeReq,
+      )
+    })
+
+    it('getOrderInvoicePdf tạo hóa đơn PDF chuẩn cho đơn PICKUP_AT_VENUE', async () => {
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({
+          fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+          venue: { id: 20, name: 'Sân Phú Mỹ', slug: 'san-phu-my', district: 'Quận 7' },
+        }),
+      )
+      await orderService.getOrderInvoicePdf(1, { userId: 50, role: UserRole.USER }, fakeReq)
+      expect(generateOrderInvoicePdf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderCode: 'ORD-20261214-ABCD1234',
+          deliveryAddress: 'Nhận tại sân: Sân Phú Mỹ (Quận 7)',
+        }),
       )
     })
   })

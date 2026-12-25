@@ -515,6 +515,7 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
     vi.mocked(teamMatchRepo.markSharesPaidBatchInTx).mockResolvedValueOnce(1)
 
     const res = await teamMatchService.markRemainingSharesPaidByHostInTx(fakeTx, 10, 1, now)
+    expect(teamMatchRepo.markSharesPaidBatchInTx).toHaveBeenCalledWith([502], now, fakeTx)
     expect(res).toEqual({
       bookingId: 50,
       paidShareCount: 1,
