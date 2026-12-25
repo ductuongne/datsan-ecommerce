@@ -19,3 +19,8 @@ export async function trackClick(req: Request, res: Response) {
   const result = await referralService.trackReferralClick(String(req.params.code), req)
   return sendSuccess(res, result)
 }
+
+export async function getAdminOverview(_req: Request, res: Response) {
+  const data = await referralService.getAdminReferralOverview()
+  return sendSuccess(res, data)
+}

@@ -262,6 +262,10 @@ export interface CancelBookingRequest {
   reason?: string
 }
 
+export interface ForceCancelBookingRequest {
+  reason: string
+}
+
 export interface CheckinBookingRequest {
   qrToken: string
 }

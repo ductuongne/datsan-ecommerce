@@ -249,3 +249,44 @@ export async function processReferralRewardOnFirstPayment(
 
   return rewardResult?.voucher ?? null
 }
+
+export async function getAdminReferralOverview() {
+  const { linkAgg, recordStatusGroups, topLinks, rewardedByLink } =
+    await referralRepo.findAdminReferralOverviewData(10)
+  const rewardedMap = new Map(
+    rewardedByLink.map((r) => [r.referralLinkId, r._count._all]),
+  )
+  const statusMap = new Map(
+    recordStatusGroups.map((g) => [g.status, g._count._all]),
+  )
+  const totalClicks = linkAgg._sum.clickCount ?? 0
+  const totalRegistered = Array.from(statusMap.values()).reduce(
+    (s, n) => s + n,
+    0,
+  )
+  const totalRewarded = statusMap.get(ReferralStatus.REWARDED) ?? 0
+
+  return {
+    summary: {
+      totalLinks: linkAgg._count._all,
+      totalClicks,
+      totalRegistered,
+      totalRewarded,
+      conversionRatePercent:
+        totalClicks > 0
+          ? Math.min(
+              100,
+              Math.round((totalRegistered / totalClicks) * 10_000) / 100,
+            )
+          : 0,
+    },
+    topReferrers: topLinks.map((l) => ({
+      linkId: l.id,
+      code: l.code,
+      user: l.user,
+      clickCount: l.clickCount,
+      registeredCount: l._count.records,
+      rewardedCount: rewardedMap.get(l.id) ?? 0,
+    })),
+  }
+}

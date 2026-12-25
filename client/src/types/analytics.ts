@@ -250,3 +250,103 @@ export interface OperationalSafetyData {
     topFraudIps: Array<{ ipAddress: string; suspiciousCount: number }>
   }
 }
+
+export interface SitemapFullResponse {
+  articles: Array<{
+    slug: string
+    targetDistrict: string
+    sportType: SportType | null
+    publishedAt: string | null
+  }>
+  venues: Array<{
+    slug: string
+    province: string
+    district: string
+    updatedAt: string
+  }>
+  shops: Array<{ slug: string; updatedAt: string }>
+  products: Array<{ slug: string; updatedAt: string }>
+  landingPages: Array<{
+    province: string
+    district: string
+    sportType: SportType
+    slug: string
+    venueCount: number
+  }>
+}
+
+export interface SeoLandingResponse {
+  filters: {
+    province: string | null
+    district: string | null
+    sportType: SportType | null
+  }
+  seo: {
+    metaTitle: string
+    metaDescription: string
+    canonicalSlug: string
+    breadcrumbs: Array<{ name: string; path: string }>
+  }
+  summary: {
+    totalVenues: number
+    lowestPricePerHour: string | null
+  }
+  venues: Array<{
+    id: number
+    name: string
+    slug: string
+    province: string
+    district: string
+    fullAddress: string
+    latitude: number
+    longitude: number
+    imageUrls: string[]
+    averageRating: number
+    reviewCount: number
+    courtCount: number
+    minPricePerHour: string | null
+    sportTypes: SportType[]
+  }>
+  articles: Array<{
+    id: number
+    title: string
+    slug: string
+    targetDistrict: string
+    sportType: SportType | null
+    thumbnailUrl: string
+    viewCount: number
+    publishedAt: string | null
+  }>
+  offPeakVouchers: Array<{
+    id: number
+    code: string
+    voucherCategory: string
+    discountType: string
+    discountValue: string
+    minOrderValue: string
+    maxDiscountAmt: string | null
+    applicableStartTime: string | null
+    applicableEndTime: string | null
+    endDate: string
+  }>
+}
+
+export interface SeoPerformanceResponse {
+  period: { from: string; to: string }
+  totalArticles: number
+  totalViews: number
+  articles: Array<{
+    id: number
+    title: string
+    slug: string
+    targetDistrict: string
+    sportType: SportType | null
+    viewCount: number
+    publishedAt: string | null
+    trackedSessions: number
+    attributedBookings: number
+    attributedRevenue: string
+    areaBookings: number
+    areaRevenue: string
+  }>
+}

@@ -69,12 +69,20 @@ export const cancelBookingBodySchema = z.object({
   reason: z.string().trim().max(500).optional(),
 })
 
+export const forceCancelBookingBodySchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Lý do hủy lịch tối thiểu 3 ký tự')
+    .max(500, 'Lý do hủy lịch tối đa 500 ký tự'),
+})
+
 export const checkinBodySchema = z.object({
   qrToken: z
     .string()
     .trim()
     .min(10, 'Mã QR check-in không hợp lệ')
-    .max(1000, 'Mã QR check-in không hợp lệ'),
+    .max(2000, 'Mã QR check-in không hợp lệ'),
 })
 
 export const listMyBookingsQuerySchema = z.object({
@@ -110,6 +118,7 @@ export type BookingIdParamInput = z.infer<typeof bookingIdParamSchema>
 export type VenueIdParamInput = z.infer<typeof venueIdParamSchema>
 export type CreateBookingBodyInput = z.infer<typeof createBookingBodySchema>
 export type CancelBookingBodyInput = z.infer<typeof cancelBookingBodySchema>
+export type ForceCancelBookingBodyInput = z.infer<typeof forceCancelBookingBodySchema>
 export type CheckinBodyInput = z.infer<typeof checkinBodySchema>
 export type ListMyBookingsQueryInput = z.infer<typeof listMyBookingsQuerySchema>
 export type ListVenueBookingsQueryInput = z.infer<typeof listVenueBookingsQuerySchema>

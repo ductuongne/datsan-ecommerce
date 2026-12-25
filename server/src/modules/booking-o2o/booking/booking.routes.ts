@@ -10,6 +10,7 @@ import {
   cancelBookingBodySchema,
   checkinBodySchema,
   createBookingBodySchema,
+  forceCancelBookingBodySchema,
   listAdminBookingsQuerySchema,
   listMyBookingsQuerySchema,
   listVenueBookingsQuerySchema,
@@ -75,6 +76,15 @@ bookingRouter.patch(
   requireAuth,
   validateRequest({ params: bookingIdParamSchema, body: cancelBookingBodySchema }),
   bookingController.cancel,
+)
+
+bookingRouter.patch(
+  '/:id/force-cancel',
+  generalApiLimiter,
+  requireAuth,
+  requirePartnerOrAdmin,
+  validateRequest({ params: bookingIdParamSchema, body: forceCancelBookingBodySchema }),
+  bookingController.forceCancel,
 )
 
 bookingRouter.patch(

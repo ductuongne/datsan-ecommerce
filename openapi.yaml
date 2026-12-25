@@ -1517,6 +1517,51 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictError'
 
+  /api/v1/booking-o2o/bookings/{id}/force-cancel:
+    patch:
+      tags:
+        - Bookings
+      summary: Force cancel a booking with refund and notification (Partner/Admin)
+      description: >-
+        Allows the venue owner (PARTNER) or ADMIN to cancel a PENDING_HOLD or
+        CONFIRMED booking (both FULL_PAYMENT and SPLIT_MATCH) with a mandatory
+        reason. Rejects if active attached service/rental orders exist. Refunds
+        paid amounts to wallet(s), releases vouchers/match booking, emits
+        court_slot_updated, and notifies affected users.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForceCancelBookingRequest'
+      responses:
+        '200':
+          description: Booking force-cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
   /api/v1/booking-o2o/bookings/{id}/complete:
     patch:
       tags:
@@ -3564,6 +3609,30 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/referrals/admin/overview:
+    get:
+      tags:
+        - 'Engage - Referrals'
+      summary: Platform-wide referral overview (Admin)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Referral overview summary and top referrers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
   /api/v1/engage-promo/referrals/{code}/click:
     post:
       tags:
@@ -6642,6 +6711,16 @@ components:
       properties:
         reason:
           type: string
+
+    ForceCancelBookingRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
 
     CheckinBookingRequest:
       type: object

@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  OrderStatus,
   PaymentMode,
   PaymentProvider,
   PaymentStatus,
@@ -249,6 +250,16 @@ export async function lockBookingForUpdate(
   return rows.length > 0
 }
 
+export async function lockTeamMatchByBookingIdInTx(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+): Promise<number | null> {
+  const rows = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT "id" FROM "TeamMatch" WHERE "bookingId" = ${bookingId} FOR NO KEY UPDATE
+  `
+  return rows[0]?.id ?? null
+}
+
 export interface ListAllBookingsFilter {
   status?: BookingStatus
   paymentStatus?: PaymentStatus
@@ -384,4 +395,120 @@ export async function refundBookingToWalletInTx(
       severity: SeverityLevel.INFO,
     },
   })
+}
+
+export async function countActiveAttachedOrders(
+  bookingId: number,
+  db: DbClient = prisma,
+): Promise<number> {
+  return db.order.count({
+    where: {
+      bookingId,
+      status: { not: OrderStatus.CANCELLED },
+    },
+  })
+}
+
+export async function findSplitShareUserIdsByBooking(
+  bookingId: number,
+  db: DbClient = prisma,
+): Promise<number[]> {
+  const rows = await db.splitPaymentShare.findMany({
+    where: { bookingId },
+    select: { userId: true },
+  })
+  return Array.from(new Set(rows.map((r) => r.userId)))
+}
+
+export async function releaseMatchSharesAndDetachInTx(
+  params: {
+    bookingId: number
+    reason: string
+    ipAddress?: string
+    userAgent?: string
+  },
+  tx: Prisma.TransactionClient,
+): Promise<{ releasedShareIds: number[]; participantUserIds: number[] }> {
+  const [match, shares] = await Promise.all([
+    tx.teamMatch.findUnique({
+      where: { bookingId: params.bookingId },
+      select: { id: true },
+    }),
+    tx.splitPaymentShare.findMany({
+      where: { bookingId: params.bookingId },
+      orderBy: [{ teamSide: 'asc' }, { id: 'asc' }],
+    }),
+  ])
+
+  const releasedShareIds: number[] = []
+  const participantUserIds = Array.from(new Set(shares.map((s) => s.userId)))
+
+  for (const share of shares) {
+    if (share.status === PaymentStatus.PENDING) {
+      const res = await tx.splitPaymentShare.updateMany({
+        where: { id: share.id, status: PaymentStatus.PENDING },
+        data: { status: PaymentStatus.FAILED },
+      })
+      if (res.count === 1) {
+        releasedShareIds.push(share.id)
+      }
+    } else if (share.status === PaymentStatus.PAID) {
+      const res = await tx.splitPaymentShare.updateMany({
+        where: { id: share.id, status: PaymentStatus.PAID },
+        data: { status: PaymentStatus.REFUNDED },
+      })
+      if (res.count === 1) {
+        releasedShareIds.push(share.id)
+        const refundAmount =
+          share.shareAmount > share.discountAmount
+            ? share.shareAmount - share.discountAmount
+            : 0n
+        if (refundAmount > 0n) {
+          await tx.user.update({
+            where: { id: share.userId },
+            data: { walletBalance: { increment: refundAmount } },
+          })
+          await tx.paymentTransaction.create({
+            data: {
+              userId: share.userId,
+              bookingId: params.bookingId,
+              splitShareId: share.id,
+              transactionType: TransactionType.WALLET_REFUND,
+              provider: PaymentProvider.INTERNAL_WALLET,
+              providerTransId: `REFUND-SPS-${share.id}`,
+              amount: refundAmount,
+              checksumSignature: 'system-internal-refund',
+              rawWebhookPayload: JSON.stringify({
+                reason: params.reason,
+                shareId: share.id,
+                bookingId: params.bookingId,
+              }),
+              status: PaymentStatus.PAID,
+            },
+          })
+          await tx.securityAuditLog.create({
+            data: {
+              userId: share.userId,
+              actionType: SecurityActionType.WALLET_REFUND,
+              ipAddress: params.ipAddress ?? '127.0.0.1',
+              userAgent: params.userAgent ?? 'system-booking-force-cancel',
+              targetEntity: 'SplitPaymentShare',
+              targetId: share.id,
+              details: `Refunded ${refundAmount.toString()}đ to User #${share.userId} wallet (${params.reason})`,
+              severity: SeverityLevel.INFO,
+            },
+          })
+        }
+      }
+    }
+  }
+
+  if (match) {
+    await tx.teamMatch.updateMany({
+      where: { id: match.id, bookingId: params.bookingId },
+      data: { bookingId: null },
+    })
+  }
+
+  return { releasedShareIds, participantUserIds }
 }
