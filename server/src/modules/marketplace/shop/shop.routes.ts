@@ -1,9 +1,7 @@
 import { Router } from 'express'
-import { SecurityActionType, SeverityLevel } from '@/generated/prisma/client'
 import { optionalAuth, requireAuth } from '@/middlewares/guards/auth.guard'
 import { requireOwnership } from '@/middlewares/guards/abac.guard'
 import { requireAdmin, requirePartnerOrAdmin } from '@/middlewares/guards/role.guard'
-import { auditAction } from '@/middlewares/interceptors/audit-log.interceptor'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
 import * as shopController from './shop.controller'
@@ -78,6 +76,5 @@ shopRouter.patch(
   requireAuth,
   requireAdmin,
   validateRequest({ params: shopIdParamsSchema, body: updateShopCommissionBodySchema }),
-  auditAction(SecurityActionType.UPDATE_COMMISSION, 'Shop', SeverityLevel.WARNING, 'shopId'),
   shopController.updateCommission,
 )

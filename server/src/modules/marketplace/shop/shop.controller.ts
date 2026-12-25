@@ -87,10 +87,15 @@ export async function updateStatus(req: Request, res: Response) {
 }
 
 export async function updateCommission(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
   const body = req.body as UpdateShopCommissionBodyInput
   const data = await shopService.updateShopCommission(
     Number(req.params.shopId),
     body.commissionRate,
+    req.user.userId,
+    req,
   )
   return sendSuccess(res, data)
 }
