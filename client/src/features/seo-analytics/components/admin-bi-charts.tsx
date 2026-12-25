@@ -276,17 +276,11 @@ export function BookingHeatmapEChart({
 
 export function DistrictRankingEChart({
   districts,
-<<<<<<< HEAD
-  onSelectDistrict,
-}: {
-  districts: DistrictDensityItem[]
-=======
   selectedDistrict,
   onSelectDistrict,
 }: {
   districts: DistrictDensityItem[]
   selectedDistrict?: string
->>>>>>> feat/analytics-dashboard-i5
   onSelectDistrict?: (district: string) => void
 }) {
   const top = [...districts]
@@ -298,21 +292,6 @@ export function DistrictRankingEChart({
     animation: false,
     tooltip: {
       trigger: 'axis',
-<<<<<<< HEAD
-      formatter: (params: Array<{ dataIndex: number }>) => {
-        const d = top[params[0]?.dataIndex ?? -1]
-        if (!d) return ''
-        return [
-          `<strong>${d.district}</strong>`,
-          `Tổng doanh thu: ${formatVnd(d.totalRevenue)}`,
-          `Tiền sân (${d.bookingCount} lượt): ${formatVnd(d.courtRevenue)}`,
-          `Đơn hàng (${d.orderCount} đơn): ${formatVnd(d.orderRevenue)}`,
-        ].join('<br/>')
-      },
-    },
-    grid: { top: 10, left: 130, right: 30, bottom: 25 },
-    xAxis: { type: 'value' },
-=======
       axisPointer: { type: 'shadow' },
       formatter: (rawParams: unknown) => {
         const list = Array.isArray(rawParams) ? rawParams : []
@@ -334,7 +313,6 @@ export function DistrictRankingEChart({
       type: 'value',
       axisLabel: { formatter: (v: number) => formatCompactVnd(v) },
     },
->>>>>>> feat/analytics-dashboard-i5
     yAxis: { type: 'category', data: top.map((d) => d.district) },
     series: [
       {
@@ -382,17 +360,11 @@ export function DistrictRankingEChart({
     ],
   }
 
-<<<<<<< HEAD
-  const ref = useEChart(top.length > 0 ? option : null, (p) => {
-    if (p.name) onSelectDistrict?.(p.name)
-  })
-=======
   const ref = useEChart(top.length > 0 ? option : null, (params) => {
     const d = top[params.dataIndex ?? -1]
     if (d) onSelectDistrict?.(d.district)
   })
 
->>>>>>> feat/analytics-dashboard-i5
   if (top.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
