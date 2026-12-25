@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageSquareReply, Star } from 'lucide-react'
@@ -31,6 +32,8 @@ export function PartnerReviewsView() {
   const [tab, setTab] = useState<ReviewTargetTab>('VENUE')
   const [selectedVenueId, setSelectedVenueId] = useState<number>(0)
   const [selectedProductId, setSelectedProductId] = useState<number>(0)
+  const [ratingFilter, setRatingFilter] = useState('')
+  const [unrepliedOnly, setUnrepliedOnly] = useState(false)
   const [page, setPage] = useState(1)
   const [replyTarget, setReplyTarget] = useState<ReviewItem | null>(null)
   const [replyText, setReplyText] = useState('')
@@ -72,12 +75,23 @@ export function PartnerReviewsView() {
       'reviews',
       tab,
       tab === 'VENUE' ? activeVenueId : activeProductId,
+      ratingFilter,
       page,
     ],
     queryFn: () =>
       tab === 'VENUE'
-        ? listReviews({ venueId: activeVenueId, page, limit: 10 })
-        : listReviews({ productId: activeProductId, page, limit: 10 }),
+        ? listReviews({
+            venueId: activeVenueId,
+            rating: ratingFilter ? Number(ratingFilter) : undefined,
+            page,
+            limit: 10,
+          })
+        : listReviews({
+            productId: activeProductId,
+            rating: ratingFilter ? Number(ratingFilter) : undefined,
+            page,
+            limit: 10,
+          }),
     enabled: tab === 'VENUE' ? Boolean(activeVenueId) : Boolean(activeProductId),
   })
 
@@ -94,7 +108,8 @@ export function PartnerReviewsView() {
     },
   })
 
-  const reviews = reviewsQuery.data?.data ?? []
+  const rawReviews = reviewsQuery.data?.data ?? []
+  const reviews = unrepliedOnly ? rawReviews.filter((r) => !r.partnerReply) : rawReviews
   const meta = reviewsQuery.data?.meta
   const hasSelection = tab === 'VENUE' ? Boolean(activeVenueId) : Boolean(activeProductId)
 
@@ -146,7 +161,7 @@ export function PartnerReviewsView() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -177,6 +192,33 @@ export function PartnerReviewsView() {
           >
             Đánh giá sản phẩm Shop
           </button>
+
+          <select
+            aria-label="Lọc theo số sao"
+            value={ratingFilter}
+            onChange={(e) => {
+              setRatingFilter(e.target.value)
+              setPage(1)
+            }}
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+          >
+            <option value="">Tất cả số sao</option>
+            {[5, 4, 3, 2, 1].map((star) => (
+              <option key={star} value={String(star)}>
+                {star} sao
+              </option>
+            ))}
+          </select>
+
+          <label className="flex h-11 cursor-pointer items-center gap-2 rounded-md border border-outline bg-surface px-3 text-micro font-bold text-primary">
+            <input
+              type="checkbox"
+              checked={unrepliedOnly}
+              onChange={(e) => setUnrepliedOnly(e.target.checked)}
+              className="h-4 w-4"
+            />
+            <span>Chưa phản hồi</span>
+          </label>
         </div>
       </section>
 
@@ -236,6 +278,28 @@ export function PartnerReviewsView() {
               </div>
 
               <p className="text-body text-primary">{rev.content}</p>
+
+              {rev.mediaUrls && rev.mediaUrls.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {rev.mediaUrls.map((url, idx) => (
+                    <a
+                      key={`${url}-${idx}`}
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="relative h-16 w-16 overflow-hidden rounded-md border border-outline bg-surface-subtle"
+                    >
+                      <Image
+                        src={url}
+                        alt={`Ảnh đánh giá ${idx + 1}`}
+                        fill
+                        unoptimized
+                        className="object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              ) : null}
 
               {rev.partnerReply ? (
                 <div className="rounded-md bg-surface-subtle p-3 text-micro">

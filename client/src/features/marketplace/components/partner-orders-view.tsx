@@ -23,7 +23,7 @@ import { useToast } from '@/providers/toast-provider'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
 import { listOrders, updateOrderStatus } from '../services/order.service'
 import { OrderDetailModal } from './order-detail-modal'
-import type { OrderDetailItem, OrderStatus } from '@/types/shop'
+import type { OrderChannel, OrderDetailItem, OrderStatus, PaymentStatus } from '@/types/shop'
 
 function getNextStatus(order: OrderDetailItem): { status: OrderStatus; label: string } | null {
   if (order.paymentStatus !== 'PAID') return null
@@ -42,17 +42,23 @@ function getNextStatus(order: OrderDetailItem): { status: OrderStatus; label: st
 export function PartnerOrdersView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | ''>('')
+  const [channel, setChannel] = useState<OrderChannel | ''>('')
   const [page, setPage] = useState(1)
   const [detailOrder, setDetailOrder] = useState<OrderDetailItem | null>(null)
   const [cancelTarget, setCancelTarget] = useState<OrderDetailItem | null>(null)
 
   const ordersQuery = useQuery({
-    queryKey: ['partner', 'orders', statusFilter, page],
+    queryKey: ['partner', 'orders', search, statusFilter, paymentStatus, channel, page],
     queryFn: () =>
       listOrders({
         scope: 'shop',
+        search: search.trim() || undefined,
         status: statusFilter || undefined,
+        paymentStatus: paymentStatus || undefined,
+        channel: channel || undefined,
         page,
         limit: 15,
       }),
@@ -77,30 +83,74 @@ export function PartnerOrdersView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
         <div>
-          <h1 className="text-h2 font-bold text-primary">Quản lý đơn hàng Shop</h1>
+          <h1 className="text-h2 font-bold text-primary md:text-h1">Quản lý đơn hàng Shop</h1>
           <p className="mt-1 text-micro text-secondary">
             Xử lý đơn đặt online và đơn nhận tại quầy dịch vụ sân.
           </p>
         </div>
 
-        <select
-          aria-label="Lọc theo trạng thái đơn"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as OrderStatus | '')
-            setPage(1)
-          }}
-          className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-        >
-          <option value="">Tất cả trạng thái</option>
-          {Object.entries(ORDER_STATUS_LABELS).map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Tìm theo mã đơn hàng..."
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+          />
+
+          <select
+            aria-label="Lọc theo trạng thái đơn"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as OrderStatus | '')
+              setPage(1)
+            }}
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+          >
+            <option value="">Tất cả trạng thái</option>
+            {Object.entries(ORDER_STATUS_LABELS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Lọc trạng thái thanh toán"
+            value={paymentStatus}
+            onChange={(e) => {
+              setPaymentStatus(e.target.value as PaymentStatus | '')
+              setPage(1)
+            }}
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+          >
+            <option value="">Tất cả thanh toán</option>
+            {Object.entries(PAYMENT_STATUS_LABELS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Lọc kênh bán"
+            value={channel}
+            onChange={(e) => {
+              setChannel(e.target.value as OrderChannel | '')
+              setPage(1)
+            }}
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+          >
+            <option value="">Tất cả kênh bán</option>
+            <option value="MARKETPLACE">Sàn TMĐT</option>
+            <option value="VENUE_PAGE">Quầy tại sân</option>
+          </select>
+        </div>
       </section>
 
       {ordersQuery.isLoading ? (

@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  Modal,
   Pagination,
   Skeleton,
   Table,
@@ -17,21 +18,28 @@ import {
   TableRow,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
+import { formatDateTimeVi, formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
-import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../schemas/booking.schema'
-import { completeBooking, listVenueBookings } from '../services/booking.service'
+import {
+  BOOKING_STATUS_LABELS,
+  PAYMENT_STATUS_LABELS,
+  SPORT_LABELS,
+} from '../schemas/booking.schema'
+import { completeBooking, getBookingById, listVenueBookings } from '../services/booking.service'
 import { listMyVenues } from '../services/venue.service'
-import type { BookingStatus } from '@/types/booking'
+import type { BookingItem, BookingStatus } from '@/types/booking'
 
 export function PartnerBookingsView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
   const [selectedVenueId, setSelectedVenueId] = useState<number>(0)
+  const [search, setSearch] = useState('')
   const [date, setDate] = useState('')
   const [status, setStatus] = useState<BookingStatus | ''>('')
   const [page, setPage] = useState(1)
+  const [detailBooking, setDetailBooking] = useState<BookingItem | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
 
   const venuesQuery = useQuery({
     queryKey: ['partner', 'venues', 'mine', 'all'],
@@ -42,16 +50,30 @@ export function PartnerBookingsView() {
   const activeVenueId = selectedVenueId || venues[0]?.id || 0
 
   const bookingsQuery = useQuery({
-    queryKey: ['partner', 'bookings', activeVenueId, date, status, page],
+    queryKey: ['partner', 'bookings', activeVenueId, search, date, status, page],
     queryFn: () =>
       listVenueBookings(activeVenueId, {
         page,
         limit: 15,
+        search: search.trim() || undefined,
         date: date || undefined,
         status: status || undefined,
       }),
     enabled: Boolean(activeVenueId),
   })
+
+  const openDetail = async (booking: BookingItem) => {
+    setDetailBooking(booking)
+    setDetailLoading(true)
+    try {
+      const full = await getBookingById(booking.id)
+      setDetailBooking(full)
+    } catch (err) {
+      showToast(getApiErrorMessage(err, 'Không thể tải chi tiết lịch đặt'), 'error')
+    } finally {
+      setDetailLoading(false)
+    }
+  }
 
   const completeMutation = useMutation({
     mutationFn: completeBooking,
@@ -96,7 +118,7 @@ export function PartnerBookingsView() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <select
             aria-label="Chọn cụm sân"
             value={activeVenueId}
@@ -112,6 +134,17 @@ export function PartnerBookingsView() {
               </option>
             ))}
           </select>
+
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Mã đặt, tên khách, SĐT..."
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+          />
 
           <input
             type="date"
@@ -200,15 +233,20 @@ export function PartnerBookingsView() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    {b.status === 'CHECKED_IN' ? (
-                      <Button
-                        variant="booking"
-                        disabled={completeMutation.isPending}
-                        onClick={() => completeMutation.mutate(b.id)}
-                      >
-                        Hoàn tất ca
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="secondary" onClick={() => void openDetail(b)}>
+                        Chi tiết
                       </Button>
-                    ) : null}
+                      {b.status === 'CHECKED_IN' ? (
+                        <Button
+                          variant="booking"
+                          disabled={completeMutation.isPending}
+                          onClick={() => completeMutation.mutate(b.id)}
+                        >
+                          Hoàn tất ca
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -220,6 +258,89 @@ export function PartnerBookingsView() {
           ) : null}
         </section>
       )}
+
+      <Modal
+        open={Boolean(detailBooking)}
+        onClose={() => setDetailBooking(null)}
+        title={detailBooking ? `Chi tiết lịch đặt ${detailBooking.bookingCode}` : 'Chi tiết lịch đặt'}
+        maxWidthClassName="max-w-2xl"
+        footer={
+          <Button variant="secondary" onClick={() => setDetailBooking(null)}>
+            Đóng
+          </Button>
+        }
+      >
+        {detailBooking ? (
+          <div className="flex flex-col gap-4 text-micro">
+            {detailLoading ? <Skeleton className="h-20 w-full" rounded="md" /> : null}
+            <div className="grid grid-cols-1 gap-3 rounded-lg bg-surface-subtle p-3 sm:grid-cols-2">
+              <div>
+                <p className="font-bold text-primary">Khách hàng</p>
+                <p className="mt-1 text-primary">
+                  {detailBooking.user?.fullName ?? `Khách #${detailBooking.userId}`}
+                </p>
+                <p className="font-mono tabular-nums text-secondary">
+                  {detailBooking.user?.phoneNumber ?? 'Chưa cập nhật SĐT'}
+                </p>
+              </div>
+              <div>
+                <p className="font-bold text-primary">Sân & Khung giờ</p>
+                <p className="mt-1 text-primary">
+                  {detailBooking.court?.name} ({SPORT_LABELS[detailBooking.sportType]})
+                </p>
+                <p className="font-mono tabular-nums text-secondary">
+                  {formatDateVi(detailBooking.bookingDate)} |{' '}
+                  {formatTimeRange(detailBooking.startTime, detailBooking.endTime)}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5 rounded-lg bg-surface-subtle p-3">
+              <div className="flex justify-between">
+                <span className="text-secondary">Giá sân gốc</span>
+                <span className="font-mono tabular-nums text-primary">
+                  {formatVnd(detailBooking.courtPrice)}
+                </span>
+              </div>
+              {BigInt(detailBooking.voucherDiscount || '0') > BigInt(0) ? (
+                <div className="flex justify-between text-shop">
+                  <span>Voucher ({detailBooking.voucherCode ?? 'N/A'})</span>
+                  <span className="font-mono tabular-nums">
+                    -{formatVnd(detailBooking.voucherDiscount)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex justify-between">
+                <span className="text-secondary">Hoa hồng sàn</span>
+                <span className="font-mono tabular-nums text-secondary">
+                  {formatVnd(detailBooking.platformCommission)}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-surface-muted pt-1.5">
+                <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
+                <span className="font-mono text-body-bold font-bold tabular-nums text-booking">
+                  {formatVnd(detailBooking.finalAmount)}
+                </span>
+              </div>
+              <p className="mt-1 font-mono text-micro tabular-nums text-secondary">
+                Tạo lúc: {formatDateTimeVi(detailBooking.createdAt)} |{' '}
+                {detailBooking.paymentMode === 'SPLIT_MATCH' ? 'Ghép đội chia tiền' : 'Thanh toán đủ'}
+              </p>
+            </div>
+            {detailBooking.customerNote ? (
+              <div className="rounded-lg bg-surface-subtle p-3">
+                <p className="font-bold text-primary">Ghi chú của khách</p>
+                <p className="mt-1 text-secondary">{detailBooking.customerNote}</p>
+              </div>
+            ) : null}
+            {detailBooking.cancelReason ? (
+              <div className="rounded-lg bg-error-soft p-3 text-error">
+                <p className="font-bold">Lý do hủy</p>
+                <p className="mt-1">{detailBooking.cancelReason}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   )
 }
