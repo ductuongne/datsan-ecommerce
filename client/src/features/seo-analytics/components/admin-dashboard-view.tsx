@@ -476,7 +476,7 @@ export function AdminDashboardView() {
               <button
                 type="button"
                 onClick={() => setDensityViewMode('map')}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded px-2.5 text-micro font-bold ${
+                className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
                   densityViewMode === 'map'
                     ? 'bg-booking text-on-brand'
                     : 'text-secondary hover:text-primary'
@@ -488,7 +488,7 @@ export function AdminDashboardView() {
               <button
                 type="button"
                 onClick={() => setDensityViewMode('list')}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded px-2.5 text-micro font-bold ${
+                className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
                   densityViewMode === 'list'
                     ? 'bg-booking text-on-brand'
                     : 'text-secondary hover:text-primary'
@@ -527,7 +527,7 @@ export function AdminDashboardView() {
               aria-label="Lọc môn cho Heatmap"
               value={sportType}
               onChange={(e) => setSportType(e.target.value as SportType | '')}
-              className="h-9 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
+              className="h-11 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
             >
               <option value="">Tất cả loại sân</option>
               {SPORT_OPTIONS.map((o) => (

@@ -156,7 +156,7 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
                 {formatVnd(order.platformCommission)}
               </span>
             </div>
-            <div className="flex justify-between border-t border-surface-muted pt-1.5">
+            <div className="mt-1 flex justify-between rounded-md bg-surface px-3 py-2">
               <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
               <span className="font-mono text-body-bold font-bold tabular-nums text-shop">
                 {formatVnd(order.finalTotal)}

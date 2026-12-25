@@ -308,6 +308,7 @@ export function MapVenueDrawer({
                       courts={availabilityQuery.data?.courts ?? []}
                       selectedCourtId={selectedCourt?.courtId ?? null}
                       selectedSlots={validSelectedSlots}
+                      compact
                       onSelectRange={(court, slots) => {
                         const hadNoSelection = selectedSlots.length === 0
                         setSelectedCourt(court)

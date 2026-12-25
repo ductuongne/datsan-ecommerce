@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessageSquare, Send } from 'lucide-react'
-import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
+import { ArrowLeft, MessageSquare, Send } from 'lucide-react'
+import { Button, EmptyState, Skeleton, StatusBadge } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatDateTimeVi } from '@/lib/format'
@@ -59,6 +59,9 @@ export function ChatInboxShell({
   const { showToast } = useToast()
 
   const [selectedChatId, setSelectedChatId] = useState<number>(initialChatId)
+  const [mobileView, setMobileView] = useState<'list' | 'thread'>(() =>
+    initialChatId > 0 ? 'thread' : 'list',
+  )
   const [prevScope, setPrevScope] = useState(scope)
   const [prevInitialChatId, setPrevInitialChatId] = useState(initialChatId)
   const [messageText, setMessageText] = useState('')
@@ -68,10 +71,12 @@ export function ChatInboxShell({
   if (prevScope !== scope) {
     setPrevScope(scope)
     setSelectedChatId(0)
+    setMobileView('list')
   } else if (prevInitialChatId !== initialChatId) {
     setPrevInitialChatId(initialChatId)
     if (initialChatId > 0) {
       setSelectedChatId(initialChatId)
+      setMobileView('thread')
     }
   }
 
@@ -208,21 +213,29 @@ export function ChatInboxShell({
       ) : chats.length === 0 ? (
         <EmptyState title={emptyTitle} description={emptyDescription} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 rounded-lg bg-surface p-4 lg:grid-cols-12">
-          <aside className="flex flex-col gap-2 lg:col-span-4">
+        <div className="grid grid-cols-1 gap-4 rounded-lg bg-surface p-3 sm:p-4 lg:grid-cols-12">
+          <aside
+            className={cn(
+              'flex-col gap-2 lg:col-span-4 lg:flex',
+              mobileView === 'thread' ? 'hidden' : 'flex',
+            )}
+          >
             {sidebarTitle ? (
               <h1 className="px-2 text-h2 font-bold text-primary">{sidebarTitle}</h1>
             ) : null}
-            <div className="flex flex-col gap-1">
+            <div className="flex max-h-[65dvh] flex-col gap-1 overflow-y-auto lg:max-h-[520px]">
               {chats.map((chat) => {
                 const isSelected = chat.id === activeChatId
                 return (
                   <button
                     key={chat.id}
                     type="button"
-                    onClick={() => setSelectedChatId(chat.id)}
+                    onClick={() => {
+                      setSelectedChatId(chat.id)
+                      setMobileView('thread')
+                    }}
                     className={cn(
-                      'flex cursor-pointer flex-col gap-1 rounded-md p-3 text-left',
+                      'flex min-h-14 cursor-pointer flex-col gap-1 rounded-md p-3 text-left',
                       isSelected
                         ? 'bg-booking-soft text-booking'
                         : 'bg-surface-subtle text-primary hover:bg-surface-muted',
@@ -232,9 +245,7 @@ export function ChatInboxShell({
                       <span className="truncate text-label font-bold">
                         {getChatTitle(chat, viewerRole)}
                       </span>
-                      <Badge variant={chat.status === 'OPEN' ? 'success' : 'neutral'}>
-                        {chat.status}
-                      </Badge>
+                      <StatusBadge domain="chat" status={chat.status} />
                     </div>
                     <span className="truncate text-micro text-secondary">
                       {getChatSubtitle(chat, viewerRole)}
@@ -245,15 +256,33 @@ export function ChatInboxShell({
             </div>
           </aside>
 
-          <section className="flex h-[520px] flex-col justify-between gap-3 rounded-lg bg-surface-subtle p-4 lg:col-span-8">
+          <section
+            className={cn(
+              'h-[calc(100dvh-15rem)] min-h-[420px] max-h-[620px] flex-col justify-between gap-3 rounded-lg bg-surface-subtle p-3 sm:p-4 lg:col-span-8 lg:flex lg:h-[520px]',
+              mobileView === 'list' ? 'hidden' : 'flex',
+            )}
+          >
             {activeChat ? (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-label="Quay lại danh sách hội thoại"
+                      onClick={() => setMobileView('list')}
+                      className="h-11 px-3 lg:hidden"
+                      leftIcon={<ArrowLeft className="h-4 w-4" strokeWidth={1.75} />}
+                    >
+                      Danh sách
+                    </Button>
                     {viewerRole === 'CUSTOMER' ? (
-                      <MessageSquare className="h-4 w-4 text-booking" strokeWidth={1.75} />
+                      <MessageSquare
+                        className="hidden h-4 w-4 shrink-0 text-booking sm:block"
+                        strokeWidth={1.75}
+                      />
                     ) : null}
-                    <span className="text-body-bold font-bold text-primary">
+                    <span className="truncate text-body-bold font-bold text-primary">
                       {getChatTitle(activeChat, viewerRole)}
                     </span>
                   </div>
@@ -267,12 +296,10 @@ export function ChatInboxShell({
                         Đóng hội thoại
                       </Button>
                     ) : (
-                      <Badge variant="neutral">Đã đóng</Badge>
+                      <StatusBadge domain="chat" status={activeChat.status} />
                     )
                   ) : (
-                    <Badge variant={activeChat.status === 'OPEN' ? 'success' : 'neutral'}>
-                      {activeChat.status === 'OPEN' ? 'Đang mở' : 'Đã đóng'}
-                    </Badge>
+                    <StatusBadge domain="chat" status={activeChat.status} />
                   )}
                 </div>
 

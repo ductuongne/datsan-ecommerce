@@ -371,7 +371,7 @@ export function BookingServicesView({ code }: { code: string }) {
                       type="button"
                       aria-label="Xóa món"
                       onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
-                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-error-soft hover:text-error"
+                      className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-error-soft hover:text-error"
                     >
                       <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                     </button>
@@ -383,7 +383,7 @@ export function BookingServicesView({ code }: { code: string }) {
                         type="button"
                         aria-label="Giảm số lượng"
                         onClick={() => updateLineQuantity(index, -1)}
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
+                        className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
                       >
                         <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
@@ -394,7 +394,7 @@ export function BookingServicesView({ code }: { code: string }) {
                         type="button"
                         aria-label="Tăng số lượng"
                         onClick={() => updateLineQuantity(index, 1)}
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
+                        className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
                       >
                         <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
@@ -409,7 +409,7 @@ export function BookingServicesView({ code }: { code: string }) {
                           onChange={(e) =>
                             updateLineRentalSlots(index, Number(e.target.value))
                           }
-                          className="h-8 rounded-md border border-outline bg-surface px-2 font-mono text-micro font-bold text-primary"
+                          className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro font-bold text-primary"
                         >
                           {Array.from({ length: maxRentalSlots }, (_, i) => i + 1).map(
                             (slot) => (

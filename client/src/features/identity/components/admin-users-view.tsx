@@ -199,7 +199,7 @@ export function AdminUsersView() {
                             setRoleTarget({ user: u, nextRole })
                           }
                         }}
-                        className="h-9 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
+                        className="h-11 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
                       >
                         <option value="USER">USER</option>
                         <option value="PARTNER">PARTNER</option>
