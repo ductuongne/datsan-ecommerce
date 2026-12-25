@@ -56,6 +56,35 @@ tags:
     description: 'Authenticated base64 media upload endpoint (15MB JSON body limit)'
 
 paths:
+  /api/v1/identity/auth/csrf-token:
+    get:
+      tags:
+        - Auth
+      summary: Issue CSRF double-submit token
+      description: Sets the readable `csrf_token` cookie (`SameSite=Lax`) and returns `{ csrfToken }` to be sent back in the `X-CSRF-Token` header on state-changing cookie-authenticated requests.
+      responses:
+        '200':
+          description: CSRF token issued successfully
+          headers:
+            Set-Cookie:
+              description: Readable csrf_token cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      csrfToken:
+                        type: string
+                    required:
+                      - csrfToken
+                required:
+                  - data
+
   /api/v1/identity/auth/register:
     post:
       tags:
@@ -1351,6 +1380,76 @@ paths:
           $ref: '#/components/responses/ValidationError'
 
   /api/v1/booking-o2o/bookings:
+    get:
+      tags:
+        - Bookings
+      summary: List all bookings for Admin reconciliation & drill-down
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING_HOLD, CONFIRMED, CHECKED_IN, COMPLETED, CANCELLED]
+        - name: paymentStatus
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, PAID, FAILED, REFUNDED]
+        - name: sportType
+          in: query
+          schema:
+            type: string
+            enum: [FOOTBALL, BADMINTON, PICKLEBALL, TENNIS, BASKETBALL, VOLLEYBALL]
+        - name: district
+          in: query
+          schema:
+            type: string
+        - name: venueId
+          in: query
+          schema:
+            type: integer
+        - name: utmSource
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: Start date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: End date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
+      responses:
+        '200':
+          description: Paginated list of bookings across all venues
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       tags:
         - Bookings
@@ -1441,6 +1540,47 @@ paths:
                 $ref: '#/components/schemas/BookingResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/bookings/{id}/ticket/pdf:
+    get:
+      tags:
+        - Bookings
+      summary: Download HMAC-SHA256 signed QR booking ticket PDF
+      description: Generates and streams a PDF ticket containing check-in QR metadata and HMAC-SHA256 signature. Requires booking owner, venue owner, or ADMIN.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: PDF booking ticket stream
+          headers:
+            X-Document-Signature:
+              description: HMAC-SHA256 hex signature of the ticket payload
+              schema:
+                type: string
+            X-Document-Issued-At:
+              description: ISO 8601 timestamp when the PDF was generated
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Booking has no issued QR token yet (not paid)
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -1982,6 +2122,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentTransactionListResponse'
+
+  /api/v1/match-payment/payments/admin/transactions:
+    get:
+      tags:
+        - Payments
+      summary: List all payment transactions for Admin reconciliation & drill-down
+      description: Returns paginated payment transactions including partner payouts (`providerTransId` starting with `PAYOUT-`). Matches operational safety dashboard logic (`status=REFUNDED` includes `WALLET_REFUND` records with `status=PAID`).
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: transactionType
+          in: query
+          schema:
+            type: string
+            enum: [PAYMENT, WALLET_TOPUP, WALLET_REFUND]
+        - name: provider
+          in: query
+          schema:
+            type: string
+            enum: [VIETQR, INTERNAL_WALLET]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, PAID, FAILED, REFUNDED]
+        - name: errorCode
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: Start date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: End date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
+      responses:
+        '200':
+          description: Paginated list of payment transactions for Admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentTransactionListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /api/v1/match-payment/payments/webhook:
     post:
@@ -3438,6 +3647,45 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/orders/{orderId}/invoice/pdf:
+    get:
+      tags:
+        - 'Marketplace - Orders'
+      summary: Download HMAC-SHA256 signed order invoice PDF
+      description: Generates and streams a PDF electronic invoice containing order line items, totals, QR verification payload, and HMAC-SHA256 signature. Requires order owner, shop owner, or ADMIN.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: PDF electronic invoice stream
+          headers:
+            X-Document-Signature:
+              description: HMAC-SHA256 hex signature of the invoice payload
+              schema:
+                type: string
+            X-Document-Issued-At:
+              description: ISO 8601 timestamp when the PDF was generated
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
   /api/v1/marketplace/orders/{orderId}:
     get:
       tags:
