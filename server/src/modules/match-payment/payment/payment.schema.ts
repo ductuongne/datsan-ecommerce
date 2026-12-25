@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PaymentStatus, TransactionType } from '@/generated/prisma/client'
+import { PaymentProvider, PaymentStatus, TransactionType } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
 
 const positiveIdSchema = z.coerce.number().int().positive('ID phải là số nguyên dương')
@@ -86,3 +86,65 @@ export type PaymentTargetInput = z.infer<typeof paymentTargetSchema>
 export type WalletTopupBodyInput = z.infer<typeof walletTopupBodySchema>
 export type SepayWebhookBodyInput = z.infer<typeof sepayWebhookBodySchema>
 export type ListMyTransactionsQueryInput = z.infer<typeof listMyTransactionsQuerySchema>
+
+const emptyToUndefined = (val: unknown): unknown =>
+  typeof val === 'string' && val.trim() === '' ? undefined : val
+
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+const createVnDateQuerySchema = (boundary: 'start' | 'end') =>
+  z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .transform((raw, ctx): Date => {
+        if (DATE_ONLY_REGEX.test(raw)) {
+          const check = new Date(`${raw}T00:00:00.000Z`)
+          if (Number.isNaN(check.getTime()) || !check.toISOString().startsWith(raw)) {
+            ctx.addIssue({ code: 'custom', message: 'Ngày không hợp lệ' })
+            return z.NEVER
+          }
+          const suffix =
+            boundary === 'start' ? 'T00:00:00.000+07:00' : 'T23:59:59.999+07:00'
+          return new Date(`${raw}${suffix}`)
+        }
+        const parsed = new Date(raw)
+        if (!Number.isNaN(parsed.getTime())) return parsed
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Định dạng thời gian không hợp lệ (YYYY-MM-DD hoặc ISO 8601)',
+        })
+        return z.NEVER
+      })
+      .optional(),
+  )
+
+export const listAdminTransactionsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
+    limit: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(PAGINATION_DEFAULT.MAX_LIMIT)
+      .default(20),
+    transactionType: z.preprocess(
+      emptyToUndefined,
+      z.enum(TransactionType).optional(),
+    ),
+    provider: z.preprocess(emptyToUndefined, z.enum(PaymentProvider).optional()),
+    status: z.preprocess(emptyToUndefined, z.enum(PaymentStatus).optional()),
+    errorCode: z.preprocess(emptyToUndefined, z.string().trim().max(50).optional()),
+    search: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
+    from: createVnDateQuerySchema('start'),
+    to: createVnDateQuerySchema('end'),
+  })
+  .refine((data) => !(data.from && data.to && data.from > data.to), {
+    message: 'Ngày bắt đầu (from) phải nhỏ hơn hoặc bằng ngày kết thúc (to)',
+    path: ['from'],
+  })
+
+export type ListAdminTransactionsQueryInput = z.infer<
+  typeof listAdminTransactionsQuerySchema
+>

@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
 import { requireOwnership } from '@/middlewares/guards/abac.guard'
-import { requirePartnerOrAdmin } from '@/middlewares/guards/role.guard'
+import { requireAdmin, requirePartnerOrAdmin } from '@/middlewares/guards/role.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
 import * as bookingController from './booking.controller'
@@ -10,12 +10,22 @@ import {
   cancelBookingBodySchema,
   checkinBodySchema,
   createBookingBodySchema,
+  listAdminBookingsQuerySchema,
   listMyBookingsQuerySchema,
   listVenueBookingsQuerySchema,
   venueIdParamSchema,
 } from './booking.schema'
 
 export const bookingRouter = Router()
+
+bookingRouter.get(
+  '/',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ query: listAdminBookingsQuerySchema }),
+  bookingController.listAllForAdmin,
+)
 
 bookingRouter.post(
   '/',

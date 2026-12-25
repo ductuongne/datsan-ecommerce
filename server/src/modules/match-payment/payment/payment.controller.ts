@@ -6,6 +6,7 @@ import {
 } from '@/middlewares/interceptors/transform.interceptor'
 import * as paymentService from './payment.service'
 import type {
+  ListAdminTransactionsQueryInput,
   ListMyTransactionsQueryInput,
   PaymentTargetInput,
   SepayWebhookBodyInput,
@@ -70,6 +71,13 @@ export async function listMyTransactions(req: Request, res: Response) {
   const result = await paymentService.listMyTransactions(
     req.user.userId,
     req.query as unknown as ListMyTransactionsQueryInput,
+  )
+  return sendPaginated(res, result.items, result.pagination)
+}
+
+export async function listAdminTransactions(req: Request, res: Response) {
+  const result = await paymentService.listTransactionsForAdmin(
+    req.query as unknown as ListAdminTransactionsQueryInput,
   )
   return sendPaginated(res, result.items, result.pagination)
 }

@@ -36,6 +36,7 @@ import {
 } from '@/modules/match-payment/team-match/team-match.service'
 import * as paymentRepo from './payment.repo'
 import type {
+  ListAdminTransactionsQueryInput,
   ListMyTransactionsQueryInput,
   PaymentTargetInput,
   SepayWebhookBodyInput,
@@ -1085,6 +1086,29 @@ export async function listMyTransactions(
     query.limit,
   )
 
+  return {
+    items,
+    pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+export async function listTransactionsForAdmin(
+  query: ListAdminTransactionsQueryInput,
+) {
+  const skip = (query.page - 1) * query.limit
+  const { totalItems, items } = await paymentRepo.listTransactionsForAdmin(
+    {
+      transactionType: query.transactionType,
+      provider: query.provider,
+      status: query.status,
+      errorCode: query.errorCode,
+      search: query.search,
+      from: query.from,
+      to: query.to,
+    },
+    skip,
+    query.limit,
+  )
   return {
     items,
     pagination: { page: query.page, limit: query.limit, totalItems },

@@ -1,11 +1,13 @@
 import express, { Router } from 'express'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
+import { requireAdmin } from '@/middlewares/guards/role.guard'
 import { vietQrWebhookGuard } from '@/middlewares/guards/vietqr-webhook.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
 import * as paymentController from './payment.controller'
 import {
   createVietQrBodySchema,
+  listAdminTransactionsQuerySchema,
   listMyTransactionsQuerySchema,
   payWithWalletBodySchema,
   sepayWebhookBodySchema,
@@ -52,4 +54,12 @@ paymentRouter.get(
   requireAuth,
   validateRequest({ query: listMyTransactionsQuerySchema }),
   paymentController.listMyTransactions,
+)
+
+paymentRouter.get(
+  '/admin/transactions',
+  requireAuth,
+  requireAdmin,
+  validateRequest({ query: listAdminTransactionsQuerySchema }),
+  paymentController.listAdminTransactions,
 )

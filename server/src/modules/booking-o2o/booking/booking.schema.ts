@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BookingStatus } from '@/generated/prisma/client'
+import { BookingStatus, PaymentStatus, SportType } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
 import {
   isValidIsoDate,
@@ -113,3 +113,65 @@ export type CancelBookingBodyInput = z.infer<typeof cancelBookingBodySchema>
 export type CheckinBodyInput = z.infer<typeof checkinBodySchema>
 export type ListMyBookingsQueryInput = z.infer<typeof listMyBookingsQuerySchema>
 export type ListVenueBookingsQueryInput = z.infer<typeof listVenueBookingsQuerySchema>
+
+const emptyToUndefined = (val: unknown): unknown =>
+  typeof val === 'string' && val.trim() === '' ? undefined : val
+
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+const createVnDateQuerySchema = (boundary: 'start' | 'end') =>
+  z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .transform((raw, ctx): Date => {
+        if (DATE_ONLY_REGEX.test(raw)) {
+          const check = new Date(`${raw}T00:00:00.000Z`)
+          if (Number.isNaN(check.getTime()) || !check.toISOString().startsWith(raw)) {
+            ctx.addIssue({ code: 'custom', message: 'Ngày không hợp lệ' })
+            return z.NEVER
+          }
+          const suffix =
+            boundary === 'start' ? 'T00:00:00.000+07:00' : 'T23:59:59.999+07:00'
+          return new Date(`${raw}${suffix}`)
+        }
+        const parsed = new Date(raw)
+        if (!Number.isNaN(parsed.getTime())) return parsed
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Định dạng thời gian không hợp lệ (YYYY-MM-DD hoặc ISO 8601)',
+        })
+        return z.NEVER
+      })
+      .optional(),
+  )
+
+export const listAdminBookingsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
+    limit: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(PAGINATION_DEFAULT.MAX_LIMIT)
+      .default(20),
+    status: z.preprocess(emptyToUndefined, z.enum(BookingStatus).optional()),
+    paymentStatus: z.preprocess(emptyToUndefined, z.enum(PaymentStatus).optional()),
+    sportType: z.preprocess(emptyToUndefined, z.enum(SportType).optional()),
+    district: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    venueId: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().positive('venueId không hợp lệ').optional(),
+    ),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    search: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    from: createVnDateQuerySchema('start'),
+    to: createVnDateQuerySchema('end'),
+  })
+  .refine((data) => !(data.from && data.to && data.from > data.to), {
+    message: 'Ngày bắt đầu (from) phải nhỏ hơn hoặc bằng ngày kết thúc (to)',
+    path: ['from'],
+  })
+
+export type ListAdminBookingsQueryInput = z.infer<typeof listAdminBookingsQuerySchema>

@@ -13,6 +13,7 @@ import {
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { BOOKING_CONSTANTS } from '@/common/constants'
+import { normalizeLocationName } from '@/common/constants/districts'
 import {
   BadRequestError,
   ConflictError,
@@ -38,6 +39,7 @@ import type {
   CancelBookingBodyInput,
   CheckinBodyInput,
   CreateBookingBodyInput,
+  ListAdminBookingsQueryInput,
   ListMyBookingsQueryInput,
   ListVenueBookingsQueryInput,
 } from './booking.schema'
@@ -492,6 +494,31 @@ export async function listVenueBookings(
 
   return {
     items: sanitizedItems,
+    pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+export async function listAllBookingsForAdmin(
+  query: ListAdminBookingsQueryInput,
+) {
+  const skip = (query.page - 1) * query.limit
+  const { totalItems, items } = await bookingRepo.listAllBookings(
+    {
+      status: query.status,
+      paymentStatus: query.paymentStatus,
+      sportType: query.sportType,
+      district: query.district ? normalizeLocationName(query.district) : undefined,
+      venueId: query.venueId,
+      utmSource: query.utmSource,
+      search: query.search,
+      from: query.from,
+      to: query.to,
+    },
+    skip,
+    query.limit,
+  )
+  return {
+    items,
     pagination: { page: query.page, limit: query.limit, totalItems },
   }
 }

@@ -4,6 +4,7 @@ import type {
   BookingItem,
   CancelBookingRequest,
   CreateBookingRequest,
+  ListAdminBookingsQuery,
   ListMyBookingsQuery,
   ListVenueBookingsQuery,
 } from '@/types/booking'
@@ -73,4 +74,23 @@ export async function completeBooking(id: number): Promise<BookingItem> {
     method: 'PATCH',
   })
   return res.data
+}
+
+export async function listAdminBookings(
+  query: ListAdminBookingsQuery = {},
+): Promise<ApiSuccessResponse<BookingItem[]>> {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.status) params.set('status', query.status)
+  if (query.paymentStatus) params.set('paymentStatus', query.paymentStatus)
+  if (query.sportType) params.set('sportType', query.sportType)
+  if (query.district) params.set('district', query.district)
+  if (query.venueId) params.set('venueId', String(query.venueId))
+  if (query.utmSource) params.set('utmSource', query.utmSource)
+  if (query.search) params.set('search', query.search)
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
+  const qs = params.toString()
+  return apiFetch<BookingItem[]>(`/booking-o2o/bookings${qs ? `?${qs}` : ''}`)
 }
