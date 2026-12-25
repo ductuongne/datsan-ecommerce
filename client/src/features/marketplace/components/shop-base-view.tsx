@@ -4,13 +4,16 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { Search, ShoppingBag } from 'lucide-react'
-import { Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
+import { Button, EmptyState, Pagination, Select, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { useDebounce } from '@/hooks/use-debounce'
+import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { listCategories } from '../services/category.service'
 import { listProducts } from '../services/product.service'
 import { ProductCard } from './product-card'
-import type { ProductBusinessType } from '@/types/shop'
+import type { SportType } from '@/types/booking'
+import type { ProductBusinessType, ProductSortBy } from '@/types/shop'
 
 const BUSINESS_TYPES = [
   { value: 'ALL', label: 'Tất cả hình thức' },
@@ -22,7 +25,10 @@ const BUSINESS_TYPES = [
 export function ShopBaseView() {
   const [categoryId, setCategoryId] = useState<number | 'ALL'>('ALL')
   const [businessFilter, setBusinessFilter] = useState<string>('ALL')
+  const [sportType, setSportType] = useState<SportType | ''>('')
+  const [sortBy, setSortBy] = useState<ProductSortBy>('newest')
   const [keyword, setKeyword] = useState<string>('')
+  const debouncedKeyword = useDebounce(keyword.trim(), 300)
   const [page, setPage] = useState<number>(1)
 
   const categoriesQuery = useQuery({
@@ -32,7 +38,16 @@ export function ShopBaseView() {
   })
 
   const productsQuery = useQuery({
-    queryKey: ['marketplace', 'products', page, categoryId, businessFilter, keyword],
+    queryKey: [
+      'marketplace',
+      'products',
+      page,
+      categoryId,
+      businessFilter,
+      sportType,
+      sortBy,
+      debouncedKeyword,
+    ],
     queryFn: () =>
       listProducts({
         page,
@@ -41,7 +56,9 @@ export function ShopBaseView() {
         ...(businessFilter !== 'ALL'
           ? { businessType: businessFilter as ProductBusinessType }
           : {}),
-        ...(keyword.trim() ? { search: keyword.trim() } : {}),
+        ...(sportType ? { sportType } : {}),
+        sortBy,
+        ...(debouncedKeyword ? { search: debouncedKeyword } : {}),
       }),
   })
 
@@ -150,6 +167,8 @@ export function ShopBaseView() {
             onClick={() => {
               setCategoryId('ALL')
               setBusinessFilter('ALL')
+              setSportType('')
+              setSortBy('newest')
               setKeyword('')
               setPage(1)
             }}
@@ -159,8 +178,8 @@ export function ShopBaseView() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-4">
-            <div className="relative min-w-60 flex-1">
+          <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative min-w-0 flex-1 sm:min-w-60">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-secondary"
                 strokeWidth={1.75}
@@ -175,6 +194,35 @@ export function ShopBaseView() {
                 aria-label="Tìm sản phẩm thể thao"
                 placeholder="Tìm vợt cầu lông, giày bóng đá, thương hiệu..."
                 className="h-11 w-full rounded-md border border-outline bg-surface pr-3 pl-9 text-body text-primary placeholder:text-secondary"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <Select
+                aria-label="Lọc theo bộ môn"
+                value={sportType}
+                onChange={(e) => {
+                  setSportType(e.target.value as SportType | '')
+                  setPage(1)
+                }}
+                options={[
+                  { value: '', label: 'Tất cả môn' },
+                  ...SPORT_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+                ]}
+              />
+              <Select
+                aria-label="Sắp xếp sản phẩm"
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value as ProductSortBy)
+                  setPage(1)
+                }}
+                options={[
+                  { value: 'newest', label: 'Mới nhất' },
+                  { value: 'price_asc', label: 'Giá tăng dần' },
+                  { value: 'price_desc', label: 'Giá giảm dần' },
+                  { value: 'rating_desc', label: 'Đánh giá cao' },
+                ]}
               />
             </div>
 
@@ -209,6 +257,8 @@ export function ShopBaseView() {
                   onClick={() => {
                     setCategoryId('ALL')
                     setBusinessFilter('ALL')
+                    setSportType('')
+                    setSortBy('newest')
                     setKeyword('')
                     setPage(1)
                   }}

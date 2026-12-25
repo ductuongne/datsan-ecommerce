@@ -3,13 +3,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge,
   Button,
   EmptyState,
   Input,
   Modal,
   Pagination,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -90,9 +90,9 @@ export function AdminShopsView() {
           className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="PENDING">PENDING</option>
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="SUSPENDED">SUSPENDED</option>
+          <option value="PENDING">Chờ duyệt</option>
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="SUSPENDED">Tạm ngưng</option>
         </select>
       </section>
 
@@ -123,9 +123,7 @@ export function AdminShopsView() {
                     {s.commissionRate}%
                   </TableCell>
                   <TableCell>
-                    <Badge variant={s.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                      {s.status}
-                    </Badge>
+                    <StatusBadge domain="shop" status={s.status} />
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">

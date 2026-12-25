@@ -34,6 +34,7 @@ interface SlotPickerProps {
   selectedCourtId: number | null
   selectedSlots: AvailabilitySlot[]
   onSelectRange: (court: CourtAvailabilityItem, slots: AvailabilitySlot[]) => void
+  compact?: boolean
 }
 
 export function SlotPicker({
@@ -41,6 +42,7 @@ export function SlotPicker({
   selectedCourtId,
   selectedSlots,
   onSelectRange,
+  compact = false,
 }: SlotPickerProps) {
   if (courts.length === 0) {
     return (
@@ -111,7 +113,14 @@ export function SlotPicker({
             </Badge>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+          <div
+            className={cn(
+              'grid gap-2',
+              compact
+                ? 'grid-cols-2 sm:grid-cols-3'
+                : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4',
+            )}
+          >
             {court.slots.map((slot) => {
               const isUnavailable = slot.isBooked || Boolean(slot.isPast)
               const isSelected =
@@ -127,7 +136,7 @@ export function SlotPicker({
                   disabled={isUnavailable}
                   onClick={() => handleSlotClick(court, slot)}
                   className={cn(
-                    'flex min-h-14 flex-col items-start justify-between gap-1 rounded-md p-2.5 text-left',
+                    'flex min-h-16 flex-col items-start justify-between gap-1 rounded-md p-2.5 text-left',
                     isUnavailable
                       ? 'cursor-not-allowed bg-surface-muted text-secondary line-through'
                       : isSelected
@@ -138,7 +147,7 @@ export function SlotPicker({
                   <span className="font-mono text-label font-bold tabular-nums">
                     {slot.startTime} - {slot.endTime}
                   </span>
-                  <div className="flex w-full items-center justify-between gap-1">
+                  <div className="flex w-full flex-col items-start gap-0.5">
                     <span className="font-mono text-micro font-bold tabular-nums">
                       {formatVnd(slot.price)}
                     </span>
@@ -152,7 +161,9 @@ export function SlotPicker({
                         ? 'Đã đặt'
                         : slot.isPast
                           ? 'Đã qua giờ'
-                          : formatSlotCategory(slot.slotCategory)}
+                          : isSelected
+                            ? 'Đã chọn'
+                            : formatSlotCategory(slot.slotCategory)}
                     </span>
                   </div>
                 </button>

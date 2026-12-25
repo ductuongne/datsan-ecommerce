@@ -3,12 +3,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge,
   Button,
   ConfirmDialog,
   EmptyState,
   Pagination,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -145,8 +145,8 @@ export function AdminUsersView() {
             className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="BANNED">BANNED</option>
+            <option value="ACTIVE">Hoạt động</option>
+            <option value="BANNED">Đã khóa</option>
           </select>
         </div>
       </section>
@@ -199,7 +199,7 @@ export function AdminUsersView() {
                             setRoleTarget({ user: u, nextRole })
                           }
                         }}
-                        className="h-9 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
+                        className="h-11 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
                       >
                         <option value="USER">USER</option>
                         <option value="PARTNER">PARTNER</option>
@@ -207,9 +207,7 @@ export function AdminUsersView() {
                       </select>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={u.status === 'ACTIVE' ? 'success' : 'error'}>
-                        {u.status}
-                      </Badge>
+                      <StatusBadge domain="user" status={u.status} />
                     </TableCell>
                     <TableCell className="font-mono tabular-nums text-secondary">
                       {formatDateTimeVi(u.createdAt)}

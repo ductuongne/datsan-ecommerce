@@ -27,6 +27,8 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { getUnreadSummary } from '@/features/engage-promo/services/chat.service'
 import { cn } from '@/lib/cn'
 
 export type SidebarRole = 'USER' | 'PARTNER' | 'ADMIN'
@@ -117,10 +119,45 @@ function getGroupsByRole(role: SidebarRole): readonly SidebarGroup[] {
   return USER_GROUPS
 }
 
-export function RoleSidebar({ role }: { role: SidebarRole }) {
+export interface RoleSidebarProps {
+  role: SidebarRole
+  mobileOpen?: boolean
+  onMobileOpenChange?: (open: boolean) => void
+  hideMobileTrigger?: boolean
+}
+
+export function RoleSidebar({
+  role,
+  mobileOpen: controlledMobileOpen,
+  onMobileOpenChange,
+  hideMobileTrigger = false,
+}: RoleSidebarProps) {
   const pathname = usePathname()
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [internalMobileOpen, setInternalMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+
+  const isControlled = controlledMobileOpen !== undefined
+  const mobileOpen = isControlled ? controlledMobileOpen : internalMobileOpen
+  const setMobileOpen = (next: boolean) => {
+    if (!isControlled) setInternalMobileOpen(next)
+    onMobileOpenChange?.(next)
+  }
+
+  const unreadQuery = useQuery({
+    queryKey: ['chats', 'unread'],
+    queryFn: getUnreadSummary,
+    enabled: role === 'USER' || role === 'PARTNER',
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const unreadCount =
+    role === 'USER'
+      ? (unreadQuery.data?.customerUnread ?? 0)
+      : role === 'PARTNER'
+        ? (unreadQuery.data?.partnerUnread ?? 0)
+        : 0
+
   const groups = getGroupsByRole(role)
   const rootHref = groups[0]?.items[0]?.href ?? '/'
   const isPortal = role === 'PARTNER' || role === 'ADMIN'
@@ -170,6 +207,10 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
           <nav aria-label={group.title} className="flex flex-col gap-1">
             {group.items.map((item) => {
               const active = isActive(item.href)
+              const showUnreadBadge =
+                (item.href === '/tai-khoan/messages' ||
+                  item.href === '/partner/messages') &&
+                unreadCount > 0
               return (
                 <Link
                   key={item.href}
@@ -189,7 +230,19 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
                     <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-booking" />
                   ) : null}
                   <span className="shrink-0">{item.icon}</span>
-                  {!isCollapsed ? <span>{item.label}</span> : null}
+                  {!isCollapsed ? (
+                    <span className="flex-1 truncate">{item.label}</span>
+                  ) : null}
+                  {showUnreadBadge ? (
+                    <span
+                      className={cn(
+                        'inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-shop px-1.5 font-mono text-[11px] font-bold tabular-nums text-on-brand',
+                        isCollapsed ? 'absolute top-1 right-1' : 'shrink-0',
+                      )}
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  ) : null}
                 </Link>
               )
             })}
@@ -201,18 +254,20 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
 
   return (
     <>
-      <div className="flex items-center justify-between rounded-lg bg-surface p-3 lg:hidden">
-        <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
-        <button
-          type="button"
-          aria-label="Mở menu quản trị"
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen(true)}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
-        >
-          <Menu className="h-5 w-5" strokeWidth={1.75} />
-        </button>
-      </div>
+      {!hideMobileTrigger ? (
+        <div className="flex items-center justify-between rounded-lg bg-surface p-3 lg:hidden">
+          <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
+          <button
+            type="button"
+            aria-label="Mở menu quản trị"
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen(true)}
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
+          >
+            <Menu className="h-5 w-5" strokeWidth={1.75} />
+          </button>
+        </div>
+      ) : null}
 
       <aside
         className={cn(
@@ -228,11 +283,11 @@ export function RoleSidebar({ role }: { role: SidebarRole }) {
 
       {mobileOpen ? (
         <div
-          className="fixed inset-0 z-50 flex bg-primary/40 lg:hidden"
+          className="fixed inset-0 z-[1220] flex bg-primary/40 lg:hidden"
           onClick={() => setMobileOpen(false)}
         >
           <aside
-            className="h-full w-72 overflow-y-auto bg-surface p-4 shadow-xl"
+            className="h-full w-72 max-w-[85vw] overflow-y-auto bg-surface p-4 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">

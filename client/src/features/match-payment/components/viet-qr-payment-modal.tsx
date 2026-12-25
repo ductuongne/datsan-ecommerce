@@ -14,6 +14,7 @@ import { getBookingById } from '@/features/booking-o2o/services/booking.service'
 import { getOrderById } from '@/features/marketplace/services/order.service'
 import { usePaymentPolling, type PaymentSuccessEventPayload } from '../hooks/use-payment-polling'
 import { createVietQr, getMyWallet, payWithWallet } from '../services/payment.service'
+import { SandboxVietQrButton } from './sandbox-vietqr-button'
 import { VietQrBox } from './viet-qr-box'
 import type { PaymentTargetRequest } from '@/types/match'
 
@@ -224,6 +225,12 @@ export function VietQrPaymentModal({
                 amount={vietQrQuery.data.amount}
                 transferContent={vietQrQuery.data.transferContent}
                 qrCodeUrl={vietQrQuery.data.qrCodeUrl}
+              />
+              <SandboxVietQrButton
+                transferContent={vietQrQuery.data.transferContent}
+                amount={vietQrQuery.data.amount}
+                disabled={isExpired}
+                onConfirmed={handlePaymentComplete}
               />
               {target.bookingId || target.orderId || onFallbackPoll ? (
                 <Button

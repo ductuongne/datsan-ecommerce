@@ -51,6 +51,12 @@ const CATEGORY_LABELS: Record<VoucherCategory, string> = {
   SHOP_ONLY: 'Riêng Shop',
 }
 
+const APPLIES_TO_LABELS: Record<VoucherAppliesTo, string> = {
+  BOOKING: 'Đặt sân',
+  ORDER: 'Đơn hàng',
+  BOTH: 'Đặt sân & Đơn hàng',
+}
+
 interface VoucherManagementViewProps {
   mode: 'admin' | 'partner'
 }
@@ -335,7 +341,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                       ) : null}
                     </div>
                   </TableCell>
-                  {isAdmin ? <TableCell>{v.appliesTo}</TableCell> : null}
+                  {isAdmin ? <TableCell>{APPLIES_TO_LABELS[v.appliesTo]}</TableCell> : null}
                   <TableCell className="font-mono font-bold tabular-nums text-shop">
                     {v.discountType === 'PERCENTAGE'
                       ? `${v.discountValue}%`

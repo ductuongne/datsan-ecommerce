@@ -10,6 +10,7 @@ import { AUTH_ME_QUERY_KEY } from '@/features/identity/hooks/use-auth'
 import { MY_PROFILE_QUERY_KEY } from '@/features/identity/hooks/use-profile'
 import { usePaymentPolling, type PaymentSuccessEventPayload } from '../hooks/use-payment-polling'
 import { createWalletTopup, getMyWallet } from '../services/payment.service'
+import { SandboxVietQrButton } from './sandbox-vietqr-button'
 import { VietQrBox } from './viet-qr-box'
 import type { VietQrPaymentData } from '@/types/match'
 
@@ -45,16 +46,20 @@ export function WalletTopupModal({
     },
   })
 
+  const handleTopupSuccess = () => {
+    void queryClient.invalidateQueries({ queryKey: ['wallet'] })
+    void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
+    void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
+    showToast('Nạp tiền vào ví thành công', 'success')
+    setQrData(null)
+    onClose()
+  }
+
   usePaymentPolling({
     enabled: open && Boolean(qrData),
     onPaid: (payload?: PaymentSuccessEventPayload) => {
       if (payload && payload.kind !== 'WALLET_TOPUP') return
-      void queryClient.invalidateQueries({ queryKey: ['wallet'] })
-      void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
-      void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
-      showToast('Nạp tiền vào ví thành công', 'success')
-      setQrData(null)
-      onClose()
+      handleTopupSuccess()
     },
     onFallbackPoll: async () => {
       const latest = await getMyWallet()
@@ -107,11 +112,18 @@ export function WalletTopupModal({
       }
     >
       {qrData ? (
-        <VietQrBox
-          amount={qrData.amount}
-          transferContent={qrData.transferContent}
-          qrCodeUrl={qrData.qrCodeUrl}
-        />
+        <div className="flex flex-col gap-3">
+          <VietQrBox
+            amount={qrData.amount}
+            transferContent={qrData.transferContent}
+            qrCodeUrl={qrData.qrCodeUrl}
+          />
+          <SandboxVietQrButton
+            transferContent={qrData.transferContent}
+            amount={qrData.amount}
+            onConfirmed={handleTopupSuccess}
+          />
+        </div>
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap gap-2">

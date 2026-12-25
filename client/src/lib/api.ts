@@ -207,3 +207,112 @@ export async function apiFetch<T>(
 
   return payload as ApiSuccessResponse<T>
 }
+
+export interface ApiBlobResponse {
+  blob: Blob
+  filename: string
+  signature: string | null
+  issuedAt: string | null
+}
+
+function parseContentDispositionFilename(
+  header: string | null,
+  fallback: string,
+): string {
+  if (!header) return fallback
+  const utf8Match = header.match(/filename\*\s*=\s*UTF-8''([^;\s]+)/i)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim())
+    } catch {
+      return utf8Match[1].trim()
+    }
+  }
+  const asciiMatch = header.match(/filename="?([^";]+)"?/i)
+  return asciiMatch?.[1]?.trim() || fallback
+}
+
+export async function apiFetchBlob(
+  path: string,
+  options: ApiRequestOptions = {},
+  fallbackFilename = 'document.pdf',
+): Promise<ApiBlobResponse> {
+  const { body, cookie, headers, skipAuthRefresh = false, ...rest } = options
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  const normalizedBasePath = normalizedPath.split('?')[0]
+  const url = `${getApiBaseUrl()}${normalizedPath}`
+  const requestHeaders = new Headers(headers)
+  if (body !== undefined && !(body instanceof FormData) && !requestHeaders.has('Content-Type')) {
+    requestHeaders.set('Content-Type', 'application/json')
+  }
+  if (cookie) {
+    requestHeaders.set('Cookie', cookie)
+  }
+
+  const method = (rest.method ?? 'GET').toUpperCase()
+  if (
+    typeof window !== 'undefined' &&
+    MUTATING_METHODS.has(method) &&
+    !PUBLIC_AUTH_PATHS.has(normalizedBasePath) &&
+    !requestHeaders.has('X-CSRF-Token')
+  ) {
+    const csrfToken = await ensureCsrfToken()
+    if (csrfToken) {
+      requestHeaders.set('X-CSRF-Token', csrfToken)
+    }
+  }
+
+  const response = await fetch(url, {
+    ...rest,
+    headers: requestHeaders,
+    credentials: 'include',
+    body:
+      body === undefined
+        ? undefined
+        : body instanceof FormData
+          ? body
+          : JSON.stringify(body),
+  })
+
+  if (response.status === 401 && !skipAuthRefresh && typeof window !== 'undefined') {
+    const refreshed = await refreshAuthSession()
+    if (refreshed) {
+      return apiFetchBlob(path, { ...options, skipAuthRefresh: true }, fallbackFilename)
+    }
+  }
+
+  if (!response.ok) {
+    const contentType = response.headers.get('content-type') || ''
+    const payload = contentType.includes('application/json')
+      ? ((await response.json().catch(() => null)) as Partial<ApiErrorResponse> | null)
+      : null
+    throw new ApiClientError(
+      response.status,
+      payload?.error?.code || 'REQUEST_FAILED',
+      payload?.error?.message || 'Không thể tải tài liệu, vui lòng thử lại sau',
+      payload?.error?.details,
+    )
+  }
+
+  const blob = await response.blob()
+  const filename = parseContentDispositionFilename(
+    response.headers.get('content-disposition'),
+    fallbackFilename,
+  )
+  const signature = response.headers.get('x-document-signature')
+  const issuedAt = response.headers.get('x-document-issued-at')
+
+  return { blob, filename, signature, issuedAt }
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  if (typeof window === 'undefined') return
+  const blobUrl = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000)
+}

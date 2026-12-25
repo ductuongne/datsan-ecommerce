@@ -22,7 +22,8 @@ import { useToast } from '@/providers/toast-provider'
 import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../schemas/booking.schema'
 import { completeBooking, listVenueBookings } from '../services/booking.service'
 import { listMyVenues } from '../services/venue.service'
-import type { BookingStatus } from '@/types/booking'
+import { ForceCancelBookingModal } from './force-cancel-booking-modal'
+import type { BookingItem, BookingStatus } from '@/types/booking'
 
 export function PartnerBookingsView() {
   const queryClient = useQueryClient()
@@ -32,6 +33,7 @@ export function PartnerBookingsView() {
   const [date, setDate] = useState('')
   const [status, setStatus] = useState<BookingStatus | ''>('')
   const [page, setPage] = useState(1)
+  const [forceCancelTarget, setForceCancelTarget] = useState<BookingItem | null>(null)
 
   const venuesQuery = useQuery({
     queryKey: ['partner', 'venues', 'mine', 'all'],
@@ -200,15 +202,25 @@ export function PartnerBookingsView() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    {b.status === 'CHECKED_IN' ? (
-                      <Button
-                        variant="booking"
-                        disabled={completeMutation.isPending}
-                        onClick={() => completeMutation.mutate(b.id)}
-                      >
-                        Hoàn tất ca
-                      </Button>
-                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      {b.status === 'CHECKED_IN' ? (
+                        <Button
+                          variant="booking"
+                          disabled={completeMutation.isPending}
+                          onClick={() => completeMutation.mutate(b.id)}
+                        >
+                          Hoàn tất ca
+                        </Button>
+                      ) : null}
+                      {b.status === 'PENDING_HOLD' || b.status === 'CONFIRMED' ? (
+                        <Button
+                          variant="danger"
+                          onClick={() => setForceCancelTarget(b)}
+                        >
+                          Hủy & Hoàn ví
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -220,6 +232,11 @@ export function PartnerBookingsView() {
           ) : null}
         </section>
       )}
+
+      <ForceCancelBookingModal
+        booking={forceCancelTarget}
+        onClose={() => setForceCancelTarget(null)}
+      />
     </div>
   )
 }

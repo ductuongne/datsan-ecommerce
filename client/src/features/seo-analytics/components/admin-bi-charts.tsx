@@ -11,6 +11,8 @@ import type {
   FunnelStageItem,
   OperationalSafetyData,
   RevenueSeriesPoint,
+  SafetyDailyTrendPoint,
+  SeoPerformanceResponse,
   UtmAttributionItem,
 } from '@/types/analytics'
 import type { SportType } from '@/types/booking'
@@ -92,6 +94,7 @@ export function RevenueBreakdownEChart({
   granularity?: AnalyticsGranularity
   onSelectPeriod?: (periodIso: string, granularity: AnalyticsGranularity) => void
 }) {
+  const isInteractive = Boolean(onSelectPeriod)
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: {
@@ -106,24 +109,32 @@ export function RevenueBreakdownEChart({
         const court = Number(point.courtRevenue || 0)
         const aux = Number(point.auxRevenue || 0)
         const market = Number(point.marketplaceRevenue || 0)
+        const auxRental = Number(point.auxRentalRevenue ?? 0)
+        const auxSale = Number(point.auxSaleRevenue ?? 0)
         const auxShare =
           court + aux > 0 ? Math.round((aux / (court + aux)) * 1000) / 10 : 0
         return [
-          `<strong>Kỳ ${formatRevenuePeriodLabel(point.period, granularity)}</strong>`,
+          `<strong>Kỳ ${escapeHtml(formatRevenuePeriodLabel(point.period, granularity))}</strong>`,
           `Tổng GMV: <strong style="color:#0F172A">${formatVnd(total)}</strong>`,
           `• Tiền sân (${point.bookingCount} ca): ${formatVnd(court)}`,
           `• Phụ trợ tại sân: ${formatVnd(aux)} (${auxShare}% so với sân+phụ trợ)`,
-          `• Sàn TMĐT: ${formatVnd(market)} (${point.orderCount} đơn tổng)`,
-          granularity === 'month'
-            ? `<span style="color:#64748B;font-size:11px">Bấm cột để xem chi tiết từng ngày</span>`
+          aux > 0 &&
+          (point.auxRentalRevenue !== undefined || point.auxSaleRevenue !== undefined)
+            ? `<span style="color:#64748B;padding-left:10px">Thuê dụng cụ: ${formatVnd(auxRental)} | Mua tại quầy: ${formatVnd(auxSale)}</span>`
             : '',
+          `• Sàn TMĐT: ${formatVnd(market)} (${point.orderCount} đơn tổng)`,
+          isInteractive && granularity === 'month'
+            ? `<span style="color:#64748B;font-size:11px">Bấm cột để xem chi tiết từng ngày</span>`
+            : isInteractive && granularity === 'day'
+              ? `<span style="color:#64748B;font-size:11px">Bấm cột để xem danh sách đặt sân ngày này</span>`
+              : '',
         ]
           .filter(Boolean)
           .join('<br/>')
       },
     },
-    legend: { bottom: 0 },
-    grid: { top: 20, left: 60, right: 20, bottom: 48 },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 20, left: 56, right: 16, bottom: 48 },
     xAxis: {
       type: 'category',
       data: series.map((s) => formatRevenuePeriodLabel(s.period, granularity)),
@@ -179,7 +190,12 @@ export function RevenueBreakdownEChart({
       </div>
     )
   }
-  return <div ref={ref} className="h-64 w-full cursor-pointer" />
+  return (
+    <div
+      ref={ref}
+      className={isInteractive ? 'h-64 w-full cursor-pointer' : 'h-64 w-full'}
+    />
+  )
 }
 
 const HEATMAP_DAY_ORDER = [
@@ -238,8 +254,8 @@ export function BookingHeatmapEChart({
         const day = HEATMAP_DAY_ORDER[dIdx]?.label ?? ''
         const isPeak = hour >= 17 && hour <= 21
         return [
-          `<strong>${day} · ${hour}:00–${hour + 1}:00</strong>`,
-          sportLabel ? `Môn: ${sportLabel}` : 'Môn: Tất cả loại sân',
+          `<strong>${escapeHtml(day)} · ${hour}:00-${hour + 1}:00</strong>`,
+          sportLabel ? `Môn: ${escapeHtml(sportLabel)}` : 'Môn: Tất cả loại sân',
           `Phân loại: ${isPeak ? 'Cao điểm' : hour < 11 ? 'Thấp điểm' : 'Tiêu chuẩn'}`,
           `Số lượt đặt: <strong>${bookings}</strong>`,
           `Doanh thu: <strong style="color:#047857">${formatVnd(revenue)}</strong>`,
@@ -271,7 +287,11 @@ export function BookingHeatmapEChart({
       </div>
     )
   }
-  return <div ref={ref} className="h-64 w-full" />
+  return (
+    <div className="w-full overflow-x-auto">
+      <div ref={ref} className="h-64 min-w-[480px] w-full" />
+    </div>
+  )
 }
 
 export function DistrictRankingEChart({
@@ -299,7 +319,7 @@ export function DistrictRankingEChart({
         const d = top[first?.dataIndex ?? -1]
         if (!d) return ''
         return [
-          `<strong>${d.district}</strong>`,
+          `<strong>${escapeHtml(d.district)}</strong>`,
           `Tổng doanh thu: <strong>${formatVnd(d.totalRevenue)}</strong>`,
           `• Tiền sân (${d.bookingCount} lượt): ${formatVnd(d.courtRevenue)}`,
           `• Đơn hàng (${d.orderCount} đơn): ${formatVnd(d.orderRevenue)}`,
@@ -307,13 +327,18 @@ export function DistrictRankingEChart({
         ].join('<br/>')
       },
     },
-    legend: { bottom: 0 },
-    grid: { top: 10, left: 130, right: 24, bottom: 45 },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 10, left: 112, right: 16, bottom: 45 },
     xAxis: {
       type: 'value',
       axisLabel: { formatter: (v: number) => formatCompactVnd(v) },
     },
-    yAxis: { type: 'category', data: top.map((d) => d.district) },
+    yAxis: {
+      type: 'category',
+      data: top.map((d) =>
+        d.district.length > 18 ? `${d.district.slice(0, 18)}...` : d.district,
+      ),
+    },
     series: [
       {
         name: 'Tiền sân',
@@ -372,7 +397,11 @@ export function DistrictRankingEChart({
       </div>
     )
   }
-  return <div ref={ref} className="h-64 w-full cursor-pointer" />
+  return (
+    <div className="w-full overflow-x-auto">
+      <div ref={ref} className="h-64 min-w-[440px] w-full cursor-pointer" />
+    </div>
+  )
 }
 
 export function ConversionFunnelEChart({
@@ -388,23 +417,25 @@ export function ConversionFunnelEChart({
       formatter: (rawParams: unknown) => {
         const name = String((rawParams as { name?: string })?.name ?? '')
         const stage = byName.get(name)
-        if (!stage) return name
+        if (!stage) return escapeHtml(name)
         return [
-          `<strong>${stage.label}</strong>`,
+          `<strong>${escapeHtml(stage.label)}</strong>`,
           `Số phiên: <strong>${stage.sessions.toLocaleString('vi-VN')}</strong>`,
           `Chuyển đổi từ bước trước: <strong>${stage.stepConversionPercent}%</strong>`,
           `So với bước đầu: <strong>${stage.overallConversionPercent}%</strong>`,
         ].join('<br/>')
       },
     },
+    legend: { type: 'scroll', bottom: 0 },
     series: [
       {
         name: 'Phễu chuyển đổi',
         type: 'funnel',
         left: '8%',
-        top: 16,
-        bottom: 16,
+        top: 12,
+        bottom: 44,
         width: '84%',
+        minSize: '18%',
         sort: 'descending',
         color: ['#0F172A', '#334155', '#475569', '#059669', '#047857'],
         label: {
@@ -414,7 +445,7 @@ export function ConversionFunnelEChart({
             const name = String((rawParams as { name?: string })?.name ?? '')
             const stage = byName.get(name)
             return stage
-              ? `${stage.label}: ${stage.sessions} (${stage.overallConversionPercent}%)`
+              ? `${stage.sessions} (${stage.overallConversionPercent}%)`
               : name
           },
         },
@@ -455,7 +486,7 @@ export function UtmAttributionEChart({
         const s = top[first?.dataIndex ?? -1]
         if (!s) return ''
         return [
-          `<strong>Kênh: ${s.source || 'direct'}</strong>`,
+          `<strong>Kênh: ${escapeHtml(s.source || 'direct')}</strong>`,
           `Tổng doanh thu: <strong style="color:#047857">${formatVnd(s.totalRevenue)}</strong>`,
           `• Booking (${s.bookings}): ${formatVnd(s.bookingRevenue)}`,
           `• Đơn hàng (${s.orders}): ${formatVnd(s.orderRevenue)}`,
@@ -465,8 +496,8 @@ export function UtmAttributionEChart({
         ].join('<br/>')
       },
     },
-    legend: { bottom: 0 },
-    grid: { top: 20, left: 68, right: 50, bottom: 48 },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 20, left: 56, right: 40, bottom: 48 },
     xAxis: { type: 'category', data: top.map((s) => s.source || 'direct') },
     yAxis: [
       {
@@ -556,13 +587,13 @@ export function OperationalSafetyEChart({
               percent?: number
             }
             return [
-              `<strong>${info.name ?? ''}</strong>`,
+              `<strong>${escapeHtml(info.name ?? '')}</strong>`,
               `Số giao dịch: <strong>${info.value ?? 0}</strong> (${info.percent ?? 0}%)`,
               `<span style="color:#64748B;font-size:11px">Bấm để mở danh sách giao dịch chi tiết</span>`,
             ].join('<br/>')
           },
         },
-        legend: { bottom: 0 },
+        legend: { type: 'scroll', bottom: 0 },
         series: [
           {
             type: 'pie',
@@ -658,4 +689,162 @@ export function VietnamDensityEChart({
 
 export function getSportLabelSafe(sport: SportType | ''): string | undefined {
   return sport ? SPORT_LABELS[sport] : undefined
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+export function SafetyDailyTrendEChart({
+  trend,
+}: {
+  trend: SafetyDailyTrendPoint[]
+}) {
+  const labels = trend.map((item) =>
+    /^\d{4}-\d{2}-\d{2}/.test(item.date)
+      ? `${item.date.slice(8, 10)}/${item.date.slice(5, 7)}`
+      : item.date,
+  )
+
+  const option: echarts.EChartsCoreOption = {
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      formatter: (rawParams: unknown) => {
+        const list = Array.isArray(rawParams) ? rawParams : []
+        const first = list[0] as { dataIndex?: number } | undefined
+        const point = trend[first?.dataIndex ?? -1]
+        if (!point) return ''
+        const safeLabel = escapeHtml(labels[first?.dataIndex ?? 0] ?? point.date)
+        return [
+          `<strong>Ngày ${safeLabel}</strong>`,
+          `• Lỗi thanh toán: <strong style="color:#B91C1C">${point.failedPayments}</strong>`,
+          `• Cảnh báo bảo mật: <strong style="color:#C2410C">${point.securityIncidents}</strong>`,
+          `• Click ảo gắn cờ: <strong style="color:#C2410C">${point.suspiciousClicks}</strong>`,
+          `• Hủy sân / Hủy đơn: <strong>${point.cancelledBookings}</strong> / <strong>${point.cancelledOrders}</strong>`,
+        ].join('<br/>')
+      },
+    },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 20, left: 44, right: 20, bottom: 48 },
+    xAxis: { type: 'category', data: labels },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [
+      {
+        name: 'Lỗi thanh toán',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        itemStyle: { color: '#B91C1C' },
+        lineStyle: { width: 2, color: '#B91C1C' },
+        data: trend.map((p) => p.failedPayments),
+      },
+      {
+        name: 'An ninh & Click ảo',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        itemStyle: { color: '#C2410C' },
+        lineStyle: { width: 2, type: 'dashed', color: '#C2410C' },
+        data: trend.map((p) => p.securityIncidents + p.suspiciousClicks),
+      },
+      {
+        name: 'Hủy sân & Đơn',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        itemStyle: { color: '#475569' },
+        lineStyle: { width: 2, color: '#475569' },
+        data: trend.map((p) => p.cancelledBookings + p.cancelledOrders),
+      },
+    ],
+  }
+
+  const ref = useEChart(trend.length > 0 ? option : null)
+
+  if (trend.length === 0) {
+    return (
+      <div className="flex h-64 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
+        Chưa có sự cố vận hành theo ngày trong kỳ đã chọn.
+      </div>
+    )
+  }
+
+  return <div ref={ref} className="h-64 w-full" />
+}
+
+export function SeoPerformanceEChart({
+  articles,
+}: {
+  articles: SeoPerformanceResponse['articles']
+}) {
+  const top = [...articles]
+    .sort((a, b) => b.attributedBookings - a.attributedBookings || b.viewCount - a.viewCount)
+    .slice(0, 6)
+    .reverse()
+
+  const option: echarts.EChartsCoreOption = {
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (rawParams: unknown) => {
+        const list = Array.isArray(rawParams) ? rawParams : []
+        const first = list[0] as { dataIndex?: number } | undefined
+        const art = top[first?.dataIndex ?? -1]
+        if (!art) return ''
+        return [
+          `<strong>${escapeHtml(art.title)}</strong>`,
+          `Khu vực: ${escapeHtml(art.targetDistrict)}`,
+          `Lượt xem: <strong>${art.viewCount.toLocaleString('vi-VN')}</strong> · Phiên đọc: <strong>${art.trackedSessions}</strong>`,
+          `Booking từ bài viết: <strong style="color:#047857">${art.attributedBookings}</strong> (${formatVnd(art.attributedRevenue)})`,
+          `Tổng booking khu vực: <strong>${art.areaBookings}</strong> (${formatVnd(art.areaRevenue)})`,
+        ].join('<br/>')
+      },
+    },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 12, left: 124, right: 16, bottom: 44 },
+    xAxis: { type: 'value', minInterval: 1 },
+    yAxis: {
+      type: 'category',
+      data: top.map((a) =>
+        a.title.length > 26 ? `${a.title.slice(0, 26)}...` : a.title,
+      ),
+    },
+    series: [
+      {
+        name: 'Booking từ bài viết',
+        type: 'bar',
+        itemStyle: { color: '#047857' },
+        data: top.map((a) => a.attributedBookings),
+      },
+      {
+        name: 'Phiên đọc bài',
+        type: 'bar',
+        itemStyle: { color: '#475569' },
+        data: top.map((a) => a.trackedSessions),
+      },
+    ],
+  }
+
+  const ref = useEChart(top.length > 0 ? option : null)
+
+  if (top.length === 0) {
+    return (
+      <div className="flex h-64 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
+        Chưa có dữ liệu hiệu quả bài viết SEO trong kỳ đã chọn.
+      </div>
+    )
+  }
+
+  return (
+    <div className="w-full overflow-x-auto">
+      <div ref={ref} className="h-64 min-w-[460px] w-full" />
+    </div>
+  )
 }

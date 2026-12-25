@@ -82,6 +82,11 @@ const PAGE_SIZE = 15
 
 export function SanBaseView() {
   const searchParams = useSearchParams()
+  return <SanBaseViewInner key={searchParams.toString()} />
+}
+
+function SanBaseViewInner() {
+  const searchParams = useSearchParams()
   const { showToast } = useToast()
 
   const [selectedSport, setSelectedSport] = useState<SportType | 'ALL'>(
@@ -121,6 +126,7 @@ export function SanBaseView() {
   const [slotStartTime, setSlotStartTime] = useState<string>(defaultSlot.start)
   const [slotEndTime, setSlotEndTime] = useState<string>(defaultSlot.end)
   const [onlyOpenNow, setOnlyOpenNow] = useState<boolean>(false)
+  const [onlyWithProducts, setOnlyWithProducts] = useState<boolean>(false)
   const [sortBy, setSortBy] = useState<MapPinSortBy>('most_courts')
 
   const [mapZoom, setMapZoom] = useState<number>(VIETNAM_DEFAULT_CENTER.zoom)
@@ -223,6 +229,7 @@ export function SanBaseView() {
       coords?.lng,
       effectiveRadius,
       onlyOpenNow,
+      onlyWithProducts,
       activeSlotFilter,
     ],
     queryFn: () =>
@@ -236,6 +243,7 @@ export function SanBaseView() {
           ? { lat: coords.lat, lng: coords.lng, radiusMeters: effectiveRadius }
           : {}),
         isOpenNow: onlyOpenNow ? true : undefined,
+        hasProducts: onlyWithProducts ? true : undefined,
         ...activeSlotFilter,
       }),
   })
@@ -252,6 +260,7 @@ export function SanBaseView() {
       coords?.lng,
       effectiveRadius,
       onlyOpenNow,
+      onlyWithProducts,
       sortBy,
       activeSlotFilter,
     ],
@@ -266,6 +275,7 @@ export function SanBaseView() {
         lng: coords?.lng,
         radiusMeters: effectiveRadius,
         isOpenNow: onlyOpenNow ? true : undefined,
+        hasProducts: onlyWithProducts ? true : undefined,
         sortBy: sortBy === 'distance' && !coords ? 'most_courts' : sortBy,
         ...activeSlotFilter,
         page: pageParam,
@@ -408,6 +418,7 @@ export function SanBaseView() {
     setRadiusMeters('0')
     setFilterAvailableSlot(false)
     setOnlyOpenNow(false)
+    setOnlyWithProducts(false)
     setViewportBounds(null)
     setIsMapDirty(false)
     setCenterOverride({
@@ -477,8 +488,6 @@ export function SanBaseView() {
                   </button>
                 ) : null}
               </div>
-
-              <span className="hidden h-6 w-px bg-surface-muted md:block" />
 
               <div className="flex items-center gap-1.5 md:shrink-0">
                 <button
@@ -691,7 +700,7 @@ export function SanBaseView() {
             <div
               aria-hidden="true"
               onClick={() => setListPanelPref(false)}
-              className="pointer-events-auto fixed inset-0 z-[1070] bg-primary/35 md:hidden"
+              className="pointer-events-auto fixed inset-0 z-[1170] bg-primary/35 md:hidden"
             />
           ) : null}
 
@@ -701,7 +710,7 @@ export function SanBaseView() {
             className={cn(
               'pointer-events-auto flex-col overflow-hidden bg-surface shadow-2xl md:static md:z-auto md:h-full md:w-[340px] md:rounded-2xl md:border md:border-surface-muted/80 md:bg-surface/95 md:shadow-xl md:backdrop-blur-md lg:w-[372px]',
               isMobileListOpen
-                ? 'fixed inset-x-0 bottom-0 z-[1080] flex h-[68dvh] max-h-[78dvh] rounded-t-2xl border-t border-surface-muted/80'
+                ? 'fixed inset-x-0 bottom-0 z-[1180] flex h-[68dvh] max-h-[78dvh] rounded-t-2xl'
                 : listPanelPref === false
                   ? 'hidden'
                   : 'hidden md:flex',
@@ -712,7 +721,7 @@ export function SanBaseView() {
               <span className="h-1 w-10 rounded-full bg-surface-muted" />
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-3.5 py-2.5 sm:px-4 sm:py-3">
+            <div className="flex items-center justify-between gap-2 bg-surface-subtle px-3.5 py-2.5 sm:px-4 sm:py-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="text-body-bold font-bold text-primary">
@@ -976,7 +985,7 @@ export function SanBaseView() {
                 <div
                   aria-hidden="true"
                   onClick={() => setSportsPanelPref(false)}
-                  className="pointer-events-auto fixed inset-0 z-[1070] bg-primary/35 lg:hidden"
+                  className="pointer-events-auto fixed inset-0 z-[1170] bg-primary/35 lg:hidden"
                 />
               ) : null}
 
@@ -985,7 +994,7 @@ export function SanBaseView() {
                 className={cn(
                   'pointer-events-auto flex-col overflow-hidden bg-surface shadow-2xl lg:static lg:z-auto lg:max-h-full lg:w-[220px] lg:rounded-2xl lg:border lg:border-surface-muted/80 lg:bg-surface/95 lg:shadow-xl lg:backdrop-blur-md',
                   isMobileSportsOpen
-                    ? 'fixed inset-x-0 bottom-0 z-[1080] flex max-h-[75dvh] rounded-t-2xl border-t border-surface-muted/80 lg:flex'
+                    ? 'fixed inset-x-0 bottom-0 z-[1180] flex max-h-[75dvh] rounded-t-2xl lg:flex'
                     : sportsPanelPref === false
                       ? 'hidden'
                       : 'hidden lg:flex',
@@ -995,7 +1004,7 @@ export function SanBaseView() {
                   <span className="h-1 w-10 rounded-full bg-surface-muted" />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-4 py-2.5 lg:px-3.5">
+                <div className="flex items-center justify-between gap-2 bg-surface-subtle px-4 py-2.5 lg:px-3.5">
                   <div className="flex items-center gap-1.5">
                     <SlidersHorizontal
                       className="h-3.5 w-3.5 text-booking"
@@ -1092,7 +1101,7 @@ export function SanBaseView() {
                   )}
                 </div>
 
-                <div className="border-t border-surface-muted/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:p-2">
+                <div className="bg-surface-subtle p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:p-2">
                   <button
                     type="button"
                     role="switch"
@@ -1115,6 +1124,30 @@ export function SanBaseView() {
                       )}
                     >
                       {onlyOpenNow ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={onlyWithProducts}
+                    onClick={() => setOnlyWithProducts((prev) => !prev)}
+                    className={cn(
+                      'mt-1 flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                      onlyWithProducts
+                        ? 'bg-shop-soft text-shop'
+                        : 'text-secondary hover:bg-surface-subtle hover:text-primary',
+                    )}
+                  >
+                    <span className="truncate">Có thuê đồ / nước</span>
+                    <span
+                      className={cn(
+                        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                        onlyWithProducts
+                          ? 'border-shop bg-shop text-on-brand'
+                          : 'border-secondary/40 bg-surface',
+                      )}
+                    >
+                      {onlyWithProducts ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}
                     </span>
                   </button>
                 </div>

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
+import { getAnalyticsSessionId, getUtmAttribution } from '@/lib/tracking'
 import { useDebounce } from '@/hooks/use-debounce'
 import {
   filterValidContiguousSlots,
@@ -63,8 +64,9 @@ export function AttachMatchBookingModal({
   const validSelectedSlots = filterValidContiguousSlots(selectedSlots, activeCourtFromQuery)
 
   const attachMutation = useMutation({
-    mutationFn: () =>
-      attachMatchBooking(match.id, {
+    mutationFn: () => {
+      const utm = getUtmAttribution()
+      return attachMatchBooking(match.id, {
         courtId: selectedCourt!.courtId,
         bookingDate,
         startTime: validSelectedSlots[0].startTime,
@@ -72,7 +74,10 @@ export function AttachMatchBookingModal({
         hostVoucherCode: hostVoucherCode.trim()
           ? hostVoucherCode.trim().toUpperCase()
           : undefined,
-      }),
+        sessionId: getAnalyticsSessionId(),
+        ...utm,
+      })
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['team-match', match.inviteCode] })
       showToast('Đã giữ chỗ sân cho phòng ghép kèo (10 phút đầu cho chủ phòng)', 'success')

@@ -283,3 +283,99 @@ export function buildArticleJsonLd(article: {
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, '\\u003c')
 }
+
+export const DISTRICT_SLUG_MAP: Readonly<Record<string, string>> = {
+  'quan-1': 'Quận 1',
+  'quan-2': 'TP. Thủ Đức',
+  'quan-3': 'Quận 3',
+  'quan-4': 'Quận 4',
+  'quan-5': 'Quận 5',
+  'quan-6': 'Quận 6',
+  'quan-7': 'Quận 7',
+  'quan-8': 'Quận 8',
+  'quan-9': 'TP. Thủ Đức',
+  'quan-10': 'Quận 10',
+  'quan-11': 'Quận 11',
+  'quan-12': 'Quận 12',
+  'binh-thanh': 'Quận Bình Thạnh',
+  'quan-binh-thanh': 'Quận Bình Thạnh',
+  'go-vap': 'Quận Gò Vấp',
+  'quan-go-vap': 'Quận Gò Vấp',
+  'phu-nhuan': 'Quận Phú Nhuận',
+  'quan-phu-nhuan': 'Quận Phú Nhuận',
+  'tan-binh': 'Quận Tân Bình',
+  'quan-tan-binh': 'Quận Tân Bình',
+  'tan-phu': 'Quận Tân Phú',
+  'quan-tan-phu': 'Quận Tân Phú',
+  'binh-tan': 'Quận Bình Tân',
+  'quan-binh-tan': 'Quận Bình Tân',
+  'thu-duc': 'TP. Thủ Đức',
+  'tp-thu-duc': 'TP. Thủ Đức',
+  'binh-chanh': 'Huyện Bình Chánh',
+  'huyen-binh-chanh': 'Huyện Bình Chánh',
+  'nha-be': 'Huyện Nhà Bè',
+  'huyen-nha-be': 'Huyện Nhà Bè',
+  'hoc-mon': 'Huyện Hóc Môn',
+  'cu-chi': 'Huyện Củ Chi',
+  'ba-dinh': 'Quận Ba Đình',
+  'quan-ba-dinh': 'Quận Ba Đình',
+  'hoan-kiem': 'Quận Hoàn Kiếm',
+  'quan-hoan-kiem': 'Quận Hoàn Kiếm',
+  'hai-ba-trung': 'Quận Hai Bà Trưng',
+  'quan-hai-ba-trung': 'Quận Hai Bà Trưng',
+  'dong-da': 'Quận Đống Đa',
+  'quan-dong-da': 'Quận Đống Đa',
+  'tay-ho': 'Quận Tây Hồ',
+  'quan-tay-ho': 'Quận Tây Hồ',
+  'cau-giay': 'Quận Cầu Giấy',
+  'quan-cau-giay': 'Quận Cầu Giấy',
+  'thanh-xuan': 'Quận Thanh Xuân',
+  'quan-thanh-xuan': 'Quận Thanh Xuân',
+  'hoang-mai': 'Quận Hoàng Mai',
+  'quan-hoang-mai': 'Quận Hoàng Mai',
+  'long-bien': 'Quận Long Biên',
+  'quan-long-bien': 'Quận Long Biên',
+  'nam-tu-liem': 'Quận Nam Từ Liêm',
+  'quan-nam-tu-liem': 'Quận Nam Từ Liêm',
+  'bac-tu-liem': 'Quận Bắc Từ Liêm',
+  'quan-bac-tu-liem': 'Quận Bắc Từ Liêm',
+  'ha-dong': 'Quận Hà Đông',
+  'quan-ha-dong': 'Quận Hà Đông',
+  'gia-lam': 'Huyện Gia Lâm',
+  'huyen-gia-lam': 'Huyện Gia Lâm',
+  'hai-chau': 'Quận Hải Châu',
+  'quan-hai-chau': 'Quận Hải Châu',
+  'thanh-khe': 'Quận Thanh Khê',
+  'son-tra': 'Quận Sơn Trà',
+  'ngu-hanh-son': 'Quận Ngũ Hành Sơn',
+  'lien-chieu': 'Quận Liên Chiểu',
+  'cam-le': 'Quận Cẩm Lệ',
+  'hong-bang': 'Quận Hồng Bàng',
+  'quan-hong-bang': 'Quận Hồng Bàng',
+  'le-chan': 'Quận Lê Chân',
+  'quan-le-chan': 'Quận Lê Chân',
+  'hai-an': 'Quận Hải An',
+  'quan-hai-an': 'Quận Hải An',
+  'ninh-kieu': 'Quận Ninh Kiều',
+  'quan-ninh-kieu': 'Quận Ninh Kiều',
+  'binh-thuy': 'Quận Bình Thủy',
+  'quan-binh-thuy': 'Quận Bình Thủy',
+  'bien-hoa': 'TP. Biên Hòa',
+  'tp-bien-hoa': 'TP. Biên Hòa',
+  'trang-bom': 'Huyện Trảng Bom',
+  'huyen-trang-bom': 'Huyện Trảng Bom',
+}
+
+export function toVietnameseSlug(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}

@@ -14,6 +14,7 @@ import {
   Pagination,
   Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -557,17 +558,7 @@ export function ProfileAccountView() {
                       {formatVnd(tx.amount)}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant={
-                          tx.status === 'PAID'
-                            ? 'success'
-                            : tx.status === 'FAILED'
-                              ? 'error'
-                              : 'neutral'
-                        }
-                      >
-                        {tx.status}
-                      </Badge>
+                      <StatusBadge domain="payment" status={tx.status} />
                     </TableCell>
                     <TableCell className="font-mono tabular-nums text-secondary">
                       {formatDateTimeVi(tx.createdAt)}

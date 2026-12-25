@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
-import { Badge, Button, Input, Select, Skeleton } from '@/components/ui'
+import { Badge, Button, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
@@ -139,9 +139,7 @@ export function PartnerShopView() {
         </div>
         {shop ? (
           <div className="flex flex-wrap gap-2">
-            <Badge variant={shop.status === 'ACTIVE' ? 'success' : 'neutral'}>
-              {shop.status}
-            </Badge>
+            <StatusBadge domain="shop" status={shop.status} />
             <Badge variant="shop">Hoa hồng sàn: {shop.commissionRate}%</Badge>
           </div>
         ) : null}

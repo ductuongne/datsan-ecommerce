@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarDays, Clock, MapPin, Phone, Star, Ticket } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatTimeShort, formatVnd, getVietnamTodayIso } from '@/lib/format'
+import { formatDateVi, formatTimeShort, formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
@@ -402,7 +402,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-secondary">Ngày</span>
-                <span className="font-mono font-bold tabular-nums text-primary">{date}</span>
+                <span className="font-mono font-bold tabular-nums text-primary">{formatDateVi(date)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-secondary">Khung giờ</span>

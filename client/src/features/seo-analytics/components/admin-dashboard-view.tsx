@@ -49,6 +49,7 @@ import {
 } from './dashboard-date-range-picker'
 import { getSportLabelSafe } from './admin-bi-charts'
 import { OperationalSafetySummary } from './dashboard-summary-charts'
+import { AdminMarketingPanels } from './admin-marketing-panels'
 import type { AnalyticsGranularity } from '@/types/analytics'
 import type { SecurityAuditLogItem } from '@/types/auth'
 import type { SportType } from '@/types/booking'
@@ -77,12 +78,20 @@ const OperationalSafetyEChart = dynamic(
   () => import('./admin-bi-charts').then((m) => m.OperationalSafetyEChart),
   { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
 )
+const SafetyDailyTrendEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.SafetyDailyTrendEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
 const VietnamDensityEChart = dynamic(
   () => import('./admin-bi-charts').then((m) => m.VietnamDensityEChart),
   { ssr: false, loading: () => <Skeleton className="h-72 w-full" rounded="lg" /> },
 )
 const DistrictDensityMap = dynamic(
   () => import('./district-density-map').then((m) => m.DistrictDensityMap),
+  { ssr: false, loading: () => <Skeleton className="h-72 w-full" rounded="lg" /> },
+)
+const VietnamChoroplethMap = dynamic(
+  () => import('./vietnam-choropleth-map').then((m) => m.VietnamChoroplethMap),
   { ssr: false, loading: () => <Skeleton className="h-72 w-full" rounded="lg" /> },
 )
 
@@ -111,7 +120,7 @@ export function AdminDashboardView() {
   const [district, setDistrict] = useState<string>('')
   const [utmSource, setUtmSource] = useState<string>('')
   const [deviceType, setDeviceType] = useState<string>('')
-  const [densityViewMode, setDensityViewMode] = useState<'map' | 'list'>('map')
+  const [densityViewMode, setDensityViewMode] = useState<'map' | 'province' | 'list'>('map')
 
   const { from, to, cacheKey } = resolveApiDateRange(dateRange)
   const diffDays =
@@ -154,13 +163,14 @@ export function AdminDashboardView() {
     queryFn: () => getBookingHeatmap(filterParams),
   })
   const funnelQuery = useQuery({
-    queryKey: ['admin', 'analytics', 'funnel', cacheKey, utmSource, deviceType],
+    queryKey: ['admin', 'analytics', 'funnel', cacheKey, utmSource, deviceType, district],
     queryFn: () =>
       getConversionFunnel({
         from,
         to,
         ...(utmSource ? { utmSource } : {}),
         ...(deviceType ? { deviceType } : {}),
+        ...(district ? { district } : {}),
       }),
   })
   const safetyQuery = useQuery({
@@ -232,6 +242,14 @@ export function AdminDashboardView() {
     if (district) qs.set('district', district)
     if (utmSource) qs.set('utmSource', utmSource)
     return `/admin/bookings?${qs.toString()}`
+  })()
+
+  const ordersDrillHref = (() => {
+    const qs = new URLSearchParams({ from: dateRange.fromDate, to: dateRange.toDate })
+    if (sportType) qs.set('sportType', sportType)
+    if (district) qs.set('district', district)
+    if (utmSource) qs.set('utmSource', utmSource)
+    return `/admin/orders?${qs.toString()}`
   })()
 
   return (
@@ -433,9 +451,14 @@ export function AdminDashboardView() {
                   : 'Bấm cột ngày để xem danh sách lịch đặt sân ngày đó.'}
               </p>
             </div>
-            <Link href={bookingsDrillHref}>
-              <Button variant="secondary">Xem chi tiết</Button>
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href={bookingsDrillHref}>
+                <Button variant="secondary">Lịch sân</Button>
+              </Link>
+              <Link href={ordersDrillHref}>
+                <Button variant="secondary">Đơn hàng</Button>
+              </Link>
+            </div>
           </div>
           {revenueQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
@@ -453,11 +476,11 @@ export function AdminDashboardView() {
             <h2 className="text-h2 font-bold text-primary">
               Bản đồ mật độ theo khu vực
             </h2>
-            <div className="flex gap-1 rounded-md bg-surface-subtle p-1">
+            <div className="flex flex-wrap gap-1 rounded-md bg-surface-subtle p-1">
               <button
                 type="button"
                 onClick={() => setDensityViewMode('map')}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded px-2.5 text-micro font-bold ${
+                className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
                   densityViewMode === 'map'
                     ? 'bg-booking text-on-brand'
                     : 'text-secondary hover:text-primary'
@@ -468,8 +491,20 @@ export function AdminDashboardView() {
               </button>
               <button
                 type="button"
+                onClick={() => setDensityViewMode('province')}
+                className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
+                  densityViewMode === 'province'
+                    ? 'bg-booking text-on-brand'
+                    : 'text-secondary hover:text-primary'
+                }`}
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+                <span>Tỉnh VN</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setDensityViewMode('list')}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded px-2.5 text-micro font-bold ${
+                className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
                   densityViewMode === 'list'
                     ? 'bg-booking text-on-brand'
                     : 'text-secondary hover:text-primary'
@@ -488,6 +523,8 @@ export function AdminDashboardView() {
               selectedDistrict={district || undefined}
               onSelectDistrict={toggleDistrict}
             />
+          ) : densityViewMode === 'province' ? (
+            <VietnamChoroplethMap provinces={districtsQuery.data?.provinces ?? []} />
           ) : (
             <VietnamDensityEChart
               districts={districtsQuery.data?.districts ?? []}
@@ -508,7 +545,7 @@ export function AdminDashboardView() {
               aria-label="Lọc môn cho Heatmap"
               value={sportType}
               onChange={(e) => setSportType(e.target.value as SportType | '')}
-              className="h-9 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
+              className="h-11 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
             >
               <option value="">Tất cả loại sân</option>
               {SPORT_OPTIONS.map((o) => (
@@ -573,9 +610,12 @@ export function AdminDashboardView() {
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-h2 font-bold text-primary">
-              Giám sát an toàn vận hành
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-h2 font-bold text-primary">
+                Giám sát an toàn vận hành
+              </h2>
+              <Badge variant="neutral">Chỉ lọc theo khoảng ngày</Badge>
+            </div>
             <p className="mt-1 text-micro text-secondary">
               Lỗi thanh toán, cảnh báo đăng nhập/ABAC, tỷ lệ hủy bất thường và IP click ảo.
             </p>
@@ -685,9 +725,56 @@ export function AdminDashboardView() {
                 </div>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="flex flex-col gap-2 lg:col-span-7">
+                <p className="text-label font-bold text-primary">
+                  Xu hướng sự cố vận hành theo ngày
+                </p>
+                <SafetyDailyTrendEChart trend={safety?.dailyTrend ?? []} />
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 lg:col-span-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-label font-bold text-primary">
+                    Tài khoản hủy nhiều trong kỳ
+                  </p>
+                  <Badge variant="neutral">Ngưỡng bất thường: &gt;= 3</Badge>
+                </div>
+                {(safety?.cancellationMonitoring.topCancellingUsers ?? []).length === 0 ? (
+                  <p className="text-micro text-secondary">
+                    Chưa ghi nhận tài khoản hủy sân hoặc hủy đơn trong kỳ.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {(safety?.cancellationMonitoring.topCancellingUsers ?? [])
+                      .slice(0, 6)
+                      .map((u) => (
+                        <div
+                          key={u.userId}
+                          className="flex items-center justify-between gap-2 rounded-md bg-surface px-3 py-2 text-micro"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-bold text-primary">{u.fullName}</p>
+                            <p className="truncate text-secondary">{u.email}</p>
+                            <p className="truncate text-secondary">
+                              {u.cancelledBookings} sân · {u.cancelledOrders} đơn
+                            </p>
+                          </div>
+                          <Badge variant={u.isAbnormal ? 'error' : 'neutral'}>
+                            {u.totalCancelled} lần
+                          </Badge>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </section>
+
+      <AdminMarketingPanels from={from} to={to} cacheKey={cacheKey} />
 
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
