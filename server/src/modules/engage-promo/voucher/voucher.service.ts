@@ -237,18 +237,6 @@ export async function evaluateVoucherForUser(
     )
   }
 
-  if (voucher.voucherCategory === VoucherCategory.NEW_USER) {
-    const hasPriorPaid = await voucherRepo.hasUserCompletedAnyPaidTransaction(
-      params.userId,
-      db,
-    )
-    if (hasPriorPaid) {
-      throw new BadRequestError(
-        'Mã voucher này chỉ dành cho giao dịch đầu tiên của thành viên mới',
-      )
-    }
-  }
-
   if (voucher.shopId !== null) {
     if (params.targetType !== 'ORDER' || params.shopId !== voucher.shopId) {
       throw new BadRequestError('Mã voucher này chỉ áp dụng cho sản phẩm của cửa hàng phát hành')
@@ -263,11 +251,18 @@ export async function evaluateVoucherForUser(
 
   assertTimeWindowValid(voucher, params, now)
 
-  const activeUserUsage = await voucherRepo.countActiveUserRedemptions(
-    voucher.id,
-    params.userId,
-    db,
-  )
+  const [hasPriorPaid, activeUserUsage] = await Promise.all([
+    voucher.voucherCategory === VoucherCategory.NEW_USER
+      ? voucherRepo.hasUserCompletedAnyPaidTransaction(params.userId, db)
+      : Promise.resolve(false),
+    voucherRepo.countActiveUserRedemptions(voucher.id, params.userId, db),
+  ])
+
+  if (voucher.voucherCategory === VoucherCategory.NEW_USER && hasPriorPaid) {
+    throw new BadRequestError(
+      'Mã voucher này chỉ dành cho giao dịch đầu tiên của thành viên mới',
+    )
+  }
   if (activeUserUsage >= voucher.userUsageLimit) {
     throw new BadRequestError('Bạn đã sử dụng hết lượt cho phép của mã voucher này')
   }
@@ -489,7 +484,15 @@ export async function createVoucher(
   input: CreateVoucherBodyInput,
   actor: VoucherActor,
 ) {
-  const existingCode = await voucherRepo.findVoucherByCode(input.code)
+  const [existingCode, partnerShop, targetShop] = await Promise.all([
+    voucherRepo.findVoucherByCode(input.code),
+    actor.role === UserRole.PARTNER
+      ? voucherRepo.findShopByOwnerId(actor.userId)
+      : Promise.resolve(null),
+    actor.role !== UserRole.PARTNER && input.shopId != null
+      ? voucherRepo.findShopById(input.shopId)
+      : Promise.resolve(null),
+  ])
   if (existingCode) {
     throw new ConflictError(`Mã voucher "${input.code}" đã tồn tại`)
   }
@@ -500,7 +503,6 @@ export async function createVoucher(
   let resolvedAppliesTo: VoucherAppliesTo = input.appliesTo
 
   if (actor.role === UserRole.PARTNER) {
-    const partnerShop = await voucherRepo.findShopByOwnerId(actor.userId)
     if (!partnerShop) {
       throw new ForbiddenError('Bạn chưa có cửa hàng để tạo voucher')
     }
@@ -517,8 +519,7 @@ export async function createVoucher(
     resolvedCategory = VoucherCategory.SHOP_ONLY
     resolvedAppliesTo = VoucherAppliesTo.ORDER
   } else if (resolvedShopId !== null) {
-    const shop = await voucherRepo.findShopById(resolvedShopId)
-    if (!shop) {
+    if (!targetShop) {
       throw new NotFoundError(`Cửa hàng #${resolvedShopId} không tồn tại`)
     }
   }

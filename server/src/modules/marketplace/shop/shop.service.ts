@@ -226,17 +226,18 @@ export async function getShopBySlug(slug: string, actor?: ShopActor) {
 }
 
 export async function createShop(input: CreateShopBodyInput, actor: ShopActor) {
-  const existingOwned = await shopRepo.findShopByOwnerId(actor.userId)
-  if (existingOwned) {
-    throw new ConflictError('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
-  }
-
   const slug = input.slug ? input.slug : toSlug(input.name)
   if (!slug) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên cửa hàng')
   }
 
-  const duplicatedSlug = await shopRepo.findShopSlugOwner(slug)
+  const [existingOwned, duplicatedSlug] = await Promise.all([
+    shopRepo.findShopByOwnerId(actor.userId),
+    shopRepo.findShopSlugOwner(slug),
+  ])
+  if (existingOwned) {
+    throw new ConflictError('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
+  }
   if (duplicatedSlug) {
     throw new ConflictError(`Slug "${slug}" đã tồn tại`)
   }

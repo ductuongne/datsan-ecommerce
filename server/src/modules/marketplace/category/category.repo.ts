@@ -61,6 +61,12 @@ export async function findCategoryParentChain(id: number) {
   })
 }
 
+export async function findAllCategoryParentLinks() {
+  return prisma.category.findMany({
+    select: { id: true, parentId: true },
+  })
+}
+
 export async function createCategory(data: {
   parentId?: number | null
   name: string

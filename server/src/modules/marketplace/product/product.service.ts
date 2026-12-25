@@ -196,17 +196,18 @@ export async function createProduct(
     targetShopId = shop.id
   }
 
-  const category = await productRepo.findCategoryById(input.categoryId)
-  if (!category) {
-    throw new NotFoundError(`Danh mục #${input.categoryId} không tồn tại`)
-  }
-
   const slug = input.slug ? input.slug : toSlug(input.name)
   if (!slug) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên sản phẩm')
   }
 
-  const duplicatedSlug = await productRepo.findProductSlugOwner(slug)
+  const [category, duplicatedSlug] = await Promise.all([
+    productRepo.findCategoryById(input.categoryId),
+    productRepo.findProductSlugOwner(slug),
+  ])
+  if (!category) {
+    throw new NotFoundError(`Danh mục #${input.categoryId} không tồn tại`)
+  }
   if (duplicatedSlug) {
     throw new ConflictError(`Slug "${slug}" đã tồn tại`)
   }
@@ -249,13 +250,6 @@ export async function updateProduct(id: number, input: UpdateProductBodyInput) {
     throw new NotFoundError('Sản phẩm không tồn tại')
   }
 
-  if (input.categoryId !== undefined && input.categoryId !== existing.categoryId) {
-    const category = await productRepo.findCategoryById(input.categoryId)
-    if (!category) {
-      throw new NotFoundError(`Danh mục #${input.categoryId} không tồn tại`)
-    }
-  }
-
   let nextSlug: string | undefined = input.slug?.trim()
   if (!nextSlug && input.name && input.name !== existing.name) {
     nextSlug = toSlug(input.name)
@@ -264,11 +258,23 @@ export async function updateProduct(id: number, input: UpdateProductBodyInput) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên sản phẩm')
   }
 
-  if (nextSlug && nextSlug !== existing.slug) {
-    const duplicated = await productRepo.findProductSlugOwner(nextSlug)
-    if (duplicated && duplicated.id !== id) {
-      throw new ConflictError(`Slug "${nextSlug}" đã tồn tại`)
-    }
+  const needCheckCategory =
+    input.categoryId !== undefined && input.categoryId !== existing.categoryId
+  const needCheckSlug = Boolean(nextSlug && nextSlug !== existing.slug)
+
+  const [category, duplicatedSlug] = await Promise.all([
+    needCheckCategory
+      ? productRepo.findCategoryById(input.categoryId!)
+      : Promise.resolve(undefined),
+    needCheckSlug
+      ? productRepo.findProductSlugOwner(nextSlug!)
+      : Promise.resolve(null),
+  ])
+  if (needCheckCategory && !category) {
+    throw new NotFoundError(`Danh mục #${input.categoryId} không tồn tại`)
+  }
+  if (duplicatedSlug && duplicatedSlug.id !== id) {
+    throw new ConflictError(`Slug "${nextSlug}" đã tồn tại`)
   }
 
   const effectiveBusinessType = input.businessType ?? existing.businessType

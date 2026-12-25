@@ -332,14 +332,12 @@ export async function findMapMetaCounts(params: {
       }
     : hasAvailableCourt
 
-  const sportTypes = Object.values(SportType)
-
   const [
     totalActiveVenues,
     totalNationwide,
     totalInSelectedProvince,
     provinceGroups,
-    sportCounts,
+    distinctVenueSports,
   ] = await Promise.all([
     prisma.venue.count({
       where: { status: VenueStatus.ACTIVE, ...provinceFilter, ...sportFilter },
@@ -359,21 +357,25 @@ export async function findMapMetaCounts(params: {
       where: { status: VenueStatus.ACTIVE, ...sportFilter },
       _count: { _all: true },
     }),
-    Promise.all(
-      sportTypes.map(async (sportType) => ({
-        sportType,
-        count: await prisma.venue.count({
-          where: {
-            status: VenueStatus.ACTIVE,
-            ...provinceFilter,
-            courts: {
-              some: { status: CourtStatus.AVAILABLE, sportType },
-            },
-          },
-        }),
-      })),
-    ),
+    prisma.court.findMany({
+      where: {
+        status: CourtStatus.AVAILABLE,
+        venue: { status: VenueStatus.ACTIVE, ...provinceFilter },
+      },
+      distinct: ['venueId', 'sportType'],
+      select: { sportType: true },
+    }),
   ])
+
+  const sportCountMap = new Map<SportType, number>()
+  for (const row of distinctVenueSports) {
+    sportCountMap.set(row.sportType, (sportCountMap.get(row.sportType) ?? 0) + 1)
+  }
+
+  const sportRows = Object.values(SportType).map((sportType) => ({
+    sportType,
+    count: sportCountMap.get(sportType) ?? 0,
+  }))
 
   return {
     totalActiveVenues,
@@ -383,7 +385,7 @@ export async function findMapMetaCounts(params: {
       province: row.province,
       count: row._count._all,
     })),
-    sportRows: sportCounts,
+    sportRows,
   }
 }
 

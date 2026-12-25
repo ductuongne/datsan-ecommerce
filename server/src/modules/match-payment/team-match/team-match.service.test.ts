@@ -512,7 +512,7 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
         discountAmount: 0n,
       } as never,
     ])
-    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValueOnce(1)
+    vi.mocked(teamMatchRepo.markSharesPaidBatchInTx).mockResolvedValueOnce(1)
 
     const res = await teamMatchService.markRemainingSharesPaidByHostInTx(fakeTx, 10, 1, now)
     expect(res).toEqual({
