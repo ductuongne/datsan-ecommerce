@@ -1,11 +1,11 @@
 # Báo Cáo Thống Kê Mô Tả Dữ Liệu Seed — DatSanVN
 
-> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-25T16:09:18.330Z`.
+> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-25T16:27:21.551Z`.
 > Phục vụ trực tiếp cho **Mục I.2.3** (mô tả dữ liệu thực nghiệm 6 tháng) trong báo cáo môn **Thương mại điện tử (ECOM430984)**.
 
 ## 1. Tổng hợp 25 bảng Prisma
 
-- **Tổng số bản ghi toàn hệ thống:** `10.753`
+- **Tổng số bản ghi toàn hệ thống:** `10.679`
 - **Số lỗi trùng lịch đặt sân (overlap):** `0`
 - **Số lỗi vượt hạn mức voucher:** `0`
 - **Số sự kiện click ảo (`isSuspiciousClick = true`):** `242`
@@ -13,7 +13,7 @@
 | Bảng (Model) | Số bản ghi | Từ ngày (min) | Đến ngày (max) |
 | --- | ---: | :---: | :---: |
 | `User` | 53 | 2026-07-14 | 2026-12-15 |
-| `SecurityAuditLog` | 158 | 2026-07-08 | 2026-12-24 |
+| `SecurityAuditLog` | 158 | 2026-07-01 | 2026-12-24 |
 | `Chat` | 3 | 2026-12-25 | 2026-12-25 |
 | `Message` | 7 | 2026-12-25 | 2026-12-25 |
 | `Venue` | 641 | 2026-12-25 | 2026-12-25 |
@@ -22,30 +22,30 @@
 | `TeamMatch` | 27 | 2026-07-20 | 2026-12-25 |
 | `TeamMatchMember` | 14 | 2026-07-21 | 2026-12-25 |
 | `SplitPaymentShare` | 26 | 2026-07-21 | 2026-12-25 |
-| `PaymentTransaction` | 715 | 2026-06-28 | 2026-12-25 |
+| `PaymentTransaction` | 716 | 2026-06-28 | 2026-12-25 |
 | `Shop` | 2 | 2026-12-25 | 2026-12-25 |
 | `Category` | 11 | - | - |
 | `Product` | 50 | 2026-12-25 | 2026-12-25 |
 | `VenueProduct` | 131 | - | - |
 | `Cart` | 5 | 2026-12-25 | 2026-12-25 |
 | `Order` | 243 | 2026-06-28 | 2026-12-25 |
-| `OrderItem` | 427 | - | - |
+| `OrderItem` | 365 | - | - |
 | `Review` | 84 | 2026-06-29 | 2026-12-24 |
 | `Voucher` | 29 | 2026-06-22 | 2026-12-21 |
-| `VoucherRedemption` | 149 | 2026-06-28 | 2026-12-25 |
+| `VoucherRedemption` | 144 | 2026-06-28 | 2026-12-25 |
 | `ReferralLink` | 17 | 2026-07-04 | 2026-11-30 |
 | `ReferralRecord` | 25 | 2026-07-29 | 2026-12-09 |
 | `SeoArticle` | 14 | 2026-07-23 | 2026-12-21 |
-| `TrafficEventLog` | 6159 | 2026-06-28 | 2026-12-25 |
+| `TrafficEventLog` | 6151 | 2026-06-28 | 2026-12-25 |
 
 ## 2. Phân bố Booking theo trạng thái
 
 | Trạng thái | Số lượng |
 | --- | ---: |
 | `PENDING_HOLD` | 20 |
-| `CONFIRMED` | 36 |
+| `CONFIRMED` | 35 |
 | `CHECKED_IN` | 1 |
-| `COMPLETED` | 319 |
+| `COMPLETED` | 320 |
 | `CANCELLED` | 62 |
 
 ## 3. Phân bố Booking theo môn thể thao (`sportType`)
@@ -54,8 +54,8 @@
 | --- | ---: |
 | `FOOTBALL` | 212 |
 | `BADMINTON` | 97 |
-| `PICKLEBALL` | 83 |
-| `BASKETBALL` | 25 |
+| `PICKLEBALL` | 80 |
+| `BASKETBALL` | 28 |
 | `TENNIS` | 13 |
 | `VOLLEYBALL` | 8 |
 
@@ -63,16 +63,16 @@
 
 | Quận / Huyện | Số booking |
 | --- | ---: |
-| Quận Bình Thạnh | 76 |
-| TP. Biên Hòa | 62 |
-| Quận Hải Châu | 56 |
+| Quận Bình Thạnh | 78 |
+| TP. Biên Hòa | 65 |
 | Quận Cầu Giấy | 53 |
-| Huyện Gia Lâm | 36 |
-| Quận Bình Thủy | 22 |
-| TP. Thủ Đức | 21 |
+| Quận Hải Châu | 49 |
+| Huyện Gia Lâm | 24 |
+| Quận Bình Thủy | 18 |
+| TP. Thủ Đức | 17 |
 | Huyện Trảng Bom | 13 |
 | Xã Thư Lâm | 11 |
-| Quận Lê Chân | 10 |
+| Huyện Nhà Bè | 10 |
 
 ## 5. Phân bố Order theo trạng thái & kênh bán
 
@@ -83,23 +83,23 @@
 
 | Trạng thái (`status`) | Số đơn |
 | --- | ---: |
-| `PENDING` | 14 |
-| `CONFIRMED` | 11 |
-| `PREPARING` | 9 |
+| `PENDING` | 11 |
+| `CONFIRMED` | 9 |
+| `PREPARING` | 5 |
 | `SHIPPING` | 11 |
-| `COMPLETED` | 165 |
-| `CANCELLED` | 33 |
+| `COMPLETED` | 172 |
+| `CANCELLED` | 35 |
 
 ## 6. Phân bố Giao dịch thanh toán (`PaymentTransaction`)
 
 | Trạng thái | Số giao dịch |
 | --- | ---: |
-| `PAID` | 683 |
+| `PAID` | 684 |
 | `FAILED` | 32 |
 
 | Loại giao dịch (`transactionType`) | Số giao dịch |
 | --- | ---: |
-| `PAYMENT` | 644 |
+| `PAYMENT` | 645 |
 | `WALLET_REFUND` | 50 |
 | `WALLET_TOPUP` | 21 |
 
@@ -122,11 +122,10 @@
 
 | Số sao (`rating`) | Số đánh giá |
 | --- | ---: |
-| 5 ★ | 47 |
-| 4 ★ | 30 |
+| 5 ★ | 48 |
+| 4 ★ | 29 |
 | 3 ★ | 5 |
-| 2 ★ | 1 |
-| 1 ★ | 1 |
+| 2 ★ | 2 |
 
 ## 6c. Phân bố Nhật ký An ninh (`SecurityAuditLog`)
 
@@ -143,31 +142,31 @@
 | `WALLET_TOPUP` | 21 |
 | `ABAC_DENIED` | 19 |
 | `ACCOUNT_LOCKED` | 15 |
-| `APPROVE_SHOP` | 6 |
-| `UPDATE_COMMISSION` | 4 |
-| `APPROVE_VENUE` | 4 |
-| `HIDE_REVIEW` | 3 |
+| `APPROVE_SHOP` | 7 |
+| `APPROVE_VENUE` | 6 |
+| `UPDATE_COMMISSION` | 3 |
+| `HIDE_REVIEW` | 1 |
 | `WALLET_DEDUCT` | 1 |
 
 ## 7. Phân bố TrafficEventLog theo `utmSource` & `eventType`
 
 | Nguồn (`utmSource`) | Số sự kiện |
 | --- | ---: |
-| `google` | 1884 |
-| `facebook` | 1535 |
-| `tiktok` | 1229 |
-| `direct` | 952 |
-| `referral` | 559 |
+| `google` | 1883 |
+| `facebook` | 1489 |
+| `tiktok` | 1239 |
+| `direct` | 965 |
+| `referral` | 575 |
 
 | Loại sự kiện (`eventType`) | Số sự kiện |
 | --- | ---: |
 | `PAGE_VIEW` | 1787 |
-| `SEARCH_VENUE` | 1009 |
-| `ADD_TO_CART` | 810 |
-| `VIEW_VENUE` | 794 |
+| `SEARCH_VENUE` | 1005 |
+| `ADD_TO_CART` | 809 |
+| `VIEW_VENUE` | 789 |
 | `BEGIN_CHECKOUT` | 671 |
 | `BOOKING_CREATED` | 420 |
-| `VIEW_PRODUCT` | 318 |
+| `VIEW_PRODUCT` | 320 |
 | `PURCHASE` | 240 |
 | `CLICK_REFERRAL` | 110 |
 
@@ -199,13 +198,13 @@
 
 | Tháng | Doanh thu sân (đ) | Phụ trợ tại sân (đ) | Sàn TMĐT (đ) | Tổng cộng (đ) |
 | --- | ---: | ---: | ---: | ---: |
-| 2026-06 | 3.039.000 | 10.880.000 | 2.420.000 | 16.339.000 |
-| 2026-07 | 12.186.500 | 22.619.000 | 12.807.000 | 47.612.500 |
-| 2026-08 | 14.071.750 | 3.707.000 | 21.739.000 | 39.517.750 |
-| 2026-09 | 20.131.500 | 11.170.000 | 25.482.000 | 56.783.500 |
-| 2026-10 | 22.797.000 | 8.092.500 | 32.850.000 | 63.739.500 |
-| 2026-11 | 22.998.000 | 31.849.000 | 28.080.000 | 82.927.000 |
-| 2026-12 | 24.659.500 | 24.147.800 | 38.246.000 | 87.053.300 |
+| 2026-06 | 3.039.000 | 30.000 | 0 | 3.069.000 |
+| 2026-07 | 13.246.500 | 2.005.500 | 9.398.000 | 24.650.000 |
+| 2026-08 | 13.928.500 | 4.983.000 | 30.685.000 | 49.596.500 |
+| 2026-09 | 20.397.500 | 3.442.000 | 24.504.000 | 48.343.500 |
+| 2026-10 | 22.157.000 | 4.066.000 | 37.667.000 | 63.890.000 |
+| 2026-11 | 22.693.000 | 3.426.000 | 29.968.000 | 56.087.000 |
+| 2026-12 | 24.289.500 | 5.151.000 | 29.238.000 | 58.678.500 |
 
 ## 8. Nguồn dữ liệu
 

@@ -1205,16 +1205,26 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       shopId = venueObj.venueProducts[0].product.shopId
       shippingFee = 0n
 
-      const itemCount = randInt(rng, 1, Math.min(3, venueObj.venueProducts.length))
+      const itemCount = randInt(rng, 1, Math.min(2, venueObj.venueProducts.length))
+      const lowPriceSaleProducts = venueObj.venueProducts.filter(
+        (vp) => (vp.venueSalePrice ?? vp.product.salePrice) < 300_000n && vp.venueStockQty > 0,
+      )
       for (let k = 0; k < itemCount; k++) {
-        const vp = venueObj.venueProducts[(i + k) % venueObj.venueProducts.length]
+        let vp = venueObj.venueProducts[(i + k) % venueObj.venueProducts.length]
         const canRent = vp.rentalStockQty > 0 && vp.rentalPricePerSlot !== null
-        const asRental = canRent && (vp.venueStockQty === 0 || rng() < 0.45)
+        const asRental = canRent && (vp.venueStockQty === 0 || rng() < 0.5)
+        if (!asRental && (vp.venueSalePrice ?? vp.product.salePrice) >= 500_000n && lowPriceSaleProducts.length > 0 && rng() < 0.85) {
+          vp = lowPriceSaleProducts[(i + k) % lowPriceSaleProducts.length]
+        }
         const itemType = asRental ? OrderItemType.RENTAL : OrderItemType.SALE
         const unitPrice = asRental
           ? vp.rentalPricePerSlot!
           : vp.venueSalePrice ?? vp.product.salePrice
-        const quantity = asRental ? randInt(rng, 1, 3) : randInt(rng, 1, 4)
+        const quantity = asRental
+          ? randInt(rng, 1, 2)
+          : unitPrice >= 500_000n
+            ? 1
+            : randInt(rng, 1, 3)
         const rentalSlots = asRental ? randInt(rng, 1, 2) : 1
         itemRows.push({
           productId: vp.product.id,
