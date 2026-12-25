@@ -6,11 +6,11 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ShoppingBag, TrendingUp, Wallet } from 'lucide-react'
 import {
-  Badge,
   Button,
   EmptyState,
   Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -33,6 +33,7 @@ import {
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
 import { getSportLabelSafe } from './admin-bi-charts'
+import type { AnalyticsGranularity } from '@/types/analytics'
 import type { SportType, VenueSummaryItem } from '@/types/booking'
 import type { OrderDetailItem } from '@/types/shop'
 
@@ -99,6 +100,23 @@ export function PartnerDashboardView() {
 
   const kpis = overviewQuery.data?.kpis
   const venues = venuesQuery.data ?? []
+
+  const handleDrillDownPeriod = (
+    periodIso: string,
+    activeGranularity: AnalyticsGranularity,
+  ) => {
+    if (activeGranularity === 'month' && /^\d{4}-\d{2}/.test(periodIso)) {
+      const year = Number(periodIso.slice(0, 4))
+      const month = Number(periodIso.slice(5, 7))
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+      const mm = String(month).padStart(2, '0')
+      setDateRange({
+        preset: 'custom',
+        fromDate: `${year}-${mm}-01`,
+        toDate: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+      })
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -211,15 +229,23 @@ export function PartnerDashboardView() {
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-          <h2 className="text-h2 font-bold text-primary">
-            Doanh thu Sân vs Phụ trợ
-          </h2>
+          <div>
+            <h2 className="text-h2 font-bold text-primary">
+              Doanh thu Sân vs Phụ trợ
+            </h2>
+            <p className="mt-1 text-micro text-secondary">
+              {granularity === 'month'
+                ? 'Bấm cột tháng để xem chi tiết từng ngày.'
+                : 'Số liệu doanh thu theo từng ngày trong kỳ lọc.'}
+            </p>
+          </div>
           {revenueQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
             <RevenueBreakdownEChart
               series={revenueQuery.data?.series ?? []}
               granularity={revenueQuery.data?.granularity ?? granularity}
+              onSelectPeriod={handleDrillDownPeriod}
             />
           )}
         </div>
@@ -264,9 +290,7 @@ export function PartnerDashboardView() {
                       {venue._count?.courts ?? 0}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={venue.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                        {venue.status}
-                      </Badge>
+                      <StatusBadge domain="venue" status={venue.status} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -300,9 +324,7 @@ export function PartnerDashboardView() {
                       {formatVnd(order.finalTotal)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={order.status === 'COMPLETED' ? 'success' : 'shop'}>
-                        {order.status}
-                      </Badge>
+                      <StatusBadge domain="order" status={order.status} />
                     </TableCell>
                     <TableCell className="font-mono tabular-nums text-secondary">
                       {formatDateTimeVi(order.createdAt)}

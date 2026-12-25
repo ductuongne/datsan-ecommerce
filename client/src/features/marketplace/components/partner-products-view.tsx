@@ -6,7 +6,6 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
-  Badge,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -16,6 +15,7 @@ import {
   Pagination,
   Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -269,9 +269,7 @@ export function PartnerProductsView() {
                   </TableCell>
                   <TableCell className="font-mono tabular-nums">{p.onlineStockQty}</TableCell>
                   <TableCell>
-                    <Badge variant={p.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                      {p.status}
-                    </Badge>
+                    <StatusBadge domain="product" status={p.status} />
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-2">

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MapPin, Pencil, Plus, ShoppingBag, Upload, X } from 'lucide-react'
@@ -14,6 +15,7 @@ import {
   Pagination,
   Select,
   Skeleton,
+  StatusBadge,
   Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
@@ -26,6 +28,7 @@ import { SPORT_LABELS, SPORT_OPTIONS } from '../schemas/booking.schema'
 import { createCourt, listVenueCourts, updateCourt } from '../services/court.service'
 import { createVenue, listMyVenues, updateVenue } from '../services/venue.service'
 import type {
+  CourtItem,
   CourtPricingRule,
   SportType,
   TimeSlotCategory,
@@ -60,6 +63,7 @@ export function PartnerVenuesView() {
   const [uploading, setUploading] = useState(false)
 
   const [courtsVenue, setCourtsVenue] = useState<VenueSummaryItem | null>(null)
+  const [editingCourt, setEditingCourt] = useState<CourtItem | null>(null)
   const [courtName, setCourtName] = useState('')
   const [courtSport, setCourtSport] = useState<SportType>('FOOTBALL')
   const [surfaceType, setSurfaceType] = useState('Cỏ nhân tạo')
@@ -109,11 +113,22 @@ export function PartnerVenuesView() {
 
   const openCourtsModal = (venue: VenueSummaryItem) => {
     setCourtsVenue(venue)
+    setEditingCourt(null)
     setCourtName('')
     setSurfaceType('Cỏ nhân tạo')
     setBasePrice('200000')
     setIsIndoor(false)
     setPricingRules([])
+  }
+
+  const startEditCourt = (court: CourtItem) => {
+    setEditingCourt(court)
+    setCourtName(court.name)
+    setCourtSport(court.sportType)
+    setSurfaceType(court.surfaceType)
+    setIsIndoor(court.isIndoor)
+    setBasePrice(court.basePricePerHour)
+    setPricingRules(Array.isArray(court.pricingRules) ? court.pricingRules : [])
   }
 
   const openEditVenue = (v: VenueSummaryItem) => {
@@ -172,26 +187,36 @@ export function PartnerVenuesView() {
     },
   })
 
-  const createCourtMutation = useMutation({
-    mutationFn: () =>
-      createCourt({
-        venueId: courtsVenue!.id,
+  const saveCourtMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         sportType: courtSport,
         name: courtName.trim(),
         surfaceType: surfaceType.trim(),
         isIndoor,
         basePricePerHour: basePrice.trim(),
         pricingRules,
-      }),
+      }
+      if (editingCourt) {
+        return updateCourt(editingCourt.id, payload)
+      }
+      return createCourt({ venueId: courtsVenue!.id, ...payload })
+    },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['partner', 'venue-courts', courtsVenue?.id] })
+      void queryClient.invalidateQueries({
+        queryKey: ['partner', 'venue-courts', courtsVenue?.id],
+      })
       void queryClient.invalidateQueries({ queryKey: ['partner', 'venues'] })
+      setEditingCourt(null)
       setCourtName('')
       setPricingRules([])
-      showToast('Đã thêm sân con mới', 'success')
+      showToast(
+        editingCourt ? 'Đã cập nhật sân con' : 'Đã thêm sân con mới',
+        'success',
+      )
     },
     onError: (err) => {
-      const msg = getApiErrorMessage(err, 'Không thể thêm sân con')
+      const msg = getApiErrorMessage(err, 'Không thể lưu thông tin sân con')
       showToast(msg, 'error')
     },
   })
@@ -282,9 +307,7 @@ export function PartnerVenuesView() {
               <div className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-body-bold font-bold text-primary">{venue.name}</h2>
-                  <Badge variant={venue.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                    {venue.status}
-                  </Badge>
+                  <StatusBadge domain="venue" status={venue.status} />
                   <Badge variant="neutral">{venue._count?.courts ?? 0} sân con</Badge>
                 </div>
                 <p className="flex items-center gap-1.5 text-micro text-secondary">
@@ -435,22 +458,29 @@ export function PartnerVenuesView() {
           </div>
 
           {imageUrls.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3">
               {imageUrls.map((url, idx) => (
                 <div
                   key={`${url}-${idx}`}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-surface-subtle px-2.5 py-1.5 text-micro text-primary"
+                  className="relative h-20 w-28 overflow-hidden rounded-md bg-surface-muted"
                 >
-                  <span className="max-w-[14rem] truncate">{url}</span>
+                  <Image
+                    src={url}
+                    alt={`Ảnh sân ${idx + 1}`}
+                    fill
+                    unoptimized={url.startsWith('http')}
+                    sizes="112px"
+                    className="object-cover"
+                  />
                   <button
                     type="button"
                     aria-label={`Xóa ảnh ${idx + 1}`}
                     onClick={() =>
                       setImageUrls((prev) => prev.filter((_, i) => i !== idx))
                     }
-                    className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-secondary hover:bg-surface-muted hover:text-error"
+                    className="absolute top-1 right-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-primary text-on-brand hover:bg-error"
                   >
-                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <X className="h-3.5 w-3.5" strokeWidth={2} />
                   </button>
                 </div>
               ))}
@@ -516,6 +546,16 @@ export function PartnerVenuesView() {
                     <span className="font-mono font-bold tabular-nums text-booking">
                       {formatVnd(court.basePricePerHour)}/giờ
                     </span>
+                    {courtsVenue && !isVenueLocked(courtsVenue.status) ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => startEditCourt(court)}
+                        leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Sửa
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       variant="secondary"
@@ -544,11 +584,13 @@ export function PartnerVenuesView() {
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                createCourtMutation.mutate()
+                saveCourtMutation.mutate()
               }}
               className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4"
             >
-            <p className="text-body-bold font-bold text-primary">Thêm sân con mới</p>
+            <p className="text-body-bold font-bold text-primary">
+              {editingCourt ? `Sửa sân con: ${editingCourt.name}` : 'Thêm sân con mới'}
+            </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Tên sân con"
@@ -613,43 +655,56 @@ export function PartnerVenuesView() {
                 </Button>
               </div>
               {pricingRules.map((rule, idx) => (
-                <div key={idx} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-                  <select
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 gap-2 rounded-md bg-surface p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1.1fr_auto] lg:items-end"
+                >
+                  <Select
+                    label="Loại giờ"
                     value={rule.category}
                     onChange={(e) =>
                       setPricingRules((prev) =>
                         prev.map((r, i) =>
-                          i === idx ? { ...r, category: e.target.value as TimeSlotCategory } : r,
+                          i === idx
+                            ? { ...r, category: e.target.value as TimeSlotCategory }
+                            : r,
                         ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 text-micro text-primary"
-                  >
-                    <option value="OFF_PEAK">Thấp điểm</option>
-                    <option value="STANDARD">Tiêu chuẩn</option>
-                    <option value="PEAK_HOUR">Cao điểm</option>
-                  </select>
-                  <input
+                    options={[
+                      { value: 'OFF_PEAK', label: 'Thấp điểm' },
+                      { value: 'STANDARD', label: 'Tiêu chuẩn' },
+                      { value: 'PEAK_HOUR', label: 'Cao điểm' },
+                    ]}
+                  />
+                  <Input
+                    label="Từ giờ"
                     type="time"
                     value={rule.startTime}
                     onChange={(e) =>
                       setPricingRules((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, startTime: e.target.value } : r)),
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, startTime: e.target.value } : r,
+                        ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro"
+                    className="font-mono tabular-nums"
                   />
-                  <input
+                  <Input
+                    label="Đến giờ"
                     type="time"
                     value={rule.endTime}
                     onChange={(e) =>
                       setPricingRules((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, endTime: e.target.value } : r)),
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, endTime: e.target.value } : r,
+                        ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro"
+                    className="font-mono tabular-nums"
                   />
-                  <input
+                  <Input
+                    label="Giá/giờ (VND)"
                     type="number"
                     value={rule.pricePerHour}
                     onChange={(e) =>
@@ -659,7 +714,7 @@ export function PartnerVenuesView() {
                         ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro"
+                    className="font-mono tabular-nums"
                   />
                   <button
                     type="button"
@@ -675,9 +730,28 @@ export function PartnerVenuesView() {
               ))}
             </div>
 
-            <Button type="submit" variant="booking" disabled={createCourtMutation.isPending}>
-              {createCourtMutation.isPending ? 'Đang thêm...' : 'Thêm sân con'}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {editingCourt ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setEditingCourt(null)
+                    setCourtName('')
+                    setPricingRules([])
+                  }}
+                >
+                  Hủy sửa
+                </Button>
+              ) : null}
+              <Button type="submit" variant="booking" disabled={saveCourtMutation.isPending}>
+                {saveCourtMutation.isPending
+                  ? 'Đang lưu...'
+                  : editingCourt
+                    ? 'Lưu thay đổi sân con'
+                    : 'Thêm sân con'}
+              </Button>
+            </div>
           </form>
           )}
         </div>

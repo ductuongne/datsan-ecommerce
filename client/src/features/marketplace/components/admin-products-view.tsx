@@ -3,11 +3,11 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge,
   Button,
   EmptyState,
   Pagination,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -101,9 +101,7 @@ export function AdminProductsView() {
                     {formatVnd(p.salePrice)}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={p.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                      {p.status}
-                    </Badge>
+                    <StatusBadge domain="product" status={p.status} />
                   </TableCell>
                   <TableCell>
                     <Button

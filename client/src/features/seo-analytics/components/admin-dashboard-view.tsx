@@ -90,6 +90,10 @@ const DistrictDensityMap = dynamic(
   () => import('./district-density-map').then((m) => m.DistrictDensityMap),
   { ssr: false, loading: () => <Skeleton className="h-72 w-full" rounded="lg" /> },
 )
+const VietnamChoroplethMap = dynamic(
+  () => import('./vietnam-choropleth-map').then((m) => m.VietnamChoroplethMap),
+  { ssr: false, loading: () => <Skeleton className="h-72 w-full" rounded="lg" /> },
+)
 
 const UTM_OPTIONS = [
   { value: '', label: 'Tất cả kênh UTM' },
@@ -116,7 +120,7 @@ export function AdminDashboardView() {
   const [district, setDistrict] = useState<string>('')
   const [utmSource, setUtmSource] = useState<string>('')
   const [deviceType, setDeviceType] = useState<string>('')
-  const [densityViewMode, setDensityViewMode] = useState<'map' | 'list'>('map')
+  const [densityViewMode, setDensityViewMode] = useState<'map' | 'province' | 'list'>('map')
 
   const { from, to, cacheKey } = resolveApiDateRange(dateRange)
   const diffDays =
@@ -472,7 +476,7 @@ export function AdminDashboardView() {
             <h2 className="text-h2 font-bold text-primary">
               Bản đồ mật độ theo khu vực
             </h2>
-            <div className="flex gap-1 rounded-md bg-surface-subtle p-1">
+            <div className="flex flex-wrap gap-1 rounded-md bg-surface-subtle p-1">
               <button
                 type="button"
                 onClick={() => setDensityViewMode('map')}
@@ -484,6 +488,18 @@ export function AdminDashboardView() {
               >
                 <MapIcon className="h-3.5 w-3.5" />
                 <span>Bản đồ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDensityViewMode('province')}
+                className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
+                  densityViewMode === 'province'
+                    ? 'bg-booking text-on-brand'
+                    : 'text-secondary hover:text-primary'
+                }`}
+              >
+                <MapIcon className="h-3.5 w-3.5" />
+                <span>Tỉnh VN</span>
               </button>
               <button
                 type="button"
@@ -507,6 +523,8 @@ export function AdminDashboardView() {
               selectedDistrict={district || undefined}
               onSelectDistrict={toggleDistrict}
             />
+          ) : densityViewMode === 'province' ? (
+            <VietnamChoroplethMap provinces={districtsQuery.data?.provinces ?? []} />
           ) : (
             <VietnamDensityEChart
               districts={districtsQuery.data?.districts ?? []}

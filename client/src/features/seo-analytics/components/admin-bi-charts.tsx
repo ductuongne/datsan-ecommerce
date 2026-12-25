@@ -94,6 +94,7 @@ export function RevenueBreakdownEChart({
   granularity?: AnalyticsGranularity
   onSelectPeriod?: (periodIso: string, granularity: AnalyticsGranularity) => void
 }) {
+  const isInteractive = Boolean(onSelectPeriod)
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: {
@@ -122,16 +123,18 @@ export function RevenueBreakdownEChart({
             ? `<span style="color:#64748B;padding-left:10px">Thuê dụng cụ: ${formatVnd(auxRental)} | Mua tại quầy: ${formatVnd(auxSale)}</span>`
             : '',
           `• Sàn TMĐT: ${formatVnd(market)} (${point.orderCount} đơn tổng)`,
-          granularity === 'month'
+          isInteractive && granularity === 'month'
             ? `<span style="color:#64748B;font-size:11px">Bấm cột để xem chi tiết từng ngày</span>`
-            : '',
+            : isInteractive && granularity === 'day'
+              ? `<span style="color:#64748B;font-size:11px">Bấm cột để xem danh sách đặt sân ngày này</span>`
+              : '',
         ]
           .filter(Boolean)
           .join('<br/>')
       },
     },
-    legend: { bottom: 0 },
-    grid: { top: 20, left: 60, right: 20, bottom: 48 },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 20, left: 56, right: 16, bottom: 48 },
     xAxis: {
       type: 'category',
       data: series.map((s) => formatRevenuePeriodLabel(s.period, granularity)),
@@ -187,7 +190,12 @@ export function RevenueBreakdownEChart({
       </div>
     )
   }
-  return <div ref={ref} className="h-64 w-full cursor-pointer" />
+  return (
+    <div
+      ref={ref}
+      className={isInteractive ? 'h-64 w-full cursor-pointer' : 'h-64 w-full'}
+    />
+  )
 }
 
 const HEATMAP_DAY_ORDER = [
@@ -279,7 +287,11 @@ export function BookingHeatmapEChart({
       </div>
     )
   }
-  return <div ref={ref} className="h-64 w-full" />
+  return (
+    <div className="w-full overflow-x-auto">
+      <div ref={ref} className="h-64 min-w-[480px] w-full" />
+    </div>
+  )
 }
 
 export function DistrictRankingEChart({
@@ -315,13 +327,18 @@ export function DistrictRankingEChart({
         ].join('<br/>')
       },
     },
-    legend: { bottom: 0 },
-    grid: { top: 10, left: 130, right: 24, bottom: 45 },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 10, left: 112, right: 16, bottom: 45 },
     xAxis: {
       type: 'value',
       axisLabel: { formatter: (v: number) => formatCompactVnd(v) },
     },
-    yAxis: { type: 'category', data: top.map((d) => d.district) },
+    yAxis: {
+      type: 'category',
+      data: top.map((d) =>
+        d.district.length > 18 ? `${d.district.slice(0, 18)}...` : d.district,
+      ),
+    },
     series: [
       {
         name: 'Tiền sân',
@@ -380,7 +397,11 @@ export function DistrictRankingEChart({
       </div>
     )
   }
-  return <div ref={ref} className="h-64 w-full cursor-pointer" />
+  return (
+    <div className="w-full overflow-x-auto">
+      <div ref={ref} className="h-64 min-w-[440px] w-full cursor-pointer" />
+    </div>
+  )
 }
 
 export function ConversionFunnelEChart({
@@ -405,14 +426,16 @@ export function ConversionFunnelEChart({
         ].join('<br/>')
       },
     },
+    legend: { type: 'scroll', bottom: 0 },
     series: [
       {
         name: 'Phễu chuyển đổi',
         type: 'funnel',
         left: '8%',
-        top: 16,
-        bottom: 16,
+        top: 12,
+        bottom: 44,
         width: '84%',
+        minSize: '18%',
         sort: 'descending',
         color: ['#0F172A', '#334155', '#475569', '#059669', '#047857'],
         label: {
@@ -422,7 +445,7 @@ export function ConversionFunnelEChart({
             const name = String((rawParams as { name?: string })?.name ?? '')
             const stage = byName.get(name)
             return stage
-              ? `${stage.label}: ${stage.sessions} (${stage.overallConversionPercent}%)`
+              ? `${stage.sessions} (${stage.overallConversionPercent}%)`
               : name
           },
         },
@@ -473,8 +496,8 @@ export function UtmAttributionEChart({
         ].join('<br/>')
       },
     },
-    legend: { bottom: 0 },
-    grid: { top: 20, left: 68, right: 50, bottom: 48 },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 20, left: 56, right: 40, bottom: 48 },
     xAxis: { type: 'category', data: top.map((s) => s.source || 'direct') },
     yAxis: [
       {
@@ -570,7 +593,7 @@ export function OperationalSafetyEChart({
             ].join('<br/>')
           },
         },
-        legend: { bottom: 0 },
+        legend: { type: 'scroll', bottom: 0 },
         series: [
           {
             type: 'pie',
@@ -707,7 +730,7 @@ export function SafetyDailyTrendEChart({
         ].join('<br/>')
       },
     },
-    legend: { bottom: 0 },
+    legend: { type: 'scroll', bottom: 0 },
     grid: { top: 20, left: 44, right: 20, bottom: 48 },
     xAxis: { type: 'category', data: labels },
     yAxis: { type: 'value', minInterval: 1 },
@@ -784,8 +807,8 @@ export function SeoPerformanceEChart({
         ].join('<br/>')
       },
     },
-    legend: { bottom: 0 },
-    grid: { top: 12, left: 150, right: 24, bottom: 44 },
+    legend: { type: 'scroll', bottom: 0 },
+    grid: { top: 12, left: 124, right: 16, bottom: 44 },
     xAxis: { type: 'value', minInterval: 1 },
     yAxis: {
       type: 'category',
@@ -819,5 +842,9 @@ export function SeoPerformanceEChart({
     )
   }
 
-  return <div ref={ref} className="h-64 w-full" />
+  return (
+    <div className="w-full overflow-x-auto">
+      <div ref={ref} className="h-64 min-w-[460px] w-full" />
+    </div>
+  )
 }
