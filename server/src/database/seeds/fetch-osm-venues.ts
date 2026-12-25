@@ -93,7 +93,21 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-function resolveProvince(lat: number, lng: number, fallbackProvince: string): string {
+function resolveProvince(
+  lat: number,
+  lng: number,
+  fallbackProvince: string,
+  displayName?: string,
+): string {
+  if (displayName) {
+    const lowerAddr = displayName.toLowerCase()
+    for (const p of VIETNAM_PROVINCES) {
+      const bare = p.name.replace(/^TP\.\s*/i, '').toLowerCase()
+      if (lowerAddr.includes(p.name.toLowerCase()) || lowerAddr.includes(`thành phố ${bare}`) || lowerAddr.includes(`tỉnh ${bare}`)) {
+        return p.name
+      }
+    }
+  }
   const matched = VIETNAM_PROVINCES.find((p) => p.name === fallbackProvince)
   if (matched && haversineKm(lat, lng, matched.lat, matched.lng) <= 80) {
     return matched.name
@@ -108,6 +122,31 @@ function resolveProvince(lat: number, lng: number, fallbackProvince: string): st
     }
   }
   return best.name
+}
+
+function titleCaseVi(str: string): string {
+  return str
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ')
+}
+
+function normalizeVenueName(rawName: string, district: string): string {
+  const trimmed = rawName.trim()
+  const lower = trimmed.toLowerCase()
+  const genericNames = new Set([
+    'sân bóng đá',
+    'sân bóng đá mini',
+    'sân cầu lông',
+    'sân tennis',
+    'sân bóng rổ',
+    'sân bóng chuyền',
+  ])
+  if (genericNames.has(lower)) {
+    return `${titleCaseVi(trimmed)} - ${district}`
+  }
+  return trimmed === lower ? titleCaseVi(trimmed) : trimmed
 }
 
 function inferSurface(sportType: OsmVenueRecord['sportType']): string {
@@ -158,7 +197,12 @@ async function main() {
         const rawName = (item.name || item.display_name.split(',')[0] || '').trim()
         if (rawName.length < 4) continue
 
-        const resolvedProvince = resolveProvince(lat, lng, job.province)
+        const resolvedProvince = resolveProvince(
+          lat,
+          lng,
+          job.province,
+          item.display_name,
+        )
         const addr = item.address
         const district = (
           addr?.city_district ||
@@ -171,12 +215,13 @@ async function main() {
           .trim()
           .slice(0, 100)
 
-        const key = `${rawName.toLowerCase()}:${lat.toFixed(3)}:${lng.toFixed(3)}`
+        const normalizedName = normalizeVenueName(rawName, district)
+        const key = `${normalizedName.toLowerCase()}:${lat.toFixed(3)}:${lng.toFixed(3)}`
         if (dedup.has(key)) continue
 
         dedup.set(key, {
           osmId: `${item.osm_type ?? 'node'}/${item.osm_id ?? Math.round(lat * 1e5)}`,
-          name: rawName.slice(0, 180),
+          name: normalizedName.slice(0, 180),
           sportType: job.sportType,
           province: resolvedProvince,
           district,

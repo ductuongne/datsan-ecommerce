@@ -1,4 +1,4 @@
-import { ArticleStatus, EventType, SportType } from '@/generated/prisma/client'
+import { ArticleStatus, SportType } from '@/generated/prisma/client'
 import { buildImageUrl, daysFromNow, type SeedDbClient } from './helpers'
 import type { SeedMarketplaceResult } from './marketplace.seed'
 import type { SeedUsersResult } from './users.seed'
@@ -7,8 +7,8 @@ import type { SeedVenuesResult } from './venues.seed'
 export async function seedAnalytics(
   prisma: SeedDbClient,
   users: SeedUsersResult,
-  venues: SeedVenuesResult,
-  market: SeedMarketplaceResult,
+  _venues: SeedVenuesResult,
+  _market: SeedMarketplaceResult,
 ): Promise<void> {
   await prisma.seoArticle.createMany({
     data: [
@@ -92,66 +92,4 @@ Pickleball đang bùng nổ tại Hà Nội nhờ luật chơi dễ tiếp cận
       },
     ],
   })
-
-  const sources = ['google', 'facebook', 'tiktok', 'direct', 'referral'] as const
-  const districts = ['TP. Thủ Đức', 'Quận Bình Thạnh', 'Quận Cầu Giấy', 'Quận Hải Châu'] as const
-  const events = [
-    EventType.PAGE_VIEW,
-    EventType.SEARCH_VENUE,
-    EventType.VIEW_VENUE,
-    EventType.VIEW_PRODUCT,
-    EventType.CLICK_REFERRAL,
-    EventType.ADD_TO_CART,
-    EventType.BEGIN_CHECKOUT,
-    EventType.BOOKING_CREATED,
-    EventType.PURCHASE,
-  ] as const
-
-  const trafficLogs = Array.from({ length: 36 }, (_, index) => {
-    const dayOffset = -(index % 14)
-    const eventType = events[index % events.length]
-    const utmSource = sources[index % sources.length]
-    const district = districts[index % districts.length]
-    const isSuspiciousClick = index === 7 || index === 23
-
-    const targetEntityType =
-      eventType === EventType.VIEW_VENUE || eventType === EventType.BOOKING_CREATED
-        ? 'Venue'
-        : eventType === EventType.VIEW_PRODUCT || eventType === EventType.ADD_TO_CART
-          ? 'Product'
-          : null
-
-    const targetEntityId =
-      targetEntityType === 'Venue'
-        ? venues.venueHcmFootball.id
-        : targetEntityType === 'Product'
-          ? market.prodRacketYonex.id
-          : null
-
-    return {
-      userId: index % 3 === 0 ? users.user1.id : index % 3 === 1 ? users.user2.id : null,
-      sessionId: `sess-traffic-${String(index + 1).padStart(2, '0')}`,
-      eventType,
-      pageUrl:
-        targetEntityType === 'Venue'
-          ? `/san/${venues.venueHcmFootball.slug}`
-          : targetEntityType === 'Product'
-            ? `/shop/product/${market.prodRacketYonex.slug}`
-            : '/san',
-      targetEntityType,
-      targetEntityId,
-      utmSource,
-      utmMedium: utmSource === 'direct' ? 'none' : 'cpc',
-      utmCampaign: utmSource === 'direct' ? null : 'datsan-growth-2026',
-      deviceType: index % 2 === 0 ? 'desktop' : 'mobile',
-      ipAddress: isSuspiciousClick ? '45.134.10.99' : `14.169.45.${10 + index}`,
-      userLatitude: district === 'Quận Cầu Giấy' ? 21.0308 : district === 'Quận Hải Châu' ? 16.0612 : 10.8042,
-      userLongitude: district === 'Quận Cầu Giấy' ? 105.7896 : district === 'Quận Hải Châu' ? 108.2215 : 106.7345,
-      searchDistrict: district,
-      isSuspiciousClick,
-      createdAt: daysFromNow(dayOffset, 9 + (index % 10), (index * 7) % 60),
-    }
-  })
-
-  await prisma.trafficEventLog.createMany({ data: trafficLogs })
 }
