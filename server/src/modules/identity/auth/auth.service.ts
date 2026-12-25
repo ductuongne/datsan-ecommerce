@@ -315,12 +315,13 @@ export async function logout(
       if (typeof payload.userId === 'number' && payload.type === 'refresh') {
         if (typeof payload.sid === 'string' && payload.sid) {
           await revokeSession(payload.sid, payload.exp)
-          return
+        } else {
+          await authRepo.incrementTokenVersionIfMatches(
+            payload.userId,
+            payload.tokenVersion,
+          )
         }
-        await authRepo.incrementTokenVersionIfMatches(
-          payload.userId,
-          payload.tokenVersion,
-        )
+        disconnectUserSockets(payload.userId)
         return
       }
     } catch {
@@ -329,10 +330,16 @@ export async function logout(
   }
   if (accessTokenValue) {
     try {
-      const payload = verifyAccessJwt(accessTokenValue) as { sid?: string }
+      const payload = verifyAccessJwt(accessTokenValue) as {
+        sid?: string
+        userId?: number
+      }
       if (typeof payload.sid === 'string' && payload.sid) {
         // Không truyền exp của Access Token (1h) để Redis giữ blacklist đủ TTL của Refresh Token (7d)
         await revokeSession(payload.sid)
+      }
+      if (typeof payload.userId === 'number') {
+        disconnectUserSockets(payload.userId)
       }
     } catch {
       // Bỏ qua token không hợp lệ/đã hết hạn

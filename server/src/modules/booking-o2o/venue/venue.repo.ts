@@ -267,6 +267,26 @@ export async function updateVenueStatus(
   })
 }
 
+export async function findPendingCounterShopByOwner(
+  ownerId: number,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.shop.findFirst({
+    where: { ownerId, status: ShopStatus.PENDING, allowDelivery: false },
+    select: { id: true },
+  })
+}
+
+export async function activateShopInTx(
+  shopId: number,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.shop.update({
+    where: { id: shopId },
+    data: { status: ShopStatus.ACTIVE },
+  })
+}
+
 const activeVenueProductWhere: Prisma.VenueProductWhereInput = {
   isAvailable: true,
   product: {

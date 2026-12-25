@@ -685,6 +685,14 @@ export async function getUtmAttribution(
   }
 }
 
+interface SafetyTrendBucket {
+  failedPayments: number
+  securityIncidents: number
+  cancelledBookings: number
+  cancelledOrders: number
+  suspiciousClicks: number
+}
+
 export async function getOperationalSafety(query: SafetyFilterQueryInput) {
   const { from, to } = resolveDateRange(query.from, query.to)
   const [stats, incidentTimestamps, cancelledByUser] = await Promise.all([
@@ -693,27 +701,10 @@ export async function getOperationalSafety(query: SafetyFilterQueryInput) {
     analyticsRepo.findCancelledCountsByUser(from, to),
   ])
 
-  const trendMap = new Map<
-    string,
-    {
-      failedPayments: number
-      securityIncidents: number
-      cancelledBookings: number
-      cancelledOrders: number
-      suspiciousClicks: number
-    }
-  >()
-  const bump = (
-    dt: Date,
-    field:
-      | 'failedPayments'
-      | 'securityIncidents'
-      | 'cancelledBookings'
-      | 'cancelledOrders'
-      | 'suspiciousClicks',
-  ) => {
+  const trendMap = new Map<string, SafetyTrendBucket>()
+  const bump = (dt: Date, field: keyof SafetyTrendBucket): void => {
     const key = toVnPeriodKey(dt, 'day')
-    const cur = trendMap.get(key) ?? {
+    const cur: SafetyTrendBucket = trendMap.get(key) ?? {
       failedPayments: 0,
       securityIncidents: 0,
       cancelledBookings: 0,

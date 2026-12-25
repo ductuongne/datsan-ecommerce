@@ -120,6 +120,14 @@ const DISTRICT_ALIAS_MAP: ReadonlyArray<[RegExp, string]> = [
   [/tân bình/i, 'Quận Tân Bình'],
   [/tân phú/i, 'Quận Tân Phú'],
   [/bình tân/i, 'Quận Bình Tân'],
+  [/tân triều|tam hiệp|trấn biên|trảng dài|biên hòa/i, 'TP. Biên Hòa'],
+  [/trảng bom/i, 'Huyện Trảng Bom'],
+  [/bình thủy/i, 'Quận Bình Thủy'],
+  [/cái khế|tân an|ninh kiều/i, 'Quận Ninh Kiều'],
+  [/lê chân/i, 'Quận Lê Chân'],
+  [/hải an/i, 'Quận Hải An'],
+  [/hồng bàng/i, 'Quận Hồng Bàng'],
+  [/an lão/i, 'Huyện An Lão'],
 ]
 
 export function normalizeSeedDistrict(
@@ -136,4 +144,15 @@ export function normalizeSeedDistrict(
     return `Trung tâm ${province.replace(/^TP\.\s*/i, '')}`
   }
   return cleaned
+}
+
+export async function runInBatches<T>(
+  items: readonly T[],
+  batchSize: number,
+  worker: (item: T, index: number) => Promise<unknown>,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += batchSize) {
+    const slice = items.slice(i, i + batchSize)
+    await Promise.all(slice.map((item, offset) => worker(item, i + offset)))
+  }
 }

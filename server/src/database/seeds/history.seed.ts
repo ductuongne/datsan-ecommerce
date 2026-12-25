@@ -38,9 +38,11 @@ import {
   daysFromNow,
   formatIsoDateUtc,
   isVietnamWeekend,
+  minutesFromNow,
   pickOne,
   pickWeighted,
   randInt,
+  runInBatches,
   timeOfDay,
   type Prng,
   type SeedDbClient,
@@ -752,7 +754,10 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     const ipAddress = `14.169.${randInt(rng, 10, 240)}.${randInt(rng, 10, 250)}`
     const bookingCode = `BK26H${String(bkSeq++).padStart(5, '0')}`
     const sessionId = `sess-bk-${bookingCode.toLowerCase()}`
-    const createdAt = daysFromNow(dayOffset, Math.max(6, chosenHour - randInt(rng, 1, 4)), randInt(rng, 0, 55), baseDate)
+    const createdAt =
+      isFutureHold || dayOffset >= 0
+        ? minutesFromNow(-randInt(rng, 1, 8), baseDate)
+        : daysFromNow(dayOffset, Math.max(6, chosenHour - randInt(rng, 1, 4)), randInt(rng, 0, 55), baseDate)
 
     const created = await prisma.booking.create({
       data: {
@@ -1283,14 +1288,15 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   }
 
   // Sync final usedCount on extra vouchers
-  for (const v of trackedVouchers) {
-    if (v.used > 0) {
-      await prisma.voucher.update({
+  await runInBatches(
+    trackedVouchers.filter((v) => v.used > 0),
+    15,
+    (v) =>
+      prisma.voucher.update({
         where: { id: v.id },
         data: { usedCount: v.used },
-      })
-    }
-  }
+      }),
+  )
 
   if (voucherRedemptionsBuffer.length > 0) {
     await prisma.voucherRedemption.createMany({ data: voucherRedemptionsBuffer })
@@ -1440,15 +1446,17 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   const venueStatMap = new Map(
     venueStats.map((s) => [s.venueId!, { avg: Number((s._avg.rating ?? 0).toFixed(2)), count: s._count._all }]),
   )
-  for (const v of activeVenues) {
-    const st = venueStatMap.get(v.id)
-    if (st) {
-      await prisma.venue.update({
+  await runInBatches(
+    activeVenues.filter((v) => venueStatMap.has(v.id)),
+    15,
+    (v) => {
+      const st = venueStatMap.get(v.id)!
+      return prisma.venue.update({
         where: { id: v.id },
         data: { averageRating: st.avg, reviewCount: st.count },
       })
-    }
-  }
+    },
+  )
 
   const productStats = await prisma.review.groupBy({
     by: ['productId'],
@@ -1460,15 +1468,17 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     productStats.map((s) => [s.productId!, { avg: Number((s._avg.rating ?? 0).toFixed(2)), count: s._count._all }]),
   )
   const allProdIds = await prisma.product.findMany({ select: { id: true } })
-  for (const p of allProdIds) {
-    const st = productStatMap.get(p.id)
-    if (st) {
-      await prisma.product.update({
+  await runInBatches(
+    allProdIds.filter((p) => productStatMap.has(p.id)),
+    15,
+    (p) => {
+      const st = productStatMap.get(p.id)!
+      return prisma.product.update({
         where: { id: p.id },
         data: { averageRating: st.avg, reviewCount: st.count },
       })
-    }
-  }
+    },
+  )
 
   // 9. Extra SEO Articles (10 articles covering 8+ districts & all 6 sports)
   const seoSeeds: Array<{
@@ -1764,6 +1774,37 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         searchDistrict: 'Quận 1',
         isSuspiciousClick: true,
         createdAt: new Date(startTs.getTime() + k * 2_000),
+      })
+    }
+  }
+
+  // E2) Blog read logs linked to 50 historical bookings for /analytics/seo-performance
+  const publishedArticles = await prisma.seoArticle.findMany({
+    where: { status: ArticleStatus.PUBLISHED },
+    select: { id: true, slug: true },
+  })
+  if (publishedArticles.length > 0) {
+    const blogCandidates = createdBookings.slice(0, 50)
+    for (let i = 0; i < blogCandidates.length; i++) {
+      const bk = blogCandidates[i]
+      const art = publishedArticles[i % publishedArticles.length]
+      trafficBuffer.push({
+        userId: bk.userId,
+        sessionId: bk.sessionId,
+        eventType: EventType.PAGE_VIEW,
+        pageUrl: `/blog/${art.slug}`,
+        targetEntityType: 'SeoArticle',
+        targetEntityId: art.id,
+        utmSource: 'google',
+        utmMedium: 'organic',
+        utmCampaign: null,
+        deviceType: bk.deviceType,
+        ipAddress: bk.ipAddress,
+        userLatitude: bk.latitude,
+        userLongitude: bk.longitude,
+        searchDistrict: bk.district,
+        isSuspiciousClick: false,
+        createdAt: new Date(bk.createdAt.getTime() - 10 * 60_000),
       })
     }
   }

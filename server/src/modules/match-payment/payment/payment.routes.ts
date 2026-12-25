@@ -3,7 +3,7 @@ import { requireAuth } from '@/middlewares/guards/auth.guard'
 import { requireAdmin } from '@/middlewares/guards/role.guard'
 import { vietQrWebhookGuard } from '@/middlewares/guards/vietqr-webhook.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
-import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
+import { generalApiLimiter, webhookLimiter } from '@/middlewares/rate-limit.middleware'
 import * as paymentController from './payment.controller'
 import {
   createVietQrBodySchema,
@@ -19,7 +19,11 @@ import {
 export const paymentRouter = Router()
 export const sepayWebhookRouter = Router()
 
-sepayWebhookRouter.use(express.raw({ type: 'application/json' }), vietQrWebhookGuard)
+sepayWebhookRouter.use(
+  webhookLimiter,
+  express.raw({ type: 'application/json' }),
+  vietQrWebhookGuard,
+)
 sepayWebhookRouter.post(
   '/',
   validateRequest({ body: sepayWebhookBodySchema }),

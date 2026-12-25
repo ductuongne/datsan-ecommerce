@@ -56,6 +56,8 @@ const EVENT_HANDLER_IN_TAG =
   /(<[^>]*?)[\s/]+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi
 const DANGEROUS_URI_SCHEME =
   /(javascript|vbscript|data\s*:\s*text\/html)\s*:/gi
+const DANGEROUS_MARKDOWN_URI =
+  /(\[[^\]]*\]\(\s*)(?:javascript|vbscript|data\s*:\s*text\/html)\s*:[^)]*(\))/gi
 
 function decodeNumericEntities(input: string): string {
   return input
@@ -80,6 +82,12 @@ function stripWhitespaceAndControls(input: string): string {
   return out
 }
 
+function restoreMarkdownBlockquotes(sanitized: string): string {
+  return sanitized.replace(/^([ \t]*(?:&gt;[ \t]*)+)/gm, (match) =>
+    match.replaceAll('&gt;', '>'),
+  )
+}
+
 export function sanitizeArticleMarkdown(rawContent: string): string {
   let cleaned = rawContent
   let prev = ''
@@ -92,6 +100,7 @@ export function sanitizeArticleMarkdown(rawContent: string): string {
       .replace(DANGEROUS_TAG_OPEN, '')
       .replace(DANGEROUS_TAG_UNCLOSED, '')
       .replace(EVENT_HANDLER_IN_TAG, '$1')
+      .replace(DANGEROUS_MARKDOWN_URI, '$1#$2')
       .replace(
         /(\b(?:href|src|action|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
         (_m, attr: string, dq?: string, sq?: string, uq?: string) => {
@@ -109,7 +118,7 @@ export function sanitizeArticleMarkdown(rawContent: string): string {
     iterations += 1
   }
 
-  return cleaned.trim()
+  return restoreMarkdownBlockquotes(sanitizeArticleHtml(cleaned))
 }
 
 function stripHtmlToPlainText(html: string): string {

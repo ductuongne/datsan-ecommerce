@@ -440,4 +440,12 @@ describe('seo-article.service', () => {
       expect(empty.summary).toEqual({ totalVenues: 0, lowestPricePerHour: null })
     })
   })
+
+  it('giữ nguyên Markdown blockquote đầu dòng và loại bỏ javascript: trong sanitizeArticleMarkdown', () => {
+    const cleaned = seoArticleService.sanitizeArticleMarkdown(
+      '> Trích dẫn\n[x](javascript:alert(1))',
+    )
+    expect(cleaned).toContain('> Trích dẫn')
+    expect(cleaned).not.toMatch(/javascript:/i)
+  })
 })

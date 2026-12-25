@@ -129,8 +129,11 @@ export async function generateBookingTicketPdf(
   const qrPayload = JSON.stringify({
     type: 'BOOKING_TICKET',
     bookingCode: input.bookingCode,
+    amount: input.finalAmount.toString(),
+    paymentStatus: input.paymentStatus,
+    issuedAt: issuedAtIso,
     qrToken: input.qrToken,
-    sig: signature.slice(0, 16),
+    sig: signature,
   })
   const qrBuffer = await QRCode.toBuffer(qrPayload, { width: 180, margin: 1 })
 
@@ -229,7 +232,9 @@ export async function generateOrderInvoicePdf(
     type: 'ORDER_INVOICE',
     orderCode: input.orderCode,
     amount: input.finalTotal.toString(),
-    sig: signature.slice(0, 16),
+    paymentStatus: input.paymentStatus,
+    issuedAt: issuedAtIso,
+    sig: signature,
   })
   const qrBuffer = await QRCode.toBuffer(qrPayload, { width: 140, margin: 1 })
 

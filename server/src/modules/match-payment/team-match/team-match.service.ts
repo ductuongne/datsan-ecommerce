@@ -4,7 +4,6 @@ import {
   BookingStatus,
   EventType,
   MatchStatus,
-  OrderStatus,
   PaymentMode,
   PaymentStatus,
   Prisma,
@@ -36,6 +35,7 @@ import {
   extendBookingHoldInTx,
 } from '@/modules/booking-o2o/booking/booking.service'
 import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
+import { findAttachedPendingOrdersByBooking } from '@/modules/marketplace/order/order.repo'
 import {
   applyVoucherInTx,
   releaseVoucherInTx,
@@ -671,15 +671,12 @@ export async function detachMatchBookingByHost(
       throw new BadRequestError('Chỉ có thể hủy lịch đang giữ chỗ chưa xác nhận')
     }
 
-    const cancelled = await tx.booking.updateMany({
-      where: { id: match.bookingId, status: BookingStatus.PENDING_HOLD },
-      data: {
-        status: BookingStatus.CANCELLED,
-        cancelReason: 'Host hủy giữ sân của phòng ghép đội',
-        holdExpiresAt: null,
-      },
-    })
-    if (cancelled.count !== 1) {
+    const cancelledCount = await teamMatchRepo.cancelPendingHoldBookingInTx(
+      match.bookingId,
+      'Host hủy giữ sân của phòng ghép đội',
+      tx,
+    )
+    if (cancelledCount !== 1) {
       throw new ConflictError('Trạng thái lịch giữ sân vừa thay đổi, vui lòng thử lại')
     }
 
@@ -699,14 +696,10 @@ export async function detachMatchBookingByHost(
       auditMeta,
     )
 
-    const attachedPendingOrders = await tx.order.findMany({
-      where: {
-        bookingId: match.bookingId,
-        status: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.PENDING,
-      },
-      select: { id: true },
-    })
+    const attachedPendingOrders = await findAttachedPendingOrdersByBooking(
+      match.bookingId,
+      tx,
+    )
     const expiryCutoff = new Date(Date.now() + 60_000)
     for (const attached of attachedPendingOrders) {
       await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
@@ -1095,19 +1088,13 @@ export async function expireMatchInTx(
       return { expired: false, cancelledBooking: false }
     }
     if (lockedBooking && lockedBooking.status === BookingStatus.PENDING_HOLD) {
-      const cancelled = await tx.booking.updateMany({
-        where: {
-          id: lockedBooking.id,
-          status: BookingStatus.PENDING_HOLD,
-          OR: [{ holdExpiresAt: null }, { holdExpiresAt: { lte: now } }],
-        },
-        data: {
-          status: BookingStatus.CANCELLED,
-          cancelReason: 'Phòng ghép đội hết hạn tìm thành viên',
-          holdExpiresAt: null,
-        },
-      })
-      if (cancelled.count !== 1) {
+      const cancelledCount = await teamMatchRepo.cancelPendingHoldBookingInTx(
+        lockedBooking.id,
+        'Phòng ghép đội hết hạn tìm thành viên',
+        tx,
+        now,
+      )
+      if (cancelledCount !== 1) {
         return { expired: false, cancelledBooking: false }
       }
       await releaseMatchBookingInTx(

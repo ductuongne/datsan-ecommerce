@@ -413,3 +413,24 @@ export async function refundOrderToWalletInTx(
   })
   return true
 }
+
+export async function lockBookingForOrderInTx(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`
+}
+
+export async function findAttachedPendingOrdersByBooking(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.order.findMany({
+    where: {
+      bookingId,
+      status: OrderStatus.PENDING,
+      paymentStatus: PaymentStatus.PENDING,
+    },
+    select: { id: true },
+  })
+}

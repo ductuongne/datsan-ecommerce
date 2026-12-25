@@ -231,7 +231,8 @@ export async function createVenue(input: CreateVenueBodyInput, actor: VenueActor
     imageUrls: input.imageUrls as Prisma.InputJsonValue,
     commissionRate: DEFAULT_COMMISSION_PERCENT,
     seoMetadata: (input.seoMetadata ?? {}) as Prisma.InputJsonObject,
-    status: VenueStatus.PENDING,
+    status:
+      actor.role === UserRole.ADMIN ? VenueStatus.ACTIVE : VenueStatus.PENDING,
   }
 
   if (input.enableServiceCounter) {
@@ -395,19 +396,12 @@ export async function updateVenueStatusByAdmin(
     )
     let approvedShopId: number | null = null
     if (input.status === VenueStatus.ACTIVE) {
-      const pendingCounterShop = await tx.shop.findFirst({
-        where: {
-          ownerId: existing.ownerId,
-          status: ShopStatus.PENDING,
-          allowDelivery: false,
-        },
-        select: { id: true },
-      })
+      const pendingCounterShop = await venueRepo.findPendingCounterShopByOwner(
+        existing.ownerId,
+        tx,
+      )
       if (pendingCounterShop) {
-        await tx.shop.update({
-          where: { id: pendingCounterShop.id },
-          data: { status: ShopStatus.ACTIVE },
-        })
+        await venueRepo.activateShopInTx(pendingCounterShop.id, tx)
         approvedShopId = pendingCounterShop.id
       }
     }

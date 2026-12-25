@@ -1275,6 +1275,83 @@ export async function listTransactionsForAdmin(
   }
 }
 
+async function assertSandboxOwnership(
+  actor: { userId: number; role: UserRole },
+  transferContent: string,
+  req: Request,
+): Promise<void> {
+  if (actor.role === UserRole.ADMIN) return
+
+  const parsed = parseTransferContent(transferContent)
+  if (!parsed) {
+    throw new BadRequestError(
+      'Nội dung chuyển khoản không khớp bất kỳ giao dịch nào',
+    )
+  }
+
+  let ownerIds: number[] = []
+  let targetEntity = 'Payment'
+  let targetId = 0
+
+  if (parsed.kind === 'WALLET_TOPUP') {
+    ownerIds = [parsed.userId]
+    targetEntity = 'User'
+    targetId = parsed.userId
+  } else if (parsed.kind === 'BOOKING') {
+    const b = await paymentRepo.findBookingByCode(parsed.bookingCode)
+    if (!b) throw new NotFoundError('Lịch đặt sân không tồn tại')
+    ownerIds = [b.userId]
+    targetEntity = 'Booking'
+    targetId = b.id
+  } else if (parsed.kind === 'ORDER') {
+    const o = await paymentRepo.findOrderByCode(parsed.orderCode)
+    if (!o) throw new NotFoundError('Đơn hàng không tồn tại')
+    ownerIds = [o.userId]
+    targetEntity = 'Order'
+    targetId = o.id
+  } else if (parsed.kind === 'COMBINED') {
+    const [b, o] = await Promise.all([
+      paymentRepo.findBookingForPayment(parsed.bookingId),
+      paymentRepo.findOrderForPayment(parsed.orderId),
+    ])
+    if (!b || !o) {
+      throw new NotFoundError('Không tìm thấy lịch đặt sân hoặc đơn hàng gộp')
+    }
+    ownerIds = [b.userId, o.userId]
+    targetEntity = 'Booking'
+    targetId = b.id
+  } else if (parsed.kind === 'SPLIT_SHARE') {
+    const s = await paymentRepo.findShareByTransferContent(
+      parsed.transferContent,
+    )
+    if (!s) throw new NotFoundError('Phần chia tiền không tồn tại')
+    ownerIds = [s.userId]
+    targetEntity = 'SplitPaymentShare'
+    targetId = s.id
+  } else if (parsed.kind === 'COVER_REMAINING') {
+    const m = await paymentRepo.findRemainingSharesByBookingId(parsed.bookingId)
+    if (!m) throw new NotFoundError('Phòng ghép đội không tồn tại')
+    ownerIds = [m.hostUserId]
+    targetEntity = 'TeamMatch'
+    targetId = m.id
+  }
+
+  if (ownerIds.some((id) => id !== actor.userId)) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.ABAC_DENIED,
+      targetEntity,
+      targetId,
+      details: `User #${actor.userId} attempted sandbox payment for another user (${transferContent})`,
+      severity: SeverityLevel.WARNING,
+      userId: actor.userId,
+    })
+    throw new ForbiddenError(
+      'Bạn chỉ được xác nhận thanh toán Sandbox cho giao dịch của chính mình',
+    )
+  }
+}
+
 export async function simulateSandboxVietQrPayment(
   actor: { userId: number; role: UserRole },
   input: SandboxVietQrBodyInput,
@@ -1285,6 +1362,8 @@ export async function simulateSandboxVietQrPayment(
       'Chức năng giả lập Sandbox không khả dụng trên môi trường production',
     )
   }
+  await assertSandboxOwnership(actor, input.transferContent, req)
+
   const providerTransId = `SANDBOX-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`
   return handleSepayWebhook(
     {
