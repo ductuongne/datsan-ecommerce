@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Search, ShoppingBag } from 'lucide-react'
+import { ChevronDown, ChevronUp, Search, ShoppingBag, SlidersHorizontal } from 'lucide-react'
 import { Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -24,6 +24,9 @@ export function ShopBaseView() {
   const [businessFilter, setBusinessFilter] = useState<string>('ALL')
   const [keyword, setKeyword] = useState<string>('')
   const [page, setPage] = useState<number>(1)
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false)
+  const activeFilterCount =
+    (categoryId !== 'ALL' ? 1 : 0) + (businessFilter !== 'ALL' ? 1 : 0)
 
   const categoriesQuery = useQuery({
     queryKey: ['marketplace', 'categories', 'flat'],
@@ -51,7 +54,7 @@ export function ShopBaseView() {
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-shop p-6 text-on-brand">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-shop p-4 text-on-brand sm:p-6">
         <div className="flex flex-col gap-2">
           <span className="w-fit rounded-md bg-surface px-2.5 py-1 text-label font-bold text-shop">
             Sàn TMĐT & Cho thuê dụng cụ
@@ -75,92 +78,116 @@ export function ShopBaseView() {
       </section>
 
       <section className="flex flex-col gap-6 lg:flex-row">
-        <aside className="flex w-full shrink-0 flex-col gap-6 rounded-lg bg-surface p-5 lg:w-64">
-          <div className="flex flex-col gap-2">
-            <p className="text-label font-bold text-primary">Danh mục</p>
-            <div className="flex flex-col gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryId('ALL')
-                  setPage(1)
-                }}
-                className={cn(
-                  'flex h-11 cursor-pointer items-center rounded-md px-3 text-left text-label font-bold',
-                  categoryId === 'ALL'
-                    ? 'bg-shop-soft text-shop'
-                    : 'text-primary hover:bg-surface-subtle',
-                )}
-              >
-                Tất cả sản phẩm
-              </button>
-              {categories.map((cat) => {
-                const active = categoryId === cat.id
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      setCategoryId(cat.id)
-                      setPage(1)
-                    }}
-                    className={cn(
-                      'flex h-11 cursor-pointer items-center rounded-md px-3 text-left text-label font-bold',
-                      active
-                        ? 'bg-shop-soft text-shop'
-                        : 'text-primary hover:bg-surface-subtle',
-                    )}
-                  >
-                    {cat.name}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <p className="text-label font-bold text-primary">Hình thức</p>
-            <div className="flex flex-col gap-1">
-              {BUSINESS_TYPES.map((type) => {
-                const active = businessFilter === type.value
-                return (
-                  <button
-                    key={type.value}
-                    type="button"
-                    onClick={() => {
-                      setBusinessFilter(type.value)
-                      setPage(1)
-                    }}
-                    className={cn(
-                      'flex h-11 cursor-pointer items-center rounded-md px-3 text-left text-label font-bold',
-                      active
-                        ? 'bg-shop text-on-brand'
-                        : 'bg-surface-subtle text-primary hover:bg-surface-muted',
-                    )}
-                  >
-                    {type.label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setCategoryId('ALL')
-              setBusinessFilter('ALL')
-              setKeyword('')
-              setPage(1)
-            }}
+        <aside className="flex w-full shrink-0 flex-col gap-4 rounded-lg bg-surface p-4 sm:p-5 lg:w-64 lg:gap-6">
+          <button
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            className="flex h-11 w-full cursor-pointer items-center justify-between rounded-md bg-surface-subtle px-3 text-label font-bold text-primary hover:bg-surface-muted lg:hidden"
           >
-            Đặt lại bộ lọc
-          </Button>
+            <span className="inline-flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-shop" strokeWidth={1.75} />
+              <span>
+                Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-micro text-secondary">
+              <span>{mobileFiltersOpen ? 'Thu gọn' : 'Mở'}</span>
+              {mobileFiltersOpen ? (
+                <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
+              ) : (
+                <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
+              )}
+            </span>
+          </button>
+
+          <div className={cn('flex-col gap-6', mobileFiltersOpen ? 'flex' : 'hidden lg:flex')}>
+            <div className="flex flex-col gap-2">
+              <p className="text-label font-bold text-primary">Danh mục</p>
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryId('ALL')
+                    setPage(1)
+                  }}
+                  className={cn(
+                    'flex h-11 cursor-pointer items-center rounded-md px-3 text-left text-label font-bold',
+                    categoryId === 'ALL'
+                      ? 'bg-shop-soft text-shop'
+                      : 'text-primary hover:bg-surface-subtle',
+                  )}
+                >
+                  Tất cả sản phẩm
+                </button>
+                {categories.map((cat) => {
+                  const active = categoryId === cat.id
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setCategoryId(cat.id)
+                        setPage(1)
+                      }}
+                      className={cn(
+                        'flex h-11 cursor-pointer items-center rounded-md px-3 text-left text-label font-bold',
+                        active
+                          ? 'bg-shop-soft text-shop'
+                          : 'text-primary hover:bg-surface-subtle',
+                      )}
+                    >
+                      {cat.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <p className="text-label font-bold text-primary">Hình thức</p>
+              <div className="flex flex-col gap-1">
+                {BUSINESS_TYPES.map((type) => {
+                  const active = businessFilter === type.value
+                  return (
+                    <button
+                      key={type.value}
+                      type="button"
+                      onClick={() => {
+                        setBusinessFilter(type.value)
+                        setPage(1)
+                      }}
+                      className={cn(
+                        'flex h-11 cursor-pointer items-center rounded-md px-3 text-left text-label font-bold',
+                        active
+                          ? 'bg-shop text-on-brand'
+                          : 'bg-surface-subtle text-primary hover:bg-surface-muted',
+                      )}
+                    >
+                      {type.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCategoryId('ALL')
+                setBusinessFilter('ALL')
+                setKeyword('')
+                setPage(1)
+              }}
+            >
+              Đặt lại bộ lọc
+            </Button>
+          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-4">
-            <div className="relative min-w-60 flex-1">
+            <div className="relative w-full min-w-0 flex-1 sm:min-w-60">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-secondary"
                 strokeWidth={1.75}
