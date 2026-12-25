@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
   CourtStatus,
+  Prisma,
   SportType,
   TimeSlotCategory,
   VenueStatus,
@@ -10,6 +11,7 @@ import { toSlug } from '@/common/helpers'
 import {
   buildImageUrl,
   normalizeSeedDistrict,
+  runInBatches,
   timeOfDay,
   type SeedDbClient,
 } from './helpers'
@@ -107,19 +109,17 @@ export async function seedOsmVenues(
     return 0
   }
 
-  let createdCount = 0
+  const existingVenues = await prisma.venue.findMany({ select: { slug: true } })
+  const existingSlugs = new Set(existingVenues.map((v) => v.slug))
   const owners = [users.partner1.id, users.partner2.id]
+  const venuesToCreate: Prisma.VenueUncheckedCreateInput[] = []
 
   for (let i = 0; i < records.length; i++) {
     const rec = records[i]
     const baseSlug = toSlug(rec.name) || `osm-venue-${i + 1}`
     const slug = `${baseSlug.slice(0, 180)}-osm-${i + 1}`
-
-    const existing = await prisma.venue.findUnique({
-      where: { slug },
-      select: { id: true },
-    })
-    if (existing) continue
+    if (existingSlugs.has(slug)) continue
+    existingSlugs.add(slug)
 
     const sport = rec.sportType as SportType
     const cfg = SPORT_PRICING_CONFIG[sport]
@@ -150,39 +150,37 @@ export async function seedOsmVenues(
       rec.province,
     )
 
-    await prisma.venue.create({
-      data: {
-        ownerId: owners[i % owners.length],
-        name: rec.name,
-        slug,
-        description: `${rec.name} tại ${normalizedDistrict}, ${rec.province}. Dữ liệu tọa độ thực tế từ ${rec.source}.`,
-        phoneNumber: `090${String(1000000 + i).slice(-7)}`,
-        province: rec.province,
-        district: normalizedDistrict,
-        fullAddress: rec.fullAddress,
-        latitude: rec.latitude,
-        longitude: rec.longitude,
-        openTime: timeOfDay(6, 0),
-        closeTime: timeOfDay(22, 30),
-        amenities: rec.amenities,
-        imageUrls: [buildImageUrl(cfg.imageFile)],
-        commissionRate: 10.0,
-        averageRating: rating,
-        reviewCount,
-        seoMetadata: {
-          metaTitle: `${rec.name} - Đặt sân ${rec.province}`,
-          metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${rec.province}.`,
-        },
-        status: VenueStatus.ACTIVE,
-        courts: {
-          create: courtsData,
-        },
+    venuesToCreate.push({
+      ownerId: owners[i % owners.length],
+      name: rec.name,
+      slug,
+      description: `${rec.name} tại ${normalizedDistrict}, ${rec.province}. Dữ liệu tọa độ thực tế từ ${rec.source}.`,
+      phoneNumber: `090${String(1000000 + i).slice(-7)}`,
+      province: rec.province,
+      district: normalizedDistrict,
+      fullAddress: rec.fullAddress,
+      latitude: rec.latitude,
+      longitude: rec.longitude,
+      openTime: timeOfDay(6, 0),
+      closeTime: timeOfDay(22, 30),
+      amenities: rec.amenities,
+      imageUrls: [buildImageUrl(cfg.imageFile)],
+      commissionRate: 10.0,
+      averageRating: rating,
+      reviewCount,
+      seoMetadata: {
+        metaTitle: `${rec.name} - Đặt sân ${rec.province}`,
+        metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${rec.province}.`,
+      },
+      status: VenueStatus.ACTIVE,
+      courts: {
+        create: courtsData,
       },
     })
-    createdCount += 1
   }
 
-  return createdCount
+  await runInBatches(venuesToCreate, 10, (data) => prisma.venue.create({ data }))
+  return venuesToCreate.length
 }
 
 if (require.main === module) {

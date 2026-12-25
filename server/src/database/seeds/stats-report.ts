@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { SeedDbClient } from './helpers'
+import { runInBatches, type SeedDbClient } from './helpers'
 
 interface TableStatRow {
   table: string
@@ -62,21 +62,22 @@ export async function generateSeedStatsReport(
     { table: 'TrafficEventLog', countFn: () => prisma.trafficEventLog.count(), dateCol: 'createdAt' },
   ]
 
-  const tableStats: TableStatRow[] = []
-  let totalRecords = 0
-  for (const spec of tableSpecs) {
-    const count = await spec.countFn()
-    totalRecords += count
-    const range = spec.dateCol
-      ? await safeDateRange(prisma, spec.table, spec.dateCol)
-      : { min: '-', max: '-' }
-    tableStats.push({
+  const tableStats: TableStatRow[] = new Array(tableSpecs.length)
+  await runInBatches(tableSpecs, 5, async (spec, index) => {
+    const [count, range] = await Promise.all([
+      spec.countFn(),
+      spec.dateCol
+        ? safeDateRange(prisma, spec.table, spec.dateCol)
+        : Promise.resolve({ min: '-', max: '-' }),
+    ])
+    tableStats[index] = {
       table: spec.table,
       count,
       minCreatedAt: range.min,
       maxCreatedAt: range.max,
-    })
-  }
+    }
+  })
+  const totalRecords = tableStats.reduce((sum, row) => sum + row.count, 0)
 
   // Distributions
   const [
