@@ -1,13 +1,7 @@
 import type { Request } from 'express'
-import {
-  PaymentProvider,
-  PaymentStatus,
-  Prisma,
-  SecurityActionType,
-  SeverityLevel,
-  TransactionType,
-} from '@/generated/prisma/client'
+import { Prisma } from '@/generated/prisma/client'
 import { extractClientIp } from '@/common/helpers'
+import * as paymentRepo from './payment.repo'
 
 export interface PartnerPayoutCalculation {
   payoutAmount: bigint
@@ -26,17 +20,12 @@ interface AuditMetadata {
 }
 
 function serializeJson(value: unknown): string {
-  return JSON.stringify(value, (_key, val) =>
-    typeof val === 'bigint' ? val.toString() : val,
-  )
+  return JSON.stringify(value, (_key, val) => (typeof val === 'bigint' ? val.toString() : val))
 }
 
 function resolveAuditMetadata(req?: Request): AuditMetadata {
   if (!req) {
-    return {
-      ipAddress: '127.0.0.1',
-      userAgent: 'system-partner-payout',
-    }
+    return { ipAddress: '127.0.0.1', userAgent: 'system-partner-payout' }
   }
   return {
     ipAddress: extractClientIp(req.headers['x-forwarded-for'], req.ip).slice(0, 45),
@@ -68,15 +57,11 @@ export function calculateOrderPartnerPayout(params: {
 }): PartnerPayoutCalculation {
   const discount = params.voucherDiscount > 0n ? params.voucherDiscount : 0n
   const isShopVoucher =
-    discount > 0n &&
-    params.voucherShopId !== null &&
-    params.voucherShopId === params.shopId
-
+    discount > 0n && params.voucherShopId !== null && params.voucherShopId === params.shopId
   const shopVoucherDiscount = isShopVoucher ? discount : 0n
   const platformVoucherSubsidy = isShopVoucher ? 0n : discount
   const rawPayout =
     params.itemsSubTotal - shopVoucherDiscount + params.shippingFee - params.platformCommission
-
   return {
     payoutAmount: rawPayout > 0n ? rawPayout : 0n,
     platformVoucherSubsidy,
@@ -102,31 +87,18 @@ export async function creditBookingPartnerPayoutInTx(
     voucherDiscount: params.voucherDiscount,
     platformCommission: params.platformCommission,
   })
-
   if (calc.payoutAmount <= 0n) {
-    return {
-      credited: false,
-      providerTransId,
-      ...calc,
-    }
+    return { credited: false, providerTransId, ...calc }
   }
 
-  await tx.user.update({
-    where: { id: params.partnerUserId },
-    data: { walletBalance: { increment: calc.payoutAmount } },
-  })
-
-  await tx.paymentTransaction.create({
-    data: {
-      userId: params.partnerUserId,
+  const auditMeta = resolveAuditMetadata(params.req)
+  await paymentRepo.recordPartnerPayoutInTx(
+    {
+      partnerUserId: params.partnerUserId,
       bookingId: params.bookingId,
       orderId: null,
-      splitShareId: null,
-      transactionType: TransactionType.WALLET_TOPUP,
-      provider: PaymentProvider.INTERNAL_WALLET,
       providerTransId,
       amount: calc.payoutAmount,
-      checksumSignature: 'system-partner-payout',
       rawWebhookPayload: serializeJson({
         event: 'PARTNER_PAYOUT',
         source: 'BOOKING',
@@ -139,29 +111,16 @@ export async function creditBookingPartnerPayoutInTx(
         platformCommission: params.platformCommission,
         payoutAmount: calc.payoutAmount,
       }),
-      status: PaymentStatus.PAID,
-    },
-  })
-
-  const auditMeta = resolveAuditMetadata(params.req)
-  await tx.securityAuditLog.create({
-    data: {
-      userId: params.partnerUserId,
-      actionType: SecurityActionType.WALLET_TOPUP,
-      ipAddress: auditMeta.ipAddress,
-      userAgent: auditMeta.userAgent,
       targetEntity: 'Booking',
       targetId: params.bookingId,
-      details: `[PARTNER_PAYOUT] Credited ${calc.payoutAmount.toString()}đ to Partner #${params.partnerUserId} for Booking ${params.bookingCode}`,
-      severity: SeverityLevel.INFO,
+      auditDetails: `[PARTNER_PAYOUT] Credited ${calc.payoutAmount.toString()}đ to Partner #${params.partnerUserId} for Booking ${params.bookingCode}`,
+      ipAddress: auditMeta.ipAddress,
+      userAgent: auditMeta.userAgent,
     },
-  })
+    tx,
+  )
 
-  return {
-    credited: true,
-    providerTransId,
-    ...calc,
-  }
+  return { credited: true, providerTransId, ...calc }
 }
 
 export async function creditOrderPartnerPayoutInTx(
@@ -188,31 +147,18 @@ export async function creditOrderPartnerPayoutInTx(
     voucherShopId: params.voucherShopId,
     platformCommission: params.platformCommission,
   })
-
   if (calc.payoutAmount <= 0n) {
-    return {
-      credited: false,
-      providerTransId,
-      ...calc,
-    }
+    return { credited: false, providerTransId, ...calc }
   }
 
-  await tx.user.update({
-    where: { id: params.partnerUserId },
-    data: { walletBalance: { increment: calc.payoutAmount } },
-  })
-
-  await tx.paymentTransaction.create({
-    data: {
-      userId: params.partnerUserId,
+  const auditMeta = resolveAuditMetadata(params.req)
+  await paymentRepo.recordPartnerPayoutInTx(
+    {
+      partnerUserId: params.partnerUserId,
       bookingId: null,
       orderId: params.orderId,
-      splitShareId: null,
-      transactionType: TransactionType.WALLET_TOPUP,
-      provider: PaymentProvider.INTERNAL_WALLET,
       providerTransId,
       amount: calc.payoutAmount,
-      checksumSignature: 'system-partner-payout',
       rawWebhookPayload: serializeJson({
         event: 'PARTNER_PAYOUT',
         source: 'ORDER',
@@ -228,27 +174,14 @@ export async function creditOrderPartnerPayoutInTx(
         platformCommission: params.platformCommission,
         payoutAmount: calc.payoutAmount,
       }),
-      status: PaymentStatus.PAID,
-    },
-  })
-
-  const auditMeta = resolveAuditMetadata(params.req)
-  await tx.securityAuditLog.create({
-    data: {
-      userId: params.partnerUserId,
-      actionType: SecurityActionType.WALLET_TOPUP,
-      ipAddress: auditMeta.ipAddress,
-      userAgent: auditMeta.userAgent,
       targetEntity: 'Order',
       targetId: params.orderId,
-      details: `[PARTNER_PAYOUT] Credited ${calc.payoutAmount.toString()}đ to Partner #${params.partnerUserId} for Order ${params.orderCode}`,
-      severity: SeverityLevel.INFO,
+      auditDetails: `[PARTNER_PAYOUT] Credited ${calc.payoutAmount.toString()}đ to Partner #${params.partnerUserId} for Order ${params.orderCode}`,
+      ipAddress: auditMeta.ipAddress,
+      userAgent: auditMeta.userAgent,
     },
-  })
+    tx,
+  )
 
-  return {
-    credited: true,
-    providerTransId,
-    ...calc,
-  }
+  return { credited: true, providerTransId, ...calc }
 }

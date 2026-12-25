@@ -3,6 +3,8 @@ import {
   PaymentProvider,
   PaymentStatus,
   Prisma,
+  SecurityActionType,
+  SeverityLevel,
   TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -403,4 +405,53 @@ export async function listTransactionsForAdmin(
     }),
   ])
   return { totalItems, items }
+}
+
+export async function recordPartnerPayoutInTx(
+  params: {
+    partnerUserId: number
+    bookingId: number | null
+    orderId: number | null
+    providerTransId: string
+    amount: bigint
+    rawWebhookPayload: string
+    targetEntity: 'Booking' | 'Order'
+    targetId: number
+    auditDetails: string
+    ipAddress: string
+    userAgent: string
+  },
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.user.update({
+    where: { id: params.partnerUserId },
+    data: { walletBalance: { increment: params.amount } },
+  })
+  await tx.paymentTransaction.create({
+    data: {
+      userId: params.partnerUserId,
+      bookingId: params.bookingId,
+      orderId: params.orderId,
+      splitShareId: null,
+      transactionType: TransactionType.WALLET_TOPUP,
+      provider: PaymentProvider.INTERNAL_WALLET,
+      providerTransId: params.providerTransId,
+      amount: params.amount,
+      checksumSignature: 'system-partner-payout',
+      rawWebhookPayload: params.rawWebhookPayload,
+      status: PaymentStatus.PAID,
+    },
+  })
+  await tx.securityAuditLog.create({
+    data: {
+      userId: params.partnerUserId,
+      actionType: SecurityActionType.WALLET_TOPUP,
+      ipAddress: params.ipAddress,
+      userAgent: params.userAgent,
+      targetEntity: params.targetEntity,
+      targetId: params.targetId,
+      details: params.auditDetails,
+      severity: SeverityLevel.INFO,
+    },
+  })
 }
