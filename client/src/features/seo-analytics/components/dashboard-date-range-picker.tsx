@@ -174,15 +174,15 @@ export function DashboardDateRangePicker({
         <div
           role="dialog"
           aria-label="Chọn khoảng ngày tùy chỉnh"
-          className="absolute left-0 top-full z-30 mt-2 w-[21rem] max-w-[calc(100vw-2rem)] rounded-lg bg-surface p-4 shadow-xl sm:left-auto sm:right-0"
+          className="absolute left-0 top-full z-30 mt-2 w-[min(21rem,calc(100vw-3rem))] rounded-lg bg-surface p-4 shadow-xl sm:left-auto sm:right-0"
         >
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <span className="text-body-bold font-bold text-primary">Chọn khoảng ngày</span>
             <button
               type="button"
               aria-label="Đóng chọn ngày"
               onClick={() => setOpen(false)}
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>

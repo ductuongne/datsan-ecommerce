@@ -85,7 +85,7 @@ export function PartnerDashboardView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">Tổng quan vận hành Đối tác</h1>
           <p className="mt-1 text-micro text-secondary">
@@ -115,45 +115,45 @@ export function PartnerDashboardView() {
         />
       ) : (
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Doanh thu đặt sân</p>
-              <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              <Wallet className="h-5 w-5 shrink-0 text-booking" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-booking 2xl:text-h1">
               {formatVnd(kpis?.courtRevenue ?? '0')}
             </p>
             <p className="mt-1 text-micro text-secondary">{label}</p>
           </div>
 
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Doanh thu Shop & Thuê đồ</p>
-              <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
+              <ShoppingBag className="h-5 w-5 shrink-0 text-shop" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-shop">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-shop 2xl:text-h1">
               {formatVnd(kpis?.orderRevenue ?? '0')}
             </p>
             <p className="mt-1 text-micro text-secondary">Gồm đơn online và đơn tại sân</p>
           </div>
 
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Tổng lượt đặt sân</p>
-              <CalendarDays className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              <CalendarDays className="h-5 w-5 shrink-0 text-booking" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-primary 2xl:text-h1">
               {kpis?.totalBookings ?? 0}
             </p>
             <p className="mt-1 text-micro text-secondary">Đã thanh toán thành công</p>
           </div>
 
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Tổng đơn hàng</p>
-              <TrendingUp className="h-5 w-5 text-primary" strokeWidth={1.75} />
+              <TrendingUp className="h-5 w-5 shrink-0 text-primary" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-primary 2xl:text-h1">
               {kpis?.totalOrders ?? 0}
             </p>
             <p className="mt-1 text-micro text-secondary">
@@ -164,7 +164,7 @@ export function PartnerDashboardView() {
       )}
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Doanh thu Sân vs Phụ trợ</h2>
           {revenueQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
@@ -176,7 +176,7 @@ export function PartnerDashboardView() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Mật độ lấp đầy khung giờ</h2>
           {heatmapQuery.isLoading ? (
             <Skeleton className="h-56 w-full" rounded="lg" />
@@ -187,7 +187,7 @@ export function PartnerDashboardView() {
       </section>
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <div className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Cụm sân của tôi</h2>
           {venuesQuery.isLoading ? (
             <Skeleton className="h-40 w-full" rounded="lg" />
@@ -223,7 +223,7 @@ export function PartnerDashboardView() {
           )}
         </div>
 
-        <div className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Đơn hàng gần đây</h2>
           {ordersQuery.isLoading ? (
             <Skeleton className="h-40 w-full" rounded="lg" />
