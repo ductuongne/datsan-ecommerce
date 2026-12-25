@@ -361,6 +361,17 @@ describe('venue.service - createVenue', () => {
     )
     expect(res).toEqual(created)
   })
+
+  it('ADMIN tạo cụm sân tự động đặt trạng thái VenueStatus.ACTIVE', async () => {
+    vi.mocked(venueRepo.findSlugOwner).mockResolvedValueOnce(null)
+    vi.mocked(venueRepo.createVenue).mockResolvedValueOnce(
+      makeVenueDetail({ status: VenueStatus.ACTIVE }),
+    )
+    await venueService.createVenue(validInput, { userId: 1, role: UserRole.ADMIN })
+    expect(venueRepo.createVenue).toHaveBeenCalledWith(
+      expect.objectContaining({ status: VenueStatus.ACTIVE }),
+    )
+  })
 })
 
 describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {

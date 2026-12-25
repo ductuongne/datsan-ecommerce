@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Request } from 'express'
 import {
   BookingStatus,
+  EventType,
   OrderStatus,
   PaymentMode,
   PaymentStatus,
   Prisma,
   SecurityActionType,
+  UserRole,
 } from '@/generated/prisma/client'
 import {
   BadRequestError,
@@ -67,9 +69,15 @@ vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
   }),
 }))
 
+vi.mock('@/common/helpers/pdf.helper', () => ({
+  verifyDocumentSignature: vi.fn(),
+}))
+
 vi.mock('./payment.repo')
 
 import { prisma } from '@/database/prisma'
+import { verifyDocumentSignature } from '@/common/helpers/pdf.helper'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
 import { processReferralRewardOnFirstPayment } from '@/modules/engage-promo/referral/referral.service'
@@ -434,5 +442,95 @@ describe('payment.service - VietQR & handleSepayWebhook', () => {
       'payment_success',
       expect.objectContaining({ kind: 'WALLET_TOPUP', amount: '200000' }),
     )
+  })
+})
+
+describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM tracking', () => {
+  it('payWithWallet cho Order truyền đầy đủ sessionId, UTM và searchDistrict sang recordServerAnalyticsEvent', async () => {
+    const now = new Date('2026-12-18T08:00:00.000Z')
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(paymentRepo.findOrderForPayment).mockResolvedValueOnce({
+      id: 88,
+      orderCode: 'ORD-20261218-CCDD3344',
+      userId: 20,
+      shopId: 5,
+      bookingId: null,
+      shippingDistrict: 'Quận 7',
+      finalTotal: 100_000n,
+      paymentStatus: PaymentStatus.PENDING,
+      status: OrderStatus.PENDING,
+      sessionId: 'sess-utm-123',
+      utmSource: 'facebook',
+      utmMedium: 'cpc',
+      utmCampaign: 'winter-sale',
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
+      booking: null,
+      items: [],
+    })
+    vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)
+    vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(1)
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({ id: 910 } as never)
+
+    await paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now)
+    expect(recordServerAnalyticsEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: EventType.PURCHASE,
+        sessionId: 'sess-utm-123',
+        utmSource: 'facebook',
+        utmMedium: 'cpc',
+        utmCampaign: 'winter-sale',
+        searchDistrict: 'Quận 7',
+      }),
+    )
+  })
+
+  it('simulateSandboxVietQrPayment chặn USER xác nhận hộ người khác (ghi ABAC_DENIED)', async () => {
+    vi.mocked(paymentRepo.findBookingByCode).mockResolvedValueOnce({
+      id: 50,
+      bookingCode: 'BK-20261218-AABB1122',
+      userId: 99,
+      courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
+      finalAmount: 100_000n,
+      paymentMode: PaymentMode.FULL_PAYMENT,
+      paymentStatus: PaymentStatus.PENDING,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(Date.now() + 600_000),
+      user: { email: 'u99@test.com', fullName: 'U99' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
+    })
+
+    await expect(
+      paymentService.simulateSandboxVietQrPayment(
+        { userId: 20, role: UserRole.USER },
+        { transferContent: 'BK-20261218-AABB1122', amount: 100_000n },
+        fakeReq,
+      ),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actionType: SecurityActionType.ABAC_DENIED, targetEntity: 'Booking' }),
+    )
+  })
+
+  it('verifySignedDocument trả về đúng kết quả xác thực HMAC-SHA256', () => {
+    vi.mocked(verifyDocumentSignature).mockReturnValueOnce(true).mockReturnValueOnce(false)
+    const input = {
+      docType: 'BOOKING_TICKET' as const,
+      code: 'BK-20261225-AABBCCDD',
+      amount: '250000',
+      paymentStatus: 'PAID',
+      issuedAt: '2026-12-25T00:00:00.000Z',
+      signature: 'a'.repeat(64),
+    }
+    expect(paymentService.verifySignedDocument(input)).toEqual({
+      valid: true,
+      docType: 'BOOKING_TICKET',
+      code: 'BK-20261225-AABBCCDD',
+      algorithm: 'HMAC-SHA256',
+    })
+    expect(paymentService.verifySignedDocument(input).valid).toBe(false)
   })
 })

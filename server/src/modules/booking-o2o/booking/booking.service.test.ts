@@ -72,11 +72,18 @@ vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))
 
-vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
-  releaseMatchBookingInTx: vi.fn().mockResolvedValue(undefined),
+vi.mock('@/common/helpers/pdf.helper', () => ({
+  generateBookingTicketPdf: vi.fn().mockResolvedValue({
+    buffer: Buffer.from('%PDF-1.4'),
+    signature: 'a'.repeat(64),
+    issuedAt: '2026-12-25T00:00:00.000Z',
+    filename: 'ticket-BK-20261218-AABBCCDD.pdf',
+  }),
 }))
 
 vi.mock('./booking.repo')
+
+import { generateBookingTicketPdf } from '@/common/helpers/pdf.helper'
 
 import { prisma } from '@/database/prisma'
 import { verifyQrCheckinToken } from '@/common/helpers/qr.helper'
@@ -975,5 +982,97 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
       'court_slot_updated',
       expect.objectContaining({ status: BookingStatus.CANCELLED }),
     )
+  })
+
+  it('checkInBooking tách được qrToken từ chuỗi JSON in trên mã QR vé PDF', async () => {
+    vi.mocked(verifyQrCheckinToken).mockReturnValueOnce({
+      bookingCode: 'BK-20261218-AABBCCDD',
+      courtId: 101,
+      issuedAt: Date.now(),
+    })
+    vi.mocked(bookingRepo.findBookingByCode).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.CONFIRMED }),
+    )
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+
+    const pdfQrJson = JSON.stringify({
+      type: 'BOOKING_TICKET',
+      bookingCode: 'BK-20261218-AABBCCDD',
+      qrToken: 'extracted-pdf-qr-token',
+      sig: 'a'.repeat(64),
+    })
+    const res = await bookingService.checkInBooking(
+      { qrToken: pdfQrJson },
+      { userId: 10, role: UserRole.PARTNER },
+      fakeReq,
+      new Date('2026-12-18T05:00:00.000Z'),
+    )
+    expect(verifyQrCheckinToken).toHaveBeenCalledWith('extracted-pdf-qr-token')
+    expect(res.status).toBe(BookingStatus.CHECKED_IN)
+  })
+
+  it('getBookingTicketPdf chặn lịch chưa có qrToken và xuất PDF khi hợp lệ', async () => {
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.PENDING_HOLD, ticketInfo: null }),
+    )
+    await expect(
+      bookingService.getBookingTicketPdf(50, { userId: 20, role: UserRole.USER }, fakeReq),
+    ).rejects.toThrow(BadRequestError)
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.CONFIRMED, ticketInfo: { qrToken: 'valid-qr' } }),
+    )
+    const pdf = await bookingService.getBookingTicketPdf(
+      50,
+      { userId: 20, role: UserRole.USER },
+      fakeReq,
+    )
+    expect(generateBookingTicketPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingCode: 'BK-20261218-AABBCCDD', qrToken: 'valid-qr' }),
+    )
+    expect(pdf.filename).toBe('ticket-BK-20261218-AABBCCDD.pdf')
+  })
+
+  it('forceCancelBooking với SPLIT_MATCH: khóa TeamMatch trước Booking, tính refundAmount, nhả voucher và báo mọi thành viên', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.PENDING_HOLD,
+        paymentStatus: PaymentStatus.PENDING,
+      }),
+    )
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(0)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+    vi.mocked(bookingRepo.findMatchAndSharesByBookingInTx).mockResolvedValueOnce({
+      match: { id: 77 },
+      shares: [
+        { id: 501, userId: 20, shareAmount: 100_000n, discountAmount: 20_000n, status: PaymentStatus.PAID },
+        { id: 502, userId: 21, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PENDING },
+      ],
+    })
+
+    await bookingService.forceCancelBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      { reason: 'Sân gặp sự cố điện' },
+      fakeReq,
+    )
+
+    const lockMatchOrder = vi.mocked(bookingRepo.lockTeamMatchByBookingIdInTx).mock.invocationCallOrder[0]
+    const lockBookingOrder = vi.mocked(bookingRepo.lockBookingForUpdate).mock.invocationCallOrder[0]
+    expect(lockMatchOrder).toBeLessThan(lockBookingOrder)
+
+    expect(bookingRepo.applyMatchSharesReleaseInTx).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingId: 50,
+        matchId: 77,
+        pendingShareIds: [502],
+        paidRefunds: [{ shareId: 501, userId: 20, refundAmount: 80_000n }],
+      }),
+      fakeTx,
+    )
+    expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { splitShareId: 501 })
+    expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { splitShareId: 502 })
   })
 })
