@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  Prisma,
   ProductBusinessType,
   ProductStatus,
   ShopStatus,
@@ -100,22 +101,30 @@ export async function seedPublicProducts(
   const shopBySlug = new Map(activeShops.map((s) => [s.slug, s.id]))
   const fallbackShopId = activeShops[0].id
 
-  for (const cat of EXTRA_CATEGORIES) {
-    await prisma.category.upsert({
-      where: { slug: cat.slug },
-      update: {},
-      create: {
-        name: cat.name,
-        slug: cat.slug,
-        iconUrl: '/images/hero-sports.png',
-        isVisible: true,
-      },
-    })
-  }
+  await Promise.all(
+    EXTRA_CATEGORIES.map((cat) =>
+      prisma.category.upsert({
+        where: { slug: cat.slug },
+        update: {},
+        create: {
+          name: cat.name,
+          slug: cat.slug,
+          iconUrl: '/images/hero-sports.png',
+          isVisible: true,
+        },
+      }),
+    ),
+  )
 
-  const allCategories = await prisma.category.findMany({
-    select: { id: true, slug: true },
-  })
+  const candidateSlugs = items.map((item) => item.slug.slice(0, 270))
+  const [allCategories, existingProducts] = await Promise.all([
+    prisma.category.findMany({ select: { id: true, slug: true } }),
+    prisma.product.findMany({
+      where: { slug: { in: candidateSlugs } },
+      select: { slug: true },
+    }),
+  ])
+
   const categoryBySlug = new Map(allCategories.map((c) => [c.slug, c.id]))
   const fallbackCategoryId =
     categoryBySlug.get('the-thao-khac') ?? allCategories[0]?.id
@@ -123,18 +132,17 @@ export async function seedPublicProducts(
     return { created: 0, skippedExisting: 0, totalInFile: items.length }
   }
 
-  let created = 0
+  const existingSlugs = new Set(existingProducts.map((p) => p.slug))
+  const rowsToCreate: Prisma.ProductCreateManyInput[] = []
   let skippedExisting = 0
 
   for (const item of items) {
-    const existing = await prisma.product.findUnique({
-      where: { slug: item.slug },
-      select: { id: true },
-    })
-    if (existing) {
+    const slug = item.slug.slice(0, 270)
+    if (existingSlugs.has(slug)) {
       skippedExisting += 1
       continue
     }
+    existingSlugs.add(slug)
 
     const shopId = shopBySlug.get(item.shopSlug) ?? fallbackShopId
     const categoryId = categoryBySlug.get(item.categorySlug) ?? fallbackCategoryId
@@ -145,34 +153,34 @@ export async function seedPublicProducts(
           ? ProductBusinessType.BOTH
           : ProductBusinessType.SALE_ONLY
 
-    await prisma.product.create({
-      data: {
-        shopId,
-        categoryId,
-        brandName: (item.brand ?? 'SportPro').slice(0, 100),
-        sportType: resolveSportType(item.categorySlug),
-        name: item.name.slice(0, 250),
-        slug: item.slug.slice(0, 270),
-        specs: buildSpecsString(item) || null,
-        businessType,
-        salePrice: BigInt(item.salePriceVnd),
-        onlineStockQty: Math.max(0, item.onlineStockQty),
-        isSellOnline: businessType !== ProductBusinessType.RENTAL_ONLY,
-        description: item.description,
-        thumbnailUrl: item.thumbnailUrl.slice(0, 500),
-        imageUrls: item.imageUrls,
-        averageRating: item.rating,
-        reviewCount: Math.max(0, item.reviewCount),
-        seoMetadata: {
-          title: item.name,
-          source: item.source,
-          externalId: item.externalId,
-        },
-        status: ProductStatus.ACTIVE,
+    rowsToCreate.push({
+      shopId,
+      categoryId,
+      brandName: (item.brand ?? 'SportPro').slice(0, 100),
+      sportType: resolveSportType(item.categorySlug),
+      name: item.name.slice(0, 250),
+      slug,
+      specs: buildSpecsString(item) || null,
+      businessType,
+      salePrice: BigInt(item.salePriceVnd),
+      onlineStockQty: Math.max(0, item.onlineStockQty),
+      isSellOnline: businessType !== ProductBusinessType.RENTAL_ONLY,
+      description: item.description,
+      thumbnailUrl: item.thumbnailUrl.slice(0, 500),
+      imageUrls: item.imageUrls,
+      averageRating: item.rating,
+      reviewCount: Math.max(0, item.reviewCount),
+      seoMetadata: {
+        title: item.name,
+        source: item.source,
+        externalId: item.externalId,
       },
+      status: ProductStatus.ACTIVE,
     })
-    created += 1
   }
 
-  return { created, skippedExisting, totalInFile: items.length }
+  if (rowsToCreate.length > 0) {
+    await prisma.product.createMany({ data: rowsToCreate, skipDuplicates: true })
+  }
+  return { created: rowsToCreate.length, skippedExisting, totalInFile: items.length }
 }

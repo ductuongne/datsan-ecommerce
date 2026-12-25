@@ -11,6 +11,7 @@ import {
   PaymentMode,
   PaymentProvider,
   PaymentStatus,
+  Prisma,
   ProductStatus,
   ReferralStatus,
   SecurityActionType,
@@ -298,15 +299,16 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   }
 
   // 1. Extra Users (42 USER + 4 PARTNER, incl. 1 BANNED & 1 brute-force locked)
-  const createdExtraUsers: Array<{ id: number; fullName: string; email: string; phoneNumber: string; province: string; district: string }> = []
-  for (let i = 1; i <= 42; i++) {
-    const loc = CITY_LOCATIONS[(i - 1) % CITY_LOCATIONS.length]
+  const extraUserSpecs = Array.from({ length: 42 }, (_, idx) => {
+    const i = idx + 1
+    const loc = CITY_LOCATIONS[idx % CITY_LOCATIONS.length]
     const fullName = `${pickOne(rng, VN_FIRST_NAMES)} ${pickOne(rng, VN_MIDDLE_NAMES)} ${pickOne(rng, VN_LAST_NAMES)}`
     const email = `hist.user${String(i).padStart(2, '0')}@datsanvn.vn`
     const phoneNumber = `091${String(1000000 + i).slice(-7)}`
     const isBanned = i === 41
     const isLocked = i === 42
-    const u = await prisma.user.create({
+    return {
+      loc,
       data: {
         role: UserRole.USER,
         fullName,
@@ -330,42 +332,70 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         status: isBanned ? UserStatus.BANNED : UserStatus.ACTIVE,
         failedLoginCount: isLocked ? 5 : 0,
         lockedUntil: isLocked ? daysFromNow(1, 0, 0, baseDate) : null,
-        createdAt: daysFromNow(-randInt(rng, 15, 185), randInt(rng, 7, 21), randInt(rng, 0, 59), baseDate),
-      },
-      select: { id: true, fullName: true, email: true, phoneNumber: true },
-    })
-    createdExtraUsers.push({ ...u, province: loc.province, district: loc.district })
-  }
+        createdAt: daysFromNow(
+          -randInt(rng, 15, 185),
+          randInt(rng, 7, 21),
+          randInt(rng, 0, 59),
+          baseDate,
+        ),
+      } satisfies Prisma.UserCreateInput,
+    }
+  })
 
-  for (let i = 1; i <= 4; i++) {
+  const extraPartnerRows: Prisma.UserCreateManyInput[] = Array.from({ length: 4 }, (_, idx) => {
+    const i = idx + 1
     const loc = CITY_LOCATIONS[i % CITY_LOCATIONS.length]
     const fullName = `${pickOne(rng, VN_FIRST_NAMES)} ${pickOne(rng, VN_MIDDLE_NAMES)} ${pickOne(rng, VN_LAST_NAMES)}`
-    await prisma.user.create({
-      data: {
-        role: UserRole.PARTNER,
-        fullName,
-        email: `hist.partner${String(i).padStart(2, '0')}@datsanvn.vn`,
-        phoneNumber: `092${String(1000000 + i).slice(-7)}`,
-        passwordHash,
-        walletBalance: BigInt(randInt(rng, 5, 25) * 1_000_000),
-        addresses: [
-          {
-            id: `addr-hist-p${i}`,
-            label: 'Cơ sở sân',
-            recipientName: fullName,
-            phoneNumber: `092${String(1000000 + i).slice(-7)}`,
-            street: `${randInt(rng, 15, 180)} Đại lộ Thể thao`,
-            ward: 'Phường trung tâm',
-            district: loc.district,
-            province: loc.province,
-            isDefault: true,
-          },
-        ],
-        status: UserStatus.ACTIVE,
-        createdAt: daysFromNow(-randInt(rng, 60, 185), randInt(rng, 8, 17), randInt(rng, 0, 59), baseDate),
-      },
-    })
-  }
+    const phoneNumber = `092${String(1000000 + i).slice(-7)}`
+    return {
+      role: UserRole.PARTNER,
+      fullName,
+      email: `hist.partner${String(i).padStart(2, '0')}@datsanvn.vn`,
+      phoneNumber,
+      passwordHash,
+      walletBalance: BigInt(randInt(rng, 5, 25) * 1_000_000),
+      addresses: [
+        {
+          id: `addr-hist-p${i}`,
+          label: 'Cơ sở sân',
+          recipientName: fullName,
+          phoneNumber,
+          street: `${randInt(rng, 15, 180)} Đại lộ Thể thao`,
+          ward: 'Phường trung tâm',
+          district: loc.district,
+          province: loc.province,
+          isDefault: true,
+        },
+      ],
+      status: UserStatus.ACTIVE,
+      createdAt: daysFromNow(
+        -randInt(rng, 60, 185),
+        randInt(rng, 8, 17),
+        randInt(rng, 0, 59),
+        baseDate,
+      ),
+    }
+  })
+
+  const createdExtraUsers: Array<{
+    id: number
+    fullName: string
+    email: string
+    phoneNumber: string
+    province: string
+    district: string
+  }> = new Array(extraUserSpecs.length)
+
+  await Promise.all([
+    runInBatches(extraUserSpecs, 10, async (spec, idx) => {
+      const u = await prisma.user.create({
+        data: spec.data,
+        select: { id: true, fullName: true, email: true, phoneNumber: true },
+      })
+      createdExtraUsers[idx] = { ...u, province: spec.loc.province, district: spec.loc.district }
+    }),
+    prisma.user.createMany({ data: extraPartnerRows }),
+  ])
 
   const customerPool = [
     ...existingUsers
@@ -385,23 +415,31 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   ]
 
   // 2. ReferralLinks (16) + ReferralRecords (24) with unique REFERRAL_REWARD vouchers
-  const referralLinks: Array<{ id: number; userId: number; code: string }> = []
-  for (let i = 0; i < 16; i++) {
-    const owner = createdExtraUsers[i]
-    const code = `DSV-H${String(i + 1).padStart(3, '0')}`
-    const link = await prisma.referralLink.create({
-      data: {
-        userId: owner.id,
-        code,
-        clickCount: randInt(rng, 12, 48),
-        createdAt: daysFromNow(-randInt(rng, 30, 175), randInt(rng, 8, 20), 0, baseDate),
-      },
+  const referralLinkSpecs = Array.from({ length: 16 }, (_, i) => ({
+    userId: createdExtraUsers[i].id,
+    code: `DSV-H${String(i + 1).padStart(3, '0')}`,
+    clickCount: randInt(rng, 12, 48),
+    createdAt: daysFromNow(-randInt(rng, 30, 175), randInt(rng, 8, 20), 0, baseDate),
+  }))
+  const referralLinks: Array<{ id: number; userId: number; code: string }> = new Array(
+    referralLinkSpecs.length,
+  )
+  await runInBatches(referralLinkSpecs, 8, async (spec, idx) => {
+    referralLinks[idx] = await prisma.referralLink.create({
+      data: spec,
       select: { id: true, userId: true, code: true },
     })
-    referralLinks.push(link)
-  }
+  })
 
   const referredUsed = new Set<number>()
+  const referralRecSpecs: Array<{
+    referralLinkId: number
+    referredUserId: number
+    status: ReferralStatus
+    createdAt: Date
+    rewardVoucherData: Prisma.VoucherUncheckedCreateInput | null
+  }> = []
+
   for (let i = 0; i < 24; i++) {
     const link = referralLinks[i % referralLinks.length]
     const candidate = createdExtraUsers[16 + i]
@@ -415,37 +453,58 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           ? ReferralStatus.FIRST_ORDER_PAID
           : ReferralStatus.REGISTERED
 
-    let rewardVoucherId: number | null = null
-    if (status === ReferralStatus.REWARDED) {
+    const rewardVoucherData: Prisma.VoucherUncheckedCreateInput | null =
+      status === ReferralStatus.REWARDED
+        ? {
+            ownerUserId: link.userId,
+            code: `REF-H-${String(i + 1).padStart(3, '0')}`,
+            voucherCategory: VoucherCategory.REFERRAL_REWARD,
+            appliesTo: VoucherAppliesTo.BOTH,
+            discountType: DiscountType.FIXED_AMOUNT,
+            discountValue: 50_000n,
+            minOrderValue: 100_000n,
+            totalUsageLimit: 1,
+            usedCount: 0,
+            userUsageLimit: 1,
+            startDate: daysFromNow(-randInt(rng, 20, 150), 0, 0, baseDate),
+            endDate: daysFromNow(60, 23, 59, baseDate),
+            isActive: true,
+          }
+        : null
+
+    referralRecSpecs.push({
+      referralLinkId: link.id,
+      referredUserId: candidate.id,
+      status,
+      createdAt: daysFromNow(-randInt(rng, 10, 165), randInt(rng, 9, 21), randInt(rng, 0, 59), baseDate),
+      rewardVoucherData,
+    })
+  }
+
+  const rewardVoucherIds = new Map<number, number>()
+  await runInBatches(
+    referralRecSpecs
+      .map((spec, idx) => ({ spec, idx }))
+      .filter((entry) => entry.spec.rewardVoucherData !== null),
+    8,
+    async ({ spec, idx }) => {
       const rv = await prisma.voucher.create({
-        data: {
-          ownerUserId: link.userId,
-          code: `REF-H-${String(i + 1).padStart(3, '0')}`,
-          voucherCategory: VoucherCategory.REFERRAL_REWARD,
-          appliesTo: VoucherAppliesTo.BOTH,
-          discountType: DiscountType.FIXED_AMOUNT,
-          discountValue: 50_000n,
-          minOrderValue: 100_000n,
-          totalUsageLimit: 1,
-          usedCount: 0,
-          userUsageLimit: 1,
-          startDate: daysFromNow(-randInt(rng, 20, 150), 0, 0, baseDate),
-          endDate: daysFromNow(60, 23, 59, baseDate),
-          isActive: true,
-        },
+        data: spec.rewardVoucherData!,
         select: { id: true },
       })
-      rewardVoucherId = rv.id
-    }
+      rewardVoucherIds.set(idx, rv.id)
+    },
+  )
 
-    await prisma.referralRecord.create({
-      data: {
-        referralLinkId: link.id,
-        referredUserId: candidate.id,
-        rewardVoucherId,
-        status,
-        createdAt: daysFromNow(-randInt(rng, 10, 165), randInt(rng, 9, 21), randInt(rng, 0, 59), baseDate),
-      },
+  if (referralRecSpecs.length > 0) {
+    await prisma.referralRecord.createMany({
+      data: referralRecSpecs.map((spec, idx) => ({
+        referralLinkId: spec.referralLinkId,
+        referredUserId: spec.referredUserId,
+        rewardVoucherId: rewardVoucherIds.get(idx) ?? null,
+        status: spec.status,
+        createdAt: spec.createdAt,
+      })),
     })
   }
 
@@ -480,44 +539,45 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     { code: 'NUOCUONG10K', cat: VoucherCategory.GENERAL, applies: VoucherAppliesTo.ORDER, type: DiscountType.FIXED_AMOUNT, val: 10_000n, min: 50_000n, max: null, shopId: null, limit: 300, sh: null, eh: null },
   ]
 
-  const trackedVouchers: TrackedVoucher[] = []
-  for (const spec of extraVoucherSpecs) {
-    const v = await prisma.voucher.create({
-      data: {
-        shopId: spec.shopId,
-        code: spec.code,
-        voucherCategory: spec.cat,
-        appliesTo: spec.applies,
-        discountType: spec.type,
-        discountValue: spec.val,
-        minOrderValue: spec.min,
-        maxDiscountAmt: spec.max,
-        applicableStartTime: spec.sh !== null ? timeOfDay(spec.sh, 0) : null,
-        applicableEndTime: spec.eh !== null ? timeOfDay(spec.eh, 0) : null,
-        totalUsageLimit: spec.limit,
-        usedCount: 0,
-        userUsageLimit: 100,
-        startDate: daysFromNow(-185, 0, 0, baseDate),
-        endDate: daysFromNow(90, 23, 59, baseDate),
-        isActive: true,
-      },
-      select: { id: true },
-    })
-    trackedVouchers.push({
-      id: v.id,
-      code: spec.code,
-      appliesTo: spec.applies,
-      discountType: spec.type,
-      discountValue: spec.val,
-      minOrderValue: spec.min,
-      maxDiscountAmt: spec.max,
-      shopId: spec.shopId,
-      limit: spec.limit,
-      used: 0,
-      startHour: spec.sh,
-      endHour: spec.eh,
-    })
-  }
+  const createdVoucherRows = await Promise.all(
+    extraVoucherSpecs.map((spec) =>
+      prisma.voucher.create({
+        data: {
+          shopId: spec.shopId,
+          code: spec.code,
+          voucherCategory: spec.cat,
+          appliesTo: spec.applies,
+          discountType: spec.type,
+          discountValue: spec.val,
+          minOrderValue: spec.min,
+          maxDiscountAmt: spec.max,
+          applicableStartTime: spec.sh !== null ? timeOfDay(spec.sh, 0) : null,
+          applicableEndTime: spec.eh !== null ? timeOfDay(spec.eh, 0) : null,
+          totalUsageLimit: spec.limit,
+          usedCount: 0,
+          userUsageLimit: 100,
+          startDate: daysFromNow(-185, 0, 0, baseDate),
+          endDate: daysFromNow(90, 23, 59, baseDate),
+          isActive: true,
+        },
+        select: { id: true },
+      }),
+    ),
+  )
+  const trackedVouchers: TrackedVoucher[] = extraVoucherSpecs.map((spec, idx) => ({
+    id: createdVoucherRows[idx].id,
+    code: spec.code,
+    appliesTo: spec.applies,
+    discountType: spec.type,
+    discountValue: spec.val,
+    minOrderValue: spec.min,
+    maxDiscountAmt: spec.max,
+    shopId: spec.shopId,
+    limit: spec.limit,
+    used: 0,
+    startHour: spec.sh,
+    endHour: spec.eh,
+  }))
 
   function computeVoucherDiscount(v: TrackedVoucher, orderAmount: bigint): bigint {
     let raw =
@@ -660,6 +720,13 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
 
   const TARGET_BOOKINGS = 420
   let bkSeq = 1
+  const bookingJobSpecs: Array<{
+    createData: Prisma.BookingUncheckedCreateInput
+    appliedVoucherId: number | null
+    provider: PaymentProvider | null
+    meta: Omit<CreatedBookingMeta, 'id'>
+  }> = []
+
   for (let i = 0; i < TARGET_BOOKINGS; i++) {
     const isFutureHold = i >= TARGET_BOOKINGS - 18
     const dayOffset = isFutureHold ? randInt(rng, 0, 2) : pickHistoricalDayOffset(rng, baseDate)
@@ -742,6 +809,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       if (eligible.length > 0) {
         const picked = pickOne(rng, eligible)
         appliedVoucher = picked
+        appliedVoucher.used += 1
         voucherCode = picked.code
         voucherDiscount = computeVoucherDiscount(picked, courtPrice)
       }
@@ -758,9 +826,15 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       isFutureHold || dayOffset >= 0
         ? minutesFromNow(-randInt(rng, 1, 8), baseDate)
         : daysFromNow(dayOffset, Math.max(6, chosenHour - randInt(rng, 1, 4)), randInt(rng, 0, 55), baseDate)
+    const provider =
+      paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.REFUNDED
+        ? rng() < 0.72
+          ? PaymentProvider.VIETQR
+          : PaymentProvider.INTERNAL_WALLET
+        : null
 
-    const created = await prisma.booking.create({
-      data: {
+    bookingJobSpecs.push({
+      createData: {
         bookingCode,
         userId: user.id,
         courtId: chosenCourt.id,
@@ -792,70 +866,78 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         utmCampaign: utm.utmCampaign,
         createdAt,
       },
-      select: { id: true },
-    })
-
-    if (appliedVoucher) {
-      appliedVoucher.used += 1
-      voucherRedemptionsBuffer.push({
-        voucherId: appliedVoucher.id,
+      appliedVoucherId: appliedVoucher?.id ?? null,
+      provider,
+      meta: {
+        bookingCode,
         userId: user.id,
-        bookingId: created.id,
+        venueId: chosenCourt.venueId,
+        venueSlug: chosenCourt.venueSlug,
+        courtName: chosenCourt.name,
+        district: chosenCourt.district,
+        latitude: chosenCourt.latitude,
+        longitude: chosenCourt.longitude,
+        status,
+        paymentStatus,
+        finalAmount,
+        sessionId,
+        utmSource: utm.utmSource,
+        utmMedium: utm.utmMedium,
+        utmCampaign: utm.utmCampaign,
+        deviceType,
+        ipAddress,
         createdAt,
+      },
+    })
+  }
+
+  await runInBatches(bookingJobSpecs, 8, async (job, idx) => {
+    const created = await prisma.booking.create({ data: job.createData, select: { id: true } })
+    createdBookings[idx] = { id: created.id, ...job.meta }
+  })
+
+  for (let idx = 0; idx < bookingJobSpecs.length; idx++) {
+    const job = bookingJobSpecs[idx]
+    const bk = createdBookings[idx]
+    if (job.appliedVoucherId !== null) {
+      voucherRedemptionsBuffer.push({
+        voucherId: job.appliedVoucherId,
+        userId: bk.userId,
+        bookingId: bk.id,
+        createdAt: bk.createdAt,
       })
     }
-
-    if (paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.REFUNDED) {
-      const provider = rng() < 0.72 ? PaymentProvider.VIETQR : PaymentProvider.INTERNAL_WALLET
+    if (
+      job.provider !== null &&
+      (bk.paymentStatus === PaymentStatus.PAID || bk.paymentStatus === PaymentStatus.REFUNDED)
+    ) {
       paymentTxBuffer.push({
-        userId: user.id,
-        bookingId: created.id,
+        userId: bk.userId,
+        bookingId: bk.id,
         transactionType: TransactionType.PAYMENT,
-        provider,
-        providerTransId: `HIST-BK-${bookingCode}`,
-        amount: finalAmount,
-        checksumSignature: `sig-bk-${bookingCode}`,
-        rawWebhookPayload: JSON.stringify({ code: bookingCode, amount: finalAmount.toString() }),
+        provider: job.provider,
+        providerTransId: `HIST-BK-${bk.bookingCode}`,
+        amount: bk.finalAmount,
+        checksumSignature: `sig-bk-${bk.bookingCode}`,
+        rawWebhookPayload: JSON.stringify({ code: bk.bookingCode, amount: bk.finalAmount.toString() }),
         status: PaymentStatus.PAID,
-        createdAt: new Date(createdAt.getTime() + 60_000),
+        createdAt: new Date(bk.createdAt.getTime() + 60_000),
       })
-      if (paymentStatus === PaymentStatus.REFUNDED) {
+      if (bk.paymentStatus === PaymentStatus.REFUNDED) {
         paymentTxBuffer.push({
-          userId: user.id,
-          bookingId: created.id,
+          userId: bk.userId,
+          bookingId: bk.id,
           transactionType: TransactionType.WALLET_REFUND,
           provider: PaymentProvider.INTERNAL_WALLET,
-          providerTransId: `REFUND-BK-${bookingCode}`,
-          amount: finalAmount,
-          checksumSignature: `sig-ref-bk-${bookingCode}`,
-          rawWebhookPayload: JSON.stringify({ reason: 'USER_CANCELLED_REFUND', code: bookingCode }),
+          providerTransId: `REFUND-BK-${bk.bookingCode}`,
+          amount: bk.finalAmount,
+          checksumSignature: `sig-ref-bk-${bk.bookingCode}`,
+          rawWebhookPayload: JSON.stringify({ reason: 'USER_CANCELLED_REFUND', code: bk.bookingCode }),
           status: PaymentStatus.PAID,
-          createdAt: new Date(createdAt.getTime() + 30 * 60_000),
+          createdAt: new Date(bk.createdAt.getTime() + 30 * 60_000),
         })
       }
     }
-
-    createdBookings.push({
-      id: created.id,
-      bookingCode,
-      userId: user.id,
-      venueId: chosenCourt.venueId,
-      venueSlug: chosenCourt.venueSlug,
-      courtName: chosenCourt.name,
-      district: chosenCourt.district,
-      latitude: chosenCourt.latitude,
-      longitude: chosenCourt.longitude,
-      status,
-      paymentStatus,
-      finalAmount,
-      sessionId,
-      utmSource: utm.utmSource,
-      utmMedium: utm.utmMedium,
-      utmCampaign: utm.utmCampaign,
-      deviceType,
-      ipAddress,
-      createdAt,
-    })
   }
 
   // 5. TeamMatches (24 rooms across 6 months) + Members + SplitPaymentShares
@@ -1048,6 +1130,15 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   const createdOrders: CreatedOrderMeta[] = []
   const TARGET_ORDERS = 240
 
+  const orderJobSpecs: Array<{
+    createData: Prisma.OrderUncheckedCreateInput
+    appliedVoucherId: number | null
+    provider: PaymentProvider | null
+    paymentStatus: PaymentStatus
+    finalTotal: bigint
+    meta: Omit<CreatedOrderMeta, 'id' | 'items'>
+  }> = []
+
   for (let i = 1; i <= TARGET_ORDERS; i++) {
     const wantAux = i <= Math.floor(TARGET_ORDERS * 0.48)
     const matchingBooking = wantAux
@@ -1177,6 +1268,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       if (eligible.length > 0) {
         const picked = pickOne(rng, eligible)
         appliedVoucher = picked
+        appliedVoucher.used += 1
         voucherCode = picked.code
         voucherDiscount = computeVoucherDiscount(picked, itemsSubTotal)
       }
@@ -1185,9 +1277,15 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     const finalTotal = itemsSubTotal + shippingFee - voucherDiscount
     const netForCommission = itemsSubTotal > voucherDiscount ? itemsSubTotal - voucherDiscount : 0n
     const platformCommission = calculateCommission(netForCommission, 8)
+    const provider =
+      paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.REFUNDED
+        ? rng() < 0.7
+          ? PaymentProvider.VIETQR
+          : PaymentProvider.INTERNAL_WALLET
+        : null
 
-    const order = await prisma.order.create({
-      data: {
+    orderJobSpecs.push({
+      createData: {
         orderCode,
         userId,
         shopId,
@@ -1227,64 +1325,76 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         createdAt,
         items: { create: itemRows },
       },
+      appliedVoucherId: appliedVoucher?.id ?? null,
+      provider,
+      paymentStatus,
+      finalTotal,
+      meta: {
+        orderCode,
+        userId,
+        status,
+        sessionId,
+        utmSource: utm.utmSource,
+        utmMedium: utm.utmMedium,
+        utmCampaign: utm.utmCampaign,
+        deviceType,
+        ipAddress,
+        district: matchingBooking?.district ?? shippingDistrict ?? 'Quận 1',
+        createdAt,
+      },
+    })
+  }
+
+  await runInBatches(orderJobSpecs, 10, async (job, idx) => {
+    const order = await prisma.order.create({
+      data: job.createData,
       include: { items: { select: { id: true, productId: true } } },
     })
+    createdOrders[idx] = { id: order.id, ...job.meta, items: order.items }
+  })
 
-    if (appliedVoucher) {
-      appliedVoucher.used += 1
+  for (let idx = 0; idx < orderJobSpecs.length; idx++) {
+    const job = orderJobSpecs[idx]
+    const order = createdOrders[idx]
+    if (job.appliedVoucherId !== null) {
       voucherRedemptionsBuffer.push({
-        voucherId: appliedVoucher.id,
-        userId,
+        voucherId: job.appliedVoucherId,
+        userId: order.userId,
         orderId: order.id,
-        createdAt,
+        createdAt: order.createdAt,
       })
     }
-
-    if (paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.REFUNDED) {
-      const provider = rng() < 0.7 ? PaymentProvider.VIETQR : PaymentProvider.INTERNAL_WALLET
+    if (
+      job.provider !== null &&
+      (job.paymentStatus === PaymentStatus.PAID || job.paymentStatus === PaymentStatus.REFUNDED)
+    ) {
       paymentTxBuffer.push({
-        userId,
+        userId: order.userId,
         orderId: order.id,
         transactionType: TransactionType.PAYMENT,
-        provider,
-        providerTransId: `HIST-ORD-${orderCode}`,
-        amount: finalTotal,
-        checksumSignature: `sig-ord-${orderCode}`,
-        rawWebhookPayload: JSON.stringify({ code: orderCode, amount: finalTotal.toString() }),
+        provider: job.provider,
+        providerTransId: `HIST-ORD-${order.orderCode}`,
+        amount: job.finalTotal,
+        checksumSignature: `sig-ord-${order.orderCode}`,
+        rawWebhookPayload: JSON.stringify({ code: order.orderCode, amount: job.finalTotal.toString() }),
         status: PaymentStatus.PAID,
-        createdAt: new Date(createdAt.getTime() + 60_000),
+        createdAt: new Date(order.createdAt.getTime() + 60_000),
       })
-      if (paymentStatus === PaymentStatus.REFUNDED) {
+      if (job.paymentStatus === PaymentStatus.REFUNDED) {
         paymentTxBuffer.push({
-          userId,
+          userId: order.userId,
           orderId: order.id,
           transactionType: TransactionType.WALLET_REFUND,
           provider: PaymentProvider.INTERNAL_WALLET,
-          providerTransId: `REFUND-ORD-${orderCode}`,
-          amount: finalTotal,
-          checksumSignature: `sig-ref-ord-${orderCode}`,
-          rawWebhookPayload: JSON.stringify({ reason: 'ORDER_CANCELLED_REFUND', code: orderCode }),
+          providerTransId: `REFUND-ORD-${order.orderCode}`,
+          amount: job.finalTotal,
+          checksumSignature: `sig-ref-ord-${order.orderCode}`,
+          rawWebhookPayload: JSON.stringify({ reason: 'ORDER_CANCELLED_REFUND', code: order.orderCode }),
           status: PaymentStatus.PAID,
-          createdAt: new Date(createdAt.getTime() + 25 * 60_000),
+          createdAt: new Date(order.createdAt.getTime() + 25 * 60_000),
         })
       }
     }
-
-    createdOrders.push({
-      id: order.id,
-      orderCode,
-      userId,
-      status,
-      sessionId,
-      utmSource: utm.utmSource,
-      utmMedium: utm.utmMedium,
-      utmCampaign: utm.utmCampaign,
-      deviceType,
-      ipAddress,
-      district: matchingBooking?.district ?? shippingDistrict ?? 'Quận 1',
-      createdAt,
-      items: order.items,
-    })
   }
 
   // Sync final usedCount on extra vouchers
@@ -1437,12 +1547,22 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   }
 
   // Recompute averageRating & reviewCount for EVERY Venue and Product from visible reviews
-  const venueStats = await prisma.review.groupBy({
-    by: ['venueId'],
-    where: { venueId: { not: null }, isHidden: false },
-    _avg: { rating: true },
-    _count: { _all: true },
-  })
+  const [venueStats, productStats, allProdIds] = await Promise.all([
+    prisma.review.groupBy({
+      by: ['venueId'],
+      where: { venueId: { not: null }, isHidden: false },
+      _avg: { rating: true },
+      _count: { _all: true },
+    }),
+    prisma.review.groupBy({
+      by: ['productId'],
+      where: { productId: { not: null }, isHidden: false },
+      _avg: { rating: true },
+      _count: { _all: true },
+    }),
+    prisma.product.findMany({ select: { id: true } }),
+  ])
+
   const venueStatMap = new Map(
     venueStats.map((s) => [s.venueId!, { avg: Number((s._avg.rating ?? 0).toFixed(2)), count: s._count._all }]),
   )
@@ -1458,16 +1578,9 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     },
   )
 
-  const productStats = await prisma.review.groupBy({
-    by: ['productId'],
-    where: { productId: { not: null }, isHidden: false },
-    _avg: { rating: true },
-    _count: { _all: true },
-  })
   const productStatMap = new Map(
     productStats.map((s) => [s.productId!, { avg: Number((s._avg.rating ?? 0).toFixed(2)), count: s._count._all }]),
   )
-  const allProdIds = await prisma.product.findMany({ select: { id: true } })
   await runInBatches(
     allProdIds.filter((p) => productStatMap.has(p.id)),
     15,
@@ -1809,13 +1922,15 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     }
   }
 
-  // Insert traffic logs in chunks to stay memory-friendly
+  // Insert traffic logs in parallel chunks to stay memory-friendly
   const TRAFFIC_CHUNK_SIZE = 500
+  const trafficChunks: (typeof trafficBuffer)[] = []
   for (let i = 0; i < trafficBuffer.length; i += TRAFFIC_CHUNK_SIZE) {
-    await prisma.trafficEventLog.createMany({
-      data: trafficBuffer.slice(i, i + TRAFFIC_CHUNK_SIZE),
-    })
+    trafficChunks.push(trafficBuffer.slice(i, i + TRAFFIC_CHUNK_SIZE))
   }
+  await runInBatches(trafficChunks, 4, (chunk) =>
+    prisma.trafficEventLog.createMany({ data: chunk }),
+  )
 
   // 11. SecurityAuditLog (~150 entries across 6 months)
   // NOTE: Operational safety events MUST NOT start with "[ADMIN_"!
@@ -1897,23 +2012,21 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
 
   // 12. Abandoned Carts (4 ACTIVE users, updatedAt > 3h ago, abandonedReminderSentAt: null)
   const threeHoursAgo = new Date(baseDate.getTime() - 4 * 60 * 60 * 1000)
-  for (let i = 0; i < 4; i++) {
-    const user = createdExtraUsers[i]
-    const prod = allProducts[i % allProducts.length]
-    if (!user || !prod) continue
-    await prisma.cart.upsert({
-      where: { userId: user.id },
-      update: {
+  await Promise.all(
+    [0, 1, 2, 3].map((i) => {
+      const user = createdExtraUsers[i]
+      const prod = allProducts[i % allProducts.length]
+      if (!user || !prod) return Promise.resolve()
+      const cartPayload = {
         items: [{ productId: prod.id, type: OrderItemType.SALE, quantity: 1 + (i % 2), rentalSlots: 1 }],
         abandonedReminderSentAt: null,
         updatedAt: new Date(threeHoursAgo.getTime() - i * 30 * 60_000),
-      },
-      create: {
-        userId: user.id,
-        items: [{ productId: prod.id, type: OrderItemType.SALE, quantity: 1 + (i % 2), rentalSlots: 1 }],
-        abandonedReminderSentAt: null,
-        updatedAt: new Date(threeHoursAgo.getTime() - i * 30 * 60_000),
-      },
-    })
-  }
+      }
+      return prisma.cart.upsert({
+        where: { userId: user.id },
+        update: cartPayload,
+        create: { userId: user.id, ...cartPayload },
+      })
+    }),
+  )
 }

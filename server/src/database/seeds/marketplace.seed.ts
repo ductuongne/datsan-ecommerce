@@ -164,20 +164,23 @@ export async function seedMarketplace(
     { name: 'Bóng chuyền', slug: 'bong-chuyen', icon: 'hero-sports.png' },
     { name: 'Thể thao khác', slug: 'the-thao-khac', icon: 'hero-sports.png' },
   ]
-  const extraCatMap = new Map<string, Category>()
-  for (const cat of extraParentCategories) {
-    const created = await prisma.category.upsert({
-      where: { slug: cat.slug },
-      update: {},
-      create: {
-        name: cat.name,
-        slug: cat.slug,
-        iconUrl: buildImageUrl(cat.icon),
-        isVisible: true,
-      },
-    })
-    extraCatMap.set(cat.slug, created)
-  }
+  const createdExtraCats = await Promise.all(
+    extraParentCategories.map((cat) =>
+      prisma.category.upsert({
+        where: { slug: cat.slug },
+        update: {},
+        create: {
+          name: cat.name,
+          slug: cat.slug,
+          iconUrl: buildImageUrl(cat.icon),
+          isVisible: true,
+        },
+      }),
+    ),
+  )
+  const extraCatMap = new Map<string, Category>(
+    extraParentCategories.map((cat, idx) => [cat.slug, createdExtraCats[idx]]),
+  )
 
   const [
     prodRacketYonex,
