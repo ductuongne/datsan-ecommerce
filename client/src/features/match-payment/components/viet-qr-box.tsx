@@ -49,15 +49,15 @@ export function VietQrBox({
 
       <div className="flex flex-col gap-1">
         <p className="text-micro text-secondary">Số tiền cần chuyển</p>
-        <p className="font-mono text-h1 font-bold tabular-nums text-booking">
+        <p className="font-mono text-h2 font-bold tabular-nums text-booking sm:text-h1">
           {formatVnd(amount)}
         </p>
       </div>
 
       <div className="flex w-full flex-col gap-2 rounded-md bg-surface p-3">
         <p className="text-micro text-secondary">Nội dung chuyển khoản bắt buộc</p>
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-body-bold font-bold tabular-nums text-primary">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 break-all text-left font-mono text-body-bold font-bold tabular-nums text-primary">
             {transferContent}
           </span>
           <Button
