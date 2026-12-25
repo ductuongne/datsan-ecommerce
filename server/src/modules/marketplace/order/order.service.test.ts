@@ -57,6 +57,16 @@ vi.mock('@/modules/engage-promo/voucher/voucher.service', () => ({
   releaseVoucherInTx: vi.fn().mockResolvedValue(null),
 }))
 
+vi.mock('@/modules/match-payment/payment/partner-payout.service', () => ({
+  creditOrderPartnerPayoutInTx: vi.fn().mockResolvedValue({
+    credited: true,
+    providerTransId: 'PAYOUT-ORD-1',
+    payoutAmount: 212_000n,
+    platformVoucherSubsidy: 20_000n,
+    shopVoucherDiscount: 0n,
+  }),
+}))
+
 vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyShopOwner: vi.fn(),
   notifyUser: vi.fn(),
@@ -81,6 +91,7 @@ import {
   evaluateVoucherForUser,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { creditOrderPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import {
   notifyShopOwner,
   notifyUser,
@@ -736,6 +747,128 @@ describe('order.service', () => {
       await expect(
         orderService.updateOrderStatus(1, { status: OrderStatus.CANCELLED }),
       ).rejects.toThrow(BadRequestError)
+    })
+
+    it('hoàn tất đơn PAID: hoàn kho rental và cộng ví chủ shop phân biệt voucher sàn, voucher shop, không voucher', async () => {
+      vi.mocked(creditOrderPartnerPayoutInTx).mockClear()
+      vi.mocked(orderRepo.findOrderVoucherShopId).mockClear()
+      vi.mocked(incrementRentalStockInTx).mockClear()
+
+      // 1. Voucher sàn (voucherShopId = null) kèm item RENTAL
+      const platformVoucherOrder = makeOrder({
+        id: 31,
+        venueId: 20,
+        fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+        paymentStatus: PaymentStatus.PAID,
+        status: OrderStatus.CONFIRMED,
+        itemsSubTotal: 200_000n,
+        shippingFee: 0n,
+        voucherCode: 'SAN20K',
+        voucherDiscount: 20_000n,
+        platformCommission: 18_000n,
+        items: [
+          {
+            id: 310,
+            orderId: 31,
+            productId: 200,
+            itemType: OrderItemType.RENTAL,
+            productName: 'Vợt thuê',
+            unitPrice: 50_000n,
+            quantity: 2,
+            rentalSlots: 2,
+            product: { id: 200, name: 'Vợt thuê', slug: 'vot-thue', thumbnailUrl: '', specs: null },
+          },
+        ],
+      })
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(platformVoucherOrder)
+        .mockResolvedValueOnce({ ...platformVoucherOrder, status: OrderStatus.COMPLETED })
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+      vi.mocked(orderRepo.findOrderVoucherShopId).mockResolvedValueOnce(null)
+
+      await orderService.updateOrderStatus(31, { status: OrderStatus.COMPLETED }, fakeReq)
+      expect(incrementRentalStockInTx).toHaveBeenCalledWith(fakeTx, 20, 200, 2)
+      expect(orderRepo.findOrderVoucherShopId).toHaveBeenCalledWith(31, 'SAN20K', fakeTx)
+      expect(creditOrderPartnerPayoutInTx).toHaveBeenCalledWith(fakeTx, {
+        orderId: 31,
+        orderCode: platformVoucherOrder.orderCode,
+        shopId: platformVoucherOrder.shopId,
+        partnerUserId: platformVoucherOrder.shop.ownerId,
+        itemsSubTotal: 200_000n,
+        shippingFee: 0n,
+        voucherDiscount: 20_000n,
+        voucherShopId: null,
+        platformCommission: 18_000n,
+        req: fakeReq,
+      })
+
+      // 2. Voucher shop (voucherShopId = shopId)
+      const shopVoucherOrder = makeOrder({
+        id: 32,
+        paymentStatus: PaymentStatus.PAID,
+        status: OrderStatus.SHIPPING,
+        voucherCode: 'SHOP30K',
+        voucherDiscount: 30_000n,
+        shippingFee: 30_000n,
+      })
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(shopVoucherOrder)
+        .mockResolvedValueOnce({ ...shopVoucherOrder, status: OrderStatus.COMPLETED })
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+      vi.mocked(orderRepo.findOrderVoucherShopId).mockResolvedValueOnce(shopVoucherOrder.shopId)
+
+      await orderService.updateOrderStatus(32, { status: OrderStatus.COMPLETED }, fakeReq)
+      expect(creditOrderPartnerPayoutInTx).toHaveBeenLastCalledWith(fakeTx, {
+        orderId: 32,
+        orderCode: shopVoucherOrder.orderCode,
+        shopId: shopVoucherOrder.shopId,
+        partnerUserId: shopVoucherOrder.shop.ownerId,
+        itemsSubTotal: shopVoucherOrder.itemsSubTotal,
+        shippingFee: 30_000n,
+        voucherDiscount: 30_000n,
+        voucherShopId: shopVoucherOrder.shopId,
+        platformCommission: shopVoucherOrder.platformCommission,
+        req: fakeReq,
+      })
+
+      // 3. Không có voucher (voucherDiscount = 0n) -> không query findOrderVoucherShopId
+      vi.mocked(orderRepo.findOrderVoucherShopId).mockClear()
+      const noVoucherOrder = makeOrder({
+        id: 33,
+        paymentStatus: PaymentStatus.PAID,
+        status: OrderStatus.SHIPPING,
+        voucherCode: null,
+        voucherDiscount: 0n,
+      })
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(noVoucherOrder)
+        .mockResolvedValueOnce({ ...noVoucherOrder, status: OrderStatus.COMPLETED })
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+
+      await orderService.updateOrderStatus(33, { status: OrderStatus.COMPLETED })
+      expect(orderRepo.findOrderVoucherShopId).not.toHaveBeenCalled()
+      expect(creditOrderPartnerPayoutInTx).toHaveBeenLastCalledWith(fakeTx, {
+        orderId: 33,
+        orderCode: noVoucherOrder.orderCode,
+        shopId: noVoucherOrder.shopId,
+        partnerUserId: noVoucherOrder.shop.ownerId,
+        itemsSubTotal: noVoucherOrder.itemsSubTotal,
+        shippingFee: noVoucherOrder.shippingFee,
+        voucherDiscount: 0n,
+        voucherShopId: null,
+        platformCommission: noVoucherOrder.platformCommission,
+        req: undefined,
+      })
+
+      // 4. Xung đột đồng thời (claimOrderStatusTransition = 0) -> không cộng ví
+      vi.mocked(creditOrderPartnerPayoutInTx).mockClear()
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(noVoucherOrder)
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(0)
+
+      await expect(
+        orderService.updateOrderStatus(33, { status: OrderStatus.COMPLETED }),
+      ).rejects.toThrow(ConflictError)
+      expect(creditOrderPartnerPayoutInTx).not.toHaveBeenCalled()
     })
 
     it('listOrders phân quyền scope my / shop / all và cho ADMIN lọc shopId khi scope=shop', async () => {
