@@ -1,14 +1,15 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as echarts from 'echarts'
-import { formatVnd } from '@/lib/format'
+import { formatDisplayIp, formatVnd } from '@/lib/format'
 import type {
   AnalyticsGranularity,
   BookingHeatmapCell,
   DistrictDensityItem,
   FunnelStageItem,
   OperationalSafetyData,
+  ProvinceDensityItem,
   RevenueSeriesPoint,
   UtmAttributionItem,
 } from '@/types/analytics'
@@ -321,7 +322,7 @@ export function VietnamDensityEChart({ districts }: { districts: DistrictDensity
               <div className="flex items-center justify-between gap-2 text-micro">
                 <span className="truncate font-bold text-primary">{item.district}</span>
                 <span className="shrink-0 font-mono tabular-nums text-secondary">
-                  {item.bookingCount} sân · {item.orderCount} đơn ·{' '}
+                  {item.bookingCount} sân | {item.orderCount} đơn |{' '}
                   <strong className="text-booking">{formatVnd(item.totalRevenue)}</strong>
                 </span>
               </div>
@@ -332,9 +333,351 @@ export function VietnamDensityEChart({ districts }: { districts: DistrictDensity
           )
         })}
       </div>
-      <p className="text-micro text-secondary">
-        Dữ liệu tổng hợp theo Quận/Huyện (bản đồ ranh giới tỉnh sẽ bật khi API trả dữ liệu cấp tỉnh).
-      </p>
+    </div>
+  )
+}
+
+type EChartsMapInput = Parameters<typeof echarts.registerMap>[1]
+
+let cachedVietnamGeoPromise: Promise<EChartsMapInput | null> | null = null
+
+function loadVietnamGeoJson(): Promise<EChartsMapInput | null> {
+  if (!cachedVietnamGeoPromise) {
+    cachedVietnamGeoPromise = fetch('/geo/vietnam.geojson')
+      .then(async (res) => {
+        if (!res.ok) return null
+        const json = (await res.json()) as EChartsMapInput
+        echarts.registerMap('vietnam', json)
+        return json
+      })
+      .catch(() => null)
+  }
+  return cachedVietnamGeoPromise
+}
+
+function stripVietnameseAccents(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .trim()
+    .toLowerCase()
+}
+
+const PROVINCE_ALIAS_MAP: Record<string, string> = {
+  'tp. ho chi minh': 'Ho Chi Minh city',
+  'tp ho chi minh': 'Ho Chi Minh city',
+  'ho chi minh': 'Ho Chi Minh city',
+  'hcm': 'Ho Chi Minh city',
+  'ha noi': 'Ha Noi city',
+  'tp. ha noi': 'Ha Noi city',
+  'da nang': 'Da Nang city',
+  'tp. da nang': 'Da Nang city',
+  'hai phong': 'Hai Phong city',
+  'tp. hai phong': 'Hai Phong city',
+  'can tho': 'Can Tho city',
+  'tp. can tho': 'Can Tho city',
+  'ba ria - vung tau': 'Ba Ria - Vung Tau',
+  'ba ria vung tau': 'Ba Ria - Vung Tau',
+  'thua thien hue': 'Thua Thien - Hue',
+  'thua thien - hue': 'Thua Thien - Hue',
+}
+
+function toGeoProvinceName(rawProvince: string, geoNames: string[]): string {
+  const clean = stripVietnameseAccents(rawProvince).replace(/^tinh\s+|^thanh pho\s+|^tp\.?\s+/i, '')
+  const aliased = PROVINCE_ALIAS_MAP[clean] ?? PROVINCE_ALIAS_MAP[stripVietnameseAccents(rawProvince)]
+  if (aliased) return aliased
+  const matched = geoNames.find((name) => stripVietnameseAccents(name) === clean)
+  return matched ?? rawProvince
+}
+
+function extractGeoProvinceNames(geo: EChartsMapInput | null): string[] {
+  if (!geo || typeof geo !== 'object' || !('features' in geo)) return []
+  const features = (geo as { features?: Array<{ properties?: { Name?: string; name?: string } }> })
+    .features
+  if (!Array.isArray(features)) return []
+  return features
+    .map((f) => f.properties?.name || f.properties?.Name || '')
+    .filter(Boolean)
+}
+
+export function VietnamProvinceMapEChart({
+  provinces = [],
+  districts = [],
+}: {
+  provinces?: ProvinceDensityItem[]
+  districts?: DistrictDensityItem[]
+}) {
+  const [geoState, setGeoState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [geoNames, setGeoNames] = useState<string[]>([])
+
+  useEffect(() => {
+    let active = true
+    void loadVietnamGeoJson().then((geo) => {
+      if (!active) return
+      if (geo) {
+        setGeoNames(extractGeoProvinceNames(geo))
+        setGeoState('ready')
+      } else {
+        setGeoState('error')
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const aggregated = new Map<
+    string,
+    { name: string; label: string; value: number; bookings: number; orders: number }
+  >()
+  for (const p of provinces) {
+    const geoName = toGeoProvinceName(p.province, geoNames)
+    const rev = Number(p.totalRevenue || 0)
+    const prev = aggregated.get(geoName)
+    if (prev) {
+      prev.value += rev
+      prev.bookings += p.bookingCount
+      prev.orders += p.orderCount
+    } else {
+      aggregated.set(geoName, {
+        name: geoName,
+        label: p.province,
+        value: rev,
+        bookings: p.bookingCount,
+        orders: p.orderCount,
+      })
+    }
+  }
+  const mapSeriesData = Array.from(aggregated.values())
+  const maxVal = Math.max(1, ...mapSeriesData.map((d) => d.value))
+
+  const option: echarts.EChartsCoreOption | null =
+    geoState === 'ready' && mapSeriesData.length > 0
+      ? {
+          animation: false,
+          tooltip: {
+            trigger: 'item',
+            formatter: (params: { name?: string; data?: { label?: string; value?: number; bookings?: number; orders?: number } }) => {
+              const item = params.data
+              if (!item) return `${params.name ?? ''}: Chưa có doanh thu`
+              return `${item.label ?? params.name}: ${formatVnd(String(item.value ?? 0))} (${item.bookings ?? 0} sân, ${item.orders ?? 0} đơn)`
+            },
+          },
+          visualMap: {
+            min: 0,
+            max: maxVal,
+            show: true,
+            orient: 'horizontal',
+            left: 'center',
+            bottom: 0,
+            text: ['Cao', 'Thấp'],
+            inRange: { color: ['#E2E8F0', '#A7F3D0', '#047857'] },
+          },
+          series: [
+            {
+              name: 'Doanh thu theo tỉnh/thành',
+              type: 'map',
+              map: 'vietnam',
+              roam: false,
+              emphasis: {
+                label: { show: false },
+                itemStyle: { areaColor: '#C2410C' },
+              },
+              itemStyle: {
+                areaColor: '#F1F5F9',
+                borderColor: '#CBD5E1',
+                borderWidth: 0.6,
+              },
+              data: mapSeriesData,
+            },
+          ],
+        }
+      : null
+
+  const ref = useEChart(option)
+
+  if (geoState === 'error' || provinces.length === 0) {
+    return <VietnamDensityEChart districts={districts} />
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_1fr]">
+      <div className="relative h-80 w-full rounded-lg bg-surface-subtle p-2">
+        {geoState === 'loading' ? (
+          <div className="flex h-full items-center justify-center text-micro text-secondary">
+            Đang tải bản đồ Việt Nam...
+          </div>
+        ) : (
+          <div ref={ref} className="h-full w-full" />
+        )}
+      </div>
+      <div className="flex max-h-80 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-subtle p-4">
+        <p className="text-label font-bold text-primary">Top tỉnh/thành theo doanh thu</p>
+        {[...provinces]
+          .sort((a, b) => Number(b.totalRevenue || 0) - Number(a.totalRevenue || 0))
+          .slice(0, 8)
+          .map((item) => (
+            <div
+              key={item.province}
+              className="flex items-center justify-between gap-2 rounded-md bg-surface px-3 py-2 text-micro"
+            >
+              <div className="min-w-0">
+                <p className="truncate font-bold text-primary">{item.province}</p>
+                <p className="font-mono tabular-nums text-secondary">
+                  {item.bookingCount} sân | {item.orderCount} đơn
+                </p>
+              </div>
+              <span className="shrink-0 font-mono font-bold tabular-nums text-booking">
+                {formatVnd(item.totalRevenue)}
+              </span>
+            </div>
+          ))}
+      </div>
+    </div>
+  )
+}
+
+export function OperationalSafetyPanel({ safety }: { safety?: OperationalSafetyData }) {
+  if (!safety) {
+    return (
+      <div className="flex h-64 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
+        Chưa có dữ liệu an toàn vận hành.
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-label font-bold text-primary">Phân bổ thanh toán</p>
+            <span className="font-mono text-micro font-bold tabular-nums text-error">
+              Lỗi: {safety.paymentHealth.failureRatePercent}%
+            </span>
+          </div>
+          <OperationalSafetyEChart safety={safety} />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-lg bg-surface-subtle p-4">
+            <p className="text-label font-bold text-secondary">Tỷ lệ hủy đặt sân</p>
+            <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
+              {safety.cancellationMonitoring.bookingCancelRatePercent}%
+            </p>
+            <p className="mt-1 font-mono text-micro tabular-nums text-secondary">
+              {safety.cancellationMonitoring.cancelledBookings}/
+              {safety.cancellationMonitoring.totalBookings} lượt
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-surface-subtle p-4">
+            <p className="text-label font-bold text-secondary">Tỷ lệ hủy đơn hàng</p>
+            <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
+              {safety.cancellationMonitoring.orderCancelRatePercent}%
+            </p>
+            <p className="mt-1 font-mono text-micro tabular-nums text-secondary">
+              {safety.cancellationMonitoring.cancelledOrders}/
+              {safety.cancellationMonitoring.totalOrders} đơn
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-surface-subtle p-4">
+            <p className="text-label font-bold text-secondary">Click nghi ngờ gian lận</p>
+            <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-shop">
+              {safety.clickFraudMonitoring.suspiciousClicks}
+            </p>
+            <p className="mt-1 font-mono text-micro tabular-nums text-secondary">
+              {safety.clickFraudMonitoring.fraudRatePercent}% trên{' '}
+              {safety.clickFraudMonitoring.totalEvents} sự kiện
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-surface-subtle p-4">
+            <p className="text-label font-bold text-secondary">Phân mức Audit bảo mật</p>
+            <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-micro tabular-nums">
+              {safety.securityAudit.bySeverity.length === 0 ? (
+                <span className="text-secondary">Không có cảnh báo</span>
+              ) : (
+                safety.securityAudit.bySeverity.map((s) => (
+                  <span
+                    key={s.severity}
+                    className={
+                      s.severity === 'CRITICAL'
+                        ? 'rounded-sm bg-error-soft px-2 py-0.5 font-bold text-error'
+                        : s.severity === 'WARNING'
+                          ? 'rounded-sm bg-shop-soft px-2 py-0.5 font-bold text-shop'
+                          : 'rounded-sm bg-surface-muted px-2 py-0.5 font-bold text-primary'
+                    }
+                  >
+                    {s.severity}: {s.count}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="rounded-lg bg-surface-subtle p-4">
+          <p className="text-label font-bold text-primary">Top mã lỗi thanh toán</p>
+          <div className="mt-2 flex flex-col gap-1.5 text-micro">
+            {safety.paymentHealth.errorCodeBreakdown.length === 0 ? (
+              <p className="text-secondary">Không ghi nhận mã lỗi.</p>
+            ) : (
+              safety.paymentHealth.errorCodeBreakdown.slice(0, 5).map((item) => (
+                <div key={item.errorCode} className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono text-error">{item.errorCode}</span>
+                  <span className="font-mono font-bold tabular-nums text-primary">{item.count}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-surface-subtle p-4">
+          <p className="text-label font-bold text-primary">Top IP nghi ngờ click ảo</p>
+          <div className="mt-2 flex flex-col gap-1.5 text-micro">
+            {safety.clickFraudMonitoring.topFraudIps.length === 0 ? (
+              <p className="text-secondary">Không phát hiện IP bất thường.</p>
+            ) : (
+              safety.clickFraudMonitoring.topFraudIps.slice(0, 5).map((item) => (
+                <div key={item.ipAddress} className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono text-primary">
+                    {formatDisplayIp(item.ipAddress)}
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-shop">
+                    {item.suspiciousCount}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-surface-subtle p-4">
+          <p className="text-label font-bold text-primary">Top IP cảnh báo bảo mật</p>
+          <div className="mt-2 flex flex-col gap-1.5 text-micro">
+            {safety.securityAudit.topSuspiciousIps.length === 0 ? (
+              <p className="text-secondary">Không phát hiện IP rủi ro.</p>
+            ) : (
+              safety.securityAudit.topSuspiciousIps.slice(0, 5).map((item) => (
+                <div key={item.ipAddress} className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono text-primary">
+                    {formatDisplayIp(item.ipAddress)}
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-error">
+                    {item.incidentCount}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
