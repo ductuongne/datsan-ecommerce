@@ -719,10 +719,54 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
     })
     const adminList = await bookingService.listVenueBookings(
       1,
-      { page: 1, limit: 12 },
+      { page: 1, limit: 12, search: 'BK-2026' },
       { userId: 1, role: UserRole.ADMIN },
     )
     expect(adminList.items[0].ticketInfo).toEqual({ qrToken: 'secret-qr' })
+    expect(bookingRepo.listBookingsByVenue).toHaveBeenLastCalledWith(
+      1,
+      {
+        bookingDate: undefined,
+        status: undefined,
+        courtId: undefined,
+        search: 'BK-2026',
+      },
+      0,
+      12,
+    )
+  })
+
+  it('listAllBookings chuyển đúng filter, date, search và pagination cho Admin', async () => {
+    vi.mocked(bookingRepo.listAllBookings).mockResolvedValueOnce({
+      totalItems: 1,
+      items: [makeBookingDetail({ status: BookingStatus.CONFIRMED })],
+    })
+
+    const result = await bookingService.listAllBookings({
+      page: 2,
+      limit: 10,
+      status: BookingStatus.CONFIRMED,
+      paymentStatus: PaymentStatus.PAID,
+      sportType: SportType.BADMINTON,
+      venueId: 1,
+      date: '2026-12-18',
+      search: '0909',
+    })
+
+    expect(bookingRepo.listAllBookings).toHaveBeenCalledWith(
+      {
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        sportType: SportType.BADMINTON,
+        venueId: 1,
+        bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+        search: '0909',
+      },
+      10,
+      10,
+    )
+    expect(result.pagination).toEqual({ page: 2, limit: 10, totalItems: 1 })
+    expect(result.items).toHaveLength(1)
   })
 })
 

@@ -279,6 +279,18 @@ export interface ListVenueBookingsQuery {
   date?: string
   status?: BookingStatus
   courtId?: number
+  search?: string
+}
+
+export interface ListAdminBookingsQuery {
+  page?: number
+  limit?: number
+  status?: BookingStatus
+  paymentStatus?: PaymentStatus
+  sportType?: SportType
+  venueId?: number
+  date?: string
+  search?: string
 }
 
 export type MapPinSortBy = 'most_courts' | 'distance' | 'rating' | 'price_asc'

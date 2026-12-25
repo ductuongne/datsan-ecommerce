@@ -9,6 +9,7 @@ import type {
   CancelBookingBodyInput,
   CheckinBodyInput,
   CreateBookingBodyInput,
+  ListAdminBookingsQueryInput,
   ListMyBookingsQueryInput,
   ListVenueBookingsQueryInput,
 } from './booking.schema'
@@ -90,6 +91,13 @@ export async function listByVenue(req: Request, res: Response) {
     Number(req.params.venueId),
     req.query as unknown as ListVenueBookingsQueryInput,
     req.user ? { userId: req.user.userId, role: req.user.role } : undefined,
+  )
+  return sendPaginated(res, result.items, result.pagination)
+}
+
+export async function listAll(req: Request, res: Response) {
+  const result = await bookingService.listAllBookings(
+    req.query as unknown as ListAdminBookingsQueryInput,
   )
   return sendPaginated(res, result.items, result.pagination)
 }

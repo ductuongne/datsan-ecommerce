@@ -305,6 +305,15 @@ describe('analytics.service', () => {
           orderRevenue: '1200000',
         },
       ])
+      vi.mocked(analyticsRepo.findProvinceDensity).mockResolvedValue([
+        {
+          province: 'TP. Hồ Chí Minh',
+          bookingCount: 10,
+          courtRevenue: '3000000',
+          orderCount: 4,
+          orderRevenue: '1200000',
+        },
+      ])
 
       const heatmapRes = await analyticsService.getBookingHeatmap(
         {},
@@ -318,6 +327,10 @@ describe('analytics.service', () => {
       expect(heatmapRes.cells).toHaveLength(1)
       expect(densityRes.districts[0]).toMatchObject({
         district: 'Quận 7',
+        totalRevenue: '4200000',
+      })
+      expect(densityRes.provinces[0]).toMatchObject({
+        province: 'TP. Hồ Chí Minh',
         totalRevenue: '4200000',
       })
     })

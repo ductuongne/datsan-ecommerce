@@ -146,6 +146,23 @@ export interface ReviewItem {
     fullName: string
     avatarUrl: string | null
   }
+  venue?: {
+    id: number
+    ownerId: number
+    name: string
+    slug: string
+  } | null
+  product?: {
+    id: number
+    shopId: number
+    name: string
+    slug: string
+    shop?: {
+      id: number
+      ownerId: number
+      name: string
+    }
+  } | null
 }
 
 export interface ReviewSummaryData {

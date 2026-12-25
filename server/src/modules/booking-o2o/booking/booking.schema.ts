@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BookingStatus } from '@/generated/prisma/client'
+import { BookingStatus, PaymentStatus, SportType } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
 import {
   isValidIsoDate,
@@ -104,6 +104,27 @@ export const listVenueBookingsQuerySchema = z.object({
     .optional(),
   status: z.enum(BookingStatus).optional(),
   courtId: z.coerce.number().int().positive('courtId không hợp lệ').optional(),
+  search: z.string().trim().max(100).optional(),
+})
+
+export const listAdminBookingsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
+  limit: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(PAGINATION_DEFAULT.MAX_LIMIT)
+    .default(PAGINATION_DEFAULT.LIMIT),
+  status: z.enum(BookingStatus).optional(),
+  paymentStatus: z.enum(PaymentStatus).optional(),
+  sportType: z.enum(SportType).optional(),
+  venueId: z.coerce.number().int().positive('venueId không hợp lệ').optional(),
+  date: z
+    .string()
+    .trim()
+    .refine(isValidIsoDate, 'date phải có định dạng YYYY-MM-DD hợp lệ')
+    .optional(),
+  search: z.string().trim().max(100).optional(),
 })
 
 export type BookingIdParamInput = z.infer<typeof bookingIdParamSchema>
@@ -113,3 +134,4 @@ export type CancelBookingBodyInput = z.infer<typeof cancelBookingBodySchema>
 export type CheckinBodyInput = z.infer<typeof checkinBodySchema>
 export type ListMyBookingsQueryInput = z.infer<typeof listMyBookingsQuerySchema>
 export type ListVenueBookingsQueryInput = z.infer<typeof listVenueBookingsQuerySchema>
+export type ListAdminBookingsQueryInput = z.infer<typeof listAdminBookingsQuerySchema>
