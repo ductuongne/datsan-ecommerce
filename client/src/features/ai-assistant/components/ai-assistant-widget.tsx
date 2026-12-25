@@ -12,6 +12,7 @@ import { useMe } from '@/features/identity/hooks/use-auth'
 import { getChatMessages } from '@/features/engage-promo/services/chat.service'
 import { useToast } from '@/providers/toast-provider'
 import { askAiAssistant, getAiRecommendations, getAiSession } from '../services/ai.service'
+import { AiMessageCards } from './ai-message-cards'
 
 const QUICK_PROMPTS = [
   'Tìm sân bóng đá Quận 7 dưới 300k',
@@ -187,19 +188,28 @@ export function AiAssistantWidget() {
                     </div>
                   </div>
                 ) : (
-                  messages.map((m) => {
+                  messages.map((m, idx) => {
                     const isUser = m.senderType === 'CUSTOMER'
+                    const isLatest = idx === messages.length - 1
                     return (
                       <div
                         key={m.id}
                         className={cn(
-                          'max-w-[85%] whitespace-pre-line rounded-lg px-3 py-2 text-micro',
+                          'max-w-[90%] rounded-lg px-3 py-2 text-micro',
                           isUser
                             ? 'self-end bg-booking text-on-brand'
                             : 'self-start bg-surface-subtle text-primary',
                         )}
                       >
-                        {m.content}
+                        <p className="whitespace-pre-line">{m.content}</p>
+                        {!isUser ? (
+                          <AiMessageCards
+                            metadata={m.metadata}
+                            onNavigate={() => setOpen(false)}
+                            showQuickReplies={isLatest}
+                            onSelectQuickReply={handleAsk}
+                          />
+                        ) : null}
                       </div>
                     )
                   })

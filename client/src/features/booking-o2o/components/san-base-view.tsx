@@ -121,6 +121,7 @@ export function SanBaseView() {
   const [slotStartTime, setSlotStartTime] = useState<string>(defaultSlot.start)
   const [slotEndTime, setSlotEndTime] = useState<string>(defaultSlot.end)
   const [onlyOpenNow, setOnlyOpenNow] = useState<boolean>(false)
+  const [onlyWithProducts, setOnlyWithProducts] = useState<boolean>(false)
   const [sortBy, setSortBy] = useState<MapPinSortBy>('most_courts')
 
   const [mapZoom, setMapZoom] = useState<number>(VIETNAM_DEFAULT_CENTER.zoom)
@@ -223,6 +224,7 @@ export function SanBaseView() {
       coords?.lng,
       effectiveRadius,
       onlyOpenNow,
+      onlyWithProducts,
       activeSlotFilter,
     ],
     queryFn: () =>
@@ -236,6 +238,7 @@ export function SanBaseView() {
           ? { lat: coords.lat, lng: coords.lng, radiusMeters: effectiveRadius }
           : {}),
         isOpenNow: onlyOpenNow ? true : undefined,
+        hasProducts: onlyWithProducts ? true : undefined,
         ...activeSlotFilter,
       }),
   })
@@ -252,6 +255,7 @@ export function SanBaseView() {
       coords?.lng,
       effectiveRadius,
       onlyOpenNow,
+      onlyWithProducts,
       sortBy,
       activeSlotFilter,
     ],
@@ -266,6 +270,7 @@ export function SanBaseView() {
         lng: coords?.lng,
         radiusMeters: effectiveRadius,
         isOpenNow: onlyOpenNow ? true : undefined,
+        hasProducts: onlyWithProducts ? true : undefined,
         sortBy: sortBy === 'distance' && !coords ? 'most_courts' : sortBy,
         ...activeSlotFilter,
         page: pageParam,
@@ -408,6 +413,7 @@ export function SanBaseView() {
     setRadiusMeters('0')
     setFilterAvailableSlot(false)
     setOnlyOpenNow(false)
+    setOnlyWithProducts(false)
     setViewportBounds(null)
     setIsMapDirty(false)
     setCenterOverride({
@@ -1115,6 +1121,30 @@ export function SanBaseView() {
                       )}
                     >
                       {onlyOpenNow ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={onlyWithProducts}
+                    onClick={() => setOnlyWithProducts((prev) => !prev)}
+                    className={cn(
+                      'mt-1 flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                      onlyWithProducts
+                        ? 'bg-shop-soft text-shop'
+                        : 'text-secondary hover:bg-surface-subtle hover:text-primary',
+                    )}
+                  >
+                    <span className="truncate">Có thuê đồ / nước</span>
+                    <span
+                      className={cn(
+                        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                        onlyWithProducts
+                          ? 'border-shop bg-shop text-on-brand'
+                          : 'border-secondary/40 bg-surface',
+                      )}
+                    >
+                      {onlyWithProducts ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}
                     </span>
                   </button>
                 </div>

@@ -55,6 +55,7 @@ export function PartnerVenuesView() {
   const [closeTime, setCloseTime] = useState('22:00')
   const [amenitiesText, setAmenitiesText] = useState('Wifi, Bãi xe, Nước uống')
   const [imageUrls, setImageUrls] = useState<string[]>([])
+  const [enableServiceCounter, setEnableServiceCounter] = useState(false)
   const [uploading, setUploading] = useState(false)
 
   const [courtsVenue, setCourtsVenue] = useState<VenueSummaryItem | null>(null)
@@ -90,6 +91,7 @@ export function PartnerVenuesView() {
     setCloseTime('22:00')
     setAmenitiesText('Wifi, Bãi xe, Nước uống')
     setImageUrls([])
+    setEnableServiceCounter(false)
     setVenueModalOpen(true)
   }
 
@@ -119,6 +121,7 @@ export function PartnerVenuesView() {
     setCloseTime(formatTimeShort(v.closeTime) || '22:00')
     setAmenitiesText(v.amenities.join(', '))
     setImageUrls(v.imageUrls)
+    setEnableServiceCounter(false)
     setVenueModalOpen(true)
   }
 
@@ -141,6 +144,7 @@ export function PartnerVenuesView() {
         closeTime,
         amenities,
         imageUrls,
+        enableServiceCounter,
       }
       if (editingVenue) {
         return updateVenue(editingVenue.id, payload)
@@ -149,6 +153,7 @@ export function PartnerVenuesView() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'venues'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'shop'] })
       setVenueModalOpen(false)
       showToast(editingVenue ? 'Đã cập nhật cụm sân' : 'Đã tạo cụm sân mới', 'success')
     },
@@ -442,6 +447,18 @@ export function PartnerVenuesView() {
               ))}
             </div>
           ) : null}
+
+          <label className="flex cursor-pointer items-start gap-2 rounded-md bg-surface-subtle p-3 text-micro text-primary">
+            <input
+              type="checkbox"
+              checked={enableServiceCounter}
+              onChange={(e) => setEnableServiceCounter(e.target.checked)}
+              className="mt-1 h-4 w-4"
+            />
+            <span>
+              <strong>Mở sẵn quầy dịch vụ tại sân</strong> (tự động khởi tạo cửa hàng nội bộ để bán nước uống và cho thuê vợt/bóng ngay khi sân được duyệt).
+            </span>
+          </label>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setVenueModalOpen(false)}>
