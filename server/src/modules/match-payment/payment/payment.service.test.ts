@@ -137,12 +137,16 @@ describe('payment.service - payWithWallet', () => {
       bookingCode: 'BK-20261218-AABB1122',
       userId: 20,
       courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
       finalAmount: 100_000n,
       paymentMode: PaymentMode.FULL_PAYMENT,
       paymentStatus: PaymentStatus.PENDING,
       status: BookingStatus.PENDING_HOLD,
       holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      court: { venueId: 1 },
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
     })
     vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(1)
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
@@ -179,6 +183,7 @@ describe('payment.service - payWithWallet', () => {
       utmSource: null,
       utmMedium: null,
       utmCampaign: null,
+      user: { email: 'user20@test.com', fullName: 'User 20' },
       booking: null,
     })
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
@@ -202,6 +207,7 @@ describe('payment.service - payWithWallet', () => {
       utmSource: null,
       utmMedium: null,
       utmCampaign: null,
+      user: { email: 'user99@test.com', fullName: 'User 99' },
       booking: null,
     })
     await expect(
@@ -216,12 +222,16 @@ describe('payment.service - payWithWallet', () => {
       bookingCode: 'BK-20261218-AABB1122',
       userId: 20,
       courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
       finalAmount: 100_000n,
       paymentMode: PaymentMode.SPLIT_MATCH,
       paymentStatus: PaymentStatus.PENDING,
       status: BookingStatus.PENDING_HOLD,
       holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      court: { venueId: 1 },
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
     })
     await expect(
       paymentService.payWithWallet(20, { bookingId: 50 }, fakeReq, now),
@@ -240,6 +250,7 @@ describe('payment.service - payWithWallet', () => {
       utmSource: null,
       utmMedium: null,
       utmCampaign: null,
+      user: { email: 'user20@test.com', fullName: 'User 20' },
       booking: null,
     })
     vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)
@@ -350,12 +361,16 @@ describe('payment.service - VietQR & handleSepayWebhook', () => {
       bookingCode: 'BK-20261218-AABB1122',
       userId: 20,
       courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
       finalAmount: 100_000n,
       paymentMode: PaymentMode.FULL_PAYMENT,
       paymentStatus: PaymentStatus.PENDING,
       status: BookingStatus.PENDING_HOLD,
       holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      court: { venueId: 1 },
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
     })
 
     const underpaid = await paymentService.handleSepayWebhook(

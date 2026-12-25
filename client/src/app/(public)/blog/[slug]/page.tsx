@@ -8,7 +8,13 @@ import { ArrowLeft } from 'lucide-react'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
 import { formatDateVi } from '@/lib/format'
-import { buildArticleJsonLd, serializeJsonLd, SITE_URL } from '@/lib/seo'
+import {
+  buildArticleJsonLd,
+  buildBreadcrumbJsonLd,
+  serializeJsonLd,
+  SITE_URL,
+  toAbsoluteUrl,
+} from '@/lib/seo'
 import type { SeoArticleItem } from '@/types/analytics'
 
 const API_BASE = getServerApiBaseUrl()
@@ -37,11 +43,37 @@ export async function generateMetadata({
   if (!article) {
     return { title: 'Bài viết | DatSanVN' }
   }
+  const title = article.seoMetadata?.metaTitle || article.title
+  const description =
+    article.seoMetadata?.metaDescription ||
+    article.content
+      .replace(/[#*_`>[\]()]/g, '')
+      .replace(/\s+/g, ' ')
+      .slice(0, 160)
+  const ogImage = toAbsoluteUrl(
+    article.seoMetadata?.ogImage || article.thumbnailUrl,
+  )
+  const canonical = `${SITE_URL}/blog/${article.slug}`
+
   return {
-    title: article.seoMetadata?.metaTitle || `${article.title} | DatSanVN`,
-    description: article.seoMetadata?.metaDescription || article.content.slice(0, 150),
-    alternates: {
-      canonical: `${SITE_URL}/blog/${article.slug}`,
+    title,
+    description,
+    keywords: article.seoMetadata?.keywords,
+    alternates: { canonical },
+    openGraph: {
+      type: 'article',
+      locale: 'vi_VN',
+      url: canonical,
+      title,
+      description,
+      publishedTime: article.publishedAt ?? undefined,
+      images: [{ url: ogImage, alt: article.title }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
     },
   }
 }
@@ -57,11 +89,23 @@ export default async function BlogDetailPage({
     notFound()
   }
 
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: 'Trang chủ', path: '/' },
+    { name: 'Cẩm nang thể thao', path: '/blog' },
+    { name: article.title, path: `/blog/${article.slug}` },
+  ])
   const jsonLd = buildArticleJsonLd({
     title: article.title,
+    description:
+      article.seoMetadata?.metaDescription ||
+      article.content
+        .replace(/[#*_`>[\]()]/g, '')
+        .replace(/\s+/g, ' ')
+        .slice(0, 160),
     slug: article.slug,
     thumbnailUrl: article.thumbnailUrl,
     publishedAt: article.publishedAt,
+    authorName: article.author?.fullName,
   })
   const thumb = article.thumbnailUrl || '/images/hero-sports.png'
 
@@ -70,6 +114,10 @@ export default async function BlogDetailPage({
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
       />
 
       <div>

@@ -73,9 +73,18 @@ export function VenueDetailView({ slug }: { slug: string }) {
   })
 
   const handleSelectRange = (court: CourtAvailabilityItem, slots: AvailabilitySlot[]) => {
+    const hadNoSelection = selectedSlots.length === 0
     setSelectedCourt(slots.length > 0 ? court : null)
     setSelectedSlots(slots)
     setVoucherPreview(null)
+    if (hadNoSelection && slots.length >= 1) {
+      void trackEvent({
+        eventType: 'ADD_TO_CART',
+        pageUrl: `/san/${slug}`,
+        targetEntityType: 'Court',
+        targetEntityId: court.courtId,
+      })
+    }
   }
 
   const activeCourtFromQuery = availabilityQuery.data?.courts.find(
@@ -141,7 +150,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
     },
   })
 
-  const handleHoldBooking = () => {
+  const handleHoldBooking = async () => {
     if (!me) {
       router.push(`/login?next=${encodeURIComponent(`/san/${slug}`)}`)
       return
@@ -153,6 +162,12 @@ export function VenueDetailView({ slug }: { slug: string }) {
       return
     }
     if (!selectedCourt || validSelectedSlots.length === 0) return
+    await trackEvent({
+      eventType: 'BEGIN_CHECKOUT',
+      pageUrl: `/san/${slug}`,
+      targetEntityType: 'Court',
+      targetEntityId: selectedCourt.courtId,
+    })
     createBookingMutation.mutate()
   }
 
@@ -479,7 +494,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
             variant="booking"
             size="cta"
             disabled={validSelectedSlots.length === 0 || createBookingMutation.isPending}
-            onClick={handleHoldBooking}
+            onClick={() => void handleHoldBooking()}
             className="w-full"
           >
             {createBookingMutation.isPending ? 'Đang giữ chỗ...' : 'Giữ sân 10 phút'}

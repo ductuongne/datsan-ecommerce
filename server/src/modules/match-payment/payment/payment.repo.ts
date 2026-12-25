@@ -69,12 +69,22 @@ export async function findBookingForPayment(bookingId: number, db: DbClient = pr
       bookingCode: true,
       userId: true,
       courtId: true,
+      bookingDate: true,
+      startTime: true,
+      endTime: true,
       finalAmount: true,
       paymentMode: true,
       paymentStatus: true,
       status: true,
       holdExpiresAt: true,
-      court: { select: { venueId: true } },
+      user: { select: { email: true, fullName: true } },
+      court: {
+        select: {
+          venueId: true,
+          name: true,
+          venue: { select: { name: true } },
+        },
+      },
     },
   })
 }
@@ -87,12 +97,22 @@ export async function findBookingByCode(bookingCode: string, db: DbClient = pris
       bookingCode: true,
       userId: true,
       courtId: true,
+      bookingDate: true,
+      startTime: true,
+      endTime: true,
       finalAmount: true,
       paymentMode: true,
       paymentStatus: true,
       status: true,
       holdExpiresAt: true,
-      court: { select: { venueId: true } },
+      user: { select: { email: true, fullName: true } },
+      court: {
+        select: {
+          venueId: true,
+          name: true,
+          venue: { select: { name: true } },
+        },
+      },
     },
   })
 }
@@ -113,6 +133,7 @@ export async function findOrderForPayment(orderId: number, db: DbClient = prisma
       utmSource: true,
       utmMedium: true,
       utmCampaign: true,
+      user: { select: { email: true, fullName: true } },
       booking: { select: { id: true, status: true, holdExpiresAt: true } },
     },
   })
@@ -134,6 +155,7 @@ export async function findOrderByCode(orderCode: string, db: DbClient = prisma) 
       utmSource: true,
       utmMedium: true,
       utmCampaign: true,
+      user: { select: { email: true, fullName: true } },
       booking: { select: { id: true, status: true, holdExpiresAt: true } },
     },
   })
