@@ -11,6 +11,8 @@ import type {
   FunnelStageItem,
   OperationalSafetyData,
   RevenueSeriesPoint,
+  SafetyDailyTrendPoint,
+  SeoPerformanceResponse,
   UtmAttributionItem,
 } from '@/types/analytics'
 import type { SportType } from '@/types/booking'
@@ -658,4 +660,158 @@ export function VietnamDensityEChart({
 
 export function getSportLabelSafe(sport: SportType | ''): string | undefined {
   return sport ? SPORT_LABELS[sport] : undefined
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+export function SafetyDailyTrendEChart({
+  trend,
+}: {
+  trend: SafetyDailyTrendPoint[]
+}) {
+  const labels = trend.map((item) =>
+    /^\d{4}-\d{2}-\d{2}/.test(item.date)
+      ? `${item.date.slice(8, 10)}/${item.date.slice(5, 7)}`
+      : item.date,
+  )
+
+  const option: echarts.EChartsCoreOption = {
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      formatter: (rawParams: unknown) => {
+        const list = Array.isArray(rawParams) ? rawParams : []
+        const first = list[0] as { dataIndex?: number } | undefined
+        const point = trend[first?.dataIndex ?? -1]
+        if (!point) return ''
+        const safeLabel = escapeHtml(labels[first?.dataIndex ?? 0] ?? point.date)
+        return [
+          `<strong>Ngày ${safeLabel}</strong>`,
+          `• Lỗi thanh toán: <strong style="color:#B91C1C">${point.failedPayments}</strong>`,
+          `• Cảnh báo bảo mật: <strong style="color:#C2410C">${point.securityIncidents}</strong>`,
+          `• Click ảo gắn cờ: <strong style="color:#C2410C">${point.suspiciousClicks}</strong>`,
+          `• Hủy sân / Hủy đơn: <strong>${point.cancelledBookings}</strong> / <strong>${point.cancelledOrders}</strong>`,
+        ].join('<br/>')
+      },
+    },
+    legend: { bottom: 0 },
+    grid: { top: 20, left: 44, right: 20, bottom: 48 },
+    xAxis: { type: 'category', data: labels },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [
+      {
+        name: 'Lỗi thanh toán',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        itemStyle: { color: '#B91C1C' },
+        lineStyle: { width: 2, color: '#B91C1C' },
+        data: trend.map((p) => p.failedPayments),
+      },
+      {
+        name: 'An ninh & Click ảo',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        itemStyle: { color: '#C2410C' },
+        lineStyle: { width: 2, type: 'dashed', color: '#C2410C' },
+        data: trend.map((p) => p.securityIncidents + p.suspiciousClicks),
+      },
+      {
+        name: 'Hủy sân & Đơn',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        itemStyle: { color: '#475569' },
+        lineStyle: { width: 2, color: '#475569' },
+        data: trend.map((p) => p.cancelledBookings + p.cancelledOrders),
+      },
+    ],
+  }
+
+  const ref = useEChart(trend.length > 0 ? option : null)
+
+  if (trend.length === 0) {
+    return (
+      <div className="flex h-64 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
+        Chưa có sự cố vận hành theo ngày trong kỳ đã chọn.
+      </div>
+    )
+  }
+
+  return <div ref={ref} className="h-64 w-full" />
+}
+
+export function SeoPerformanceEChart({
+  articles,
+}: {
+  articles: SeoPerformanceResponse['articles']
+}) {
+  const top = [...articles]
+    .sort((a, b) => b.attributedBookings - a.attributedBookings || b.viewCount - a.viewCount)
+    .slice(0, 6)
+    .reverse()
+
+  const option: echarts.EChartsCoreOption = {
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (rawParams: unknown) => {
+        const list = Array.isArray(rawParams) ? rawParams : []
+        const first = list[0] as { dataIndex?: number } | undefined
+        const art = top[first?.dataIndex ?? -1]
+        if (!art) return ''
+        return [
+          `<strong>${escapeHtml(art.title)}</strong>`,
+          `Khu vực: ${escapeHtml(art.targetDistrict)}`,
+          `Lượt xem: <strong>${art.viewCount.toLocaleString('vi-VN')}</strong> · Phiên đọc: <strong>${art.trackedSessions}</strong>`,
+          `Booking từ bài viết: <strong style="color:#047857">${art.attributedBookings}</strong> (${formatVnd(art.attributedRevenue)})`,
+          `Tổng booking khu vực: <strong>${art.areaBookings}</strong> (${formatVnd(art.areaRevenue)})`,
+        ].join('<br/>')
+      },
+    },
+    legend: { bottom: 0 },
+    grid: { top: 12, left: 150, right: 24, bottom: 44 },
+    xAxis: { type: 'value', minInterval: 1 },
+    yAxis: {
+      type: 'category',
+      data: top.map((a) =>
+        a.title.length > 26 ? `${a.title.slice(0, 26)}...` : a.title,
+      ),
+    },
+    series: [
+      {
+        name: 'Booking từ bài viết',
+        type: 'bar',
+        itemStyle: { color: '#047857' },
+        data: top.map((a) => a.attributedBookings),
+      },
+      {
+        name: 'Phiên đọc bài',
+        type: 'bar',
+        itemStyle: { color: '#475569' },
+        data: top.map((a) => a.trackedSessions),
+      },
+    ],
+  }
+
+  const ref = useEChart(top.length > 0 ? option : null)
+
+  if (top.length === 0) {
+    return (
+      <div className="flex h-64 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
+        Chưa có dữ liệu hiệu quả bài viết SEO trong kỳ đã chọn.
+      </div>
+    )
+  }
+
+  return <div ref={ref} className="h-64 w-full" />
 }

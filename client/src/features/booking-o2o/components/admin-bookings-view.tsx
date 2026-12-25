@@ -29,6 +29,7 @@ import {
   SPORT_OPTIONS,
 } from '../schemas/booking.schema'
 import { listAdminBookings } from '../services/booking.service'
+import { ForceCancelBookingModal } from './force-cancel-booking-modal'
 import type {
   BookingItem,
   BookingStatus,
@@ -54,6 +55,7 @@ export function AdminBookingsView() {
   const [to, setTo] = useState(() => searchParams.get('to') || '')
   const [page, setPage] = useState(1)
   const [detailBooking, setDetailBooking] = useState<BookingItem | null>(null)
+  const [forceCancelTarget, setForceCancelTarget] = useState<BookingItem | null>(null)
 
   const bookingsQuery = useQuery({
     queryKey: [
@@ -284,13 +286,23 @@ export function AdminBookingsView() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Button
-                      variant="secondary"
-                      onClick={() => setDetailBooking(b)}
-                      leftIcon={<Eye className="h-4 w-4" />}
-                    >
-                      Chi tiết
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={() => setDetailBooking(b)}
+                        leftIcon={<Eye className="h-4 w-4" />}
+                      >
+                        Chi tiết
+                      </Button>
+                      {b.status === 'PENDING_HOLD' || b.status === 'CONFIRMED' ? (
+                        <Button
+                          variant="danger"
+                          onClick={() => setForceCancelTarget(b)}
+                        >
+                          Hủy
+                        </Button>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -342,6 +354,11 @@ export function AdminBookingsView() {
           </div>
         ) : null}
       </Modal>
+
+      <ForceCancelBookingModal
+        booking={forceCancelTarget}
+        onClose={() => setForceCancelTarget(null)}
+      />
     </div>
   )
 }
