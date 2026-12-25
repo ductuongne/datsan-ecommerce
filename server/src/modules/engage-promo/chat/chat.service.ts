@@ -148,7 +148,7 @@ export async function openOrGetChat(userId: number, input: OpenChatBodyInput) {
 
   const lockKey = `chat:open:${userId}:${input.chatType}:${venueId ?? 0}:${shopId ?? 0}`
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+    await chatRepo.acquireChatOpenLockInTx(lockKey, tx)
     const existing = await chatRepo.findOpenChat(
       { userId, chatType: input.chatType, venueId, shopId },
       tx,

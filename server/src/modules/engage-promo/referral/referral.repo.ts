@@ -163,3 +163,43 @@ export async function createRewardVoucherAndMarkRewarded(
 
   return voucher
 }
+
+export async function findAdminReferralOverviewData(topLimit = 10) {
+  const [linkAgg, recordStatusGroups, topLinks] = await Promise.all([
+    prisma.referralLink.aggregate({
+      _count: { _all: true },
+      _sum: { clickCount: true },
+    }),
+    prisma.referralRecord.groupBy({
+      by: ['status'],
+      _count: { _all: true },
+    }),
+    prisma.referralLink.findMany({
+      take: topLimit,
+      orderBy: [{ records: { _count: 'desc' } }, { clickCount: 'desc' }],
+      select: {
+        id: true,
+        code: true,
+        clickCount: true,
+        createdAt: true,
+        user: { select: { id: true, fullName: true, email: true } },
+        _count: { select: { records: true } },
+      },
+    }),
+  ])
+
+  const topLinkIds = topLinks.map((l) => l.id)
+  const rewardedByLink =
+    topLinkIds.length > 0
+      ? await prisma.referralRecord.groupBy({
+          by: ['referralLinkId'],
+          where: {
+            referralLinkId: { in: topLinkIds },
+            status: ReferralStatus.REWARDED,
+          },
+          _count: { _all: true },
+        })
+      : []
+
+  return { linkAgg, recordStatusGroups, topLinks, rewardedByLink }
+}

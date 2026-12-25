@@ -16,8 +16,8 @@ import {
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import {
-  isValidVietnamProvince,
   normalizeLocationName,
+  resolveVietnamProvince,
 } from '@/common/constants/districts'
 import {
   BadRequestError,
@@ -26,6 +26,7 @@ import {
   NotFoundError,
 } from '@/common/errors'
 import { extractClientIp, generateBusinessCode } from '@/common/helpers'
+import { generateOrderInvoicePdf } from '@/common/helpers/pdf.helper'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import {
   decrementOnlineStockInTx,
@@ -119,11 +120,24 @@ export function calculatePlatformCommission(
     return 0n
   }
   const basisPoints = BigInt(Math.round(Number(commissionRate) * 100))
-  return (netItemsAmount * basisPoints) / 10_000n
+  return (netItemsAmount * basisPoints + 5_000n) / 10_000n
 }
 
 export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor) {
   const skip = (query.page - 1) * query.limit
+  const commonFilters = {
+    venueId: query.venueId,
+    status: query.status,
+    paymentStatus: query.paymentStatus,
+    channel: query.channel,
+    fulfillmentType: query.fulfillmentType,
+    district: query.district ? normalizeLocationName(query.district) : undefined,
+    utmSource: query.utmSource,
+    sportType: query.sportType,
+    from: query.from,
+    to: query.to,
+    search: query.search,
+  }
 
   if (query.scope === 'all') {
     if (actor.role !== UserRole.ADMIN) {
@@ -132,12 +146,7 @@ export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor)
     const { totalItems, items } = await orderRepo.findOrders(
       {
         ...(query.shopId !== undefined ? { shopId: query.shopId } : {}),
-        venueId: query.venueId,
-        status: query.status,
-        paymentStatus: query.paymentStatus,
-        channel: query.channel,
-        fulfillmentType: query.fulfillmentType,
-        search: query.search,
+        ...commonFilters,
       },
       skip,
       query.limit,
@@ -162,12 +171,7 @@ export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor)
     const { totalItems, items } = await orderRepo.findOrders(
       {
         shopId: targetShopId,
-        venueId: query.venueId,
-        status: query.status,
-        paymentStatus: query.paymentStatus,
-        channel: query.channel,
-        fulfillmentType: query.fulfillmentType,
-        search: query.search,
+        ...commonFilters,
       },
       skip,
       query.limit,
@@ -179,12 +183,7 @@ export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor)
   const { totalItems, items } = await orderRepo.findOrders(
     {
       userId: actor.userId,
-      venueId: query.venueId,
-      status: query.status,
-      paymentStatus: query.paymentStatus,
-      channel: query.channel,
-      fulfillmentType: query.fulfillmentType,
-      search: query.search,
+      ...commonFilters,
     },
     skip,
     query.limit,
@@ -264,8 +263,8 @@ export async function createOrder(
       if (!input.deliveryInfo) {
         throw new BadRequestError('Vui lòng cung cấp thông tin giao hàng')
       }
-      const province = normalizeLocationName(input.deliveryInfo.province)
-      if (!isValidVietnamProvince(province)) {
+      const province = resolveVietnamProvince(input.deliveryInfo.province)
+      if (!province) {
         throw new BadRequestError(`Tỉnh/Thành phố "${input.deliveryInfo.province}" không hợp lệ`)
       }
       shippingDistrict = normalizeLocationName(input.deliveryInfo.district)
@@ -286,7 +285,7 @@ export async function createOrder(
     }
 
     if (bookingId !== null) {
-      await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE`
+      await orderRepo.lockBookingForOrderInTx(bookingId, tx)
       const booking = await orderRepo.findBookingForOrder(bookingId, tx)
       if (!booking) {
         throw new NotFoundError(`Lịch đặt sân #${bookingId} không tồn tại`)
@@ -845,4 +844,65 @@ export async function expireUnpaidOrderInTx(
 
   await restoreOrderStockAndVoucherInTx(tx, order)
   return { expired: true }
+}
+
+export async function getOrderInvoicePdf(
+  orderId: number,
+  actor: OrderActor,
+  req: Request,
+) {
+  const order = await getOrderById(orderId, actor, req)
+  const delivery =
+    order.deliveryInfo &&
+    typeof order.deliveryInfo === 'object' &&
+    !Array.isArray(order.deliveryInfo)
+      ? (order.deliveryInfo as Record<string, unknown>)
+      : null
+  const pickup =
+    order.pickupInfo &&
+    typeof order.pickupInfo === 'object' &&
+    !Array.isArray(order.pickupInfo)
+      ? (order.pickupInfo as Record<string, unknown>)
+      : null
+
+  const customerName =
+    (typeof delivery?.receiverName === 'string' && delivery.receiverName) ||
+    (typeof pickup?.receiverName === 'string' && pickup.receiverName) ||
+    order.user?.fullName ||
+    `User #${order.userId}`
+  const customerPhone =
+    (typeof delivery?.phoneNumber === 'string' && delivery.phoneNumber) ||
+    (typeof pickup?.phoneNumber === 'string' && pickup.phoneNumber) ||
+    order.user?.phoneNumber ||
+    '-'
+  const deliveryAddress = delivery
+    ? [delivery.fullAddress, delivery.district, delivery.province]
+        .filter((v): v is string => typeof v === 'string' && v.length > 0)
+        .join(', ')
+    : order.venue
+      ? `Nhận tại sân: ${order.venue.name} (${order.venue.district})`
+      : '-'
+
+  return generateOrderInvoicePdf({
+    orderCode: order.orderCode,
+    shopName: order.shop.name,
+    customerName,
+    customerPhone,
+    fulfillmentType: order.fulfillmentType,
+    deliveryAddress,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    itemsSubTotal: order.itemsSubTotal,
+    shippingFee: order.shippingFee,
+    voucherDiscount: order.voucherDiscount,
+    finalTotal: order.finalTotal,
+    items: (order.items ?? []).map((it) => ({
+      productName: it.productName,
+      itemType: it.itemType,
+      quantity: it.quantity,
+      rentalSlots: it.rentalSlots,
+      unitPrice: it.unitPrice,
+    })),
+    issuedAt: new Date(),
+  })
 }

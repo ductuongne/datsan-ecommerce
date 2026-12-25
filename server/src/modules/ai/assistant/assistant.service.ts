@@ -107,20 +107,39 @@ export function detectDistrict(rawText: string): string | undefined {
   }
 
   const knownDistricts: ReadonlyArray<{ pattern: RegExp; canonical: string }> = [
-    { pattern: /\bthu duc\b/, canonical: 'TP. Thủ Đức' },
+    // TP. Hồ Chí Minh
+    { pattern: /\b(thu duc|thao dien|linh xuan|long binh|binh trung)\b/, canonical: 'TP. Thủ Đức' },
     { pattern: /\bbinh thanh\b/, canonical: 'Quận Bình Thạnh' },
     { pattern: /\bgo vap\b/, canonical: 'Quận Gò Vấp' },
     { pattern: /\btan binh\b/, canonical: 'Quận Tân Bình' },
     { pattern: /\btan phu\b/, canonical: 'Quận Tân Phú' },
     { pattern: /\bphu nhuan\b/, canonical: 'Quận Phú Nhuận' },
     { pattern: /\bbinh tan\b/, canonical: 'Quận Bình Tân' },
+    { pattern: /\bnha be\b/, canonical: 'Huyện Nhà Bè' },
+    { pattern: /\bbinh chanh\b/, canonical: 'Huyện Bình Chánh' },
+    // TP. Hà Nội
     { pattern: /\bcau giay\b/, canonical: 'Quận Cầu Giấy' },
     { pattern: /\bdong da\b/, canonical: 'Quận Đống Đa' },
     { pattern: /\bthanh xuan\b/, canonical: 'Quận Thanh Xuân' },
     { pattern: /\bhai ba trung\b/, canonical: 'Quận Hai Bà Trưng' },
     { pattern: /\bhoan kiem\b/, canonical: 'Quận Hoàn Kiếm' },
-    { pattern: /\bhong bang\b/, canonical: 'Quận Hồng Bàng' },
+    { pattern: /\bba dinh\b/, canonical: 'Quận Ba Đình' },
+    { pattern: /\btay ho\b/, canonical: 'Quận Tây Hồ' },
+    { pattern: /\blong bien\b/, canonical: 'Quận Long Biên' },
+    { pattern: /\bhoang mai\b/, canonical: 'Quận Hoàng Mai' },
+    { pattern: /\bha dong\b/, canonical: 'Quận Hà Đông' },
+    { pattern: /\bnam tu liem\b/, canonical: 'Quận Nam Từ Liêm' },
+    { pattern: /\bbac tu liem\b/, canonical: 'Quận Bắc Từ Liêm' },
+    { pattern: /\bgia lam\b/, canonical: 'Huyện Gia Lâm' },
+    // TP. Đà Nẵng, Hải Phòng, Cần Thơ
     { pattern: /\bhai chau\b/, canonical: 'Quận Hải Châu' },
+    { pattern: /\bson tra\b/, canonical: 'Quận Sơn Trà' },
+    { pattern: /\bngu hanh son\b/, canonical: 'Quận Ngũ Hành Sơn' },
+    { pattern: /\bthanh khe\b/, canonical: 'Quận Thanh Khê' },
+    { pattern: /\bhong bang\b/, canonical: 'Quận Hồng Bàng' },
+    { pattern: /\ble chan\b/, canonical: 'Quận Lê Chân' },
+    { pattern: /\bninh kieu\b/, canonical: 'Quận Ninh Kiều' },
+    { pattern: /\bbinh thuy\b/, canonical: 'Phường Bình Thủy' },
   ]
 
   for (const entry of knownDistricts) {

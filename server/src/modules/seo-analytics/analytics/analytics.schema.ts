@@ -27,7 +27,7 @@ const createAnalyticsDateSchema = (boundary: 'start' | 'end') =>
             return z.NEVER
           }
           const suffix =
-            boundary === 'start' ? 'T00:00:00.000Z' : 'T23:59:59.999Z'
+            boundary === 'start' ? 'T00:00:00.000+07:00' : 'T23:59:59.999+07:00'
           return new Date(`${raw}${suffix}`)
         }
         const parsed = new Date(raw)
@@ -42,13 +42,23 @@ const createAnalyticsDateSchema = (boundary: 'start' | 'end') =>
       .optional(),
   )
 
+const CLIENT_TRACKABLE_EVENTS = [
+  EventType.PAGE_VIEW,
+  EventType.SEARCH_VENUE,
+  EventType.VIEW_VENUE,
+  EventType.VIEW_PRODUCT,
+  EventType.CLICK_REFERRAL,
+  EventType.ADD_TO_CART,
+  EventType.BEGIN_CHECKOUT,
+] as const
+
 export const trackEventBodySchema = z.object({
   sessionId: z
     .string()
     .trim()
     .min(4, 'sessionId tối thiểu 4 ký tự')
     .max(120, 'sessionId tối đa 120 ký tự'),
-  eventType: z.enum(EventType),
+  eventType: z.enum(CLIENT_TRACKABLE_EVENTS),
   pageUrl: z
     .string()
     .trim()
@@ -90,12 +100,19 @@ export const revenueBreakdownQuerySchema = dashboardFilterQuerySchema.and(
   }),
 )
 
+export const heatmapQuerySchema = dashboardFilterQuerySchema.and(
+  z.object({
+    dateField: z.enum(['bookingDate', 'createdAt']).optional().default('bookingDate'),
+  }),
+)
+
 export const funnelQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
     utmSource: z.string().trim().max(100).optional(),
     deviceType: z.string().trim().max(50).optional(),
+    district: z.string().trim().max(100).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.from && data.to && data.from > data.to) {
@@ -125,5 +142,6 @@ export const safetyFilterQuerySchema = z
 export type TrackEventBodyInput = z.infer<typeof trackEventBodySchema>
 export type DashboardFilterQueryInput = z.infer<typeof dashboardFilterQuerySchema>
 export type RevenueBreakdownQueryInput = z.infer<typeof revenueBreakdownQuerySchema>
+export type HeatmapQueryInput = z.infer<typeof heatmapQuerySchema>
 export type FunnelQueryInput = z.infer<typeof funnelQuerySchema>
 export type SafetyFilterQueryInput = z.infer<typeof safetyFilterQuerySchema>

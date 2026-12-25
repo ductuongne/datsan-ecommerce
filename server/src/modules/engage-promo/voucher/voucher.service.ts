@@ -633,6 +633,25 @@ export async function updateVoucher(
   }
 
   const isPartner = actor.role === UserRole.PARTNER
+  const effectiveAppliesTo =
+    !isPartner && input.appliesTo !== undefined ? input.appliesTo : existing.appliesTo
+  if (existing.shopId !== null && effectiveAppliesTo !== VoucherAppliesTo.ORDER) {
+    throw new BadRequestError(
+      'Voucher gắn với cửa hàng chỉ được áp dụng cho đơn hàng (ORDER)',
+    )
+  }
+  const effectiveCategory =
+    !isPartner && input.voucherCategory !== undefined
+      ? input.voucherCategory
+      : existing.voucherCategory
+  if (
+    effectiveCategory === VoucherCategory.MATCH_INVITE &&
+    effectiveAppliesTo === VoucherAppliesTo.ORDER
+  ) {
+    throw new BadRequestError(
+      'Voucher MATCH_INVITE chỉ áp dụng cho đặt sân hoặc chia tiền kèo',
+    )
+  }
 
   return voucherRepo.updateVoucher(id, {
     ...(!isPartner && input.voucherCategory !== undefined

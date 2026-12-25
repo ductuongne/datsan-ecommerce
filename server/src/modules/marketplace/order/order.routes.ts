@@ -28,6 +28,11 @@ orderRouter.post(
   orderController.create,
 )
 orderRouter.get(
+  '/:orderId/invoice/pdf',
+  validateRequest({ params: orderIdParamsSchema }),
+  orderController.downloadInvoicePdf,
+)
+orderRouter.get(
   '/:orderId',
   validateRequest({ params: orderIdParamsSchema }),
   orderController.getById,

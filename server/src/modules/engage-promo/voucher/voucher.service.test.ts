@@ -787,6 +787,7 @@ describe('voucher.service', () => {
       const existing = makeVoucher({
         id: 11,
         shopId: 15,
+        appliesTo: VoucherAppliesTo.ORDER,
         shop: { id: 15, ownerId: 20, name: 'My Shop', slug: 'my-shop' },
       })
       const updated = makeVoucher({ id: 11, isActive: false, version: 2 })

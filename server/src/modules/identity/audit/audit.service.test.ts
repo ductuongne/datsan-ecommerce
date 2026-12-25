@@ -56,13 +56,13 @@ describe('audit.schema', () => {
     })
   })
 
-  it('expands YYYY-MM-DD to UTC day boundaries and preserves ISO datetimes', () => {
+  it('expands YYYY-MM-DD to Vietnam (+07:00) day boundaries and preserves ISO datetimes', () => {
     const parsed = listAuditLogsQuerySchema.parse({
       from: '2026-12-15',
       to: '2026-12-15',
     })
-    expect(parsed.from?.toISOString()).toBe('2026-12-15T00:00:00.000Z')
-    expect(parsed.to?.toISOString()).toBe('2026-12-15T23:59:59.999Z')
+    expect(parsed.from?.toISOString()).toBe('2026-12-14T17:00:00.000Z')
+    expect(parsed.to?.toISOString()).toBe('2026-12-15T16:59:59.999Z')
 
     const isoParsed = listAuditLogsQuerySchema.parse({
       from: '2026-12-15T08:30:00.000Z',

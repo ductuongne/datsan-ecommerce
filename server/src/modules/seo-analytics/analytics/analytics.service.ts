@@ -18,6 +18,7 @@ import * as analyticsRepo from './analytics.repo'
 import type {
   DashboardFilterQueryInput,
   FunnelQueryInput,
+  HeatmapQueryInput,
   RevenueBreakdownQueryInput,
   SafetyFilterQueryInput,
   TrackEventBodyInput,
@@ -135,11 +136,21 @@ export async function getOverview(
 ) {
   const filter = await buildScopeFilter(query, actor, req)
 
+  const canScopeTraffic =
+    actor.role === UserRole.ADMIN &&
+    !filter.venueId &&
+    !filter.sportType
+
   const [bookingAgg, orderAgg, trafficSummary] = await Promise.all([
     analyticsRepo.findBookingSummary(filter),
     analyticsRepo.findOrderSummary(filter),
-    actor.role === UserRole.ADMIN
-      ? analyticsRepo.findTrafficSummary(filter.from, filter.to, filter.utmSource)
+    canScopeTraffic
+      ? analyticsRepo.findTrafficSummary(
+          filter.from,
+          filter.to,
+          filter.utmSource,
+          filter.district,
+        )
       : Promise.resolve(null),
   ])
 
@@ -166,14 +177,21 @@ export async function getOverview(
             totalEvents: trafficSummary.totalEvents,
             validSessions: trafficSummary.validSessions,
             suspiciousClicks: trafficSummary.suspiciousClicks,
-            conversionRatePercent: toRatePercent(
-              totalTransactions,
-              trafficSummary.validSessions,
+            conversionRatePercent: Math.min(
+              100,
+              toRatePercent(totalTransactions, trafficSummary.validSessions),
             ),
           }
         : {}),
     },
   }
+}
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000
+
+function toVnPeriodKey(date: Date, granularity: 'day' | 'month'): string {
+  const iso = new Date(date.getTime() + VN_OFFSET_MS).toISOString()
+  return granularity === 'day' ? iso.slice(0, 10) : `${iso.slice(0, 7)}-01`
 }
 
 export async function getRevenueBreakdown(
@@ -182,22 +200,79 @@ export async function getRevenueBreakdown(
   req?: Request,
 ) {
   const filter = await buildScopeFilter(query, actor, req)
-  const rows = await analyticsRepo.findRevenueBreakdown(filter, query.granularity)
+  const { bookings, orders } = await analyticsRepo.findRevenueSourceRecords(filter)
 
-  const series = rows.map((row) => {
-    const courtRev = BigInt(row.courtRevenue)
-    const auxRev = BigInt(row.auxRevenue)
-    const marketRev = BigInt(row.marketplaceRevenue)
-    return {
-      period: row.period,
-      courtRevenue: courtRev.toString(),
-      auxRevenue: auxRev.toString(),
-      marketplaceRevenue: marketRev.toString(),
-      totalRevenue: (courtRev + auxRev + marketRev).toString(),
-      bookingCount: row.bookingCount,
-      orderCount: row.orderCount,
+  const buckets = new Map<
+    string,
+    {
+      courtRevenue: bigint
+      auxRevenue: bigint
+      auxRentalRevenue: bigint
+      auxSaleRevenue: bigint
+      marketplaceRevenue: bigint
+      bookingCount: number
+      orderCount: number
     }
-  })
+  >()
+
+  const getBucket = (key: string) => {
+    let entry = buckets.get(key)
+    if (!entry) {
+      entry = {
+        courtRevenue: 0n,
+        auxRevenue: 0n,
+        auxRentalRevenue: 0n,
+        auxSaleRevenue: 0n,
+        marketplaceRevenue: 0n,
+        bookingCount: 0,
+        orderCount: 0,
+      }
+      buckets.set(key, entry)
+    }
+    return entry
+  }
+
+  for (const b of bookings) {
+    const bucket = getBucket(toVnPeriodKey(b.createdAt, query.granularity))
+    bucket.courtRevenue += b.finalAmount
+    bucket.bookingCount += 1
+  }
+
+  for (const o of orders) {
+    const bucket = getBucket(toVnPeriodKey(o.createdAt, query.granularity))
+    bucket.orderCount += 1
+    if (o.venueId === null) {
+      bucket.marketplaceRevenue += o.finalTotal
+      continue
+    }
+    bucket.auxRevenue += o.finalTotal
+    let rentalGross = 0n
+    for (const it of o.items) {
+      if (it.itemType === 'RENTAL') {
+        rentalGross += it.unitPrice * BigInt(it.quantity) * BigInt(it.rentalSlots)
+      }
+    }
+    const auxRentalNet =
+      o.itemsSubTotal > 0n
+        ? (o.finalTotal * rentalGross + o.itemsSubTotal / 2n) / o.itemsSubTotal
+        : 0n
+    bucket.auxRentalRevenue += auxRentalNet
+    bucket.auxSaleRevenue += o.finalTotal - auxRentalNet
+  }
+
+  const series = Array.from(buckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([periodStr, b]) => ({
+      period: new Date(`${periodStr}T00:00:00.000Z`),
+      courtRevenue: b.courtRevenue.toString(),
+      auxRevenue: b.auxRevenue.toString(),
+      auxRentalRevenue: b.auxRentalRevenue.toString(),
+      auxSaleRevenue: b.auxSaleRevenue.toString(),
+      marketplaceRevenue: b.marketplaceRevenue.toString(),
+      totalRevenue: (b.courtRevenue + b.auxRevenue + b.marketplaceRevenue).toString(),
+      bookingCount: b.bookingCount,
+      orderCount: b.orderCount,
+    }))
 
   return {
     granularity: query.granularity,
@@ -207,15 +282,77 @@ export async function getRevenueBreakdown(
 }
 
 export async function getBookingHeatmap(
-  query: DashboardFilterQueryInput,
+  query: HeatmapQueryInput,
   actor: AnalyticsActor,
   req?: Request,
 ) {
   const filter = await buildScopeFilter(query, actor, req)
-  const cells = await analyticsRepo.findBookingHeatmap(filter)
+  const dateField = query.dateField ?? 'bookingDate'
+  const [bookings, courtCounts] = await Promise.all([
+    analyticsRepo.findHeatmapBookings(filter, dateField),
+    analyticsRepo.findAvailableCourtCountsBySport(filter),
+  ])
 
+  const cellMap = new Map<
+    string,
+    {
+      sportType: (typeof bookings)[number]['sportType']
+      dayOfWeek: number
+      hour: number
+      categoryCounts: Map<string, number>
+      bookings: number
+      revenue: bigint
+    }
+  >()
+
+  for (const b of bookings) {
+    const dayOfWeek = b.bookingDate.getUTCDay()
+    const hour = b.startTime.getUTCHours()
+    const key = `${b.sportType}|${dayOfWeek}|${hour}`
+    let cell = cellMap.get(key)
+    if (!cell) {
+      cell = {
+        sportType: b.sportType,
+        dayOfWeek,
+        hour,
+        categoryCounts: new Map(),
+        bookings: 0,
+        revenue: 0n,
+      }
+      cellMap.set(key, cell)
+    }
+    cell.bookings += 1
+    cell.revenue += b.finalAmount
+    cell.categoryCounts.set(b.slotCategory, (cell.categoryCounts.get(b.slotCategory) ?? 0) + 1)
+  }
+
+  const cells = Array.from(cellMap.values())
+    .sort((a, b) => a.sportType.localeCompare(b.sportType) || a.dayOfWeek - b.dayOfWeek || a.hour - b.hour)
+    .map((cell) => {
+      let dominantCategory = 'STANDARD'
+      let maxCnt = -1
+      for (const [cat, cnt] of cell.categoryCounts.entries()) {
+        if (cnt > maxCnt) {
+          maxCnt = cnt
+          dominantCategory = cat
+        }
+      }
+      return {
+        sportType: cell.sportType,
+        dayOfWeek: cell.dayOfWeek,
+        hour: cell.hour,
+        slotCategory: dominantCategory,
+        bookings: cell.bookings,
+        revenue: cell.revenue.toString(),
+      }
+    })
+
+  const totalAvailableCourts = courtCounts.reduce((acc, c) => acc + c.courtCount, 0)
   return {
     period: { from: filter.from, to: filter.to },
+    dateField,
+    totalAvailableCourts,
+    courtsBySport: courtCounts,
     cells,
   }
 }
@@ -226,25 +363,140 @@ export async function getDistrictDensity(
   req?: Request,
 ) {
   const filter = await buildScopeFilter(query, actor, req)
-  const rows = await analyticsRepo.findDistrictDensity(filter)
+  const { bookings, orders, activeVenues } = await analyticsRepo.findDistrictDensityRecords(filter)
 
-  const districts = rows.map((row) => {
-    const courtRev = BigInt(row.courtRevenue)
-    const orderRev = BigInt(row.orderRevenue)
-    return {
-      district: row.district,
-      bookingCount: row.bookingCount,
-      courtRevenue: courtRev.toString(),
-      orderCount: row.orderCount,
-      orderRevenue: orderRev.toString(),
-      totalRevenue: (courtRev + orderRev).toString(),
+  const venueCoordFallback = new Map<
+    string,
+    { province: string; sumLat: number; sumLng: number; count: number }
+  >()
+  for (const v of activeVenues) {
+    const key = v.district.trim().toLowerCase()
+    const cur = venueCoordFallback.get(key) ?? {
+      province: v.province,
+      sumLat: 0,
+      sumLng: 0,
+      count: 0,
     }
-  })
-
-  return {
-    period: { from: filter.from, to: filter.to },
-    districts,
+    cur.sumLat += Number(v.latitude)
+    cur.sumLng += Number(v.longitude)
+    cur.count += 1
+    venueCoordFallback.set(key, cur)
   }
+
+  const distMap = new Map<
+    string,
+    {
+      district: string
+      province: string | null
+      bookingCount: number
+      courtRevenue: bigint
+      orderCount: number
+      orderRevenue: bigint
+      sumLat: number
+      sumLng: number
+      coordCount: number
+    }
+  >()
+
+  const getEntry = (rawDistrict: string) => {
+    const label = rawDistrict.trim() || 'Không xác định'
+    const key = label.toLowerCase()
+    let entry = distMap.get(key)
+    if (!entry) {
+      entry = {
+        district: label,
+        province: null,
+        bookingCount: 0,
+        courtRevenue: 0n,
+        orderCount: 0,
+        orderRevenue: 0n,
+        sumLat: 0,
+        sumLng: 0,
+        coordCount: 0,
+      }
+      distMap.set(key, entry)
+    }
+    return entry
+  }
+
+  for (const b of bookings) {
+    const entry = getEntry(b.district)
+    entry.bookingCount += 1
+    entry.courtRevenue += b.finalAmount
+    if (!entry.province) entry.province = b.court.venue.province
+    entry.sumLat += Number(b.court.venue.latitude)
+    entry.sumLng += Number(b.court.venue.longitude)
+    entry.coordCount += 1
+  }
+
+  for (const o of orders) {
+    const entry = getEntry(o.shippingDistrict ?? o.venue?.district ?? 'Không xác định')
+    entry.orderCount += 1
+    entry.orderRevenue += o.finalTotal
+    const deliveryObj =
+      o.deliveryInfo && typeof o.deliveryInfo === 'object' && !Array.isArray(o.deliveryInfo)
+        ? (o.deliveryInfo as Record<string, unknown>)
+        : null
+    const deliveryProvince =
+      typeof deliveryObj?.province === 'string' && deliveryObj.province.trim()
+        ? deliveryObj.province.trim()
+        : null
+    if (!entry.province) entry.province = deliveryProvince ?? o.venue?.province ?? null
+    if (o.venue) {
+      entry.sumLat += Number(o.venue.latitude)
+      entry.sumLng += Number(o.venue.longitude)
+      entry.coordCount += 1
+    }
+  }
+
+  const provinceMap = new Map<
+    string,
+    { province: string; bookingCount: number; orderCount: number; totalRevenue: bigint }
+  >()
+
+  const districts = Array.from(distMap.entries())
+    .map(([key, e]) => {
+      const fb = venueCoordFallback.get(key)
+      const province = e.province ?? fb?.province ?? 'Không xác định'
+      const avgLat =
+        e.coordCount > 0 ? e.sumLat / e.coordCount : fb ? fb.sumLat / fb.count : null
+      const avgLng =
+        e.coordCount > 0 ? e.sumLng / e.coordCount : fb ? fb.sumLng / fb.count : null
+      const totalRevenue = e.courtRevenue + e.orderRevenue
+
+      const pAgg = provinceMap.get(province) ?? {
+        province,
+        bookingCount: 0,
+        orderCount: 0,
+        totalRevenue: 0n,
+      }
+      pAgg.bookingCount += e.bookingCount
+      pAgg.orderCount += e.orderCount
+      pAgg.totalRevenue += totalRevenue
+      provinceMap.set(province, pAgg)
+
+      return {
+        district: e.district,
+        province,
+        bookingCount: e.bookingCount,
+        courtRevenue: e.courtRevenue.toString(),
+        orderCount: e.orderCount,
+        orderRevenue: e.orderRevenue.toString(),
+        totalRevenue: totalRevenue.toString(),
+        avgLat,
+        avgLng,
+      }
+    })
+    .sort((a, b) => {
+      const diff = BigInt(b.totalRevenue) - BigInt(a.totalRevenue)
+      return diff > 0n ? 1 : diff < 0n ? -1 : 0
+    })
+
+  const provinces = Array.from(provinceMap.values())
+    .sort((a, b) => (b.totalRevenue > a.totalRevenue ? 1 : b.totalRevenue < a.totalRevenue ? -1 : 0))
+    .map((p) => ({ ...p, totalRevenue: p.totalRevenue.toString() }))
+
+  return { period: { from: filter.from, to: filter.to }, districts, provinces }
 }
 
 export async function getConversionFunnel(query: FunnelQueryInput) {
@@ -254,40 +506,38 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     to,
     utmSource: query.utmSource,
     deviceType: query.deviceType,
+    district: query.district ? normalizeLocationName(query.district) : undefined,
   }
-  const [rows, combinedStages] = await Promise.all([
+  const [rows, seq] = await Promise.all([
     analyticsRepo.findFunnelEventCounts(funnelFilter),
-    analyticsRepo.findFunnelCombinedStageCounts(funnelFilter),
+    analyticsRepo.findSequentialFunnelCounts(funnelFilter),
   ])
-
-  const byType = new Map(rows.map((row) => [row.eventType, row]))
-  const sessionsOf = (type: EventType) => byType.get(type)?.uniqueSessions ?? 0
 
   const stageDefinitions = [
     {
       stage: 'PAGE_VIEW',
       label: 'Truy cập trang',
-      sessions: sessionsOf(EventType.PAGE_VIEW),
+      sessions: seq.pageViewSessions,
     },
     {
       stage: 'VIEW_DETAIL',
       label: 'Xem sân / sản phẩm',
-      sessions: combinedStages.viewDetailSessions,
+      sessions: seq.viewDetailSessions,
     },
     {
       stage: 'ADD_TO_CART',
       label: 'Thêm vào giỏ hàng',
-      sessions: sessionsOf(EventType.ADD_TO_CART),
+      sessions: seq.addToCartSessions,
     },
     {
       stage: 'BEGIN_CHECKOUT',
       label: 'Bắt đầu thanh toán',
-      sessions: sessionsOf(EventType.BEGIN_CHECKOUT),
+      sessions: seq.beginCheckoutSessions,
     },
     {
       stage: 'CONVERSION',
       label: 'Đặt sân / Mua hàng thành công',
-      sessions: combinedStages.conversionSessions,
+      sessions: seq.conversionSessions,
     },
   ]
 
@@ -306,6 +556,70 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     period: { from, to },
     stages,
     rawByEventType: rows,
+  }
+}
+
+function detectDeviceTypeFromUserAgent(ua?: string): 'mobile' | 'tablet' | 'desktop' | null {
+  if (!ua || !ua.trim()) return null
+  if (/ipad|tablet|playbook|silk/i.test(ua)) return 'tablet'
+  if (/mobile|iphone|ipod|android.*mobile|windows phone/i.test(ua)) return 'mobile'
+  return 'desktop'
+}
+
+export async function recordServerAnalyticsEvent(params: {
+  eventType: EventType
+  userId?: number | null
+  sessionId?: string | null
+  pageUrl: string
+  targetEntityType?: string | null
+  targetEntityId?: number | null
+  utmSource?: string | null
+  utmMedium?: string | null
+  utmCampaign?: string | null
+  deviceType?: string | null
+  searchDistrict?: string | null
+  req?: Request
+}): Promise<void> {
+  try {
+    const ipAddress = params.req
+      ? extractClientIp(params.req.headers['x-forwarded-for'], params.req.ip).slice(0, 45)
+      : '127.0.0.1'
+    const resolvedDeviceType =
+      params.deviceType ??
+      (params.req
+        ? detectDeviceTypeFromUserAgent(
+            typeof params.req.headers['user-agent'] === 'string'
+              ? params.req.headers['user-agent']
+              : undefined,
+          )
+        : null)
+    await analyticsRepo.createTrafficEventLog({
+      userId: params.userId ?? null,
+      sessionId: (
+        params.sessionId ||
+        `srv-${params.targetEntityType ?? 'evt'}-${params.targetEntityId ?? Date.now()}`
+      ).slice(0, 120),
+      eventType: params.eventType,
+      pageUrl: params.pageUrl.slice(0, 500),
+      targetEntityType: params.targetEntityType ?? null,
+      targetEntityId: params.targetEntityId ?? null,
+      utmSource: params.utmSource ?? null,
+      utmMedium: params.utmMedium ?? null,
+      utmCampaign: params.utmCampaign ?? null,
+      deviceType: resolvedDeviceType,
+      ipAddress,
+      userLatitude: null,
+      userLongitude: null,
+      searchDistrict: params.searchDistrict
+        ? normalizeLocationName(params.searchDistrict)
+        : null,
+      isSuspiciousClick: false,
+    })
+  } catch (err) {
+    logger.warn(
+      { err, eventType: params.eventType },
+      'Failed to record server analytics event',
+    )
   }
 }
 
@@ -371,9 +685,80 @@ export async function getUtmAttribution(
   }
 }
 
+interface SafetyTrendBucket {
+  failedPayments: number
+  securityIncidents: number
+  cancelledBookings: number
+  cancelledOrders: number
+  suspiciousClicks: number
+}
+
 export async function getOperationalSafety(query: SafetyFilterQueryInput) {
   const { from, to } = resolveDateRange(query.from, query.to)
-  const stats = await analyticsRepo.findOperationalSafetyStats(from, to)
+  const [stats, incidentTimestamps, cancelledByUser] = await Promise.all([
+    analyticsRepo.findOperationalSafetyStats(from, to),
+    analyticsRepo.findSafetyIncidentTimestamps(from, to),
+    analyticsRepo.findCancelledCountsByUser(from, to),
+  ])
+
+  const trendMap = new Map<string, SafetyTrendBucket>()
+  const bump = (dt: Date, field: keyof SafetyTrendBucket): void => {
+    const key = toVnPeriodKey(dt, 'day')
+    const cur: SafetyTrendBucket = trendMap.get(key) ?? {
+      failedPayments: 0,
+      securityIncidents: 0,
+      cancelledBookings: 0,
+      cancelledOrders: 0,
+      suspiciousClicks: 0,
+    }
+    cur[field] += 1
+    trendMap.set(key, cur)
+  }
+
+  for (const r of incidentTimestamps.failedPayments) bump(r.createdAt, 'failedPayments')
+  for (const r of incidentTimestamps.securityIncidents) bump(r.createdAt, 'securityIncidents')
+  for (const r of incidentTimestamps.cancelledBookings) bump(r.createdAt, 'cancelledBookings')
+  for (const r of incidentTimestamps.cancelledOrders) bump(r.createdAt, 'cancelledOrders')
+  for (const r of incidentTimestamps.suspiciousClicks) bump(r.createdAt, 'suspiciousClicks')
+
+  const dailyTrend = Array.from(trendMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dateStr, counts]) => ({ date: dateStr, ...counts }))
+
+  const cancelMap = new Map<number, { cancelledBookings: number; cancelledOrders: number }>()
+  for (const b of cancelledByUser.bookingGroups) {
+    const cur = cancelMap.get(b.userId) ?? { cancelledBookings: 0, cancelledOrders: 0 }
+    cur.cancelledBookings += b._count._all
+    cancelMap.set(b.userId, cur)
+  }
+  for (const o of cancelledByUser.orderGroups) {
+    const cur = cancelMap.get(o.userId) ?? { cancelledBookings: 0, cancelledOrders: 0 }
+    cur.cancelledOrders += o._count._all
+    cancelMap.set(o.userId, cur)
+  }
+
+  const topCancelEntries = Array.from(cancelMap.entries())
+    .map(([userId, c]) => ({
+      userId,
+      ...c,
+      totalCancelled: c.cancelledBookings + c.cancelledOrders,
+    }))
+    .sort((a, b) => b.totalCancelled - a.totalCancelled || a.userId - b.userId)
+    .slice(0, 10)
+
+  const usersBrief = await analyticsRepo.findUsersBriefByIds(
+    topCancelEntries.map((e) => e.userId),
+  )
+  const userMap = new Map(usersBrief.map((u) => [u.id, u]))
+  const topCancellingUsers = topCancelEntries.map((entry) => {
+    const u = userMap.get(entry.userId)
+    return {
+      ...entry,
+      fullName: u?.fullName ?? `User #${entry.userId}`,
+      email: u?.email ?? '',
+      isAbnormal: entry.totalCancelled >= 3,
+    }
+  })
 
   const paymentStatusMap = new Map(
     stats.paymentByStatus.map((row) => [row.status, row._count._all]),
@@ -416,6 +801,7 @@ export async function getOperationalSafety(query: SafetyFilterQueryInput) {
       totalOrders: stats.totalOrders,
       cancelledOrders: stats.cancelledOrders,
       orderCancelRatePercent: toRatePercent(stats.cancelledOrders, stats.totalOrders),
+      topCancellingUsers,
     },
     clickFraudMonitoring: {
       totalEvents: stats.totalTrafficEvents,
@@ -426,6 +812,94 @@ export async function getOperationalSafety(query: SafetyFilterQueryInput) {
         suspiciousCount: row._count._all,
       })),
     },
+    dailyTrend,
+  }
+}
+
+export async function getSeoPerformance(query: SafetyFilterQueryInput) {
+  const { from, to } = resolveDateRange(query.from, query.to)
+  const { articles, blogTrafficLogs, bookingGroups, convertedBookingsByBlogSessions } =
+    await analyticsRepo.findSeoPerformanceSources(from, to)
+
+  const bookingByAreaSport = new Map<string, { bookings: number; revenue: bigint }>()
+  const bookingByArea = new Map<string, { bookings: number; revenue: bigint }>()
+
+  for (const g of bookingGroups) {
+    const distKey = g.district.trim().toLowerCase()
+    const rev = g._sum.finalAmount ?? 0n
+
+    const areaSportKey = `${distKey}|${g.sportType}`
+    const asCur = bookingByAreaSport.get(areaSportKey) ?? { bookings: 0, revenue: 0n }
+    asCur.bookings += g._count._all
+    asCur.revenue += rev
+    bookingByAreaSport.set(areaSportKey, asCur)
+
+    const aCur = bookingByArea.get(distKey) ?? { bookings: 0, revenue: 0n }
+    aCur.bookings += g._count._all
+    aCur.revenue += rev
+    bookingByArea.set(distKey, aCur)
+  }
+
+  const conversionBySession = new Map<string, { count: number; revenue: bigint }>()
+  for (const b of convertedBookingsByBlogSessions) {
+    if (!b.sessionId) continue
+    const cur = conversionBySession.get(b.sessionId) ?? { count: 0, revenue: 0n }
+    cur.count += 1
+    cur.revenue += b.finalAmount
+    conversionBySession.set(b.sessionId, cur)
+  }
+
+  const sessionsBySlug = new Map<string, Set<string>>()
+  for (const log of blogTrafficLogs) {
+    const cleanPath = log.pageUrl.split('?')[0].replace(/\/+$/, '')
+    const slug = cleanPath.split('/').pop()
+    if (!slug) continue
+    let set = sessionsBySlug.get(slug)
+    if (!set) {
+      set = new Set()
+      sessionsBySlug.set(slug, set)
+    }
+    set.add(log.sessionId)
+  }
+
+  const items = articles.map((article) => {
+    const distKey = article.targetDistrict.trim().toLowerCase()
+    const areaStats = article.sportType
+      ? bookingByAreaSport.get(`${distKey}|${article.sportType}`)
+      : bookingByArea.get(distKey)
+
+    const articleSessions = sessionsBySlug.get(article.slug) ?? new Set<string>()
+    let attributedBookings = 0
+    let attributedRevenue = 0n
+    for (const sid of articleSessions) {
+      const conv = conversionBySession.get(sid)
+      if (conv) {
+        attributedBookings += conv.count
+        attributedRevenue += conv.revenue
+      }
+    }
+
+    return {
+      id: article.id,
+      title: article.title,
+      slug: article.slug,
+      targetDistrict: article.targetDistrict,
+      sportType: article.sportType,
+      viewCount: article.viewCount,
+      publishedAt: article.publishedAt,
+      trackedSessions: articleSessions.size,
+      attributedBookings,
+      attributedRevenue: attributedRevenue.toString(),
+      areaBookings: areaStats?.bookings ?? 0,
+      areaRevenue: (areaStats?.revenue ?? 0n).toString(),
+    }
+  })
+
+  return {
+    period: { from, to },
+    totalArticles: items.length,
+    totalViews: items.reduce((sum, a) => sum + a.viewCount, 0),
+    articles: items,
   }
 }
 

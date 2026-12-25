@@ -44,6 +44,10 @@ vi.mock('@/common/helpers/qr.helper', () => ({
   verifyQrCheckinToken: vi.fn(),
 }))
 
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
@@ -62,6 +66,14 @@ vi.mock('@/modules/match-payment/payment/partner-payout.service', () => ({
     platformVoucherSubsidy: 0n,
     shopVoucherDiscount: 0n,
   }),
+}))
+
+vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
+  notifyUser: vi.fn(),
+}))
+
+vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
+  releaseMatchBookingInTx: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('./booking.repo')
@@ -463,6 +475,7 @@ describe('booking.service - cancelBooking', () => {
       }),
     )
     vi.mocked(bookingRepo.findBookingPaidAt).mockResolvedValueOnce(paidAt)
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(0)
     vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
     vi.mocked(bookingRepo.refundBookingToWalletInTx).mockResolvedValueOnce(
       undefined,
@@ -877,5 +890,90 @@ describe('booking.service - exported contracts & verifyBookingForRental', () => 
       status: BookingStatus.CONFIRMED,
       durationSlots: 2,
     })
+  })
+})
+
+describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('chặn Partner không sở hữu cụm sân và ghi SecurityAuditLog ABAC_DENIED', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(makeBookingDetail())
+    await expect(
+      bookingService.forceCancelBooking(
+        50,
+        { userId: 99, role: UserRole.PARTNER },
+        { reason: 'Sân bảo trì đột xuất' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Booking',
+        targetId: 50,
+      }),
+    )
+  })
+
+  it('chặn hủy khi trạng thái là COMPLETED hoặc đang có đơn dịch vụ đi kèm chưa hủy', async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.COMPLETED }),
+    )
+    await expect(
+      bookingService.forceCancelBooking(
+        50,
+        { userId: 1, role: UserRole.ADMIN },
+        { reason: 'Hủy thử' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(BadRequestError)
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.CONFIRMED, paymentStatus: PaymentStatus.PAID }),
+    )
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(1)
+    await expect(
+      bookingService.forceCancelBooking(
+        50,
+        { userId: 10, role: UserRole.PARTNER },
+        { reason: 'Mưa lớn ngập sân' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(BadRequestError)
+  })
+
+  it('Partner hủy booking FULL_PAYMENT đã thanh toán: hoàn ví, nhả voucher, emit socket và báo khách', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        finalAmount: 250_000n,
+      }),
+    )
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(0)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+
+    const res = await bookingService.forceCancelBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      { reason: 'Mưa lớn mất điện' },
+      fakeReq,
+    )
+    expect(res.status).toBe(BookingStatus.CANCELLED)
+    expect(res.paymentStatus).toBe(PaymentStatus.REFUNDED)
+    expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { bookingId: 50 })
+    expect(bookingRepo.refundBookingToWalletInTx).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingId: 50, userId: 20, refundAmount: 250_000n }),
+      fakeTx,
+    )
+    expect(mockEmit).toHaveBeenCalledWith(
+      'court_slot_updated',
+      expect.objectContaining({ status: BookingStatus.CANCELLED }),
+    )
   })
 })

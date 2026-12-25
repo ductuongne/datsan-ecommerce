@@ -145,3 +145,32 @@ ALTER TABLE "Chat" ADD CONSTRAINT chat_target_chk CHECK (
   ("chatType" = 'SHOP_SUPPORT'  AND "shopId"  IS NOT NULL AND "venueId" IS NULL) OR
   ("chatType" = 'AI_ASSISTANT'  AND "venueId" IS NULL     AND "shopId" IS NULL)
 );
+
+-- ============================================================================
+-- 8. TOÀN VẸN TIỀN TỆ & VÍ NỘI BỘ
+-- ============================================================================
+ALTER TABLE "User" ADD CONSTRAINT user_wallet_balance_chk
+  CHECK ("walletBalance" >= 0);
+
+ALTER TABLE "PaymentTransaction" ADD CONSTRAINT payment_amount_chk
+  CHECK ("amount" >= 0);
+
+ALTER TABLE "SplitPaymentShare" ADD CONSTRAINT splitshare_discount_le_share_chk
+  CHECK ("discountAmount" <= "shareAmount");
+
+ALTER TABLE "Court" ADD CONSTRAINT court_base_price_chk
+  CHECK ("basePricePerHour" >= 0);
+
+ALTER TABLE "Product" ADD CONSTRAINT product_sale_price_chk
+  CHECK ("salePrice" >= 0);
+
+ALTER TABLE "Booking" ADD CONSTRAINT booking_nonnegative_money_chk
+  CHECK ("courtPrice" >= 0 AND "voucherDiscount" >= 0 AND "platformCommission" >= 0);
+
+ALTER TABLE "Order" ADD CONSTRAINT order_nonnegative_money_chk
+  CHECK (
+    "itemsSubTotal" >= 0 AND
+    "shippingFee" >= 0 AND
+    "voucherDiscount" >= 0 AND
+    "platformCommission" >= 0
+  );

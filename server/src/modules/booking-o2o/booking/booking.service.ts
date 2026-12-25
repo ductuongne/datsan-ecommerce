@@ -2,7 +2,7 @@ import type { Request } from 'express'
 import {
   BookingStatus,
   CourtStatus,
-  OrderStatus,
+  EventType,
   PaymentMode,
   PaymentStatus,
   Prisma,
@@ -13,6 +13,7 @@ import {
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { BOOKING_CONSTANTS } from '@/common/constants'
+import { normalizeLocationName } from '@/common/constants/districts'
 import {
   BadRequestError,
   ConflictError,
@@ -24,14 +25,17 @@ import {
   generateQrCheckinToken,
   verifyQrCheckinToken,
 } from '@/common/helpers/qr.helper'
+import { generateBookingTicketPdf } from '@/common/helpers/pdf.helper'
 import { getIO } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import {
   applyVoucherInTx,
   evaluateVoucherForUser,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
 import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
+import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
 import { calculateCourtPrice } from '@/modules/booking-o2o/court/court.service'
 import { timeStringToMinutes } from '@/modules/booking-o2o/court/court.schema'
 import * as bookingRepo from './booking.repo'
@@ -39,6 +43,8 @@ import type {
   CancelBookingBodyInput,
   CheckinBodyInput,
   CreateBookingBodyInput,
+  ForceCancelBookingBodyInput,
+  ListAdminBookingsQueryInput,
   ListMyBookingsQueryInput,
   ListVenueBookingsQueryInput,
 } from './booking.schema'
@@ -371,6 +377,20 @@ export async function createBooking(
     status: booking.status,
   })
 
+  void recordServerAnalyticsEvent({
+    eventType: EventType.BOOKING_CREATED,
+    userId,
+    sessionId: booking.sessionId,
+    pageUrl: `/san`,
+    targetEntityType: 'Booking',
+    targetEntityId: booking.id,
+    utmSource: booking.utmSource,
+    utmMedium: booking.utmMedium,
+    utmCampaign: booking.utmCampaign,
+    searchDistrict: booking.district,
+    req,
+  })
+
   return booking
 }
 
@@ -497,6 +517,31 @@ export async function listVenueBookings(
   }
 }
 
+export async function listAllBookingsForAdmin(
+  query: ListAdminBookingsQueryInput,
+) {
+  const skip = (query.page - 1) * query.limit
+  const { totalItems, items } = await bookingRepo.listAllBookings(
+    {
+      status: query.status,
+      paymentStatus: query.paymentStatus,
+      sportType: query.sportType,
+      district: query.district ? normalizeLocationName(query.district) : undefined,
+      venueId: query.venueId,
+      utmSource: query.utmSource,
+      search: query.search,
+      from: query.from,
+      to: query.to,
+    },
+    skip,
+    query.limit,
+  )
+  return {
+    items,
+    pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
 export async function cancelBooking(
   bookingId: number,
   userId: number,
@@ -505,6 +550,8 @@ export async function cancelBooking(
   now: Date = new Date(),
 ) {
   const result = await prisma.$transaction(async (tx) => {
+    // Khóa TeamMatch trước Booking để khớp thứ tự khóa với team-match.service & cron job
+    await bookingRepo.lockTeamMatchByBookingIdInTx(bookingId, tx)
     await bookingRepo.lockBookingForUpdate(bookingId, tx)
     const booking = await bookingRepo.findBookingById(bookingId, tx)
     if (!booking) {
@@ -602,12 +649,7 @@ export async function cancelBooking(
       )
     }
 
-    const activeAttachedOrders = await tx.order.count({
-      where: {
-        bookingId,
-        status: { not: OrderStatus.CANCELLED },
-      },
-    })
+    const activeAttachedOrders = await bookingRepo.countActiveAttachedOrders(bookingId, tx)
     if (activeAttachedOrders > 0) {
       throw new BadRequestError(
         'Lịch đặt sân đang có đơn dịch vụ/thuê dụng cụ đi kèm. Vui lòng hủy đơn dịch vụ trước khi hủy sân',
@@ -682,13 +724,24 @@ export async function cancelBooking(
   return result.booking
 }
 
+function extractQrTokenInput(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('{')) return trimmed
+  try {
+    const parsed = JSON.parse(trimmed) as { qrToken?: unknown }
+    return typeof parsed.qrToken === 'string' ? parsed.qrToken.trim() : trimmed
+  } catch {
+    return trimmed
+  }
+}
+
 export async function checkInBooking(
   input: CheckinBodyInput,
   actor: BookingActor,
   req?: Request,
   now: Date = new Date(),
 ) {
-  const payload = verifyQrCheckinToken(input.qrToken)
+  const payload = verifyQrCheckinToken(extractQrTokenInput(input.qrToken))
   if (!payload) {
     throw new BadRequestError('Mã QR check-in không hợp lệ hoặc đã bị giả mạo')
   }
@@ -944,4 +997,218 @@ export async function verifyBookingForRental(
     status: booking.status,
     durationSlots,
   }
+}
+
+export async function forceCancelBooking(
+  bookingId: number,
+  actor: BookingActor,
+  input: ForceCancelBookingBodyInput,
+  req?: Request,
+) {
+  const actorLabel =
+    actor.role === UserRole.ADMIN
+      ? `ADMIN #${actor.userId}`
+      : `PARTNER #${actor.userId}`
+  const auditMeta = req
+    ? {
+        ipAddress: extractClientIp(
+          req.headers['x-forwarded-for'],
+          req.ip,
+        ).slice(0, 45),
+        userAgent: String(req.headers['user-agent'] || 'unknown').slice(0, 500),
+      }
+    : undefined
+
+  let abacDeniedOwnerId: number | null = null
+
+  const result = await prisma.$transaction(async (tx) => {
+    // Khóa TeamMatch trước Booking để khớp thứ tự khóa với team-match.service & cron job
+    await bookingRepo.lockTeamMatchByBookingIdInTx(bookingId, tx)
+    await bookingRepo.lockBookingForUpdate(bookingId, tx)
+    const booking = await bookingRepo.findBookingById(bookingId, tx)
+    if (!booking) {
+      throw new NotFoundError('Lịch đặt sân không tồn tại')
+    }
+
+    const isAllowed =
+      actor.role === UserRole.ADMIN ||
+      booking.court.venue.ownerId === actor.userId
+    if (!isAllowed) {
+      abacDeniedOwnerId = booking.court.venue.ownerId
+      return null
+    }
+
+    if (
+      booking.status !== BookingStatus.PENDING_HOLD &&
+      booking.status !== BookingStatus.CONFIRMED
+    ) {
+      throw new BadRequestError(
+        'Chỉ có thể hủy lịch đang giữ chỗ (PENDING_HOLD) hoặc đã xác nhận (CONFIRMED)',
+      )
+    }
+
+    const activeAttachedOrders = await bookingRepo.countActiveAttachedOrders(
+      bookingId,
+      tx,
+    )
+    if (activeAttachedOrders > 0) {
+      throw new BadRequestError(
+        'Lịch đặt sân đang có đơn dịch vụ/thuê dụng cụ đi kèm chưa hủy. Vui lòng xử lý đơn dịch vụ trước',
+      )
+    }
+
+    const cancelReason = `[${actorLabel}] ${input.reason}`
+    const wasPaid = booking.paymentStatus === PaymentStatus.PAID
+    const nextPaymentStatus = wasPaid
+      ? PaymentStatus.REFUNDED
+      : booking.paymentStatus
+
+    const updatedCount = await bookingRepo.updateBookingStatusConditional(
+      bookingId,
+      { status: booking.status, paymentStatus: booking.paymentStatus },
+      {
+        status: BookingStatus.CANCELLED,
+        paymentStatus: nextPaymentStatus,
+        cancelReason,
+        holdExpiresAt: null,
+      },
+      tx,
+    )
+    if (updatedCount !== 1) {
+      throw new ConflictError(
+        'Trạng thái lịch đặt sân vừa thay đổi, vui lòng thử lại',
+      )
+    }
+
+    let notifyUserIds: number[] = [booking.userId]
+
+    if (booking.paymentMode === PaymentMode.SPLIT_MATCH) {
+      const released = await bookingRepo.releaseMatchSharesAndDetachInTx(
+        { bookingId, reason: cancelReason, ...(auditMeta ?? {}) },
+        tx,
+      )
+      notifyUserIds = Array.from(
+        new Set([booking.userId, ...released.participantUserIds]),
+      )
+      for (const shareId of released.releasedShareIds) {
+        await releaseVoucherInTx(tx, { splitShareId: shareId })
+      }
+    } else {
+      await releaseVoucherInTx(tx, { bookingId })
+      if (wasPaid) {
+        await bookingRepo.refundBookingToWalletInTx(
+          {
+            bookingId,
+            userId: booking.userId,
+            refundAmount: booking.finalAmount,
+            reason: cancelReason,
+            ...(auditMeta ?? {}),
+          },
+          tx,
+        )
+      }
+    }
+
+    return {
+      booking: {
+        ...booking,
+        status: BookingStatus.CANCELLED,
+        paymentStatus: nextPaymentStatus,
+        cancelReason,
+        holdExpiresAt: null,
+      },
+      venueId: booking.court.venue.id,
+      wasPaid,
+      notifyUserIds,
+    }
+  })
+
+  if (!result && abacDeniedOwnerId !== null) {
+    if (req) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Booking',
+        targetId: bookingId,
+        details: `User #${actor.userId} (${actor.role}) attempted unauthorized force-cancel on Booking #${bookingId} of Venue owned by User #${abacDeniedOwnerId}`,
+        severity: SeverityLevel.WARNING,
+        userId: actor.userId,
+      })
+    }
+    throw new ForbiddenError(
+      'Bạn không sở hữu cụm sân này nên không thể hủy lịch đặt sân',
+    )
+  }
+
+  if (!result) {
+    throw new NotFoundError('Lịch đặt sân không tồn tại')
+  }
+
+  safeEmitCourtSlotUpdated(result.venueId, {
+    courtId: result.booking.courtId,
+    bookingDate: result.booking.bookingDate.toISOString().slice(0, 10),
+    startTime: formatDateTimeToHHMM(result.booking.startTime),
+    endTime: formatDateTimeToHHMM(result.booking.endTime),
+    status: BookingStatus.CANCELLED,
+  })
+
+  for (const uid of result.notifyUserIds) {
+    try {
+      notifyUser(uid, {
+        type: 'SYSTEM_ALERT',
+        title: 'Lịch đặt sân đã bị hủy bởi cụm sân/hệ thống',
+        message: result.wasPaid
+          ? `Lịch ${result.booking.bookingCode} đã bị hủy (${input.reason}). Tiền đã được hoàn vào ví nội bộ của bạn.`
+          : `Lịch ${result.booking.bookingCode} đã bị hủy (${input.reason}).`,
+        data: {
+          bookingId: result.booking.id,
+          bookingCode: result.booking.bookingCode,
+        },
+      })
+    } catch {
+      // Ignore notification delivery errors so remaining recipients still get notified
+    }
+  }
+
+  return result.booking
+}
+
+export async function getBookingTicketPdf(
+  bookingId: number,
+  actor: BookingActor,
+  req?: Request,
+) {
+  const booking = await getBookingDetail(bookingId, actor, req)
+  const ticketObj =
+    booking.ticketInfo &&
+    typeof booking.ticketInfo === 'object' &&
+    !Array.isArray(booking.ticketInfo)
+      ? (booking.ticketInfo as Record<string, unknown>)
+      : null
+  const qrToken =
+    typeof ticketObj?.qrToken === 'string' ? ticketObj.qrToken : ''
+  if (!qrToken) {
+    throw new BadRequestError(
+      'Lịch đặt sân chưa được phát hành vé QR (cần thanh toán trước)',
+    )
+  }
+  const venue = booking.court.venue
+  return generateBookingTicketPdf({
+    bookingCode: booking.bookingCode,
+    venueName: venue.name,
+    venueAddress: venue.fullAddress || venue.district,
+    courtName: booking.court.name,
+    sportType: booking.sportType,
+    customerName: booking.user?.fullName ?? `User #${booking.userId}`,
+    bookingDate: booking.bookingDate,
+    startTime: booking.startTime,
+    endTime: booking.endTime,
+    courtPrice: booking.courtPrice,
+    voucherDiscount: booking.voucherDiscount,
+    finalAmount: booking.finalAmount,
+    paymentStatus: booking.paymentStatus,
+    status: booking.status,
+    qrToken,
+    issuedAt: new Date(),
+  })
 }

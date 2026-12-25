@@ -10,6 +10,7 @@ import cookieParser from 'cookie-parser'
 import pinoHttp from 'pino-http'
 import { envConfig } from '@/config/env.config'
 import { errorFilter } from '@/middlewares/filters/error.filter'
+import { csrfGuard } from '@/middlewares/guards/csrf.guard'
 import { requestLogger } from '@/middlewares/interceptors/logger.interceptor'
 import { uploadRouter } from '@/modules/upload/upload.routes'
 import { identityRouter } from '@/modules/identity/identity.routes'
@@ -51,6 +52,8 @@ export const createApp = (): Express => {
       },
     })
   })
+
+  app.use(csrfGuard)
 
   // Mount upload route with 15mb limit BEFORE the global 1mb JSON parser
   app.use('/api/v1/common/upload', express.json({ limit: '15mb' }), uploadRouter)

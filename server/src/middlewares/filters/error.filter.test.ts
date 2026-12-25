@@ -83,4 +83,26 @@ describe('error.filter - P2002 unique constraint', () => {
       },
     })
   })
+
+  it('ánh xạ mã Postgres 23P01 (BOOKING_OVERLAP) sang 409 và 23514 (CHECK) sang 400', () => {
+    const { res: r1, status: s1, json: j1 } = makeRes()
+    errorFilter({ code: '23P01', message: 'BOOKING_OVERLAP: court 1' }, req, r1, next)
+    expect(s1).toHaveBeenCalledWith(409)
+    expect(j1).toHaveBeenCalledWith({
+      error: {
+        code: 'BOOKING_OVERLAP',
+        message: 'Khung giờ vừa có người đặt, vui lòng chọn giờ khác',
+      },
+    })
+
+    const { res: r2, status: s2, json: j2 } = makeRes()
+    errorFilter({ code: '23514', message: 'violates check constraint' }, req, r2, next)
+    expect(s2).toHaveBeenCalledWith(400)
+    expect(j2).toHaveBeenCalledWith({
+      error: {
+        code: 'CONSTRAINT_VIOLATION',
+        message: 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ',
+      },
+    })
+  })
 })

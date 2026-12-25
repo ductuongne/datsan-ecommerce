@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Request } from 'express'
 import {
   BookingStatus,
+  EventType,
   OrderStatus,
   PaymentMode,
   PaymentProvider,
@@ -10,6 +11,7 @@ import {
   SecurityActionType,
   SeverityLevel,
   TransactionType,
+  UserRole,
   UserStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -21,8 +23,17 @@ import {
   NotFoundError,
 } from '@/common/errors'
 import { buildVietQrUrl } from '@/common/helpers'
+import {
+  verifyDocumentSignature,
+  type DocumentSignaturePayload,
+} from '@/common/helpers/pdf.helper'
 import { createLogger } from '@/common/logger'
+import {
+  sendBookingConfirmationEmail,
+  sendOrderConfirmationEmail,
+} from '@/common/service/mail.service'
 import { getIO } from '@/common/websocket'
+import { envConfig } from '@/config/env.config'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
 import {
@@ -30,15 +41,19 @@ import {
   processReferralRewardOnFirstPayment,
 } from '@/modules/engage-promo/referral/referral.service'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import {
   markRemainingSharesPaidByHostInTx,
   markSplitSharePaidInTx,
 } from '@/modules/match-payment/team-match/team-match.service'
 import * as paymentRepo from './payment.repo'
 import type {
+  ListAdminTransactionsQueryInput,
   ListMyTransactionsQueryInput,
   PaymentTargetInput,
+  SandboxVietQrBodyInput,
   SepayWebhookBodyInput,
+  VerifyDocumentBodyInput,
   WalletTopupBodyInput,
 } from './payment.schema'
 
@@ -61,6 +76,14 @@ export type ParsedTransferTarget =
   | { kind: 'BOOKING'; bookingCode: string }
   | { kind: 'ORDER'; orderCode: string }
 
+interface OrderAnalyticsMeta {
+  sessionId: string | null
+  utmSource: string | null
+  utmMedium: string | null
+  utmCampaign: string | null
+  searchDistrict: string | null
+}
+
 interface ResolvedPayableTarget {
   userId: number
   amount: bigint
@@ -71,6 +94,7 @@ interface ResolvedPayableTarget {
   venueId?: number
   shopId?: number
   transferContent: string
+  orderMeta?: OrderAnalyticsMeta
 }
 
 function safeJsonStringify(value: unknown): string {
@@ -95,6 +119,62 @@ function safeEmitToRoom(room: string, event: string, payload: unknown): void {
   }
 }
 
+function formatBookingDateUtc(d: Date): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(d)
+}
+
+function formatTimeUtc(d: Date): string {
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+}
+
+async function notifyPaymentConfirmationEmails(params: {
+  bookingId?: number | null
+  orderId?: number | null
+  bookingConfirmed: boolean
+}) {
+  const clientBase = (envConfig.CLIENT_URL || 'http://localhost:3000').replace(
+    /\/$/,
+    '',
+  )
+  if (params.bookingConfirmed && params.bookingId) {
+    const b = await paymentRepo.findBookingForPayment(params.bookingId)
+    if (b?.user?.email && b.court?.venue?.name) {
+      void sendBookingConfirmationEmail({
+        to: b.user.email,
+        fullName: b.user.fullName,
+        bookingCode: b.bookingCode,
+        venueName: b.court.venue.name,
+        courtName: b.court.name,
+        bookingDateLabel: formatBookingDateUtc(b.bookingDate),
+        timeRangeLabel: `${formatTimeUtc(b.startTime)} - ${formatTimeUtc(b.endTime)}`,
+        finalAmount: b.finalAmount,
+        ticketUrl: `${clientBase}/tai-khoan/bookings/${b.bookingCode}`,
+      }).catch((err) => {
+        logger.warn({ err, bookingId: b.id }, 'Gửi email xác nhận đặt sân thất bại')
+      })
+    }
+  }
+  if (params.orderId) {
+    const o = await paymentRepo.findOrderForPayment(params.orderId)
+    if (o?.user?.email) {
+      void sendOrderConfirmationEmail({
+        to: o.user.email,
+        fullName: o.user.fullName,
+        orderCode: o.orderCode,
+        finalTotal: o.finalTotal,
+        orderUrl: `${clientBase}/tai-khoan/orders/${o.orderCode}`,
+      }).catch((err) => {
+        logger.warn({ err, orderId: o.id }, 'Gửi email xác nhận đơn hàng thất bại')
+      })
+    }
+  }
+}
+
 function computeWebhookChecksum(req: Request, rawText: string): string {
   const sig = req.headers['x-sepay-signature']
   if (typeof sig === 'string' && sig.trim().length > 0) {
@@ -115,7 +195,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
   const text = content.trim()
   if (!text) return null
 
-  const combinedMatch = text.match(/\bGOPB(\d+)O(\d+)\b/i)
+  const combinedMatch = text.match(/GOPB(\d+)O(\d+)(?!\d)/i)
   if (combinedMatch) {
     const bookingId = parsePositiveInt4(combinedMatch[1])
     const orderId = parsePositiveInt4(combinedMatch[2])
@@ -128,7 +208,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const coverMatch = text.match(/\bSPSA(\d+)[0-9A-F]{4}\b/i)
+  const coverMatch = text.match(/SPSA(\d+)[0-9A-F]{4}/i)
   if (coverMatch) {
     const bookingId = parsePositiveInt4(coverMatch[1])
     if (bookingId) {
@@ -139,7 +219,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const shareMatch = text.match(/\b(SPS\d+U\d+[0-9A-F]{4})\b/i)
+  const shareMatch = text.match(/(SPS\d+U\d+[0-9A-F]{4})/i)
   if (shareMatch) {
     return {
       kind: 'SPLIT_SHARE',
@@ -147,7 +227,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const topupMatch = text.match(/\bNAPVI(\d+)X[0-9A-F]{6}\b/i)
+  const topupMatch = text.match(/NAPVI(\d+)X[0-9A-F]{6}/i)
   if (topupMatch) {
     const userId = parsePositiveInt4(topupMatch[1])
     if (userId) {
@@ -158,7 +238,7 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const bkMatch = text.match(/\bBK[-\s]?(\d{8})[-\s]?([0-9A-F]{8})\b/i)
+  const bkMatch = text.match(/BK[-\s]?(\d{8})[-\s]?([0-9A-F]{8})/i)
   if (bkMatch) {
     return {
       kind: 'BOOKING',
@@ -166,12 +246,22 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
-  const ordMatch = text.match(/\bORD[-\s]?(\d{8})[-\s]?([0-9A-F]{8})\b/i)
+  const ordMatch = text.match(/ORD[-\s]?(\d{8})[-\s]?([0-9A-F]{8})/i)
   if (ordMatch) {
     return {
       kind: 'ORDER',
       orderCode: `ORD-${ordMatch[1]}-${ordMatch[2].toUpperCase()}`,
     }
+  }
+
+  const seedBkMatch = text.match(/\b(BK\d{2}[A-Z0-9]{4,10})\b/i)
+  if (seedBkMatch) {
+    return { kind: 'BOOKING', bookingCode: seedBkMatch[1].toUpperCase() }
+  }
+
+  const seedOrdMatch = text.match(/\b(DH\d{2}[A-Z0-9]{4,10})\b/i)
+  if (seedOrdMatch) {
+    return { kind: 'ORDER', orderCode: seedOrdMatch[1].toUpperCase() }
   }
 
   return null
@@ -276,6 +366,13 @@ async function resolvePayableTarget(
       venueId: booking.court.venueId,
       shopId: order.shopId,
       transferContent: `GOPB${booking.id}O${order.id}`,
+      orderMeta: {
+        sessionId: order.sessionId,
+        utmSource: order.utmSource,
+        utmMedium: order.utmMedium,
+        utmCampaign: order.utmCampaign,
+        searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+      },
     }
   }
 
@@ -306,6 +403,13 @@ async function resolvePayableTarget(
       orderId: order.id,
       shopId: order.shopId,
       transferContent: order.orderCode,
+      orderMeta: {
+        sessionId: order.sessionId,
+        utmSource: order.utmSource,
+        utmMedium: order.utmMedium,
+        utmCampaign: order.utmCampaign,
+        searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+      },
     }
   }
 
@@ -526,6 +630,21 @@ export async function payWithWallet(
       orderId: result.target.orderId,
     })
   }
+  if (result.target.orderId !== undefined) {
+    void recordServerAnalyticsEvent({
+      eventType: EventType.PURCHASE,
+      userId,
+      sessionId: result.target.orderMeta?.sessionId ?? null,
+      pageUrl: '/shop/checkout',
+      targetEntityType: 'Order',
+      targetEntityId: result.target.orderId,
+      utmSource: result.target.orderMeta?.utmSource ?? null,
+      utmMedium: result.target.orderMeta?.utmMedium ?? null,
+      utmCampaign: result.target.orderMeta?.utmCampaign ?? null,
+      searchDistrict: result.target.orderMeta?.searchDistrict ?? null,
+      req,
+    })
+  }
   if (result.extendedHoldUntil && result.target.bookingId !== undefined) {
     const recipients = new Set<number>([userId, ...result.participantIds])
     for (const uid of recipients) {
@@ -548,6 +667,11 @@ export async function payWithWallet(
   if (result.rewardVoucher) {
     notifyReferralRewardEarned(result.rewardVoucher)
   }
+  void notifyPaymentConfirmationEmails({
+    bookingId: result.target.bookingId,
+    orderId: result.target.orderId,
+    bookingConfirmed: result.bookingConfirmed,
+  })
 
   return result.transaction
 }
@@ -631,6 +755,7 @@ export async function handleSepayWebhook(
   let venueId: number | undefined
   let shopId: number | undefined
   let invalidReason: string | null = null
+  let orderMeta: OrderAnalyticsMeta | null = null
 
   if (parsed.kind === 'WALLET_TOPUP') {
     const user = await paymentRepo.findUserById(parsed.userId)
@@ -674,6 +799,13 @@ export async function handleSepayWebhook(
     orderId = order.id
     shopId = order.shopId
     expectedAmount = order.finalTotal
+    orderMeta = {
+      sessionId: order.sessionId,
+      utmSource: order.utmSource,
+      utmMedium: order.utmMedium,
+      utmCampaign: order.utmCampaign,
+      searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+    }
     if (
       order.status === OrderStatus.CANCELLED ||
       order.paymentStatus === PaymentStatus.PAID ||
@@ -700,6 +832,13 @@ export async function handleSepayWebhook(
     venueId = booking.court.venueId
     shopId = order.shopId
     expectedAmount = booking.finalAmount + order.finalTotal
+    orderMeta = {
+      sessionId: order.sessionId,
+      utmSource: order.utmSource,
+      utmMedium: order.utmMedium,
+      utmCampaign: order.utmCampaign,
+      searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+    }
     if (
       booking.userId !== order.userId ||
       (order.bookingId !== null && order.bookingId !== booking.id) ||
@@ -1032,6 +1171,21 @@ export async function handleSepayWebhook(
   if (orderId !== null && shopId !== undefined) {
     safeEmitToRoom(`shop:${shopId}`, 'order_paid', { orderId })
   }
+  if (orderId !== null) {
+    void recordServerAnalyticsEvent({
+      eventType: EventType.PURCHASE,
+      userId,
+      sessionId: orderMeta?.sessionId ?? null,
+      pageUrl: '/shop/checkout',
+      targetEntityType: 'Order',
+      targetEntityId: orderId,
+      utmSource: orderMeta?.utmSource ?? null,
+      utmMedium: orderMeta?.utmMedium ?? null,
+      utmCampaign: orderMeta?.utmCampaign ?? null,
+      searchDistrict: orderMeta?.searchDistrict ?? null,
+      req,
+    })
+  }
   if (txResult.extendedHoldUntil && bookingId !== null) {
     const recipients = new Set<number>([userId, ...txResult.participantIds])
     for (const uid of recipients) {
@@ -1053,6 +1207,13 @@ export async function handleSepayWebhook(
   }
   if (txResult.rewardVoucher) {
     notifyReferralRewardEarned(txResult.rewardVoucher)
+  }
+  if (parsed.kind !== 'WALLET_TOPUP') {
+    void notifyPaymentConfirmationEmails({
+      bookingId,
+      orderId,
+      bookingConfirmed: txResult.bookingConfirmed,
+    })
   }
 
   return {
@@ -1088,5 +1249,148 @@ export async function listMyTransactions(
   return {
     items,
     pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+export async function listTransactionsForAdmin(
+  query: ListAdminTransactionsQueryInput,
+) {
+  const skip = (query.page - 1) * query.limit
+  const { totalItems, items } = await paymentRepo.listTransactionsForAdmin(
+    {
+      transactionType: query.transactionType,
+      provider: query.provider,
+      status: query.status,
+      errorCode: query.errorCode,
+      search: query.search,
+      from: query.from,
+      to: query.to,
+    },
+    skip,
+    query.limit,
+  )
+  return {
+    items,
+    pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+async function assertSandboxOwnership(
+  actor: { userId: number; role: UserRole },
+  transferContent: string,
+  req: Request,
+): Promise<void> {
+  if (actor.role === UserRole.ADMIN) return
+
+  const parsed = parseTransferContent(transferContent)
+  if (!parsed) {
+    throw new BadRequestError(
+      'Nội dung chuyển khoản không khớp bất kỳ giao dịch nào',
+    )
+  }
+
+  let ownerIds: number[] = []
+  let targetEntity = 'Payment'
+  let targetId = 0
+
+  if (parsed.kind === 'WALLET_TOPUP') {
+    ownerIds = [parsed.userId]
+    targetEntity = 'User'
+    targetId = parsed.userId
+  } else if (parsed.kind === 'BOOKING') {
+    const b = await paymentRepo.findBookingByCode(parsed.bookingCode)
+    if (!b) throw new NotFoundError('Lịch đặt sân không tồn tại')
+    ownerIds = [b.userId]
+    targetEntity = 'Booking'
+    targetId = b.id
+  } else if (parsed.kind === 'ORDER') {
+    const o = await paymentRepo.findOrderByCode(parsed.orderCode)
+    if (!o) throw new NotFoundError('Đơn hàng không tồn tại')
+    ownerIds = [o.userId]
+    targetEntity = 'Order'
+    targetId = o.id
+  } else if (parsed.kind === 'COMBINED') {
+    const [b, o] = await Promise.all([
+      paymentRepo.findBookingForPayment(parsed.bookingId),
+      paymentRepo.findOrderForPayment(parsed.orderId),
+    ])
+    if (!b || !o) {
+      throw new NotFoundError('Không tìm thấy lịch đặt sân hoặc đơn hàng gộp')
+    }
+    ownerIds = [b.userId, o.userId]
+    targetEntity = 'Booking'
+    targetId = b.id
+  } else if (parsed.kind === 'SPLIT_SHARE') {
+    const s = await paymentRepo.findShareByTransferContent(
+      parsed.transferContent,
+    )
+    if (!s) throw new NotFoundError('Phần chia tiền không tồn tại')
+    ownerIds = [s.userId]
+    targetEntity = 'SplitPaymentShare'
+    targetId = s.id
+  } else if (parsed.kind === 'COVER_REMAINING') {
+    const m = await paymentRepo.findRemainingSharesByBookingId(parsed.bookingId)
+    if (!m) throw new NotFoundError('Phòng ghép đội không tồn tại')
+    ownerIds = [m.hostUserId]
+    targetEntity = 'TeamMatch'
+    targetId = m.id
+  }
+
+  if (ownerIds.some((id) => id !== actor.userId)) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.ABAC_DENIED,
+      targetEntity,
+      targetId,
+      details: `User #${actor.userId} attempted sandbox payment for another user (${transferContent})`,
+      severity: SeverityLevel.WARNING,
+      userId: actor.userId,
+    })
+    throw new ForbiddenError(
+      'Bạn chỉ được xác nhận thanh toán Sandbox cho giao dịch của chính mình',
+    )
+  }
+}
+
+export async function simulateSandboxVietQrPayment(
+  actor: { userId: number; role: UserRole },
+  input: SandboxVietQrBodyInput,
+  req: Request,
+) {
+  if (envConfig.NODE_ENV === 'production' && actor.role !== UserRole.ADMIN) {
+    throw new ForbiddenError(
+      'Chức năng giả lập Sandbox không khả dụng trên môi trường production',
+    )
+  }
+  await assertSandboxOwnership(actor, input.transferContent, req)
+
+  const providerTransId = `SANDBOX-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`
+  return handleSepayWebhook(
+    {
+      id: providerTransId,
+      transferType: 'in',
+      transferAmount: input.amount,
+      content: input.transferContent,
+      gateway: 'SANDBOX_VIETQR',
+      transactionDate: new Date().toISOString(),
+    },
+    req,
+  )
+}
+
+export function verifySignedDocument(input: VerifyDocumentBodyInput) {
+  const payload: DocumentSignaturePayload = {
+    docType: input.docType,
+    code: input.code,
+    amount: input.amount,
+    paymentStatus: input.paymentStatus,
+    issuedAt: input.issuedAt,
+  }
+  const valid = verifyDocumentSignature(payload, input.signature)
+  return {
+    valid,
+    docType: input.docType,
+    code: input.code,
+    algorithm: 'HMAC-SHA256',
   }
 }

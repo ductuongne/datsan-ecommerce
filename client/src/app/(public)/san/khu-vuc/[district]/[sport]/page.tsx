@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
 import { findProvinceBySlug } from '@/lib/geo'
-import { SITE_URL } from '@/lib/seo'
+import { buildBreadcrumbJsonLd, serializeJsonLd, SITE_URL } from '@/lib/seo'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import type { SportType, VenueSummaryItem } from '@/types/booking'
 
@@ -11,47 +11,48 @@ const API_BASE = getServerApiBaseUrl()
 
 const DISTRICT_SLUG_MAP: Readonly<Record<string, string>> = {
   'quan-1': 'Quận 1',
-  'quan-2': 'Quận 2',
+  'quan-2': 'TP. Thủ Đức',
   'quan-3': 'Quận 3',
   'quan-4': 'Quận 4',
   'quan-5': 'Quận 5',
   'quan-6': 'Quận 6',
   'quan-7': 'Quận 7',
   'quan-8': 'Quận 8',
-  'quan-9': 'Quận 9',
+  'quan-9': 'TP. Thủ Đức',
   'quan-10': 'Quận 10',
   'quan-11': 'Quận 11',
   'quan-12': 'Quận 12',
-  'binh-thanh': 'Bình Thạnh',
-  'go-vap': 'Gò Vấp',
-  'phu-nhuan': 'Phú Nhuận',
-  'tan-binh': 'Tân Bình',
-  'tan-phu': 'Tân Phú',
-  'binh-tan': 'Bình Tân',
-  'thu-duc': 'Thủ Đức',
+  'binh-thanh': 'Quận Bình Thạnh',
+  'go-vap': 'Quận Gò Vấp',
+  'phu-nhuan': 'Quận Phú Nhuận',
+  'tan-binh': 'Quận Tân Bình',
+  'tan-phu': 'Quận Tân Phú',
+  'binh-tan': 'Quận Bình Tân',
+  'thu-duc': 'TP. Thủ Đức',
   'tp-thu-duc': 'TP. Thủ Đức',
-  'binh-chanh': 'Bình Chánh',
-  'nha-be': 'Nhà Bè',
-  'hoc-mon': 'Hóc Môn',
-  'cu-chi': 'Củ Chi',
-  'ba-dinh': 'Ba Đình',
-  'hoan-kiem': 'Hoàn Kiếm',
-  'hai-ba-trung': 'Hai Bà Trưng',
-  'dong-da': 'Đống Đa',
-  'tay-ho': 'Tây Hồ',
-  'cau-giay': 'Cầu Giấy',
-  'thanh-xuan': 'Thanh Xuân',
-  'hoang-mai': 'Hoàng Mai',
-  'long-bien': 'Long Biên',
-  'nam-tu-liem': 'Nam Từ Liêm',
-  'bac-tu-liem': 'Bắc Từ Liêm',
-  'ha-dong': 'Hà Đông',
-  'hai-chau': 'Hải Châu',
-  'thanh-khe': 'Thanh Khê',
-  'son-tra': 'Sơn Trà',
-  'ngu-hanh-son': 'Ngũ Hành Sơn',
-  'lien-chieu': 'Liên Chiểu',
-  'cam-le': 'Cẩm Lệ',
+  'binh-chanh': 'Huyện Bình Chánh',
+  'nha-be': 'Huyện Nhà Bè',
+  'hoc-mon': 'Huyện Hóc Môn',
+  'cu-chi': 'Huyện Củ Chi',
+  'ba-dinh': 'Quận Ba Đình',
+  'hoan-kiem': 'Quận Hoàn Kiếm',
+  'hai-ba-trung': 'Quận Hai Bà Trưng',
+  'dong-da': 'Quận Đống Đa',
+  'tay-ho': 'Quận Tây Hồ',
+  'cau-giay': 'Quận Cầu Giấy',
+  'thanh-xuan': 'Quận Thanh Xuân',
+  'hoang-mai': 'Quận Hoàng Mai',
+  'long-bien': 'Quận Long Biên',
+  'nam-tu-liem': 'Quận Nam Từ Liêm',
+  'bac-tu-liem': 'Quận Bắc Từ Liêm',
+  'ha-dong': 'Quận Hà Đông',
+  'gia-lam': 'Huyện Gia Lâm',
+  'hai-chau': 'Quận Hải Châu',
+  'thanh-khe': 'Quận Thanh Khê',
+  'son-tra': 'Quận Sơn Trà',
+  'ngu-hanh-son': 'Quận Ngũ Hành Sơn',
+  'lien-chieu': 'Quận Liên Chiểu',
+  'cam-le': 'Quận Cẩm Lệ',
 }
 
 function resolveLocationSegment(rawSlug: string): {
@@ -81,13 +82,22 @@ export async function generateMetadata({
   const location = resolveLocationSegment(district)
   const sportKey = sport.toUpperCase() as SportType
   const sportLabel = SPORT_LABELS[sportKey] || sport
+  const title = `Đặt sân ${sportLabel} tại ${location.label}`
+  const description = `Tìm và đặt sân ${sportLabel} tại ${location.label}, xem lịch trống realtime và giữ chỗ 10 phút qua VietQR.`
+  const canonical = `${SITE_URL}/san/khu-vuc/${district}/${sport}`
 
   return {
-    title: `Đặt sân ${sportLabel} tại ${location.label} | DatSanVN`,
-    description: `Tìm và đặt sân ${sportLabel} tại ${location.label}, xem lịch trống realtime và giữ chỗ 10 phút qua VietQR.`,
-    alternates: {
-      canonical: `${SITE_URL}/san/khu-vuc/${district}/${sport}`,
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      type: 'website',
+      locale: 'vi_VN',
+      url: canonical,
+      title,
+      description,
     },
+    twitter: { card: 'summary_large_image', title, description },
   }
 }
 
@@ -106,7 +116,7 @@ export default async function LocalSeoVenuePage({
   try {
     const qs = new URLSearchParams({
       ...(location.province ? { province: location.province } : {}),
-      ...(location.districtSearch ? { search: location.districtSearch } : {}),
+      ...(location.districtSearch ? { district: location.districtSearch } : {}),
       ...(SPORT_LABELS[sportKey] ? { sportType: sportKey } : {}),
       limit: '12',
     })
@@ -125,8 +135,21 @@ export default async function LocalSeoVenuePage({
     ? `/san?province=${encodeURIComponent(location.province)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
     : `/san?search=${encodeURIComponent(districtName)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
 
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: 'Trang chủ', path: '/' },
+    { name: 'Tìm sân', path: '/san' },
+    {
+      name: `${sportLabel} tại ${districtName}`,
+      path: `/san/khu-vuc/${district}/${sport}`,
+    },
+  ])
+
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
+      />
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <Badge variant="success">{sportLabel}</Badge>

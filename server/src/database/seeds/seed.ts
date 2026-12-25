@@ -1,52 +1,58 @@
 import { pgPool, prisma } from '@/database/prisma'
 import { seedAnalytics } from './analytics.seed'
 import { SEED_ADMIN_EMAIL, SEED_PASSWORD } from './helpers'
+import { seedHistory } from './history.seed'
 import { seedMarketplace } from './marketplace.seed'
+import { seedMergedVenues } from './merged-venues.seed'
+import { seedOsmVenues } from './osm-venues.seed'
+import { seedPublicProducts } from './public-products.seed'
+import { resetDatabaseTables } from './reset'
+import { generateSeedStatsReport } from './stats-report'
 import { seedTransactions } from './transactions.seed'
+import { validateSeedUrls } from './url-validator'
 import { seedUsers } from './users.seed'
 import { seedVenues } from './venues.seed'
-import { seedOsmVenues } from './osm-venues.seed'
-import { seedMergedVenues } from './merged-venues.seed'
-import { seedPublicProducts } from './public-products.seed'
 
-async function truncateAllTables(): Promise<void> {
-  await prisma.$executeRawUnsafe(`
-    TRUNCATE TABLE
-      "TrafficEventLog",
-      "SeoArticle",
-      "Message",
-      "Chat",
-      "Review",
-      "VoucherRedemption",
-      "ReferralRecord",
-      "ReferralLink",
-      "PaymentTransaction",
-      "OrderItem",
-      "Order",
-      "Cart",
-      "VenueProduct",
-      "Product",
-      "Category",
-      "Shop",
-      "SplitPaymentShare",
-      "TeamMatchMember",
-      "TeamMatch",
-      "Booking",
-      "Court",
-      "Venue",
-      "Voucher",
-      "SecurityAuditLog",
-      "User"
-    RESTART IDENTITY CASCADE;
-  `)
+async function collectAllSeededUrls(): Promise<string[]> {
+  const [venues, products, articles, shops, categories] = await Promise.all([
+    prisma.venue.findMany({ select: { imageUrls: true } }),
+    prisma.product.findMany({ select: { thumbnailUrl: true, imageUrls: true } }),
+    prisma.seoArticle.findMany({ select: { thumbnailUrl: true } }),
+    prisma.shop.findMany({ select: { logoUrl: true } }),
+    prisma.category.findMany({ select: { iconUrl: true } }),
+  ])
+
+  const urls: string[] = []
+  for (const v of venues) {
+    if (Array.isArray(v.imageUrls)) {
+      for (const u of v.imageUrls) if (typeof u === 'string') urls.push(u)
+    }
+  }
+  for (const p of products) {
+    urls.push(p.thumbnailUrl)
+    if (Array.isArray(p.imageUrls)) {
+      for (const u of p.imageUrls) if (typeof u === 'string') urls.push(u)
+    }
+  }
+  for (const a of articles) {
+    if (a.thumbnailUrl) urls.push(a.thumbnailUrl)
+  }
+  for (const s of shops) {
+    if (s.logoUrl) urls.push(s.logoUrl)
+  }
+  for (const c of categories) {
+    if (c.iconUrl) urls.push(c.iconUrl)
+  }
+  return urls
 }
 
 async function main(): Promise<void> {
   const isReset = process.argv.includes('--reset')
+  const shouldCheckRemoteUrls = process.argv.includes('--check-urls')
 
   if (isReset) {
-    console.log('Resetting database tables...')
-    await truncateAllTables()
+    console.log('Resetting all 25 database tables (RESTART IDENTITY CASCADE)...')
+    await resetDatabaseTables(prisma)
   } else {
     const existingAdmin = await prisma.user.findUnique({
       where: { email: SEED_ADMIN_EMAIL },
@@ -61,38 +67,51 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log('Seeding users, referral links, and security audit logs...')
+  console.log('1/8 Seeding core users, referral links, and base audit logs...')
   const users = await seedUsers(prisma)
 
-  console.log('Seeding venues and courts...')
+  console.log('2/8 Seeding core venues and courts...')
   const venues = await seedVenues(prisma, users)
 
-  console.log('Seeding real OpenStreetMap Vietnam venues...')
+  console.log('3/8 Seeding cleaned OpenStreetMap Vietnam venues...')
   const osmCount = await seedOsmVenues(prisma, users)
-  console.log(`Imported ${osmCount} real OpenStreetMap venues.`)
+  console.log(`    Imported ${osmCount} OpenStreetMap venues.`)
 
-  console.log('Seeding merged local venue dataset (if present)...')
+  console.log('4/8 Seeding merged local venue dataset (if present)...')
   const mergedResult = await seedMergedVenues(prisma, users)
   console.log(
-    `Merged venues: created ${mergedResult.created}, skipped ${mergedResult.skippedExisting} existing.`,
+    `    Merged venues: created ${mergedResult.created}, skipped ${mergedResult.skippedExisting} existing.`,
   )
 
-  console.log('Seeding shops, categories, products, venue products, and cart...')
+  console.log('5/8 Seeding shops, categories, core products, beverages, VN gear, and venue products...')
   const market = await seedMarketplace(prisma, users, venues)
 
-  console.log('Seeding public sports products from DummyJSON dataset...')
+  console.log('6/8 Seeding cleaned public sports products (DummyJSON)...')
   const publicProductsResult = await seedPublicProducts(prisma)
   console.log(
-    `Public products: created ${publicProductsResult.created}, skipped ${publicProductsResult.skippedExisting} existing.`,
+    `    Public products: created ${publicProductsResult.created}, skipped ${publicProductsResult.skippedExisting} existing.`,
   )
 
-  console.log(
-    'Seeding vouchers, bookings, team matches, orders, payments, reviews, and chats...',
-  )
+  console.log('7/8 Seeding core test vouchers, bookings, team matches, orders, payments, reviews, chats & SEO articles...')
   await seedTransactions(prisma, users, venues, market)
-
-  console.log('Seeding SEO articles and traffic event logs...')
   await seedAnalytics(prisma, users, venues, market)
+
+  console.log('8/8 Seeding 6-month deterministic history (users, bookings, orders, funnel, fraud, audit logs)...')
+  await seedHistory(prisma)
+
+  console.log('\nValidating seed URLs...')
+  const allUrls = await collectAllSeededUrls()
+  const urlReport = await validateSeedUrls(allUrls, {
+    checkRemoteHttp: shouldCheckRemoteUrls,
+  })
+  console.log(
+    `URL validation: ${urlReport.validCount}/${urlReport.totalChecked} valid${shouldCheckRemoteUrls ? ' (remote HTTP checked)' : ' (syntax + local files checked)'}.`,
+  )
+  if (urlReport.invalidIssues.length > 0) {
+    console.warn('Invalid URL issues detected:', urlReport.invalidIssues.slice(0, 10))
+  }
+
+  await generateSeedStatsReport(prisma, { writeFile: true })
 
   console.log('\nSeed completed successfully!')
   console.log('Default credentials (password for all accounts: %s):', SEED_PASSWORD)

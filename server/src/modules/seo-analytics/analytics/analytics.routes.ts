@@ -10,6 +10,7 @@ import * as analyticsController from './analytics.controller'
 import {
   dashboardFilterQuerySchema,
   funnelQuerySchema,
+  heatmapQuerySchema,
   revenueBreakdownQuerySchema,
   safetyFilterQuerySchema,
   trackEventBodySchema,
@@ -48,7 +49,7 @@ analyticsRouter.get(
   generalApiLimiter,
   requireAuth,
   requirePartnerOrAdmin,
-  validateRequest({ query: dashboardFilterQuerySchema }),
+  validateRequest({ query: heatmapQuerySchema }),
   analyticsController.heatmap,
 )
 analyticsRouter.get(
@@ -84,4 +85,12 @@ analyticsRouter.get(
   requireAdmin,
   validateRequest({ query: safetyFilterQuerySchema }),
   analyticsController.operationalSafety,
+)
+analyticsRouter.get(
+  '/seo-performance',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ query: safetyFilterQuerySchema }),
+  analyticsController.seoPerformance,
 )

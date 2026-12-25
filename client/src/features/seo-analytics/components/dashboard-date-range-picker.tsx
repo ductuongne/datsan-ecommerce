@@ -6,7 +6,7 @@ import { Button } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { getVietnamTodayIso } from '@/lib/format'
 
-export type DateRangePreset = 7 | 30 | 90 | 'custom'
+export type DateRangePreset = 7 | 30 | 90 | 180 | 'custom'
 
 export interface DashboardDateRangeValue {
   preset: DateRangePreset
@@ -20,7 +20,7 @@ function formatYmdToVi(ymd: string): string {
   return `${day}/${month}/${year}`
 }
 
-export function createPresetDateRange(days: 7 | 30 | 90): DashboardDateRangeValue {
+export function createPresetDateRange(days: 7 | 30 | 90 | 180): DashboardDateRangeValue {
   const todayIso = getVietnamTodayIso()
   const fromIso = getVietnamTodayIso(new Date(Date.now() - days * 24 * 60 * 60 * 1000))
   return {
@@ -42,7 +42,9 @@ export function resolveApiDateRange(value: DashboardDateRangeValue): {
   const label =
     value.preset === 'custom'
       ? `Từ ${formatYmdToVi(value.fromDate)} đến ${formatYmdToVi(value.toDate)}`
-      : `${value.preset} ngày gần nhất`
+      : value.preset === 180
+        ? '6 tháng gần nhất'
+        : `${value.preset} ngày gần nhất`
 
   return { from, to, cacheKey, label }
 }
@@ -91,7 +93,7 @@ export function DashboardDateRangePicker({
     }
   }, [open])
 
-  const handleSelectPreset = (days: 7 | 30 | 90) => {
+  const handleSelectPreset = (days: 7 | 30 | 90 | 180) => {
     const next = createPresetDateRange(days)
     setOpen(false)
     setDraftFrom(next.fromDate)
@@ -136,7 +138,7 @@ export function DashboardDateRangePicker({
 
   return (
     <div ref={containerRef} className="relative flex flex-wrap gap-2">
-      {([7, 30, 90] as const).map((d) => (
+      {([7, 30, 90, 180] as const).map((d) => (
         <button
           key={d}
           type="button"
@@ -148,7 +150,7 @@ export function DashboardDateRangePicker({
               : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
           )}
         >
-          {d} ngày
+          {d === 180 ? '6 tháng' : `${d} ngày`}
         </button>
       ))}
 

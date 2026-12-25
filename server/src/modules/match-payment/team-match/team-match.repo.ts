@@ -537,3 +537,31 @@ export async function syncSplitBookingDiscountInTx(
       AND "status" = 'PENDING_HOLD'
   `
 }
+
+export async function cancelPendingHoldBookingInTx(
+  bookingId: number,
+  cancelReason: string,
+  tx: Prisma.TransactionClient,
+  requireExpiredBefore?: Date,
+): Promise<number> {
+  const res = await tx.booking.updateMany({
+    where: {
+      id: bookingId,
+      status: BookingStatus.PENDING_HOLD,
+      ...(requireExpiredBefore
+        ? {
+            OR: [
+              { holdExpiresAt: null },
+              { holdExpiresAt: { lte: requireExpiredBefore } },
+            ],
+          }
+        : {}),
+    },
+    data: {
+      status: BookingStatus.CANCELLED,
+      cancelReason,
+      holdExpiresAt: null,
+    },
+  })
+  return res.count
+}

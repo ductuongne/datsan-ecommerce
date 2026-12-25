@@ -1,10 +1,7 @@
 import { z } from 'zod'
 import { SkillLevel, SportType } from '@/generated/prisma/client'
 import { BOOKING_CONSTANTS, PAGINATION_DEFAULT } from '@/common/constants'
-import {
-  isValidVietnamProvince,
-  normalizeLocationName,
-} from '@/common/constants/districts'
+import { resolveVietnamProvince } from '@/common/constants/districts'
 import {
   isValidIsoDate,
   timeStringToMinutes,
@@ -60,7 +57,7 @@ export const createTeamMatchBodySchema = z
     matchDeadline: z.coerce.date(),
   })
   .superRefine((data, ctx) => {
-    if (!isValidVietnamProvince(normalizeLocationName(data.province))) {
+    if (!resolveVietnamProvince(data.province)) {
       ctx.addIssue({
         code: 'custom',
         path: ['province'],
@@ -160,6 +157,10 @@ export const attachBookingBodySchema = z
       .max(50)
       .transform((v) => v.toUpperCase())
       .optional(),
+    sessionId: z.string().trim().max(120).optional(),
+    utmSource: z.string().trim().max(100).optional(),
+    utmMedium: z.string().trim().max(100).optional(),
+    utmCampaign: z.string().trim().max(150).optional(),
   })
   .superRefine((data, ctx) => {
     const durationMin =

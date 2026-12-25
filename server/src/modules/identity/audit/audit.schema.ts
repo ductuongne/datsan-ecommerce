@@ -27,7 +27,7 @@ const createDateQuerySchema = (boundary: 'start' | 'end') =>
             })
             return z.NEVER
           }
-          const suffix = boundary === 'start' ? 'T00:00:00.000Z' : 'T23:59:59.999Z'
+          const suffix = boundary === 'start' ? 'T00:00:00.000+07:00' : 'T23:59:59.999+07:00'
           return new Date(`${raw}${suffix}`)
         }
 

@@ -5,6 +5,7 @@ import * as analyticsService from './analytics.service'
 import type {
   DashboardFilterQueryInput,
   FunnelQueryInput,
+  HeatmapQueryInput,
   RevenueBreakdownQueryInput,
   SafetyFilterQueryInput,
   TrackEventBodyInput,
@@ -48,7 +49,7 @@ export async function heatmap(req: Request, res: Response) {
     throw new UnauthorizedError()
   }
   const data = await analyticsService.getBookingHeatmap(
-    req.query as unknown as DashboardFilterQueryInput,
+    req.query as unknown as HeatmapQueryInput,
     { userId: req.user.userId, role: req.user.role },
     req,
   )
@@ -88,6 +89,13 @@ export async function utmAttribution(req: Request, res: Response) {
 
 export async function operationalSafety(req: Request, res: Response) {
   const data = await analyticsService.getOperationalSafety(
+    req.query as unknown as SafetyFilterQueryInput,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function seoPerformance(req: Request, res: Response) {
+  const data = await analyticsService.getSeoPerformance(
     req.query as unknown as SafetyFilterQueryInput,
   )
   return sendSuccess(res, data)

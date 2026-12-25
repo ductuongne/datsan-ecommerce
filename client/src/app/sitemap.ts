@@ -4,31 +4,69 @@ import { SITE_URL } from '@/lib/seo'
 
 const API_BASE = getServerApiBaseUrl()
 
-async function fetchSlugs(path: string): Promise<Array<{ slug: string; updatedAt?: string }>> {
-  try {
-    const res = await fetch(`${API_BASE}${path}`, { next: { revalidate: 600 } })
-    if (!res.ok) return []
-    const json = (await res.json()) as {
-      data?: Array<{ slug?: string; updatedAt?: string }>
-    }
-    return (json.data ?? []).filter((item): item is { slug: string; updatedAt?: string } =>
-      Boolean(item.slug),
-    )
-  } catch {
-    return []
-  }
+interface PaginatedSlugResponse {
+  data?: Array<{ slug?: string; updatedAt?: string }>
+  meta?: { page: number; totalPages: number }
 }
+
+async function fetchAllSlugs(
+  endpoint: string,
+  maxPages = 20,
+): Promise<Array<{ slug: string; updatedAt?: string }>> {
+  const results: Array<{ slug: string; updatedAt?: string }> = []
+  const sep = endpoint.includes('?') ? '&' : '?'
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    try {
+      const res = await fetch(`${API_BASE}${endpoint}${sep}limit=100&page=${page}`, {
+        next: { revalidate: 600 },
+      })
+      if (!res.ok) break
+      const json = (await res.json()) as PaginatedSlugResponse
+      const batch = (json.data ?? []).filter(
+        (item): item is { slug: string; updatedAt?: string } => Boolean(item.slug),
+      )
+      results.push(...batch)
+      const totalPages = json.meta?.totalPages ?? 1
+      if (page >= totalPages || batch.length === 0) break
+    } catch {
+      break
+    }
+  }
+  return results
+}
+
+const SEO_LOCAL_DISTRICTS = [
+  'tp-thu-duc',
+  'binh-thanh',
+  'quan-1',
+  'quan-7',
+  'cau-giay',
+  'dong-da',
+  'hai-chau',
+] as const
+
+const SEO_LOCAL_SPORTS = ['football', 'badminton', 'pickleball', 'tennis'] as const
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date()
   const staticPaths = ['', '/san', '/keo', '/shop', '/blog']
 
   const [venues, products, shops, articles] = await Promise.all([
-    fetchSlugs('/booking-o2o/venues?limit=100'),
-    fetchSlugs('/marketplace/products?limit=100'),
-    fetchSlugs('/marketplace/shops?limit=100'),
-    fetchSlugs('/seo-analytics/articles/sitemap'),
+    fetchAllSlugs('/booking-o2o/venues'),
+    fetchAllSlugs('/marketplace/products'),
+    fetchAllSlugs('/marketplace/shops'),
+    fetchAllSlugs('/seo-analytics/articles/sitemap', 5),
   ])
+
+  const localSeoEntries: MetadataRoute.Sitemap = SEO_LOCAL_DISTRICTS.flatMap((d) =>
+    SEO_LOCAL_SPORTS.map((s) => ({
+      url: `${SITE_URL}/san/khu-vuc/${d}/${s}`,
+      lastModified: now,
+      changeFrequency: 'weekly' as const,
+      priority: 0.7,
+    })),
+  )
 
   return [
     ...staticPaths.map((path) => ({
@@ -37,6 +75,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'daily' as const,
       priority: path === '' ? 1 : 0.8,
     })),
+    ...localSeoEntries,
     ...venues.map((v) => ({
       url: `${SITE_URL}/san/${v.slug}`,
       lastModified: v.updatedAt ? new Date(v.updatedAt) : now,
