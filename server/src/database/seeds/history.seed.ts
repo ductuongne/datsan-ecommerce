@@ -1550,6 +1550,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     }
     trafficBuffer.push(
       { ...baseFields, eventType: EventType.PAGE_VIEW, pageUrl: '/', targetEntityType: null, targetEntityId: null, createdAt: new Date(baseMs - 8 * 60_000) },
+      { ...baseFields, eventType: EventType.SEARCH_VENUE, pageUrl: `/san?district=${encodeURIComponent(bk.district)}`, targetEntityType: null, targetEntityId: null, createdAt: new Date(baseMs - 7 * 60_000) },
       { ...baseFields, eventType: EventType.VIEW_VENUE, pageUrl: `/san/${bk.venueSlug}`, targetEntityType: 'Venue', targetEntityId: bk.venueId, createdAt: new Date(baseMs - 5 * 60_000) },
       { ...baseFields, eventType: EventType.ADD_TO_CART, pageUrl: `/san/${bk.venueSlug}`, targetEntityType: 'Venue', targetEntityId: bk.venueId, createdAt: new Date(baseMs - 3 * 60_000) },
       { ...baseFields, eventType: EventType.BEGIN_CHECKOUT, pageUrl: '/shop/checkout', targetEntityType: 'Venue', targetEntityId: bk.venueId, createdAt: new Date(baseMs - 1 * 60_000) },
@@ -1559,6 +1560,10 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
 
   // B) Conversion sessions matching standalone Orders
   for (const ord of createdOrders) {
+    const matchedLoc =
+      CITY_LOCATIONS.find(
+        (c) => c.district.toLowerCase() === ord.district.toLowerCase(),
+      ) ?? CITY_LOCATIONS[0]
     if (emittedBookingSessions.has(ord.sessionId)) {
       trafficBuffer.push({
         userId: ord.userId,
@@ -1572,8 +1577,8 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         utmCampaign: ord.utmCampaign,
         deviceType: ord.deviceType,
         ipAddress: ord.ipAddress,
-        userLatitude: 10.8042,
-        userLongitude: 106.7345,
+        userLatitude: matchedLoc.lat,
+        userLongitude: matchedLoc.lng,
         searchDistrict: ord.district,
         isSuspiciousClick: false,
         createdAt: ord.createdAt,
@@ -1590,8 +1595,8 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       utmCampaign: ord.utmCampaign,
       deviceType: ord.deviceType,
       ipAddress: ord.ipAddress,
-      userLatitude: 10.8019,
-      userLongitude: 106.7102,
+      userLatitude: matchedLoc.lat,
+      userLongitude: matchedLoc.lng,
       searchDistrict: ord.district,
       isSuspiciousClick: false,
     }
@@ -1638,6 +1643,17 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       targetEntityId: null,
       createdAt: startTs,
     })
+
+    if (rng() < 0.6) {
+      trafficBuffer.push({
+        ...baseFields,
+        eventType: EventType.SEARCH_VENUE,
+        pageUrl: `/san?district=${encodeURIComponent(loc.district)}`,
+        targetEntityType: null,
+        targetEntityId: null,
+        createdAt: new Date(baseMs + 60_000),
+      })
+    }
 
     const dropRoll = rng()
     if (dropRoll < 0.42) {

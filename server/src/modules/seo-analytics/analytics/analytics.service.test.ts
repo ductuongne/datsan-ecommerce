@@ -206,16 +206,33 @@ describe('analytics.service', () => {
 
   describe('getRevenueBreakdown & getConversionFunnel', () => {
     it('tính tổng doanh thu từng kỳ từ courtRevenue + auxRevenue + marketplaceRevenue bằng BigInt', async () => {
-      vi.mocked(analyticsRepo.findRevenueBreakdown).mockResolvedValue([
-        {
-          period: new Date('2026-11-01T00:00:00.000Z'),
-          courtRevenue: '2000000',
-          auxRevenue: '500000',
-          marketplaceRevenue: '1200000',
-          bookingCount: 10,
-          orderCount: 8,
-        },
-      ])
+      vi.mocked(analyticsRepo.findRevenueSourceRecords).mockResolvedValue({
+        bookings: [
+          {
+            createdAt: new Date('2026-11-10T03:00:00.000Z'),
+            finalAmount: 2_000_000n,
+          },
+        ],
+        orders: [
+          {
+            createdAt: new Date('2026-11-11T03:00:00.000Z'),
+            venueId: 1,
+            finalTotal: 500_000n,
+            itemsSubTotal: 500_000n,
+            items: [
+              { itemType: 'RENTAL' as never, unitPrice: 300_000n, quantity: 1, rentalSlots: 1 },
+              { itemType: 'SALE' as never, unitPrice: 200_000n, quantity: 1, rentalSlots: 1 },
+            ],
+          },
+          {
+            createdAt: new Date('2026-11-12T03:00:00.000Z'),
+            venueId: null,
+            finalTotal: 1_200_000n,
+            itemsSubTotal: 1_200_000n,
+            items: [],
+          },
+        ],
+      })
 
       const result = await analyticsService.getRevenueBreakdown(
         { granularity: 'month' },
@@ -225,6 +242,8 @@ describe('analytics.service', () => {
       expect(result.series[0]).toMatchObject({
         courtRevenue: '2000000',
         auxRevenue: '500000',
+        auxRentalRevenue: '300000',
+        auxSaleRevenue: '200000',
         marketplaceRevenue: '1200000',
         totalRevenue: '3700000',
       })
@@ -290,27 +309,52 @@ describe('analytics.service', () => {
     })
 
     it('getBookingHeatmap & getDistrictDensity trả về dữ liệu heatmap và mật độ theo quận/huyện', async () => {
-      vi.mocked(analyticsRepo.findBookingHeatmap).mockResolvedValue([
+      vi.mocked(analyticsRepo.findHeatmapBookings).mockResolvedValue([
         {
           sportType: 'FOOTBALL' as never,
-          dayOfWeek: 6,
-          hour: 19,
-          bookings: 12,
-          revenue: '3600000',
+          bookingDate: new Date('2026-12-19T00:00:00.000Z'),
+          startTime: new Date('1970-01-01T19:00:00.000Z'),
+          slotCategory: 'PEAK_HOUR' as never,
+          finalAmount: 3_600_000n,
         },
       ])
-      vi.mocked(analyticsRepo.findDistrictDensity).mockResolvedValue([
-        {
-          district: 'Quận 7',
-          bookingCount: 10,
-          courtRevenue: '3000000',
-          orderCount: 4,
-          orderRevenue: '1200000',
-        },
+      vi.mocked(analyticsRepo.findAvailableCourtCountsBySport).mockResolvedValue([
+        { sportType: 'FOOTBALL' as never, courtCount: 4 },
       ])
+      vi.mocked(analyticsRepo.findDistrictDensityRecords).mockResolvedValue({
+        bookings: [
+          {
+            district: 'Quận 7',
+            finalAmount: 3_000_000n,
+            court: {
+              venue: {
+                province: 'TP. Hồ Chí Minh',
+                latitude: 10.734 as never,
+                longitude: 106.721 as never,
+              },
+            },
+          },
+        ],
+        orders: [
+          {
+            shippingDistrict: 'Quận 7',
+            deliveryInfo: { province: 'TP. Hồ Chí Minh' },
+            finalTotal: 1_200_000n,
+            venue: null,
+          },
+        ],
+        activeVenues: [
+          {
+            district: 'Quận 7',
+            province: 'TP. Hồ Chí Minh',
+            latitude: 10.734 as never,
+            longitude: 106.721 as never,
+          },
+        ],
+      })
 
       const heatmapRes = await analyticsService.getBookingHeatmap(
-        {},
+        { dateField: 'bookingDate' },
         { userId: 1, role: UserRole.ADMIN },
       )
       const densityRes = await analyticsService.getDistrictDensity(
@@ -319,8 +363,21 @@ describe('analytics.service', () => {
       )
 
       expect(heatmapRes.cells).toHaveLength(1)
+      expect(heatmapRes.cells[0]).toMatchObject({
+        dayOfWeek: 6,
+        hour: 19,
+        slotCategory: 'PEAK_HOUR',
+        bookings: 1,
+        revenue: '3600000',
+      })
+      expect(heatmapRes.totalAvailableCourts).toBe(4)
       expect(densityRes.districts[0]).toMatchObject({
         district: 'Quận 7',
+        province: 'TP. Hồ Chí Minh',
+        totalRevenue: '4200000',
+      })
+      expect(densityRes.provinces[0]).toMatchObject({
+        province: 'TP. Hồ Chí Minh',
         totalRevenue: '4200000',
       })
     })
@@ -376,11 +433,31 @@ describe('analytics.service', () => {
         topFraudClickIps: [{ ipAddress: '9.8.7.6', _count: { _all: 25 } }] as never,
       })
 
+      vi.mocked(analyticsRepo.findSafetyIncidentTimestamps).mockResolvedValue({
+        failedPayments: [{ createdAt: new Date('2026-12-15T05:00:00.000Z') }],
+        securityIncidents: [{ createdAt: new Date('2026-12-15T06:00:00.000Z') }],
+        cancelledBookings: [{ createdAt: new Date('2026-12-15T07:00:00.000Z') }],
+        cancelledOrders: [{ createdAt: new Date('2026-12-15T08:00:00.000Z') }],
+        suspiciousClicks: [{ createdAt: new Date('2026-12-15T09:00:00.000Z') }],
+      })
+      vi.mocked(analyticsRepo.findCancelledCountsByUser).mockResolvedValue({
+        bookingGroups: [{ userId: 42, _count: { _all: 2 } }] as never,
+        orderGroups: [{ userId: 42, _count: { _all: 2 } }] as never,
+      })
+      vi.mocked(analyticsRepo.findUsersBriefByIds).mockResolvedValue([
+        { id: 42, fullName: 'Nguyen Van B', email: 'b@example.com' },
+      ])
+
       const result = await analyticsService.getOperationalSafety({})
 
       expect(result.paymentHealth.failureRatePercent).toBe(5)
       expect(result.cancellationMonitoring.bookingCancelRatePercent).toBe(8)
       expect(result.cancellationMonitoring.orderCancelRatePercent).toBe(10)
+      expect(result.cancellationMonitoring.topCancellingUsers[0]).toMatchObject({
+        userId: 42,
+        isAbnormal: true,
+      })
+      expect(result.dailyTrend).toHaveLength(1)
       expect(result.clickFraudMonitoring.fraudRatePercent).toBe(2.5)
     })
   })
@@ -443,11 +520,68 @@ describe('analytics.service', () => {
         topFraudClickIps: [],
       })
 
+      vi.mocked(analyticsRepo.findSafetyIncidentTimestamps).mockResolvedValue({
+        failedPayments: [],
+        securityIncidents: [],
+        cancelledBookings: [],
+        cancelledOrders: [],
+        suspiciousClicks: [],
+      })
+      vi.mocked(analyticsRepo.findCancelledCountsByUser).mockResolvedValue({
+        bookingGroups: [],
+        orderGroups: [],
+      })
+      vi.mocked(analyticsRepo.findUsersBriefByIds).mockResolvedValue([])
+
       const result = await analyticsService.getOperationalSafety({})
 
       expect(result.paymentHealth.failureRatePercent).toBe(0)
       expect(result.cancellationMonitoring.bookingCancelRatePercent).toBe(0)
       expect(result.clickFraudMonitoring.fraudRatePercent).toBe(0)
+      expect(result.dailyTrend).toEqual([])
+      expect(result.cancellationMonitoring.topCancellingUsers).toEqual([])
+    })
+
+    it('getSeoPerformance ghép đúng attributedBookings và areaBookings theo district + sportType', async () => {
+      vi.mocked(analyticsRepo.findSeoPerformanceSources).mockResolvedValue({
+        articles: [
+          {
+            id: 1,
+            title: 'Top sân bóng đá Quận 7',
+            slug: 'top-san-bong-da-q7',
+            targetDistrict: 'Quận 7',
+            sportType: 'FOOTBALL' as never,
+            viewCount: 500,
+            publishedAt: new Date('2026-12-01T00:00:00.000Z'),
+          },
+        ],
+        blogTrafficLogs: [
+          { sessionId: 'sess-blog-1', pageUrl: '/blog/top-san-bong-da-q7?utm_source=google' },
+        ],
+        bookingGroups: [
+          {
+            district: 'Quận 7',
+            sportType: 'FOOTBALL',
+            _count: { _all: 4 },
+            _sum: { finalAmount: 1_200_000n },
+          },
+        ] as never,
+        convertedBookingsByBlogSessions: [
+          { sessionId: 'sess-blog-1', finalAmount: 350_000n },
+        ],
+      })
+
+      const result = await analyticsService.getSeoPerformance({})
+
+      expect(result.totalArticles).toBe(1)
+      expect(result.totalViews).toBe(500)
+      expect(result.articles[0]).toMatchObject({
+        trackedSessions: 1,
+        attributedBookings: 1,
+        attributedRevenue: '350000',
+        areaBookings: 4,
+        areaRevenue: '1200000',
+      })
     })
   })
 })

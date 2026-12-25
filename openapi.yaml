@@ -1946,6 +1946,76 @@ paths:
       responses:
         '200':
           description: Webhook acknowledged
+
+  /api/v1/match-payment/payments/vietqr/sandbox-confirm:
+    post:
+      tags:
+        - Payments
+      summary: Simulate VietQR inbound transfer (non-production or ADMIN)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - transferContent
+                - amount
+              properties:
+                transferContent:
+                  type: string
+                  minLength: 4
+                  maxLength: 150
+                amount:
+                  type: string
+                  pattern: '^\d+$'
+                  example: '150000'
+      responses:
+        '200':
+          description: Sandbox webhook processed
+        '403':
+          description: Forbidden in production for non-admin users
+
+  /api/v1/match-payment/payments/documents/verify:
+    post:
+      tags:
+        - Payments
+      summary: Verify HMAC-SHA256 signature of PDF booking ticket or order invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - docType
+                - code
+                - amount
+                - paymentStatus
+                - issuedAt
+                - signature
+              properties:
+                docType:
+                  type: string
+                  enum: [BOOKING_TICKET, ORDER_INVOICE]
+                code:
+                  type: string
+                amount:
+                  type: string
+                  pattern: '^\d+$'
+                paymentStatus:
+                  type: string
+                issuedAt:
+                  type: string
+                  format: date-time
+                signature:
+                  type: string
+                  pattern: '^[0-9a-fA-F]{64}$'
+      responses:
+        '200':
+          description: Signature verification result
   /api/v1/marketplace/categories:
     get:
       tags:
@@ -4520,6 +4590,44 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/GenericData'
+  /api/v1/seo-analytics/articles/sitemap/full:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: Get full sitemap sources (articles, venues, shops, products, landing pages)
+      responses:
+        '200':
+          description: Success
+  /api/v1/seo-analytics/articles/landing:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: Get SEO landing page data by province/district and sportType
+      parameters:
+        - name: province
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+      responses:
+        '200':
+          description: Success
   /api/v1/seo-analytics/articles:
     get:
       tags:
@@ -5256,6 +5364,27 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/GenericData'
+  /api/v1/seo-analytics/analytics/seo-performance:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get SEO article traffic and booking attribution performance (Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':

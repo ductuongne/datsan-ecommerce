@@ -123,6 +123,19 @@ export function calculatePlatformCommission(
 
 export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor) {
   const skip = (query.page - 1) * query.limit
+  const commonFilters = {
+    venueId: query.venueId,
+    status: query.status,
+    paymentStatus: query.paymentStatus,
+    channel: query.channel,
+    fulfillmentType: query.fulfillmentType,
+    district: query.district ? normalizeLocationName(query.district) : undefined,
+    utmSource: query.utmSource,
+    sportType: query.sportType,
+    from: query.from,
+    to: query.to,
+    search: query.search,
+  }
 
   if (query.scope === 'all') {
     if (actor.role !== UserRole.ADMIN) {
@@ -131,12 +144,7 @@ export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor)
     const { totalItems, items } = await orderRepo.findOrders(
       {
         ...(query.shopId !== undefined ? { shopId: query.shopId } : {}),
-        venueId: query.venueId,
-        status: query.status,
-        paymentStatus: query.paymentStatus,
-        channel: query.channel,
-        fulfillmentType: query.fulfillmentType,
-        search: query.search,
+        ...commonFilters,
       },
       skip,
       query.limit,
@@ -161,12 +169,7 @@ export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor)
     const { totalItems, items } = await orderRepo.findOrders(
       {
         shopId: targetShopId,
-        venueId: query.venueId,
-        status: query.status,
-        paymentStatus: query.paymentStatus,
-        channel: query.channel,
-        fulfillmentType: query.fulfillmentType,
-        search: query.search,
+        ...commonFilters,
       },
       skip,
       query.limit,
@@ -178,12 +181,7 @@ export async function listOrders(query: ListOrdersQueryInput, actor: OrderActor)
   const { totalItems, items } = await orderRepo.findOrders(
     {
       userId: actor.userId,
-      venueId: query.venueId,
-      status: query.status,
-      paymentStatus: query.paymentStatus,
-      channel: query.channel,
-      fulfillmentType: query.fulfillmentType,
-      search: query.search,
+      ...commonFilters,
     },
     skip,
     query.limit,

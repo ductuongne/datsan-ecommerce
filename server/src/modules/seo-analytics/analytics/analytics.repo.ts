@@ -25,6 +25,8 @@ export interface RevenueTimeSeriesRow {
   period: Date
   courtRevenue: string
   auxRevenue: string
+  auxRentalRevenue: string
+  auxSaleRevenue: string
   marketplaceRevenue: string
   bookingCount: number
   orderCount: number
@@ -34,12 +36,14 @@ export interface HeatmapRow {
   sportType: SportType
   dayOfWeek: number
   hour: number
+  slotCategory: string
   bookings: number
   revenue: string
 }
 
 export interface DistrictDensityRow {
   district: string
+  province: string
   bookingCount: number
   courtRevenue: string
   orderCount: number
@@ -206,30 +210,301 @@ export async function findOrderSummary(filter: AnalyticsScopeFilter) {
   })
 }
 
+function buildUtmPrismaWhere(utmSource?: string) {
+  if (!utmSource) return {}
+  const trimmed = utmSource.trim()
+  if (trimmed.toLowerCase() === 'direct') {
+    return {
+      OR: [
+        { utmSource: null },
+        { utmSource: '' },
+        { utmSource: { equals: 'direct', mode: 'insensitive' as const } },
+      ],
+    }
+  }
+  return { utmSource: { equals: trimmed, mode: 'insensitive' as const } }
+}
+
+function buildPaidBookingWhere(
+  filter: AnalyticsScopeFilter,
+  dateField: 'createdAt' | 'bookingDate' = 'createdAt',
+): Prisma.BookingWhereInput {
+  const vnOffsetMs = 7 * 60 * 60 * 1000
+  const dateFilter: Prisma.BookingWhereInput =
+    dateField === 'bookingDate'
+      ? {
+          bookingDate: {
+            gte: new Date(
+              `${new Date(filter.from.getTime() + vnOffsetMs).toISOString().slice(0, 10)}T00:00:00.000Z`,
+            ),
+            lte: new Date(
+              `${new Date(filter.to.getTime() + vnOffsetMs).toISOString().slice(0, 10)}T00:00:00.000Z`,
+            ),
+          },
+        }
+      : { createdAt: { gte: filter.from, lte: filter.to } }
+
+  return {
+    ...dateFilter,
+    paymentStatus: PaymentStatus.PAID,
+    status: { not: BookingStatus.CANCELLED },
+    ...(filter.district ? { district: { equals: filter.district, mode: 'insensitive' } } : {}),
+    ...(filter.sportType ? { sportType: filter.sportType } : {}),
+    ...buildUtmPrismaWhere(filter.utmSource),
+    ...(filter.venueId || filter.ownerId
+      ? {
+          court: {
+            ...(filter.venueId ? { venueId: filter.venueId } : {}),
+            ...(filter.ownerId ? { venue: { ownerId: filter.ownerId } } : {}),
+          },
+        }
+      : {}),
+  }
+}
+
+function buildPaidOrderWhere(filter: AnalyticsScopeFilter): Prisma.OrderWhereInput {
+  return {
+    createdAt: { gte: filter.from, lte: filter.to },
+    paymentStatus: PaymentStatus.PAID,
+    status: { not: OrderStatus.CANCELLED },
+    ...(filter.venueId ? { venueId: filter.venueId } : {}),
+    ...(filter.ownerId ? { shop: { ownerId: filter.ownerId } } : {}),
+    ...buildUtmPrismaWhere(filter.utmSource),
+    ...(filter.sportType
+      ? { items: { some: { product: { sportType: filter.sportType } } } }
+      : {}),
+    ...(filter.district
+      ? {
+          OR: [
+            { shippingDistrict: { equals: filter.district, mode: 'insensitive' } },
+            { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  }
+}
+
 export async function findTrafficSummary(
   from: Date,
   to: Date,
   utmSource?: string,
+  district?: string,
 ) {
-  const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, utmSource)
+  const baseWhere: Prisma.TrafficEventLogWhereInput = {
+    createdAt: { gte: from, lte: to },
+    ...buildUtmPrismaWhere(utmSource),
+    ...(district ? { searchDistrict: { equals: district, mode: 'insensitive' } } : {}),
+  }
+  const [totalEvents, suspiciousClicks, validSessionGroups] = await Promise.all([
+    prisma.trafficEventLog.count({ where: baseWhere }),
+    prisma.trafficEventLog.count({ where: { ...baseWhere, isSuspiciousClick: true } }),
+    prisma.trafficEventLog.groupBy({
+      by: ['sessionId'],
+      where: { ...baseWhere, isSuspiciousClick: false },
+    }),
+  ])
+  return { totalEvents, suspiciousClicks, validSessions: validSessionGroups.length }
+}
 
-  const rows = await prisma.$queryRaw<
-    Array<{
-      totalEvents: number
-      suspiciousClicks: number
-      validSessions: number
-    }>
-  >`
-    SELECT
-      COUNT(*)::int AS "totalEvents",
-      COUNT(*) FILTER (WHERE "isSuspiciousClick" = true)::int AS "suspiciousClicks",
-      COUNT(DISTINCT CASE WHEN "isSuspiciousClick" = false THEN "sessionId" END)::int AS "validSessions"
-    FROM "TrafficEventLog"
-    WHERE "createdAt" >= ${from}
-      AND "createdAt" <= ${to}
-      ${utmClause}
-  `
-  return rows[0] ?? { totalEvents: 0, suspiciousClicks: 0, validSessions: 0 }
+export async function findRevenueSourceRecords(filter: AnalyticsScopeFilter) {
+  const [bookings, orders] = await Promise.all([
+    prisma.booking.findMany({
+      where: buildPaidBookingWhere(filter, 'createdAt'),
+      select: { createdAt: true, finalAmount: true },
+    }),
+    prisma.order.findMany({
+      where: buildPaidOrderWhere(filter),
+      select: {
+        createdAt: true,
+        venueId: true,
+        finalTotal: true,
+        itemsSubTotal: true,
+        items: {
+          select: { itemType: true, unitPrice: true, quantity: true, rentalSlots: true },
+        },
+      },
+    }),
+  ])
+  return { bookings, orders }
+}
+
+export async function findHeatmapBookings(
+  filter: AnalyticsScopeFilter,
+  dateField: 'bookingDate' | 'createdAt' = 'bookingDate',
+) {
+  return prisma.booking.findMany({
+    where: buildPaidBookingWhere(filter, dateField),
+    select: {
+      sportType: true,
+      bookingDate: true,
+      startTime: true,
+      slotCategory: true,
+      finalAmount: true,
+    },
+  })
+}
+
+export async function findAvailableCourtCountsBySport(
+  filter: Pick<AnalyticsScopeFilter, 'ownerId' | 'venueId' | 'district' | 'sportType'>,
+) {
+  const rows = await prisma.court.groupBy({
+    by: ['sportType'],
+    where: {
+      status: 'AVAILABLE',
+      ...(filter.sportType ? { sportType: filter.sportType } : {}),
+      ...(filter.venueId ? { venueId: filter.venueId } : {}),
+      venue: {
+        status: 'ACTIVE',
+        ...(filter.ownerId ? { ownerId: filter.ownerId } : {}),
+        ...(filter.district
+          ? { district: { equals: filter.district, mode: 'insensitive' } }
+          : {}),
+      },
+    },
+    _count: { _all: true },
+  })
+  return rows.map((r) => ({ sportType: r.sportType, courtCount: r._count._all }))
+}
+
+export async function findDistrictDensityRecords(filter: AnalyticsScopeFilter) {
+  const [bookings, orders, activeVenues] = await Promise.all([
+    prisma.booking.findMany({
+      where: buildPaidBookingWhere(filter, 'createdAt'),
+      select: {
+        district: true,
+        finalAmount: true,
+        court: {
+          select: {
+            venue: { select: { province: true, latitude: true, longitude: true } },
+          },
+        },
+      },
+    }),
+    prisma.order.findMany({
+      where: buildPaidOrderWhere(filter),
+      select: {
+        shippingDistrict: true,
+        deliveryInfo: true,
+        finalTotal: true,
+        venue: { select: { district: true, province: true, latitude: true, longitude: true } },
+      },
+    }),
+    prisma.venue.findMany({
+      where: { status: 'ACTIVE' },
+      select: { district: true, province: true, latitude: true, longitude: true },
+    }),
+  ])
+  return { bookings, orders, activeVenues }
+}
+
+export async function findSafetyIncidentTimestamps(from: Date, to: Date) {
+  const range = { gte: from, lte: to }
+  const [failedPayments, securityIncidents, cancelledBookings, cancelledOrders, suspiciousClicks] =
+    await Promise.all([
+      prisma.paymentTransaction.findMany({
+        where: { status: PaymentStatus.FAILED, createdAt: range },
+        select: { createdAt: true },
+      }),
+      prisma.securityAuditLog.findMany({
+        where: {
+          severity: { in: [SeverityLevel.WARNING, SeverityLevel.CRITICAL] },
+          NOT: { details: { startsWith: '[ADMIN_' } },
+          createdAt: range,
+        },
+        select: { createdAt: true },
+      }),
+      prisma.booking.findMany({
+        where: { status: BookingStatus.CANCELLED, createdAt: range },
+        select: { createdAt: true },
+      }),
+      prisma.order.findMany({
+        where: { status: OrderStatus.CANCELLED, createdAt: range },
+        select: { createdAt: true },
+      }),
+      prisma.trafficEventLog.findMany({
+        where: { isSuspiciousClick: true, createdAt: range },
+        select: { createdAt: true },
+      }),
+    ])
+  return { failedPayments, securityIncidents, cancelledBookings, cancelledOrders, suspiciousClicks }
+}
+
+export async function findCancelledCountsByUser(from: Date, to: Date) {
+  const range = { gte: from, lte: to }
+  const [bookingGroups, orderGroups] = await Promise.all([
+    prisma.booking.groupBy({
+      by: ['userId'],
+      where: { status: BookingStatus.CANCELLED, createdAt: range },
+      _count: { _all: true },
+    }),
+    prisma.order.groupBy({
+      by: ['userId'],
+      where: { status: OrderStatus.CANCELLED, createdAt: range },
+      _count: { _all: true },
+    }),
+  ])
+  return { bookingGroups, orderGroups }
+}
+
+export async function findUsersBriefByIds(userIds: number[]) {
+  if (userIds.length === 0) return []
+  return prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, fullName: true, email: true },
+  })
+}
+
+export async function findSeoPerformanceSources(from: Date, to: Date) {
+  const range = { gte: from, lte: to }
+  const [articles, blogTrafficLogs, bookingGroups] = await Promise.all([
+    prisma.seoArticle.findMany({
+      where: { status: 'PUBLISHED' },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        targetDistrict: true,
+        sportType: true,
+        viewCount: true,
+        publishedAt: true,
+      },
+      orderBy: [{ viewCount: 'desc' }, { id: 'desc' }],
+    }),
+    prisma.trafficEventLog.findMany({
+      where: {
+        isSuspiciousClick: false,
+        createdAt: range,
+        OR: [{ pageUrl: { startsWith: '/blog/' } }, { pageUrl: { startsWith: '/cam-nang/' } }],
+      },
+      select: { sessionId: true, pageUrl: true },
+    }),
+    prisma.booking.groupBy({
+      by: ['district', 'sportType'],
+      where: {
+        paymentStatus: PaymentStatus.PAID,
+        status: { not: BookingStatus.CANCELLED },
+        createdAt: range,
+      },
+      _count: { _all: true },
+      _sum: { finalAmount: true },
+    }),
+  ])
+
+  const blogSessionIds = Array.from(new Set(blogTrafficLogs.map((l) => l.sessionId)))
+  const convertedBookingsByBlogSessions =
+    blogSessionIds.length > 0
+      ? await prisma.booking.findMany({
+          where: {
+            sessionId: { in: blogSessionIds },
+            paymentStatus: PaymentStatus.PAID,
+            status: { not: BookingStatus.CANCELLED },
+            createdAt: range,
+          },
+          select: { sessionId: true, finalAmount: true },
+        })
+      : []
+
+  return { articles, blogTrafficLogs, bookingGroups, convertedBookingsByBlogSessions }
 }
 
 export async function findRevenueBreakdown(
@@ -285,14 +560,18 @@ export async function findRevenueBreakdown(
         ${bookingUtmClause}
       GROUP BY 1
     ),
-    ord AS (
-      SELECT date_trunc(${truncUnit}, o."createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS period,
-             COALESCE(SUM(CASE WHEN o."venueId" IS NOT NULL THEN o."finalTotal" ELSE 0 END), 0)::bigint AS aux_revenue,
-             COALESCE(SUM(CASE WHEN o."venueId" IS NULL THEN o."finalTotal" ELSE 0 END), 0)::bigint AS marketplace_revenue,
-             COUNT(*)::int AS order_count
+    ord_split AS (
+      SELECT o."id",
+             date_trunc(${truncUnit}, o."createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS period,
+             o."venueId",
+             o."finalTotal",
+             o."itemsSubTotal",
+             COALESCE(SUM(CASE WHEN oi."itemType" = 'RENTAL'
+               THEN oi."unitPrice" * oi."quantity" * oi."rentalSlots" ELSE 0 END), 0)::numeric AS rental_gross
       FROM "Order" o
       JOIN "Shop" s ON s."id" = o."shopId"
       LEFT JOIN "Venue" ov ON ov."id" = o."venueId"
+      LEFT JOIN "OrderItem" oi ON oi."orderId" = o."id"
       WHERE o."paymentStatus" = 'PAID'
         AND o."status" <> 'CANCELLED'
         AND o."createdAt" >= ${filter.from}
@@ -302,11 +581,35 @@ export async function findRevenueBreakdown(
         ${orderDistrictClause}
         ${orderSportClause}
         ${orderUtmClause}
+      GROUP BY o."id", 2, o."venueId", o."finalTotal", o."itemsSubTotal"
+    ),
+    ord_net AS (
+      SELECT period,
+             "venueId",
+             "finalTotal",
+             CASE
+               WHEN "venueId" IS NULL THEN 0::bigint
+               WHEN "itemsSubTotal" > 0
+                 THEN ROUND(("finalTotal"::numeric * rental_gross) / "itemsSubTotal"::numeric)::bigint
+               ELSE 0::bigint
+             END AS aux_rental_net
+      FROM ord_split
+    ),
+    ord AS (
+      SELECT period,
+             COALESCE(SUM(CASE WHEN "venueId" IS NOT NULL THEN "finalTotal" ELSE 0 END), 0)::bigint AS aux_revenue,
+             COALESCE(SUM(aux_rental_net), 0)::bigint AS aux_rental_revenue,
+             COALESCE(SUM(CASE WHEN "venueId" IS NOT NULL THEN "finalTotal" - aux_rental_net ELSE 0 END), 0)::bigint AS aux_sale_revenue,
+             COALESCE(SUM(CASE WHEN "venueId" IS NULL THEN "finalTotal" ELSE 0 END), 0)::bigint AS marketplace_revenue,
+             COUNT(*)::int AS order_count
+      FROM ord_net
       GROUP BY 1
     )
     SELECT COALESCE(court.period, ord.period) AS period,
            COALESCE(court.revenue, 0)::bigint::text AS "courtRevenue",
            COALESCE(ord.aux_revenue, 0)::bigint::text AS "auxRevenue",
+           COALESCE(ord.aux_rental_revenue, 0)::bigint::text AS "auxRentalRevenue",
+           COALESCE(ord.aux_sale_revenue, 0)::bigint::text AS "auxSaleRevenue",
            COALESCE(ord.marketplace_revenue, 0)::bigint::text AS "marketplaceRevenue",
            COALESCE(court.booking_count, 0)::int AS "bookingCount",
            COALESCE(ord.order_count, 0)::int AS "orderCount"
@@ -318,6 +621,7 @@ export async function findRevenueBreakdown(
 
 export async function findBookingHeatmap(
   filter: AnalyticsScopeFilter,
+  dateField: 'bookingDate' | 'createdAt' = 'bookingDate',
 ): Promise<HeatmapRow[]> {
   const ownerClause = filter.ownerId
     ? Prisma.sql`AND v."ownerId" = ${filter.ownerId}`
@@ -333,10 +637,17 @@ export async function findBookingHeatmap(
     : Prisma.empty
   const utmClause = buildUtmSqlClause(Prisma.sql`b."utmSource"`, filter.utmSource)
 
+  const dateRangeClause =
+    dateField === 'createdAt'
+      ? Prisma.sql`AND b."createdAt" >= ${filter.from} AND b."createdAt" <= ${filter.to}`
+      : Prisma.sql`AND b."bookingDate" >= (${filter.from}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                   AND b."bookingDate" <= (${filter.to}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`
+
   return prisma.$queryRaw<HeatmapRow[]>`
     SELECT b."sportType" AS "sportType",
            EXTRACT(DOW FROM b."bookingDate")::int AS "dayOfWeek",
            EXTRACT(HOUR FROM b."startTime")::int AS "hour",
+           MODE() WITHIN GROUP (ORDER BY b."slotCategory")::text AS "slotCategory",
            COUNT(*)::int AS "bookings",
            COALESCE(SUM(b."finalAmount"), 0)::bigint::text AS "revenue"
     FROM "Booking" b
@@ -344,8 +655,7 @@ export async function findBookingHeatmap(
     JOIN "Venue" v ON v."id" = c."venueId"
     WHERE b."status" <> 'CANCELLED'
       AND b."paymentStatus" = 'PAID'
-      AND b."bookingDate" >= (${filter.from}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-      AND b."bookingDate" <= (${filter.to}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+      ${dateRangeClause}
       ${ownerClause}
       ${venueClause}
       ${districtClause}
@@ -391,6 +701,7 @@ export async function findDistrictDensity(
     WITH b_dist AS (
       SELECT LOWER(TRIM(b."district")) AS district_key,
              MIN(TRIM(b."district")) AS district_label,
+             MIN(TRIM(v."province")) AS province_label,
              COUNT(*)::int AS booking_count,
              COALESCE(SUM(b."finalAmount"), 0)::bigint AS court_revenue,
              AVG(v."latitude")::float8 AS avg_lat,
@@ -412,6 +723,7 @@ export async function findDistrictDensity(
     o_dist AS (
       SELECT LOWER(TRIM(COALESCE(o."shippingDistrict", ov."district", 'Không xác định'))) AS district_key,
              MIN(TRIM(COALESCE(o."shippingDistrict", ov."district", 'Không xác định'))) AS district_label,
+             MIN(TRIM(COALESCE(o."deliveryInfo"->>'province', ov."province", 'Không xác định'))) AS province_label,
              COUNT(*)::int AS order_count,
              COALESCE(SUM(o."finalTotal"), 0)::bigint AS order_revenue,
              AVG(ov."latitude")::float8 AS avg_lat,
@@ -432,6 +744,7 @@ export async function findDistrictDensity(
     ),
     v_coords AS (
       SELECT LOWER(TRIM("district")) AS district_key,
+             MIN(TRIM("province")) AS province_label,
              AVG("latitude")::float8 AS avg_lat,
              AVG("longitude")::float8 AS avg_lng
       FROM "Venue"
@@ -439,6 +752,7 @@ export async function findDistrictDensity(
       GROUP BY 1
     )
     SELECT COALESCE(b_dist.district_label, o_dist.district_label) AS district,
+           COALESCE(b_dist.province_label, o_dist.province_label, vc.province_label, 'Không xác định') AS province,
            COALESCE(b_dist.booking_count, 0)::int AS "bookingCount",
            COALESCE(b_dist.court_revenue, 0)::bigint::text AS "courtRevenue",
            COALESCE(o_dist.order_count, 0)::int AS "orderCount",
@@ -457,10 +771,14 @@ export async function findFunnelEventCounts(params: {
   to: Date
   utmSource?: string
   deviceType?: string
+  district?: string
 }): Promise<FunnelStepCountRow[]> {
   const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, params.utmSource)
   const deviceClause = params.deviceType
     ? Prisma.sql`AND "deviceType" = ${params.deviceType}`
+    : Prisma.empty
+  const districtClause = params.district
+    ? Prisma.sql`AND LOWER(TRIM("searchDistrict")) = LOWER(${params.district})`
     : Prisma.empty
 
   return prisma.$queryRaw<FunnelStepCountRow[]>`
@@ -473,6 +791,7 @@ export async function findFunnelEventCounts(params: {
       AND "createdAt" <= ${params.to}
       ${utmClause}
       ${deviceClause}
+      ${districtClause}
     GROUP BY "eventType"
   `
 }
@@ -733,10 +1052,14 @@ export async function findSequentialFunnelCounts(params: {
   to: Date
   utmSource?: string
   deviceType?: string
+  district?: string
 }): Promise<SequentialFunnelRow> {
   const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, params.utmSource)
   const deviceClause = params.deviceType
     ? Prisma.sql`AND "deviceType" = ${params.deviceType}`
+    : Prisma.empty
+  const districtClause = params.district
+    ? Prisma.sql`AND LOWER(TRIM("searchDistrict")) = LOWER(${params.district})`
     : Prisma.empty
 
   const rows = await prisma.$queryRaw<SequentialFunnelRow[]>`
@@ -748,6 +1071,7 @@ export async function findSequentialFunnelCounts(params: {
         AND "createdAt" <= ${params.to}
         ${utmClause}
         ${deviceClause}
+        ${districtClause}
     ),
     s1 AS (
       SELECT "sessionId", MIN("createdAt") AS ts

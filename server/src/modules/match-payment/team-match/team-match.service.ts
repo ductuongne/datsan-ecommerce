@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { Request } from 'express'
 import {
   BookingStatus,
+  EventType,
   MatchStatus,
   OrderStatus,
   PaymentMode,
@@ -39,6 +40,7 @@ import {
   applyVoucherInTx,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import * as teamMatchRepo from './team-match.repo'
 import type {
   ApplyShareVoucherBodyInput,
@@ -503,6 +505,10 @@ export async function attachBookingToMatch(
         startTime: input.startTime,
         endTime: input.endTime,
         paymentMode: PaymentMode.SPLIT_MATCH,
+        sessionId: input.sessionId,
+        utmSource: input.utmSource,
+        utmMedium: input.utmMedium,
+        utmCampaign: input.utmCampaign,
         now,
       },
       req,
@@ -607,6 +613,20 @@ export async function attachBookingToMatch(
     startTime: input.startTime,
     endTime: input.endTime,
     status: BookingStatus.PENDING_HOLD,
+  })
+
+  void recordServerAnalyticsEvent({
+    eventType: EventType.BOOKING_CREATED,
+    userId: hostUserId,
+    sessionId: result.booking.sessionId ?? input.sessionId ?? null,
+    pageUrl: '/ghep-doi',
+    targetEntityType: 'Booking',
+    targetEntityId: result.booking.id,
+    utmSource: result.booking.utmSource ?? input.utmSource ?? null,
+    utmMedium: result.booking.utmMedium ?? input.utmMedium ?? null,
+    utmCampaign: result.booking.utmCampaign ?? input.utmCampaign ?? null,
+    searchDistrict: result.booking.district,
+    req,
   })
 
   for (const uid of result.participantIds) {

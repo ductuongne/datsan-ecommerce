@@ -1,6 +1,9 @@
 import sanitizeHtml from 'sanitize-html'
-import { ArticleStatus, Prisma, UserRole } from '@/generated/prisma/client'
-import { normalizeLocationName } from '@/common/constants/districts'
+import { ArticleStatus, Prisma, SportType, UserRole } from '@/generated/prisma/client'
+import {
+  normalizeLocationName,
+  resolveVietnamProvince,
+} from '@/common/constants/districts'
 import {
   BadRequestError,
   ConflictError,
@@ -11,6 +14,7 @@ import * as seoArticleRepo from './seo-article.repo'
 import type {
   CreateArticleBodyInput,
   ListArticlesQueryInput,
+  SeoLandingQueryInput,
   SeoMetadataInput,
   UpdateArticleBodyInput,
 } from './seo-article.schema'
@@ -371,4 +375,154 @@ export async function deleteArticle(id: number) {
 
   await seoArticleRepo.deleteArticle(id)
   return { message: 'Xóa bài viết SEO thành công' }
+}
+
+const SPORT_LABELS_VI: Record<SportType, string> = {
+  FOOTBALL: 'Bóng đá',
+  BADMINTON: 'Cầu lông',
+  PICKLEBALL: 'Pickleball',
+  TENNIS: 'Tennis',
+  BASKETBALL: 'Bóng rổ',
+  VOLLEYBALL: 'Bóng chuyền',
+}
+
+export async function getFullSitemap() {
+  const { articles, venues, shops, products } =
+    await seoArticleRepo.findFullSitemapSources()
+
+  const landingMap = new Map<
+    string,
+    {
+      province: string
+      district: string
+      sportType: SportType
+      slug: string
+      venueCount: number
+    }
+  >()
+
+  for (const venue of venues) {
+    const uniqueSports = new Set(venue.courts.map((c) => c.sportType))
+    for (const sportType of uniqueSports) {
+      const key = `${venue.district.toLowerCase()}|${sportType}`
+      const existing = landingMap.get(key)
+      if (existing) {
+        existing.venueCount += 1
+      } else {
+        landingMap.set(key, {
+          province: venue.province,
+          district: venue.district,
+          sportType,
+          slug: `dat-san-${toSlug(SPORT_LABELS_VI[sportType])}-${toSlug(venue.district)}`,
+          venueCount: 1,
+        })
+      }
+    }
+  }
+
+  const landingPages = Array.from(landingMap.values()).sort(
+    (a, b) => b.venueCount - a.venueCount,
+  )
+
+  return {
+    articles,
+    venues: venues.map((v) => ({
+      slug: v.slug,
+      province: v.province,
+      district: v.district,
+      updatedAt: v.createdAt,
+    })),
+    shops: shops.map((s) => ({ slug: s.slug, updatedAt: s.createdAt })),
+    products: products.map((p) => ({ slug: p.slug, updatedAt: p.createdAt })),
+    landingPages,
+  }
+}
+
+export async function getDistrictSportLanding(
+  query: SeoLandingQueryInput,
+  now: Date = new Date(),
+) {
+  const province = query.province
+    ? (resolveVietnamProvince(query.province) ?? normalizeLocationName(query.province))
+    : undefined
+  const district = query.district ? normalizeLocationName(query.district) : undefined
+
+  const { totalVenues, venues, articles, offPeakVouchers } =
+    await seoArticleRepo.findLandingPageSources({
+      province,
+      district,
+      sportType: query.sportType,
+      now,
+      limit: query.limit,
+    })
+
+  const enrichedVenues = venues.map((venue) => {
+    const minPrice = venue.courts[0]?.basePricePerHour ?? null
+    return {
+      id: venue.id,
+      name: venue.name,
+      slug: venue.slug,
+      province: venue.province,
+      district: venue.district,
+      fullAddress: venue.fullAddress,
+      latitude: Number(venue.latitude),
+      longitude: Number(venue.longitude),
+      imageUrls: venue.imageUrls,
+      averageRating: Number(venue.averageRating),
+      reviewCount: venue.reviewCount,
+      courtCount: venue.courts.length,
+      minPricePerHour: minPrice !== null ? minPrice.toString() : null,
+      sportTypes: Array.from(new Set(venue.courts.map((c) => c.sportType))),
+    }
+  })
+
+  const lowestPricePerHour = venues.reduce<bigint | null>((acc, venue) => {
+    const minPrice = venue.courts[0]?.basePricePerHour ?? null
+    if (minPrice === null) return acc
+    return acc === null || minPrice < acc ? minPrice : acc
+  }, null)
+
+  const sportLabel = query.sportType ? SPORT_LABELS_VI[query.sportType] : 'Thể thao'
+  const areaLabel = district ?? province ?? 'Việt Nam'
+  const metaTitle = `Đặt sân ${sportLabel} ${areaLabel} giá tốt, giữ chỗ VietQR | DatSanVN`
+  const metaDescription =
+    lowestPricePerHour !== null
+      ? `Khám phá ${totalVenues} cụm sân ${sportLabel.toLowerCase()} tại ${areaLabel} chỉ từ ${lowestPricePerHour.toString()}đ/giờ. Đặt lịch online, ghép đội chia tiền QR và thuê dụng cụ ngay tại sân.`
+      : `Tổng hợp ${totalVenues} cụm sân ${sportLabel.toLowerCase()} uy tín tại ${areaLabel} trên DatSanVN.`
+
+  return {
+    filters: {
+      province: province ?? null,
+      district: district ?? null,
+      sportType: query.sportType ?? null,
+    },
+    seo: {
+      metaTitle,
+      metaDescription,
+      canonicalSlug: `dat-san-${toSlug(sportLabel)}-${toSlug(areaLabel)}`,
+      breadcrumbs: [
+        { name: 'Trang chủ', path: '/' },
+        {
+          name: `Sân ${sportLabel}`,
+          path: query.sportType ? `/san?sportType=${query.sportType}` : '/san',
+        },
+        ...(district
+          ? [
+              {
+                name: district,
+                path: `/san?district=${encodeURIComponent(district)}`,
+              },
+            ]
+          : []),
+      ],
+    },
+    summary: {
+      totalVenues,
+      lowestPricePerHour:
+        lowestPricePerHour !== null ? lowestPricePerHour.toString() : null,
+    },
+    venues: enrichedVenues,
+    articles,
+    offPeakVouchers,
+  }
 }

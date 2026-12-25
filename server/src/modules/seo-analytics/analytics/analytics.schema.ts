@@ -100,12 +100,19 @@ export const revenueBreakdownQuerySchema = dashboardFilterQuerySchema.and(
   }),
 )
 
+export const heatmapQuerySchema = dashboardFilterQuerySchema.and(
+  z.object({
+    dateField: z.enum(['bookingDate', 'createdAt']).optional().default('bookingDate'),
+  }),
+)
+
 export const funnelQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
     utmSource: z.string().trim().max(100).optional(),
     deviceType: z.string().trim().max(50).optional(),
+    district: z.string().trim().max(100).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.from && data.to && data.from > data.to) {
@@ -135,5 +142,6 @@ export const safetyFilterQuerySchema = z
 export type TrackEventBodyInput = z.infer<typeof trackEventBodySchema>
 export type DashboardFilterQueryInput = z.infer<typeof dashboardFilterQuerySchema>
 export type RevenueBreakdownQueryInput = z.infer<typeof revenueBreakdownQuerySchema>
+export type HeatmapQueryInput = z.infer<typeof heatmapQuerySchema>
 export type FunnelQueryInput = z.infer<typeof funnelQuerySchema>
 export type SafetyFilterQueryInput = z.infer<typeof safetyFilterQuerySchema>

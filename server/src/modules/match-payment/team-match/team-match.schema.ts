@@ -157,6 +157,10 @@ export const attachBookingBodySchema = z
       .max(50)
       .transform((v) => v.toUpperCase())
       .optional(),
+    sessionId: z.string().trim().max(120).optional(),
+    utmSource: z.string().trim().max(100).optional(),
+    utmMedium: z.string().trim().max(100).optional(),
+    utmCampaign: z.string().trim().max(150).optional(),
   })
   .superRefine((data, ctx) => {
     const durationMin =

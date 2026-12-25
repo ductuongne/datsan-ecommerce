@@ -1,5 +1,6 @@
 import {
   OrderItemType,
+  Prisma,
   ProductBusinessType,
   ProductStatus,
   ShopStatus,
@@ -911,89 +912,130 @@ export async function seedMarketplace(
       venuePrice: 90_000n,
       rentalPrice: null,
     },
+    {
+      shopId: shopSaigon.id,
+      categoryId: catFootball.id,
+      brandName: 'Kamito',
+      sportType: SportType.FOOTBALL,
+      name: 'Găng Tay Thủ Môn Kamito Predator Grip',
+      slug: 'gang-tay-thu-mon-kamito-predator-grip',
+      specs: 'Size 8–10 • Mút latex 4mm chống trơn',
+      businessType: ProductBusinessType.BOTH,
+      salePrice: 460_000n,
+      onlineStockQty: 32,
+      description: 'Găng tay thủ môn có xương bảo vệ ngón, bám bóng tốt trên sân cỏ nhân tạo.',
+      imageFile: 'product-shoes.png',
+      venuePrice: 470_000n,
+      rentalPrice: 30_000n,
+    },
+    {
+      shopId: shopHanoi.id,
+      categoryId: catPickleball.id,
+      brandName: 'Joola',
+      sportType: SportType.PICKLEBALL,
+      name: 'Lưới Pickleball Di Động Tiêu Chuẩn USAPA',
+      slug: 'luoi-pickleball-di-dong-tieu-chuan-usapa',
+      specs: 'Khung thép sơn tĩnh điện • Dài 6.7m • Kèm túi đựng',
+      businessType: ProductBusinessType.SALE_ONLY,
+      salePrice: 1_950_000n,
+      onlineStockQty: 12,
+      description: 'Bộ lưới Pickleball lắp ráp nhanh trong 5 phút, đạt chuẩn kích thước thi đấu.',
+      imageFile: 'product-pickleball.png',
+      venuePrice: null,
+      rentalPrice: null,
+    },
   ]
 
-  const extraCreatedProducts: Array<{
-    product: Product
-    venuePrice: bigint | null
-    rentalPrice: bigint | null
-  }> = []
-  for (const item of extraVnProductsSeed) {
-    const created = await prisma.product.create({
-      data: {
-        shopId: item.shopId,
-        categoryId: item.categoryId,
-        brandName: item.brandName,
-        sportType: item.sportType,
-        name: item.name,
-        slug: item.slug,
-        specs: item.specs,
-        businessType: item.businessType,
-        salePrice: item.salePrice,
-        onlineStockQty: item.onlineStockQty,
-        isSellOnline: item.businessType !== ProductBusinessType.RENTAL_ONLY,
-        description: item.description,
-        thumbnailUrl: buildImageUrl(item.imageFile),
-        imageUrls: [buildImageUrl(item.imageFile)],
-        status: ProductStatus.ACTIVE,
-      },
-    })
-    extraCreatedProducts.push({
-      product: created,
-      venuePrice: item.venuePrice,
-      rentalPrice: item.rentalPrice,
-    })
-  }
+  const createdProducts = await Promise.all(
+    extraVnProductsSeed.map((item) =>
+      prisma.product.create({
+        data: {
+          shopId: item.shopId,
+          categoryId: item.categoryId,
+          brandName: item.brandName,
+          sportType: item.sportType,
+          name: item.name,
+          slug: item.slug,
+          specs: item.specs,
+          businessType: item.businessType,
+          salePrice: item.salePrice,
+          onlineStockQty: item.onlineStockQty,
+          isSellOnline: item.businessType !== ProductBusinessType.RENTAL_ONLY,
+          description: item.description,
+          thumbnailUrl: buildImageUrl(item.imageFile),
+          imageUrls: [buildImageUrl(item.imageFile)],
+          status: ProductStatus.ACTIVE,
+        },
+      }),
+    ),
+  )
 
-  // Attach beverages & rentals across the 4 core ACTIVE venues + up to 20 active venues
+  const extraCreatedProducts = createdProducts.map((product, idx) => ({
+    product,
+    venuePrice: extraVnProductsSeed[idx].venuePrice,
+    rentalPrice: extraVnProductsSeed[idx].rentalPrice,
+  }))
+
+  // Attach beverages & rentals across up to 25 active venues owned by matching partner shops
   const beverageItems = extraCreatedProducts.filter(
     (p) => p.product.categoryId === catBeverage.id,
   )
   const rentalItems = extraCreatedProducts.filter((p) => p.rentalPrice !== null)
 
+  const shopOwnerById = new Map<number, number>([
+    [shopSaigon.id, shopSaigon.ownerId],
+    [shopHanoi.id, shopHanoi.ownerId],
+  ])
+
   const activeVenues = await prisma.venue.findMany({
     where: { status: VenueStatus.ACTIVE },
     orderBy: { id: 'asc' },
     take: 25,
-    select: { id: true },
+    select: { id: true, ownerId: true },
   })
 
+  const venueProductRows: Prisma.VenueProductCreateManyInput[] = []
   for (let i = 0; i < activeVenues.length; i++) {
-    const vId = activeVenues[i].id
-    // Attach 3 beverages per venue
-    for (let b = 0; b < 3; b++) {
-      const bev = beverageItems[(i + b) % beverageItems.length]
-      await prisma.venueProduct.upsert({
-        where: { venueId_productId: { venueId: vId, productId: bev.product.id } },
-        update: {},
-        create: {
-          venueId: vId,
-          productId: bev.product.id,
-          venueStockQty: 40 + ((i * 7 + b * 5) % 40),
-          rentalStockQty: 0,
-          venueSalePrice: bev.venuePrice,
-          rentalPricePerSlot: null,
-          isAvailable: true,
-        },
+    const { id: venueId, ownerId } = activeVenues[i]
+    const ownedBeverages = beverageItems.filter(
+      (p) => shopOwnerById.get(p.product.shopId) === ownerId,
+    )
+    const ownedRentals = rentalItems.filter(
+      (p) => shopOwnerById.get(p.product.shopId) === ownerId,
+    )
+
+    for (let b = 0; b < Math.min(3, ownedBeverages.length); b++) {
+      const bev = ownedBeverages[(i + b) % ownedBeverages.length]
+      venueProductRows.push({
+        venueId,
+        productId: bev.product.id,
+        venueStockQty: 40 + ((i * 7 + b * 5) % 40),
+        rentalStockQty: 0,
+        venueSalePrice: bev.venuePrice,
+        rentalPricePerSlot: null,
+        isAvailable: true,
       })
     }
-    // Attach 1-2 rental gear items per venue
-    for (let r = 0; r < 2; r++) {
-      const gear = rentalItems[(i + r) % rentalItems.length]
-      await prisma.venueProduct.upsert({
-        where: { venueId_productId: { venueId: vId, productId: gear.product.id } },
-        update: {},
-        create: {
-          venueId: vId,
-          productId: gear.product.id,
-          venueStockQty: gear.venuePrice !== null ? 5 : 0,
-          rentalStockQty: 6 + ((i + r) % 6),
-          venueSalePrice: gear.venuePrice,
-          rentalPricePerSlot: gear.rentalPrice,
-          isAvailable: true,
-        },
+
+    for (let r = 0; r < Math.min(2, ownedRentals.length); r++) {
+      const gear = ownedRentals[(i + r) % ownedRentals.length]
+      venueProductRows.push({
+        venueId,
+        productId: gear.product.id,
+        venueStockQty: gear.venuePrice !== null ? 5 : 0,
+        rentalStockQty: 6 + ((i + r) % 6),
+        venueSalePrice: gear.venuePrice,
+        rentalPricePerSlot: gear.rentalPrice,
+        isAvailable: true,
       })
     }
+  }
+
+  if (venueProductRows.length > 0) {
+    await prisma.venueProduct.createMany({
+      data: venueProductRows,
+      skipDuplicates: true,
+    })
   }
 
   await prisma.cart.create({

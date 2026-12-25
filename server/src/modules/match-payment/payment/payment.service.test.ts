@@ -123,6 +123,14 @@ describe('payment.service - parseTransferContent', () => {
       kind: 'WALLET_TOPUP',
       userId: 20,
     })
+    expect(paymentService.parseTransferContent('BK26SEED01')).toEqual({
+      kind: 'BOOKING',
+      bookingCode: 'BK26SEED01',
+    })
+    expect(paymentService.parseTransferContent('DH26SEED01')).toEqual({
+      kind: 'ORDER',
+      orderCode: 'DH26SEED01',
+    })
     expect(paymentService.parseTransferContent('Chuyen khoan cafe')).toBeNull()
   })
 })
@@ -176,6 +184,7 @@ describe('payment.service - payWithWallet', () => {
       userId: 20,
       shopId: 5,
       bookingId: null,
+      shippingDistrict: 'Quận 1',
       finalTotal: 0n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
@@ -184,7 +193,9 @@ describe('payment.service - payWithWallet', () => {
       utmMedium: null,
       utmCampaign: null,
       user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
       booking: null,
+      items: [],
     })
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
       id: 902,
@@ -200,6 +211,7 @@ describe('payment.service - payWithWallet', () => {
       userId: 99,
       shopId: 5,
       bookingId: null,
+      shippingDistrict: 'Quận 1',
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
@@ -208,7 +220,9 @@ describe('payment.service - payWithWallet', () => {
       utmMedium: null,
       utmCampaign: null,
       user: { email: 'user99@test.com', fullName: 'User 99' },
+      venue: null,
       booking: null,
+      items: [],
     })
     await expect(
       paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now),
@@ -243,6 +257,7 @@ describe('payment.service - payWithWallet', () => {
       userId: 20,
       shopId: 5,
       bookingId: null,
+      shippingDistrict: 'Quận 1',
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
@@ -251,7 +266,9 @@ describe('payment.service - payWithWallet', () => {
       utmMedium: null,
       utmCampaign: null,
       user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
       booking: null,
+      items: [],
     })
     vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)
     vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(0)

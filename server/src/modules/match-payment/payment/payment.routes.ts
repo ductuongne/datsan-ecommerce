@@ -10,7 +10,9 @@ import {
   listAdminTransactionsQuerySchema,
   listMyTransactionsQuerySchema,
   payWithWalletBodySchema,
+  sandboxVietQrBodySchema,
   sepayWebhookBodySchema,
+  verifyDocumentBodySchema,
   walletTopupBodySchema,
 } from './payment.schema'
 
@@ -62,4 +64,17 @@ paymentRouter.get(
   requireAdmin,
   validateRequest({ query: listAdminTransactionsQuerySchema }),
   paymentController.listAdminTransactions,
+)
+
+paymentRouter.post(
+  '/vietqr/sandbox-confirm',
+  requireAuth,
+  validateRequest({ body: sandboxVietQrBodySchema }),
+  paymentController.simulateSandboxVietQr,
+)
+
+paymentRouter.post(
+  '/documents/verify',
+  validateRequest({ body: verifyDocumentBodySchema }),
+  paymentController.verifyDocument,
 )

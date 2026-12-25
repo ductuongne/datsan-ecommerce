@@ -115,7 +115,7 @@ export async function downloadTicketPdf(req: Request, res: Response) {
   }
 
   const venue = booking.court.venue
-  const { buffer, signature, filename } = await generateBookingTicketPdf({
+  const { buffer, signature, filename, issuedAt } = await generateBookingTicketPdf({
     bookingCode: booking.bookingCode,
     venueName: venue.name,
     venueAddress: venue.fullAddress || venue.district,
@@ -137,6 +137,7 @@ export async function downloadTicketPdf(req: Request, res: Response) {
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
   res.setHeader('X-Document-Signature', signature)
+  res.setHeader('X-Document-Issued-At', issuedAt)
   return res.status(200).send(buffer)
 }
 

@@ -117,48 +117,32 @@ export async function findBookingByCode(bookingCode: string, db: DbClient = pris
   })
 }
 
+const orderForPaymentSelect = {
+  id: true,
+  orderCode: true,
+  userId: true,
+  shopId: true,
+  bookingId: true,
+  shippingDistrict: true,
+  finalTotal: true,
+  paymentStatus: true,
+  status: true,
+  sessionId: true,
+  utmSource: true,
+  utmMedium: true,
+  utmCampaign: true,
+  user: { select: { email: true, fullName: true } },
+  venue: { select: { district: true } },
+  booking: { select: { id: true, status: true, holdExpiresAt: true } },
+  items: { select: { itemType: true } },
+} as const satisfies Prisma.OrderSelect
+
 export async function findOrderForPayment(orderId: number, db: DbClient = prisma) {
-  return db.order.findUnique({
-    where: { id: orderId },
-    select: {
-      id: true,
-      orderCode: true,
-      userId: true,
-      shopId: true,
-      bookingId: true,
-      finalTotal: true,
-      paymentStatus: true,
-      status: true,
-      sessionId: true,
-      utmSource: true,
-      utmMedium: true,
-      utmCampaign: true,
-      user: { select: { email: true, fullName: true } },
-      booking: { select: { id: true, status: true, holdExpiresAt: true } },
-    },
-  })
+  return db.order.findUnique({ where: { id: orderId }, select: orderForPaymentSelect })
 }
 
 export async function findOrderByCode(orderCode: string, db: DbClient = prisma) {
-  return db.order.findUnique({
-    where: { orderCode },
-    select: {
-      id: true,
-      orderCode: true,
-      userId: true,
-      shopId: true,
-      bookingId: true,
-      finalTotal: true,
-      paymentStatus: true,
-      status: true,
-      sessionId: true,
-      utmSource: true,
-      utmMedium: true,
-      utmCampaign: true,
-      user: { select: { email: true, fullName: true } },
-      booking: { select: { id: true, status: true, holdExpiresAt: true } },
-    },
-  })
+  return db.order.findUnique({ where: { orderCode }, select: orderForPaymentSelect })
 }
 
 export async function findShareForPayment(shareId: number, db: DbClient = prisma) {

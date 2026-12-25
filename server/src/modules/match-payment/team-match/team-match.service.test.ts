@@ -47,6 +47,10 @@ vi.mock('@/modules/engage-promo/voucher/voucher.service', () => ({
   releaseVoucherInTx: vi.fn().mockResolvedValue(null),
 }))
 
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('./team-match.repo')
 
 import { prisma } from '@/database/prisma'

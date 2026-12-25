@@ -9,7 +9,9 @@ import type {
   ListAdminTransactionsQueryInput,
   ListMyTransactionsQueryInput,
   PaymentTargetInput,
+  SandboxVietQrBodyInput,
   SepayWebhookBodyInput,
+  VerifyDocumentBodyInput,
   WalletTopupBodyInput,
 } from './payment.schema'
 
@@ -80,4 +82,23 @@ export async function listAdminTransactions(req: Request, res: Response) {
     req.query as unknown as ListAdminTransactionsQueryInput,
   )
   return sendPaginated(res, result.items, result.pagination)
+}
+
+export async function simulateSandboxVietQr(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await paymentService.simulateSandboxVietQrPayment(
+    { userId: req.user.userId, role: req.user.role },
+    req.body as SandboxVietQrBodyInput,
+    req,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function verifyDocument(req: Request, res: Response) {
+  const data = paymentService.verifySignedDocument(
+    req.body as VerifyDocumentBodyInput,
+  )
+  return sendSuccess(res, data)
 }

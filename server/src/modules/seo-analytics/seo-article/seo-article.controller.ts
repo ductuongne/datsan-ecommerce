@@ -8,6 +8,7 @@ import * as seoArticleService from './seo-article.service'
 import type {
   CreateArticleBodyInput,
   ListArticlesQueryInput,
+  SeoLandingQueryInput,
   UpdateArticleBodyInput,
   UpdateArticleStatusBodyInput,
 } from './seo-article.schema'
@@ -22,6 +23,18 @@ export async function list(req: Request, res: Response) {
 
 export async function sitemap(_req: Request, res: Response) {
   const data = await seoArticleService.getSitemapArticles()
+  return sendSuccess(res, data)
+}
+
+export async function sitemapFull(_req: Request, res: Response) {
+  const data = await seoArticleService.getFullSitemap()
+  return sendSuccess(res, data)
+}
+
+export async function landing(req: Request, res: Response) {
+  const data = await seoArticleService.getDistrictSportLanding(
+    req.query as unknown as SeoLandingQueryInput,
+  )
   return sendSuccess(res, data)
 }
 

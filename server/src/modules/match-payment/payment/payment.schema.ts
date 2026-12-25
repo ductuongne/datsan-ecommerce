@@ -148,6 +148,40 @@ export const listAdminTransactionsQuerySchema = z
     path: ['from'],
   })
 
+export const sandboxVietQrBodySchema = z.object({
+  transferContent: z
+    .string()
+    .trim()
+    .min(4, 'Nội dung chuyển khoản không hợp lệ')
+    .max(150),
+  amount: z
+    .union([
+      z.bigint(),
+      z.number().int('Số tiền phải là số nguyên'),
+      z.string().trim().regex(/^\d+$/, 'Số tiền phải là số nguyên dương'),
+    ])
+    .transform((val) => BigInt(val))
+    .refine((val) => val > 0n, 'Số tiền phải lớn hơn 0'),
+})
+
+export const verifyDocumentBodySchema = z.object({
+  docType: z.enum(['BOOKING_TICKET', 'ORDER_INVOICE']),
+  code: z.string().trim().min(3).max(80),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, 'amount phải là chuỗi số nguyên không âm'),
+  paymentStatus: z.string().trim().min(2).max(30),
+  issuedAt: z.iso.datetime('issuedAt phải có định dạng ISO 8601'),
+  signature: z
+    .string()
+    .trim()
+    .regex(/^[0-9a-f]{64}$/i, 'Chữ ký HMAC-SHA256 phải gồm 64 ký tự hex'),
+})
+
+export type SandboxVietQrBodyInput = z.infer<typeof sandboxVietQrBodySchema>
+export type VerifyDocumentBodyInput = z.infer<typeof verifyDocumentBodySchema>
+
 export type ListAdminTransactionsQueryInput = z.infer<
   typeof listAdminTransactionsQuerySchema
 >

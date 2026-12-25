@@ -41,8 +41,13 @@ export function verifyDocumentSignature(
   return timingSafeEqual(bufA, bufB)
 }
 
-function formatVnd(amount: bigint): string {
-  return `${amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} d`
+function pickLabel(hasUnicodeFont: boolean, vi: string, ascii: string): string {
+  return hasUnicodeFont ? vi : ascii
+}
+
+function formatVnd(amount: bigint, hasUnicodeFont: boolean): string {
+  const unit = hasUnicodeFont ? 'đ' : 'd'
+  return `${amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} ${unit}`
 }
 
 function formatDateVi(date: Date): string {
@@ -112,7 +117,7 @@ export interface BookingTicketPdfInput {
 
 export async function generateBookingTicketPdf(
   input: BookingTicketPdfInput,
-): Promise<{ buffer: Buffer; signature: string; filename: string }> {
+): Promise<{ buffer: Buffer; signature: string; filename: string; issuedAt: string }> {
   const issuedAtIso = input.issuedAt.toISOString()
   const signature = signDocumentPayload({
     docType: 'BOOKING_TICKET',
@@ -129,7 +134,8 @@ export async function generateBookingTicketPdf(
   })
   const qrBuffer = await QRCode.toBuffer(qrPayload, { width: 180, margin: 1 })
 
-  const { doc, fonts } = createPdfDoc()
+  const { doc, fonts, hasUnicodeFont } = createPdfDoc()
+  const t = (vi: string, ascii: string) => pickLabel(hasUnicodeFont, vi, ascii)
   const chunks: Buffer[] = []
   doc.on('data', (chunk: Buffer) => chunks.push(chunk))
   const pdfPromise = new Promise<Buffer>((resolve, reject) => {
@@ -138,41 +144,49 @@ export async function generateBookingTicketPdf(
   })
 
   doc.font(fonts.bold).fontSize(20).fillColor('#047857').text('DatSanVN')
-  doc.font(fonts.bold).fontSize(14).fillColor('#0F172A').text('VE DAT SAN & CHECK-IN QR')
-  doc.moveDown(0.5)
-  doc.font(fonts.regular).fontSize(10).fillColor('#475569').text(`Ma dat san: ${input.bookingCode}`)
-  doc.text(`Ngay phat hanh: ${formatDateTimeVn(input.issuedAt)}`)
-  doc.moveDown(1)
-
-  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text('Thong tin san & khach hang')
-  doc.font(fonts.regular).fontSize(10).fillColor('#1E293B')
-  doc.text(`Cum san: ${input.venueName}`)
-  doc.text(`Dia chi: ${input.venueAddress}`)
-  doc.text(`San con: ${input.courtName} (${input.sportType})`)
-  doc.text(`Khach hang: ${input.customerName}`)
-  doc.text(
-    `Ngay choi: ${formatDateVi(input.bookingDate)} | Gio: ${formatTimeUtc(input.startTime)} - ${formatTimeUtc(input.endTime)}`,
+  doc.font(fonts.bold).fontSize(14).fillColor('#0F172A').text(
+    t('VÉ ĐẶT SÂN & CHECK-IN QR', 'VE DAT SAN & CHECK-IN QR'),
   )
-  doc.text(`Trang thai: ${input.status} | Thanh toan: ${input.paymentStatus}`)
+  doc.moveDown(0.5)
+  doc.font(fonts.regular).fontSize(10).fillColor('#475569')
+    .text(`${t('Mã đặt sân', 'Ma dat san')}: ${input.bookingCode}`)
+  doc.text(`${t('Ngày phát hành', 'Ngay phat hanh')}: ${formatDateTimeVn(input.issuedAt)} (${issuedAtIso})`)
   doc.moveDown(1)
 
-  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text('Chi tiet thanh toan')
+  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text(
+    t('Thông tin sân & khách hàng', 'Thong tin san & khach hang'),
+  )
+  doc.font(fonts.regular).fontSize(10).fillColor('#1E293B')
+  doc.text(`${t('Cụm sân', 'Cum san')}: ${input.venueName}`)
+  doc.text(`${t('Địa chỉ', 'Dia chi')}: ${input.venueAddress}`)
+  doc.text(`${t('Sân con', 'San con')}: ${input.courtName} (${input.sportType})`)
+  doc.text(`${t('Khách hàng', 'Khach hang')}: ${input.customerName}`)
+  doc.text(
+    `${t('Ngày chơi', 'Ngay choi')}: ${formatDateVi(input.bookingDate)} | ${t('Giờ', 'Gio')}: ${formatTimeUtc(input.startTime)} - ${formatTimeUtc(input.endTime)}`,
+  )
+  doc.text(`${t('Trạng thái', 'Trang thai')}: ${input.status} | ${t('Thanh toán', 'Thanh toan')}: ${input.paymentStatus}`)
+  doc.moveDown(1)
+
+  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text(
+    t('Chi tiết thanh toán', 'Chi tiet thanh toan'),
+  )
   doc.font(fonts.regular).fontSize(10)
-  doc.text(`Gia san: ${formatVnd(input.courtPrice)}`)
-  doc.text(`Giam gia voucher: -${formatVnd(input.voucherDiscount)}`)
-  doc.font(fonts.bold).text(`Tong thanh toan: ${formatVnd(input.finalAmount)}`)
+  doc.text(`${t('Giá sân', 'Gia san')}: ${formatVnd(input.courtPrice, hasUnicodeFont)}`)
+  doc.text(`${t('Giảm giá voucher', 'Giam gia voucher')}: -${formatVnd(input.voucherDiscount, hasUnicodeFont)}`)
+  doc.font(fonts.bold).text(`${t('Tổng thanh toán', 'Tong thanh toan')}: ${formatVnd(input.finalAmount, hasUnicodeFont)}`)
   doc.moveDown(1)
 
   doc.image(qrBuffer, { width: 150 })
   doc.moveDown(0.5)
   doc.font(fonts.regular).fontSize(8).fillColor('#64748B')
-  doc.text(`Chu ky xac thuc (HMAC-SHA256): ${signature}`)
+  doc.text(`${t('Chữ ký xác thực (HMAC-SHA256)', 'Chu ky xac thuc (HMAC-SHA256)')}: ${signature}`)
 
   doc.end()
   const buffer = await pdfPromise
   return {
     buffer,
     signature,
+    issuedAt: issuedAtIso,
     filename: `ticket-${sanitizePdfFilename(input.bookingCode)}.pdf`,
   }
 }
@@ -202,7 +216,7 @@ export interface OrderInvoicePdfInput {
 
 export async function generateOrderInvoicePdf(
   input: OrderInvoicePdfInput,
-): Promise<{ buffer: Buffer; signature: string; filename: string }> {
+): Promise<{ buffer: Buffer; signature: string; filename: string; issuedAt: string }> {
   const issuedAtIso = input.issuedAt.toISOString()
   const signature = signDocumentPayload({
     docType: 'ORDER_INVOICE',
@@ -219,7 +233,8 @@ export async function generateOrderInvoicePdf(
   })
   const qrBuffer = await QRCode.toBuffer(qrPayload, { width: 140, margin: 1 })
 
-  const { doc, fonts } = createPdfDoc()
+  const { doc, fonts, hasUnicodeFont } = createPdfDoc()
+  const t = (vi: string, ascii: string) => pickLabel(hasUnicodeFont, vi, ascii)
   const chunks: Buffer[] = []
   doc.on('data', (chunk: Buffer) => chunks.push(chunk))
   const pdfPromise = new Promise<Buffer>((resolve, reject) => {
@@ -228,49 +243,59 @@ export async function generateOrderInvoicePdf(
   })
 
   doc.font(fonts.bold).fontSize(20).fillColor('#C2410C').text('DatSanVN')
-  doc.font(fonts.bold).fontSize(14).fillColor('#0F172A').text('HOA DON DIEN TU')
+  doc.font(fonts.bold).fontSize(14).fillColor('#0F172A').text(
+    t('HÓA ĐƠN ĐIỆN TỬ', 'HOA DON DIEN TU'),
+  )
   doc.moveDown(0.5)
-  doc.font(fonts.regular).fontSize(10).fillColor('#475569').text(`Ma don hang: ${input.orderCode}`)
-  doc.text(`Cua hang: ${input.shopName}`)
-  doc.text(`Ngay phat hanh: ${formatDateTimeVn(input.issuedAt)}`)
+  doc.font(fonts.regular).fontSize(10).fillColor('#475569').text(`${t('Mã đơn hàng', 'Ma don hang')}: ${input.orderCode}`)
+  doc.text(`${t('Cửa hàng', 'Cua hang')}: ${input.shopName}`)
+  doc.text(`${t('Ngày phát hành', 'Ngay phat hanh')}: ${formatDateTimeVn(input.issuedAt)} (${issuedAtIso})`)
   doc.moveDown(1)
 
-  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text('Thong tin khach hang')
+  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text(
+    t('Thông tin khách hàng', 'Thong tin khach hang'),
+  )
   doc.font(fonts.regular).fontSize(10).fillColor('#1E293B')
-  doc.text(`Khach hang: ${input.customerName} | SDT: ${input.customerPhone}`)
-  doc.text(`Hinh thuc nhan: ${input.fulfillmentType}`)
-  doc.text(`Dia chi: ${input.deliveryAddress}`)
-  doc.text(`Trang thai: ${input.status} | Thanh toan: ${input.paymentStatus}`)
+  doc.text(`${t('Khách hàng', 'Khach hang')}: ${input.customerName} | ${t('SĐT', 'SDT')}: ${input.customerPhone}`)
+  doc.text(`${t('Hình thức nhận', 'Hinh thuc nhan')}: ${input.fulfillmentType}`)
+  doc.text(`${t('Địa chỉ', 'Dia chi')}: ${input.deliveryAddress}`)
+  doc.text(`${t('Trạng thái', 'Trang thai')}: ${input.status} | ${t('Thanh toán', 'Thanh toan')}: ${input.paymentStatus}`)
   doc.moveDown(1)
 
-  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text('Danh sach san pham')
+  doc.font(fonts.bold).fontSize(12).fillColor('#0F172A').text(
+    t('Danh sách sản phẩm', 'Danh sach san pham'),
+  )
   doc.font(fonts.regular).fontSize(10)
   for (const item of input.items) {
     const lineTotal =
       item.unitPrice *
       BigInt(item.quantity) *
       BigInt(item.itemType === 'RENTAL' ? item.rentalSlots : 1)
-    const unitLabel = item.itemType === 'RENTAL' ? `Thue ${item.rentalSlots} ca` : 'Mua'
-    doc.text(`- ${item.productName} (${unitLabel} x ${item.quantity}): ${formatVnd(lineTotal)}`)
+    const unitLabel =
+      item.itemType === 'RENTAL'
+        ? t(`Thuê ${item.rentalSlots} ca`, `Thue ${item.rentalSlots} ca`)
+        : t('Mua', 'Mua')
+    doc.text(`- ${item.productName} (${unitLabel} x ${item.quantity}): ${formatVnd(lineTotal, hasUnicodeFont)}`)
   }
   doc.moveDown(0.75)
 
-  doc.text(`Tam tinh: ${formatVnd(input.itemsSubTotal)}`)
-  doc.text(`Phi van chuyen: ${formatVnd(input.shippingFee)}`)
-  doc.text(`Giam gia voucher: -${formatVnd(input.voucherDiscount)}`)
-  doc.font(fonts.bold).fontSize(11).text(`Tong thanh toan: ${formatVnd(input.finalTotal)}`)
+  doc.text(`${t('Tạm tính', 'Tam tinh')}: ${formatVnd(input.itemsSubTotal, hasUnicodeFont)}`)
+  doc.text(`${t('Phí vận chuyển', 'Phi van chuyen')}: ${formatVnd(input.shippingFee, hasUnicodeFont)}`)
+  doc.text(`${t('Giảm giá voucher', 'Giam gia voucher')}: -${formatVnd(input.voucherDiscount, hasUnicodeFont)}`)
+  doc.font(fonts.bold).fontSize(11).text(`${t('Tổng thanh toán', 'Tong thanh toan')}: ${formatVnd(input.finalTotal, hasUnicodeFont)}`)
   doc.moveDown(1)
 
   doc.image(qrBuffer, { width: 120 })
   doc.moveDown(0.5)
   doc.font(fonts.regular).fontSize(8).fillColor('#64748B')
-  doc.text(`Chu ky xac thuc (HMAC-SHA256): ${signature}`)
+  doc.text(`${t('Chữ ký xác thực (HMAC-SHA256)', 'Chu ky xac thuc (HMAC-SHA256)')}: ${signature}`)
 
   doc.end()
   const buffer = await pdfPromise
   return {
     buffer,
     signature,
+    issuedAt: issuedAtIso,
     filename: `invoice-${sanitizePdfFilename(input.orderCode)}.pdf`,
   }
 }

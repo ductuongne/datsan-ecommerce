@@ -9,6 +9,7 @@ import {
   articleSlugParamsSchema,
   createArticleBodySchema,
   listArticlesQuerySchema,
+  seoLandingQuerySchema,
   updateArticleBodySchema,
   updateArticleStatusBodySchema,
 } from './seo-article.schema'
@@ -19,6 +20,12 @@ seoArticleRouter.use(generalApiLimiter)
 
 // Public routes (đặt /sitemap và /slug/:slug TRƯỚC /:articleId)
 seoArticleRouter.get('/sitemap', seoArticleController.sitemap)
+seoArticleRouter.get('/sitemap/full', seoArticleController.sitemapFull)
+seoArticleRouter.get(
+  '/landing',
+  validateRequest({ query: seoLandingQuerySchema }),
+  seoArticleController.landing,
+)
 seoArticleRouter.get(
   '/',
   optionalAuth,

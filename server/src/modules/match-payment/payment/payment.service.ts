@@ -11,6 +11,7 @@ import {
   SecurityActionType,
   SeverityLevel,
   TransactionType,
+  UserRole,
   UserStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -22,6 +23,10 @@ import {
   NotFoundError,
 } from '@/common/errors'
 import { buildVietQrUrl } from '@/common/helpers'
+import {
+  verifyDocumentSignature,
+  type DocumentSignaturePayload,
+} from '@/common/helpers/pdf.helper'
 import { createLogger } from '@/common/logger'
 import {
   sendBookingConfirmationEmail,
@@ -46,7 +51,9 @@ import type {
   ListAdminTransactionsQueryInput,
   ListMyTransactionsQueryInput,
   PaymentTargetInput,
+  SandboxVietQrBodyInput,
   SepayWebhookBodyInput,
+  VerifyDocumentBodyInput,
   WalletTopupBodyInput,
 } from './payment.schema'
 
@@ -69,6 +76,14 @@ export type ParsedTransferTarget =
   | { kind: 'BOOKING'; bookingCode: string }
   | { kind: 'ORDER'; orderCode: string }
 
+interface OrderAnalyticsMeta {
+  sessionId: string | null
+  utmSource: string | null
+  utmMedium: string | null
+  utmCampaign: string | null
+  searchDistrict: string | null
+}
+
 interface ResolvedPayableTarget {
   userId: number
   amount: bigint
@@ -79,6 +94,7 @@ interface ResolvedPayableTarget {
   venueId?: number
   shopId?: number
   transferContent: string
+  orderMeta?: OrderAnalyticsMeta
 }
 
 function safeJsonStringify(value: unknown): string {
@@ -238,6 +254,16 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
+  const seedBkMatch = text.match(/\b(BK\d{2}[A-Z0-9]{4,10})\b/i)
+  if (seedBkMatch) {
+    return { kind: 'BOOKING', bookingCode: seedBkMatch[1].toUpperCase() }
+  }
+
+  const seedOrdMatch = text.match(/\b(DH\d{2}[A-Z0-9]{4,10})\b/i)
+  if (seedOrdMatch) {
+    return { kind: 'ORDER', orderCode: seedOrdMatch[1].toUpperCase() }
+  }
+
   return null
 }
 
@@ -340,6 +366,13 @@ async function resolvePayableTarget(
       venueId: booking.court.venueId,
       shopId: order.shopId,
       transferContent: `GOPB${booking.id}O${order.id}`,
+      orderMeta: {
+        sessionId: order.sessionId,
+        utmSource: order.utmSource,
+        utmMedium: order.utmMedium,
+        utmCampaign: order.utmCampaign,
+        searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+      },
     }
   }
 
@@ -370,6 +403,13 @@ async function resolvePayableTarget(
       orderId: order.id,
       shopId: order.shopId,
       transferContent: order.orderCode,
+      orderMeta: {
+        sessionId: order.sessionId,
+        utmSource: order.utmSource,
+        utmMedium: order.utmMedium,
+        utmCampaign: order.utmCampaign,
+        searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+      },
     }
   }
 
@@ -594,9 +634,14 @@ export async function payWithWallet(
     void recordServerAnalyticsEvent({
       eventType: EventType.PURCHASE,
       userId,
-      pageUrl: `/shop/checkout`,
+      sessionId: result.target.orderMeta?.sessionId ?? null,
+      pageUrl: '/shop/checkout',
       targetEntityType: 'Order',
       targetEntityId: result.target.orderId,
+      utmSource: result.target.orderMeta?.utmSource ?? null,
+      utmMedium: result.target.orderMeta?.utmMedium ?? null,
+      utmCampaign: result.target.orderMeta?.utmCampaign ?? null,
+      searchDistrict: result.target.orderMeta?.searchDistrict ?? null,
       req,
     })
   }
@@ -710,6 +755,7 @@ export async function handleSepayWebhook(
   let venueId: number | undefined
   let shopId: number | undefined
   let invalidReason: string | null = null
+  let orderMeta: OrderAnalyticsMeta | null = null
 
   if (parsed.kind === 'WALLET_TOPUP') {
     const user = await paymentRepo.findUserById(parsed.userId)
@@ -753,6 +799,13 @@ export async function handleSepayWebhook(
     orderId = order.id
     shopId = order.shopId
     expectedAmount = order.finalTotal
+    orderMeta = {
+      sessionId: order.sessionId,
+      utmSource: order.utmSource,
+      utmMedium: order.utmMedium,
+      utmCampaign: order.utmCampaign,
+      searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+    }
     if (
       order.status === OrderStatus.CANCELLED ||
       order.paymentStatus === PaymentStatus.PAID ||
@@ -779,6 +832,13 @@ export async function handleSepayWebhook(
     venueId = booking.court.venueId
     shopId = order.shopId
     expectedAmount = booking.finalAmount + order.finalTotal
+    orderMeta = {
+      sessionId: order.sessionId,
+      utmSource: order.utmSource,
+      utmMedium: order.utmMedium,
+      utmCampaign: order.utmCampaign,
+      searchDistrict: order.shippingDistrict ?? order.venue?.district ?? null,
+    }
     if (
       booking.userId !== order.userId ||
       (order.bookingId !== null && order.bookingId !== booking.id) ||
@@ -1115,9 +1175,14 @@ export async function handleSepayWebhook(
     void recordServerAnalyticsEvent({
       eventType: EventType.PURCHASE,
       userId,
-      pageUrl: `/shop/checkout`,
+      sessionId: orderMeta?.sessionId ?? null,
+      pageUrl: '/shop/checkout',
       targetEntityType: 'Order',
       targetEntityId: orderId,
+      utmSource: orderMeta?.utmSource ?? null,
+      utmMedium: orderMeta?.utmMedium ?? null,
+      utmCampaign: orderMeta?.utmCampaign ?? null,
+      searchDistrict: orderMeta?.searchDistrict ?? null,
       req,
     })
   }
@@ -1207,5 +1272,46 @@ export async function listTransactionsForAdmin(
   return {
     items,
     pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+export async function simulateSandboxVietQrPayment(
+  actor: { userId: number; role: UserRole },
+  input: SandboxVietQrBodyInput,
+  req: Request,
+) {
+  if (envConfig.NODE_ENV === 'production' && actor.role !== UserRole.ADMIN) {
+    throw new ForbiddenError(
+      'Chức năng giả lập Sandbox không khả dụng trên môi trường production',
+    )
+  }
+  const providerTransId = `SANDBOX-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`
+  return handleSepayWebhook(
+    {
+      id: providerTransId,
+      transferType: 'in',
+      transferAmount: input.amount,
+      content: input.transferContent,
+      gateway: 'SANDBOX_VIETQR',
+      transactionDate: new Date().toISOString(),
+    },
+    req,
+  )
+}
+
+export function verifySignedDocument(input: VerifyDocumentBodyInput) {
+  const payload: DocumentSignaturePayload = {
+    docType: input.docType,
+    code: input.code,
+    amount: input.amount,
+    paymentStatus: input.paymentStatus,
+    issuedAt: input.issuedAt,
+  }
+  const valid = verifyDocumentSignature(payload, input.signature)
+  return {
+    valid,
+    docType: input.docType,
+    code: input.code,
+    algorithm: 'HMAC-SHA256',
   }
 }

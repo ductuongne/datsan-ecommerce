@@ -106,7 +106,7 @@ export async function downloadInvoicePdf(req: Request, res: Response) {
       ? `Nhan tai san: ${order.venue.name} (${order.venue.district})`
       : '-'
 
-  const { buffer, signature, filename } = await generateOrderInvoicePdf({
+  const { buffer, signature, filename, issuedAt } = await generateOrderInvoicePdf({
     orderCode: order.orderCode,
     shopName: order.shop.name,
     customerName,
@@ -132,5 +132,6 @@ export async function downloadInvoicePdf(req: Request, res: Response) {
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
   res.setHeader('X-Document-Signature', signature)
+  res.setHeader('X-Document-Issued-At', issuedAt)
   return res.status(200).send(buffer)
 }

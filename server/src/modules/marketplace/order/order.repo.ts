@@ -8,6 +8,7 @@ import {
   Prisma,
   SecurityActionType,
   SeverityLevel,
+  SportType,
   TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -52,6 +53,11 @@ export interface FindOrdersFilter {
   paymentStatus?: PaymentStatus
   channel?: OrderChannel
   fulfillmentType?: FulfillmentType
+  district?: string
+  utmSource?: string
+  sportType?: SportType
+  from?: Date
+  to?: Date
   search?: string
 }
 
@@ -60,6 +66,18 @@ export async function findOrders(
   skip: number,
   take: number,
 ) {
+  const utmWhere: Prisma.OrderWhereInput = filter.utmSource
+    ? filter.utmSource.trim().toLowerCase() === 'direct'
+      ? {
+          OR: [
+            { utmSource: null },
+            { utmSource: '' },
+            { utmSource: { equals: 'direct', mode: 'insensitive' } },
+          ],
+        }
+      : { utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' } }
+    : {}
+
   const where: Prisma.OrderWhereInput = {
     ...(filter.userId !== undefined ? { userId: filter.userId } : {}),
     ...(filter.shopId !== undefined ? { shopId: filter.shopId } : {}),
@@ -70,8 +88,34 @@ export async function findOrders(
     ...(filter.fulfillmentType !== undefined
       ? { fulfillmentType: filter.fulfillmentType }
       : {}),
+    ...(filter.district
+      ? {
+          OR: [
+            { shippingDistrict: { equals: filter.district, mode: 'insensitive' } },
+            { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+    ...(filter.sportType
+      ? { items: { some: { product: { sportType: filter.sportType } } } }
+      : {}),
+    ...(filter.from !== undefined || filter.to !== undefined
+      ? {
+          createdAt: {
+            ...(filter.from !== undefined ? { gte: filter.from } : {}),
+            ...(filter.to !== undefined ? { lte: filter.to } : {}),
+          },
+        }
+      : {}),
+    ...utmWhere,
     ...(filter.search
-      ? { orderCode: { contains: filter.search, mode: 'insensitive' } }
+      ? {
+          OR: [
+            { orderCode: { contains: filter.search, mode: 'insensitive' } },
+            { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+          ],
+        }
       : {}),
   }
 
