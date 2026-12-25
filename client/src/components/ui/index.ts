@@ -22,3 +22,8 @@ export { MediaUploadButton, type MediaUploadButtonProps } from './media-upload-b
 export { PageHeaderCard, type PageHeaderCardProps } from './page-header-card'
 export { SectionCard, type SectionCardProps } from './section-card'
 export { StatCard, type StatCardProps, type StatCardTone } from './stat-card'
+export {
+  StatusBadge,
+  type StatusBadgeProps,
+  type StatusDomain,
+} from './status-badge'

@@ -32,13 +32,22 @@ export function CheckoutView() {
   const trackedCheckoutRef = useRef(false)
 
   const shopIdParam = Number(searchParams.get('shopId') || 0)
-  const cartQuery = useCart()
+  const cartQuery = useCart({ alwaysFetch: true })
   const addressesQuery = useMyAddresses()
 
+  const shopGroups = cartQuery.data?.shopGroups ?? []
   const group =
     shopIdParam > 0
-      ? (cartQuery.data?.shopGroups.find((g) => g.shopId === shopIdParam) ?? null)
-      : (cartQuery.data?.shopGroups[0] ?? null)
+      ? (shopGroups.find((g) => g.shopId === shopIdParam) ?? null)
+      : (shopGroups.find(
+          (g) =>
+            g.allowDelivery &&
+            g.items.some(
+              (item) => item.type === 'SALE' && !item.venueId && item.isValid,
+            ),
+        ) ??
+        shopGroups[0] ??
+        null)
 
   const savedAddresses = addressesQuery.data ?? []
   const defaultAddr =

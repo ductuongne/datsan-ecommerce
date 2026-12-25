@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import { ArrowLeft } from 'lucide-react'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
@@ -78,6 +78,61 @@ export async function generateMetadata({
   }
 }
 
+const MARKDOWN_COMPONENTS: Components = {
+  h1: ({ children }) => (
+    <h2 className="mt-4 text-h2 font-bold text-primary">{children}</h2>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-4 text-h2 font-bold text-primary">{children}</h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mt-3 text-body-bold font-bold text-primary">{children}</h3>
+  ),
+  p: ({ children }) => (
+    <p className="text-body leading-relaxed text-primary">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="flex list-disc flex-col gap-1.5 pl-5 text-body text-primary">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-body text-primary">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="rounded-md bg-surface-subtle p-4 text-body text-secondary">
+      {children}
+    </blockquote>
+  ),
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target={href?.startsWith('http') ? '_blank' : undefined}
+      rel={href?.startsWith('http') ? 'noopener noreferrer' : undefined}
+      className="font-bold text-booking underline hover:text-booking-hover"
+    >
+      {children}
+    </a>
+  ),
+  strong: ({ children }) => (
+    <strong className="font-bold text-primary">{children}</strong>
+  ),
+  code: ({ children }) => (
+    <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-micro text-primary">
+      {children}
+    </code>
+  ),
+  pre: ({ children }) => (
+    <pre className="overflow-x-auto rounded-lg bg-surface-subtle p-4 font-mono text-micro text-primary">
+      {children}
+    </pre>
+  ),
+  hr: () => <div className="my-2 h-2" aria-hidden="true" />,
+}
+
 export default async function BlogDetailPage({
   params,
 }: {
@@ -130,7 +185,7 @@ export default async function BlogDetailPage({
         </Link>
       </div>
 
-      <article className="flex flex-col gap-5 rounded-lg bg-surface p-6">
+      <article className="flex flex-col gap-5 rounded-lg bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="neutral">{article.targetDistrict}</Badge>
           {article.publishedAt ? (
@@ -140,7 +195,7 @@ export default async function BlogDetailPage({
           ) : null}
         </div>
 
-        <h1 className="text-h1 font-bold text-primary">{article.title}</h1>
+        <h1 className="text-h2 font-bold text-primary sm:text-h1">{article.title}</h1>
 
         <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg bg-surface-muted">
           <Image
@@ -153,15 +208,15 @@ export default async function BlogDetailPage({
           />
         </div>
 
-        <div className="flex flex-col gap-3 text-body leading-relaxed text-primary">
-          <Markdown>{article.content}</Markdown>
+        <div className="flex flex-col gap-3">
+          <Markdown components={MARKDOWN_COMPONENTS}>{article.content}</Markdown>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4">
           <p className="text-body-bold font-bold text-booking">
-            Tìm sân trống & dụng cụ tại {article.targetDistrict}
+            Tìm sân trống &amp; dụng cụ tại {article.targetDistrict}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link
               href={`/san?search=${encodeURIComponent(article.targetDistrict)}`}
               className={getButtonClassName({ variant: 'booking' })}
