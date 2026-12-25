@@ -228,8 +228,13 @@ export function AdminPaymentsView() {
                     <p className="text-micro text-secondary">{tx.user?.email}</p>
                   </TableCell>
                   <TableCell>
-                    <p className="font-mono text-micro">{tx.transactionType}</p>
-                    <p className="text-micro text-secondary">{tx.provider}</p>
+                    <div className="flex flex-col items-start gap-1">
+                      <p className="font-mono text-micro">{tx.transactionType}</p>
+                      {tx.providerTransId.startsWith('PAYOUT-') ? (
+                        <Badge variant="shop">Giải ngân đối tác</Badge>
+                      ) : null}
+                      <p className="text-micro text-secondary">{tx.provider}</p>
+                    </div>
                   </TableCell>
                   <TableCell className="font-mono text-micro">
                     {tx.booking?.bookingCode ?? tx.order?.orderCode ?? '-'}
