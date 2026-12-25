@@ -15,6 +15,7 @@ import {
 } from '@/generated/prisma/client'
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
@@ -53,6 +54,16 @@ vi.mock('@/modules/engage-promo/voucher/voucher.service', () => ({
   releaseVoucherInTx: vi.fn().mockResolvedValue(null),
 }))
 
+vi.mock('@/modules/match-payment/payment/partner-payout.service', () => ({
+  creditBookingPartnerPayoutInTx: vi.fn().mockResolvedValue({
+    credited: true,
+    providerTransId: 'PAYOUT-BK-50',
+    payoutAmount: 90_000n,
+    platformVoucherSubsidy: 0n,
+    shopVoucherDiscount: 0n,
+  }),
+}))
+
 vi.mock('./booking.repo')
 
 import { prisma } from '@/database/prisma'
@@ -63,6 +74,7 @@ import {
   evaluateVoucherForUser,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import * as bookingRepo from './booking.repo'
 import * as bookingService from './booking.service'
 
@@ -640,9 +652,29 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
     )
     expect(checkedIn.status).toBe(BookingStatus.CHECKED_IN)
 
-    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
-      makeBookingDetail({ status: BookingStatus.CHECKED_IN }),
-    )
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById)
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+          courtPrice: 100_000n,
+          voucherDiscount: 20_000n,
+          platformCommission: 10_000n,
+          finalAmount: 80_000n,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+          courtPrice: 100_000n,
+          voucherDiscount: 20_000n,
+          platformCommission: 10_000n,
+          finalAmount: 80_000n,
+        }),
+      )
+    vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
     vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
 
     const completed = await bookingService.completeBooking(
@@ -651,6 +683,69 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
       fakeReq,
     )
     expect(completed.status).toBe(BookingStatus.COMPLETED)
+    expect(creditBookingPartnerPayoutInTx).toHaveBeenCalledWith(fakeTx, {
+      bookingId: 50,
+      bookingCode: 'BK-20261218-AABBCCDD',
+      partnerUserId: 10,
+      courtPrice: 100_000n,
+      voucherDiscount: 20_000n,
+      platformCommission: 10_000n,
+      req: fakeReq,
+    })
+  })
+
+  it('completeBooking không cộng ví khi chưa PAID và ném ConflictError khi xung đột trạng thái', async () => {
+    vi.mocked(creditBookingPartnerPayoutInTx).mockClear()
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById)
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PENDING,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PENDING,
+        }),
+      )
+    vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+
+    const unpaidCompleted = await bookingService.completeBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      fakeReq,
+    )
+    expect(unpaidCompleted.status).toBe(BookingStatus.COMPLETED)
+    expect(creditBookingPartnerPayoutInTx).not.toHaveBeenCalled()
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById)
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+        }),
+      )
+    vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(0)
+
+    await expect(
+      bookingService.completeBooking(
+        50,
+        { userId: 10, role: UserRole.PARTNER },
+        fakeReq,
+      ),
+    ).rejects.toThrow(ConflictError)
+    expect(creditBookingPartnerPayoutInTx).not.toHaveBeenCalled()
   })
 
   it('getBookingDetail đính kèm qrToken cho người đặt/ADMIN và ẩn ticketInfo với chủ sân', async () => {

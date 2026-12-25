@@ -31,6 +31,7 @@ import {
   evaluateVoucherForUser,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import { calculateCourtPrice } from '@/modules/booking-o2o/court/court.service'
 import { timeStringToMinutes } from '@/modules/booking-o2o/court/court.schema'
 import * as bookingRepo from './booking.repo'
@@ -778,20 +779,44 @@ export async function completeBooking(
     throw new BadRequestError('Chỉ có thể hoàn tất ca sau khi khách đã check-in')
   }
 
-  const updatedCount = await bookingRepo.updateBookingStatusConditional(
-    bookingId,
-    { status: BookingStatus.CHECKED_IN },
-    { status: BookingStatus.COMPLETED },
-  )
+  return prisma.$transaction(async (tx) => {
+    await bookingRepo.lockBookingForUpdate(bookingId, tx)
+    const freshBooking = await bookingRepo.findBookingById(bookingId, tx)
+    if (!freshBooking) {
+      throw new NotFoundError('Lịch đặt sân không tồn tại')
+    }
+    if (freshBooking.status !== BookingStatus.CHECKED_IN) {
+      throw new BadRequestError('Chỉ có thể hoàn tất ca sau khi khách đã check-in')
+    }
 
-  if (updatedCount !== 1) {
-    throw new ConflictError('Trạng thái lịch đặt sân vừa thay đổi, vui lòng thử lại')
-  }
+    const updatedCount = await bookingRepo.updateBookingStatusConditional(
+      bookingId,
+      { status: BookingStatus.CHECKED_IN },
+      { status: BookingStatus.COMPLETED },
+      tx,
+    )
 
-  return {
-    ...booking,
-    status: BookingStatus.COMPLETED,
-  }
+    if (updatedCount !== 1) {
+      throw new ConflictError('Trạng thái lịch đặt sân vừa thay đổi, vui lòng thử lại')
+    }
+
+    if (freshBooking.paymentStatus === PaymentStatus.PAID) {
+      await creditBookingPartnerPayoutInTx(tx, {
+        bookingId: freshBooking.id,
+        bookingCode: freshBooking.bookingCode,
+        partnerUserId: freshBooking.court.venue.ownerId,
+        courtPrice: freshBooking.courtPrice,
+        voucherDiscount: freshBooking.voucherDiscount,
+        platformCommission: freshBooking.platformCommission,
+        req,
+      })
+    }
+
+    return {
+      ...freshBooking,
+      status: BookingStatus.COMPLETED,
+    }
+  })
 }
 
 export async function confirmBookingPaidInTx(
