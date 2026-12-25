@@ -10,7 +10,7 @@ import { expireBookingHoldInTx } from '@/modules/booking-o2o/booking/booking.ser
 import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
 import { findAttachedPendingOrdersByBooking } from '@/modules/marketplace/order/order.repo'
 import {
-  findMatchByBookingId,
+  findMatchesByBookingIds,
   lockMatchForUpdate,
 } from '@/modules/match-payment/team-match/team-match.repo'
 import { releaseMatchBookingInTx } from '@/modules/match-payment/team-match/team-match.service'
@@ -64,11 +64,21 @@ export async function runBookingHoldExpiryJob(
     const expiredHolds = await findExpiredHolds(now, BATCH_LIMIT)
     const scannedCount = expiredHolds.length
 
+    const splitBookingIds = expiredHolds
+      .filter((h) => h.paymentMode === PaymentMode.SPLIT_MATCH)
+      .map((h) => h.id)
+    const matches = await findMatchesByBookingIds(splitBookingIds)
+    const matchByBookingId = new Map(
+      matches
+        .filter((m): m is typeof m & { bookingId: number } => m.bookingId !== null)
+        .map((m) => [m.bookingId, m]),
+    )
+
     for (const hold of expiredHolds) {
       try {
         const matchInfo =
           hold.paymentMode === PaymentMode.SPLIT_MATCH
-            ? await findMatchByBookingId(hold.id)
+            ? (matchByBookingId.get(hold.id) ?? null)
             : null
 
         const didExpire = await prisma.$transaction(async (tx) => {

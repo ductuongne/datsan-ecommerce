@@ -565,3 +565,32 @@ export async function cancelPendingHoldBookingInTx(
   })
   return res.count
 }
+
+export async function markSharesPaidBatchInTx(
+  shareIds: number[],
+  paidAt: Date,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  if (shareIds.length === 0) return 0
+  const res = await tx.splitPaymentShare.updateMany({
+    where: { id: { in: shareIds }, status: PaymentStatus.PENDING },
+    data: { status: PaymentStatus.PAID, paidAt },
+  })
+  return res.count
+}
+
+export async function findMatchesByBookingIds(
+  bookingIds: number[],
+  db: DbClient = prisma,
+) {
+  if (bookingIds.length === 0) return []
+  return db.teamMatch.findMany({
+    where: { bookingId: { in: bookingIds } },
+    select: {
+      id: true,
+      bookingId: true,
+      hostUserId: true,
+      members: { select: { userId: true } },
+    },
+  })
+}

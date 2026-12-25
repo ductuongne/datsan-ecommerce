@@ -955,21 +955,21 @@ export async function markRemainingSharesPaidByHostInTx(
     throw new ConflictError('Không còn phần chia tiền nào cần thanh toán')
   }
 
-  let totalCoveredAmount = 0n
-  for (const s of pendingShares) {
-    const count = await teamMatchRepo.updateShareConditional(
-      s.id,
-      { status: PaymentStatus.PENDING },
-      { status: PaymentStatus.PAID, paidAt: now },
-      tx,
-    )
-    if (count !== 1) {
-      throw new ConflictError('Trạng thái phần chia tiền vừa thay đổi, vui lòng thử lại')
-    }
+  const pendingIds = pendingShares.map((s) => s.id)
+  const updatedCount = await teamMatchRepo.markSharesPaidBatchInTx(
+    pendingIds,
+    now,
+    tx,
+  )
+  if (updatedCount !== pendingIds.length) {
+    throw new ConflictError('Trạng thái phần chia tiền vừa thay đổi, vui lòng thử lại')
+  }
+
+  const totalCoveredAmount = pendingShares.reduce((sum, s) => {
     const net =
       s.shareAmount > s.discountAmount ? s.shareAmount - s.discountAmount : 0n
-    totalCoveredAmount += net
-  }
+    return sum + net
+  }, 0n)
 
   const totalShareDiscount = allShares.reduce(
     (sum, s) => sum + (s.discountAmount ?? 0n),
@@ -1002,8 +1002,10 @@ export async function releaseMatchBookingInTx(
   reason = 'Hết thời gian giữ chỗ sân',
   auditMeta?: { ipAddress?: string; userAgent?: string },
 ) {
-  const match = await teamMatchRepo.findMatchByBookingId(bookingId, tx)
-  const shares = await teamMatchRepo.findSharesByBooking(bookingId, tx)
+  const [match, shares] = await Promise.all([
+    teamMatchRepo.findMatchByBookingId(bookingId, tx),
+    teamMatchRepo.findSharesByBooking(bookingId, tx),
+  ])
 
   for (const share of shares) {
     if (share.status === PaymentStatus.PENDING) {

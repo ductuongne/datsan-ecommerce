@@ -41,20 +41,25 @@ async function assertNoCircularParent(categoryId: number, newParentId: number): 
   if (categoryId === newParentId) {
     throw new BadRequestError('Danh mục không thể là danh mục cha của chính nó')
   }
+  const links = await categoryRepo.findAllCategoryParentLinks()
+  const parentMap = new Map<number, number | null>(links.map((n) => [n.id, n.parentId]))
+
+  if (!parentMap.has(newParentId)) {
+    throw new NotFoundError(`Danh mục cha #${newParentId} không tồn tại`)
+  }
 
   let cursor: number | null = newParentId
   const visited = new Set<number>([categoryId])
-
   while (cursor !== null) {
     if (visited.has(cursor)) {
       throw new BadRequestError('Phát hiện vòng lặp phân cấp danh mục')
     }
     visited.add(cursor)
-    const node = await categoryRepo.findCategoryParentChain(cursor)
-    if (!node) {
+    const nextParent = parentMap.get(cursor)
+    if (nextParent === undefined) {
       throw new NotFoundError(`Danh mục cha #${newParentId} không tồn tại`)
     }
-    cursor = node.parentId
+    cursor = nextParent
   }
 }
 
@@ -101,16 +106,18 @@ export async function createCategory(input: CreateCategoryBodyInput) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên danh mục')
   }
 
-  const existingSlug = await categoryRepo.findCategoryBySlug(slug)
+  const [existingSlug, parent] = await Promise.all([
+    categoryRepo.findCategoryBySlug(slug),
+    input.parentId !== undefined && input.parentId !== null
+      ? categoryRepo.findCategoryById(input.parentId)
+      : Promise.resolve(undefined),
+  ])
+
   if (existingSlug) {
     throw new ConflictError(`Slug "${slug}" đã tồn tại`)
   }
-
-  if (input.parentId !== undefined && input.parentId !== null) {
-    const parent = await categoryRepo.findCategoryById(input.parentId)
-    if (!parent) {
-      throw new NotFoundError(`Danh mục cha #${input.parentId} không tồn tại`)
-    }
+  if (input.parentId !== undefined && input.parentId !== null && !parent) {
+    throw new NotFoundError(`Danh mục cha #${input.parentId} không tồn tại`)
   }
 
   return categoryRepo.createCategory({

@@ -174,7 +174,10 @@ export async function createReview(
   const createdResult = await prisma.$transaction(async (tx) => {
     // 1. Đánh giá cụm sân theo bookingId
     if (input.venueId !== undefined && input.bookingId !== undefined) {
-      const booking = await reviewRepo.findBookingForReview(input.bookingId, tx)
+      const [booking, existing] = await Promise.all([
+        reviewRepo.findBookingForReview(input.bookingId, tx),
+        reviewRepo.findReviewByBookingId(input.bookingId, tx),
+      ])
       if (!booking) {
         throw new NotFoundError(`Lịch đặt sân #${input.bookingId} không tồn tại`)
       }
@@ -195,7 +198,6 @@ export async function createReview(
         )
       }
 
-      const existing = await reviewRepo.findReviewByBookingId(input.bookingId, tx)
       if (existing) {
         throw new ConflictError('Bạn đã đánh giá cho lịch đặt sân này rồi')
       }
@@ -234,7 +236,10 @@ export async function createReview(
 
     // 2. Đánh giá sản phẩm theo orderItemId
     if (input.productId !== undefined && input.orderItemId !== undefined) {
-      const orderItem = await reviewRepo.findOrderItemForReview(input.orderItemId, tx)
+      const [orderItem, existing] = await Promise.all([
+        reviewRepo.findOrderItemForReview(input.orderItemId, tx),
+        reviewRepo.findReviewByOrderItemId(input.orderItemId, tx),
+      ])
       if (!orderItem) {
         throw new NotFoundError(`Dòng đơn hàng #${input.orderItemId} không tồn tại`)
       }
@@ -255,7 +260,6 @@ export async function createReview(
         )
       }
 
-      const existing = await reviewRepo.findReviewByOrderItemId(input.orderItemId, tx)
       if (existing) {
         throw new ConflictError('Bạn đã đánh giá sản phẩm này trong đơn hàng này rồi')
       }
