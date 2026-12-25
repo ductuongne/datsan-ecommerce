@@ -1083,14 +1083,52 @@ export async function forceCancelBooking(
     let notifyUserIds: number[] = [booking.userId]
 
     if (booking.paymentMode === PaymentMode.SPLIT_MATCH) {
-      const released = await bookingRepo.releaseMatchSharesAndDetachInTx(
-        { bookingId, reason: cancelReason, ...(auditMeta ?? {}) },
+      const { match, shares } = await bookingRepo.findMatchAndSharesByBookingInTx(
+        bookingId,
         tx,
       )
-      notifyUserIds = Array.from(
-        new Set([booking.userId, ...released.participantUserIds]),
+      const pendingShareIds: number[] = []
+      const paidRefunds: Array<{
+        shareId: number
+        userId: number
+        refundAmount: bigint
+      }> = []
+      const releasedShareIds: number[] = []
+
+      for (const share of shares) {
+        if (share.status === PaymentStatus.PENDING) {
+          pendingShareIds.push(share.id)
+          releasedShareIds.push(share.id)
+        } else if (share.status === PaymentStatus.PAID) {
+          const refundAmount =
+            share.shareAmount > share.discountAmount
+              ? share.shareAmount - share.discountAmount
+              : 0n
+          paidRefunds.push({
+            shareId: share.id,
+            userId: share.userId,
+            refundAmount,
+          })
+          releasedShareIds.push(share.id)
+        }
+      }
+
+      await bookingRepo.applyMatchSharesReleaseInTx(
+        {
+          bookingId,
+          matchId: match?.id ?? null,
+          pendingShareIds,
+          paidRefunds,
+          reason: cancelReason,
+          ...(auditMeta ?? {}),
+        },
+        tx,
       )
-      for (const shareId of released.releasedShareIds) {
+
+      notifyUserIds = Array.from(
+        new Set([booking.userId, ...shares.map((s) => s.userId)]),
+      )
+      for (const shareId of releasedShareIds) {
         await releaseVoucherInTx(tx, { splitShareId: shareId })
       }
     } else {

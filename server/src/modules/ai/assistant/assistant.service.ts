@@ -138,8 +138,11 @@ export function detectDistrict(rawText: string): string | undefined {
     { pattern: /\bthanh khe\b/, canonical: 'Quận Thanh Khê' },
     { pattern: /\bhong bang\b/, canonical: 'Quận Hồng Bàng' },
     { pattern: /\ble chan\b/, canonical: 'Quận Lê Chân' },
+    { pattern: /\bhai an\b/, canonical: 'Quận Hải An' },
     { pattern: /\bninh kieu\b/, canonical: 'Quận Ninh Kiều' },
-    { pattern: /\bbinh thuy\b/, canonical: 'Phường Bình Thủy' },
+    { pattern: /\bbinh thuy\b/, canonical: 'Quận Bình Thủy' },
+    { pattern: /\bbien hoa\b/, canonical: 'TP. Biên Hòa' },
+    { pattern: /\btrang bom\b/, canonical: 'Huyện Trảng Bom' },
   ]
 
   for (const entry of knownDistricts) {

@@ -409,106 +409,109 @@ export async function countActiveAttachedOrders(
   })
 }
 
-export async function findSplitShareUserIdsByBooking(
+export async function findMatchAndSharesByBookingInTx(
   bookingId: number,
-  db: DbClient = prisma,
-): Promise<number[]> {
-  const rows = await db.splitPaymentShare.findMany({
-    where: { bookingId },
-    select: { userId: true },
-  })
-  return Array.from(new Set(rows.map((r) => r.userId)))
+  tx: Prisma.TransactionClient,
+) {
+  const [match, shares] = await Promise.all([
+    tx.teamMatch.findUnique({
+      where: { bookingId },
+      select: { id: true },
+    }),
+    tx.splitPaymentShare.findMany({
+      where: { bookingId },
+      orderBy: [{ teamSide: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        userId: true,
+        shareAmount: true,
+        discountAmount: true,
+        status: true,
+      },
+    }),
+  ])
+  return { match, shares }
 }
 
-export async function releaseMatchSharesAndDetachInTx(
+export async function applyMatchSharesReleaseInTx(
   params: {
     bookingId: number
+    matchId: number | null
+    pendingShareIds: number[]
+    paidRefunds: Array<{ shareId: number; userId: number; refundAmount: bigint }>
     reason: string
     ipAddress?: string
     userAgent?: string
   },
   tx: Prisma.TransactionClient,
-): Promise<{ releasedShareIds: number[]; participantUserIds: number[] }> {
-  const [match, shares] = await Promise.all([
-    tx.teamMatch.findUnique({
-      where: { bookingId: params.bookingId },
-      select: { id: true },
-    }),
-    tx.splitPaymentShare.findMany({
-      where: { bookingId: params.bookingId },
-      orderBy: [{ teamSide: 'asc' }, { id: 'asc' }],
-    }),
-  ])
-
-  const releasedShareIds: number[] = []
-  const participantUserIds = Array.from(new Set(shares.map((s) => s.userId)))
-
-  for (const share of shares) {
-    if (share.status === PaymentStatus.PENDING) {
-      const res = await tx.splitPaymentShare.updateMany({
-        where: { id: share.id, status: PaymentStatus.PENDING },
-        data: { status: PaymentStatus.FAILED },
-      })
-      if (res.count === 1) {
-        releasedShareIds.push(share.id)
-      }
-    } else if (share.status === PaymentStatus.PAID) {
-      const res = await tx.splitPaymentShare.updateMany({
-        where: { id: share.id, status: PaymentStatus.PAID },
-        data: { status: PaymentStatus.REFUNDED },
-      })
-      if (res.count === 1) {
-        releasedShareIds.push(share.id)
-        const refundAmount =
-          share.shareAmount > share.discountAmount
-            ? share.shareAmount - share.discountAmount
-            : 0n
-        if (refundAmount > 0n) {
-          await tx.user.update({
-            where: { id: share.userId },
-            data: { walletBalance: { increment: refundAmount } },
-          })
-          await tx.paymentTransaction.create({
-            data: {
-              userId: share.userId,
-              bookingId: params.bookingId,
-              splitShareId: share.id,
-              transactionType: TransactionType.WALLET_REFUND,
-              provider: PaymentProvider.INTERNAL_WALLET,
-              providerTransId: `REFUND-SPS-${share.id}`,
-              amount: refundAmount,
-              checksumSignature: 'system-internal-refund',
-              rawWebhookPayload: JSON.stringify({
-                reason: params.reason,
-                shareId: share.id,
-                bookingId: params.bookingId,
-              }),
-              status: PaymentStatus.PAID,
-            },
-          })
-          await tx.securityAuditLog.create({
-            data: {
-              userId: share.userId,
-              actionType: SecurityActionType.WALLET_REFUND,
-              ipAddress: params.ipAddress ?? '127.0.0.1',
-              userAgent: params.userAgent ?? 'system-booking-force-cancel',
-              targetEntity: 'SplitPaymentShare',
-              targetId: share.id,
-              details: `Refunded ${refundAmount.toString()}đ to User #${share.userId} wallet (${params.reason})`,
-              severity: SeverityLevel.INFO,
-            },
-          })
-        }
-      }
-    }
-  }
-
-  if (match) {
-    await tx.teamMatch.updateMany({
-      where: { id: match.id, bookingId: params.bookingId },
-      data: { bookingId: null },
+): Promise<void> {
+  if (params.pendingShareIds.length > 0) {
+    await tx.splitPaymentShare.updateMany({
+      where: { id: { in: params.pendingShareIds }, status: PaymentStatus.PENDING },
+      data: { status: PaymentStatus.FAILED },
     })
   }
 
-  return { releasedShareIds, participantUserIds }
+  if (params.paidRefunds.length > 0) {
+    const paidShareIds = params.paidRefunds.map((r) => r.shareId)
+    await tx.splitPaymentShare.updateMany({
+      where: { id: { in: paidShareIds }, status: PaymentStatus.PAID },
+      data: { status: PaymentStatus.REFUNDED },
+    })
+
+    const positiveRefunds = [...params.paidRefunds]
+      .filter((r) => r.refundAmount > 0n)
+      .sort((a, b) => a.userId - b.userId)
+
+    for (const item of positiveRefunds) {
+      await tx.user.update({
+        where: { id: item.userId },
+        data: { walletBalance: { increment: item.refundAmount } },
+      })
+    }
+
+    if (positiveRefunds.length > 0) {
+      const ipAddress = params.ipAddress ?? '127.0.0.1'
+      const userAgent = params.userAgent ?? 'system-booking-force-cancel'
+
+      await tx.paymentTransaction.createMany({
+        data: positiveRefunds.map((item) => ({
+          userId: item.userId,
+          bookingId: params.bookingId,
+          splitShareId: item.shareId,
+          transactionType: TransactionType.WALLET_REFUND,
+          provider: PaymentProvider.INTERNAL_WALLET,
+          providerTransId: `REFUND-SPS-${item.shareId}`,
+          amount: item.refundAmount,
+          checksumSignature: 'system-internal-refund',
+          rawWebhookPayload: JSON.stringify({
+            reason: params.reason,
+            shareId: item.shareId,
+            bookingId: params.bookingId,
+          }),
+          status: PaymentStatus.PAID,
+        })),
+      })
+
+      await tx.securityAuditLog.createMany({
+        data: positiveRefunds.map((item) => ({
+          userId: item.userId,
+          actionType: SecurityActionType.WALLET_REFUND,
+          ipAddress,
+          userAgent,
+          targetEntity: 'SplitPaymentShare',
+          targetId: item.shareId,
+          details: `Refunded ${item.refundAmount.toString()}đ to User #${item.userId} wallet (${params.reason})`,
+          severity: SeverityLevel.INFO,
+        })),
+      })
+    }
+  }
+
+  if (params.matchId !== null) {
+    await tx.teamMatch.updateMany({
+      where: { id: params.matchId, bookingId: params.bookingId },
+      data: { bookingId: null },
+    })
+  }
 }

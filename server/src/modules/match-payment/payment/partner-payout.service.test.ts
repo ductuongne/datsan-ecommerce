@@ -1,13 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Request } from 'express'
 import {
-  PaymentProvider,
-  PaymentStatus,
   Prisma,
-  SecurityActionType,
-  SeverityLevel,
-  TransactionType,
 } from '@/generated/prisma/client'
+import * as paymentRepo from './payment.repo'
 import {
   calculateBookingPartnerPayout,
   calculateOrderPartnerPayout,
@@ -15,15 +11,11 @@ import {
   creditOrderPartnerPayoutInTx,
 } from './partner-payout.service'
 
-const mockUserUpdate = vi.fn().mockResolvedValue({})
-const mockPaymentTxCreate = vi.fn().mockResolvedValue({})
-const mockAuditLogCreate = vi.fn().mockResolvedValue({})
+vi.mock('./payment.repo', () => ({
+  recordPartnerPayoutInTx: vi.fn().mockResolvedValue(undefined),
+}))
 
-const fakeTx = {
-  user: { update: mockUserUpdate },
-  paymentTransaction: { create: mockPaymentTxCreate },
-  securityAuditLog: { create: mockAuditLogCreate },
-} as unknown as Prisma.TransactionClient
+const fakeTx = {} as unknown as Prisma.TransactionClient
 
 const fakeReq = {
   headers: { 'user-agent': 'vitest-agent' },
@@ -158,7 +150,7 @@ describe('partner-payout.service - calculation', () => {
 })
 
 describe('partner-payout.service - transactions', () => {
-  it('creditBookingPartnerPayoutInTx cộng ví, ghi PaymentTransaction và SecurityAuditLog đúng chuẩn', async () => {
+  it('creditBookingPartnerPayoutInTx gọi paymentRepo.recordPartnerPayoutInTx đúng dữ liệu', async () => {
     const result = await creditBookingPartnerPayoutInTx(fakeTx, {
       bookingId: 42,
       bookingCode: 'BK-20261223-AABBCCDD',
@@ -176,27 +168,22 @@ describe('partner-payout.service - transactions', () => {
       platformVoucherSubsidy: 30_000n,
       shopVoucherDiscount: 0n,
     })
-    expect(mockUserUpdate).toHaveBeenCalledWith({
-      where: { id: 10 },
-      data: { walletBalance: { increment: 180_000n } },
+    expect(paymentRepo.recordPartnerPayoutInTx).toHaveBeenCalledTimes(1)
+    const [params, txArg] = vi.mocked(paymentRepo.recordPartnerPayoutInTx).mock.calls[0]
+    expect(txArg).toBe(fakeTx)
+    expect(params).toMatchObject({
+      partnerUserId: 10,
+      bookingId: 42,
+      orderId: null,
+      providerTransId: 'PAYOUT-BK-42',
+      amount: 180_000n,
+      targetEntity: 'Booking',
+      targetId: 42,
+      ipAddress: '10.0.0.5',
+      userAgent: 'vitest-agent',
     })
-    expect(mockPaymentTxCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        userId: 10,
-        bookingId: 42,
-        orderId: null,
-        splitShareId: null,
-        transactionType: TransactionType.WALLET_TOPUP,
-        provider: PaymentProvider.INTERNAL_WALLET,
-        providerTransId: 'PAYOUT-BK-42',
-        amount: 180_000n,
-        checksumSignature: 'system-partner-payout',
-        status: PaymentStatus.PAID,
-      }),
-    })
-    const payload = JSON.parse(
-      mockPaymentTxCreate.mock.calls[0][0].data.rawWebhookPayload,
-    )
+    expect(params.auditDetails).toContain('[PARTNER_PAYOUT]')
+    const payload = JSON.parse(params.rawWebhookPayload)
     expect(payload).toMatchObject({
       event: 'PARTNER_PAYOUT',
       source: 'BOOKING',
@@ -206,21 +193,9 @@ describe('partner-payout.service - transactions', () => {
       platformVoucherSubsidy: '30000',
       shopVoucherDiscount: '0',
     })
-    expect(mockAuditLogCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        userId: 10,
-        actionType: SecurityActionType.WALLET_TOPUP,
-        ipAddress: '10.0.0.5',
-        userAgent: 'vitest-agent',
-        targetEntity: 'Booking',
-        targetId: 42,
-        severity: SeverityLevel.INFO,
-      }),
-    })
-    expect(mockAuditLogCreate.mock.calls[0][0].data.details).toContain('[PARTNER_PAYOUT]')
   })
 
-  it('creditOrderPartnerPayoutInTx cộng ví, ghi PaymentTransaction và SecurityAuditLog đúng chuẩn', async () => {
+  it('creditOrderPartnerPayoutInTx gọi paymentRepo.recordPartnerPayoutInTx đúng dữ liệu', async () => {
     const result = await creditOrderPartnerPayoutInTx(fakeTx, {
       orderId: 99,
       orderCode: 'ORD-20261223-11223344',
@@ -240,39 +215,24 @@ describe('partner-payout.service - transactions', () => {
       platformVoucherSubsidy: 0n,
       shopVoucherDiscount: 50_000n,
     })
-    expect(mockUserUpdate).toHaveBeenCalledWith({
-      where: { id: 12 },
-      data: { walletBalance: { increment: 255_000n } },
+    expect(paymentRepo.recordPartnerPayoutInTx).toHaveBeenCalledTimes(1)
+    const [params, txArg] = vi.mocked(paymentRepo.recordPartnerPayoutInTx).mock.calls[0]
+    expect(txArg).toBe(fakeTx)
+    expect(params).toMatchObject({
+      partnerUserId: 12,
+      bookingId: null,
+      orderId: 99,
+      providerTransId: 'PAYOUT-ORD-99',
+      amount: 255_000n,
+      targetEntity: 'Order',
+      targetId: 99,
+      ipAddress: '127.0.0.1',
+      userAgent: 'system-partner-payout',
     })
-    expect(mockPaymentTxCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        userId: 12,
-        bookingId: null,
-        orderId: 99,
-        splitShareId: null,
-        transactionType: TransactionType.WALLET_TOPUP,
-        provider: PaymentProvider.INTERNAL_WALLET,
-        providerTransId: 'PAYOUT-ORD-99',
-        amount: 255_000n,
-        checksumSignature: 'system-partner-payout',
-        status: PaymentStatus.PAID,
-      }),
-    })
-    expect(mockAuditLogCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        userId: 12,
-        actionType: SecurityActionType.WALLET_TOPUP,
-        ipAddress: '127.0.0.1',
-        userAgent: 'system-partner-payout',
-        targetEntity: 'Order',
-        targetId: 99,
-        severity: SeverityLevel.INFO,
-      }),
-    })
-    expect(mockAuditLogCreate.mock.calls[0][0].data.details).toContain('[PARTNER_PAYOUT]')
+    expect(params.auditDetails).toContain('[PARTNER_PAYOUT]')
   })
 
-  it('không cộng ví và không tạo bản ghi khi payoutAmount bằng 0n', async () => {
+  it('không gọi recordPartnerPayoutInTx khi payoutAmount bằng 0n', async () => {
     const bkRes = await creditBookingPartnerPayoutInTx(fakeTx, {
       bookingId: 1,
       bookingCode: 'BK-ZERO',
@@ -297,8 +257,6 @@ describe('partner-payout.service - transactions', () => {
     expect(bkRes.payoutAmount).toBe(0n)
     expect(ordRes.credited).toBe(false)
     expect(ordRes.payoutAmount).toBe(0n)
-    expect(mockUserUpdate).not.toHaveBeenCalled()
-    expect(mockPaymentTxCreate).not.toHaveBeenCalled()
-    expect(mockAuditLogCreate).not.toHaveBeenCalled()
+    expect(paymentRepo.recordPartnerPayoutInTx).not.toHaveBeenCalled()
   })
 })
