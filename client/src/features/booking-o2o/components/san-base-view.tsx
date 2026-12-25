@@ -134,7 +134,7 @@ export function SanBaseView() {
     key?: number
   } | null>(null)
 
-  const [isListOpen, setIsListOpen] = useState<boolean>(true)
+  const [listOpenPref, setListOpenPref] = useState<boolean | null>(null)
   const [sportsPanelPref, setSportsPanelPref] = useState<boolean | null>(null)
   const [activeVenueId, setActiveVenueId] = useState<number | null>(null)
 
@@ -283,7 +283,7 @@ export function SanBaseView() {
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = pinsInfiniteQuery
   useEffect(() => {
     const el = loadMoreRef.current
-    if (!el || !isListOpen) return
+    if (!el || listOpenPref === false) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
@@ -294,7 +294,7 @@ export function SanBaseView() {
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, isListOpen])
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, listOpenPref])
 
   const handleLocateGps = useCallback(() => {
     setIsLocating(true)
@@ -423,7 +423,7 @@ export function SanBaseView() {
   )
 
   return (
-    <main className="relative h-[calc(100dvh-64px)] min-h-[580px] w-full overflow-hidden bg-surface-muted">
+    <main className="relative h-[calc(100dvh-64px)] min-h-[520px] w-full overflow-hidden bg-surface-muted">
       {/* Bản đồ toàn màn hình */}
       <div className="absolute inset-0">
         <VenueMap
@@ -443,11 +443,11 @@ export function SanBaseView() {
         />
       </div>
 
-      {/* Cụm tìm kiếm & chip lọc nổi phía trên giữa */}
-      <div className="pointer-events-none absolute top-2.5 right-3 left-3 z-[1000] flex flex-col items-center gap-1.5">
+      {/* Lớp điều khiển & panel nổi theo flow để không chồng đè trên mobile */}
+      <div className="pointer-events-none absolute inset-0 z-[950] flex flex-col gap-2 p-2.5 md:p-3">
         <div className="mx-auto flex w-full max-w-5xl shrink-0 flex-col items-center gap-1.5">
           <div className="pointer-events-auto flex w-full flex-wrap items-center gap-1.5 rounded-2xl border border-surface-muted/80 bg-surface/95 p-1.5 shadow-lg backdrop-blur-md">
-            <div className="relative min-w-[200px] flex-1">
+            <div className="relative min-w-[160px] flex-1">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-secondary"
                 strokeWidth={1.75}
@@ -457,16 +457,16 @@ export function SanBaseView() {
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Tìm theo tên sân, quận, đường phố..."
-                className="h-9 w-full rounded-xl bg-transparent pr-8 pl-10 text-micro text-primary outline-none placeholder:text-secondary"
+                className="h-11 w-full rounded-xl bg-transparent pr-9 pl-10 text-body text-primary outline-none placeholder:text-secondary sm:h-9 sm:pr-8 sm:text-micro"
               />
               {keyword ? (
                 <button
                   type="button"
                   aria-label="Xóa từ khóa"
                   onClick={() => setKeyword('')}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-full p-1 text-secondary hover:bg-surface-muted hover:text-primary"
+                  className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-full p-2 text-secondary hover:bg-surface-muted hover:text-primary sm:right-2.5 sm:p-1"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                 </button>
               ) : null}
             </div>
@@ -478,7 +478,7 @@ export function SanBaseView() {
               disabled={isLocating}
               onClick={handleLocateGps}
               className={cn(
-                'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-3 text-micro font-bold text-on-brand hover:bg-booking-hover',
+                'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-3 text-micro font-bold text-on-brand hover:bg-booking-hover sm:h-9',
                 isLocating ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
               )}
             >
@@ -496,7 +496,7 @@ export function SanBaseView() {
                   setViewportBounds(null)
                 }
               }}
-              className="h-9 shrink-0 cursor-pointer rounded-xl border border-surface-muted bg-surface-subtle px-2.5 text-micro font-bold text-primary outline-none hover:bg-surface-muted"
+              className="h-11 shrink-0 cursor-pointer rounded-xl border border-surface-muted bg-surface-subtle px-2.5 text-body font-bold text-primary outline-none hover:bg-surface-muted sm:h-9 sm:text-micro"
             >
               {RADIUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -507,9 +507,10 @@ export function SanBaseView() {
 
             <button
               type="button"
+              aria-label="Lọc sân trống theo giờ"
               onClick={() => setFilterAvailableSlot((prev) => !prev)}
               className={cn(
-                'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold',
+                'inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold sm:h-9',
                 filterAvailableSlot
                   ? 'bg-booking text-on-brand hover:bg-booking-hover'
                   : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
@@ -521,20 +522,42 @@ export function SanBaseView() {
 
             <button
               type="button"
-              onClick={() => setIsListOpen((prev) => !prev)}
+              onClick={() => {
+                const currentlyOpen =
+                  listOpenPref ?? (typeof window !== 'undefined' && window.innerWidth >= 768)
+                const nextOpen = !currentlyOpen
+                setListOpenPref(nextOpen)
+                if (nextOpen && typeof window !== 'undefined' && window.innerWidth < 768) {
+                  setSportsPanelPref(false)
+                }
+              }}
               className={cn(
-                'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold',
-                isListOpen
+                'inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold sm:h-9',
+                listOpenPref === true
                   ? 'bg-booking text-on-brand hover:bg-booking-hover'
-                  : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
+                  : listOpenPref === false
+                    ? 'bg-surface-muted text-primary hover:bg-surface-muted-hover'
+                    : 'bg-surface-muted text-primary hover:bg-surface-muted-hover md:bg-booking md:text-on-brand md:hover:bg-booking-hover',
               )}
             >
-              {isListOpen ? (
-                <PanelLeftClose className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              {listOpenPref === true ? (
+                <>
+                  <PanelLeftClose className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>Ẩn danh sách</span>
+                </>
+              ) : listOpenPref === false ? (
+                <>
+                  <PanelLeftOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>Hiện danh sách</span>
+                </>
               ) : (
-                <PanelLeftOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <>
+                  <PanelLeftOpen className="h-4 w-4 shrink-0 md:hidden" strokeWidth={1.75} />
+                  <PanelLeftClose className="hidden h-4 w-4 shrink-0 md:block" strokeWidth={1.75} />
+                  <span className="md:hidden">Danh sách</span>
+                  <span className="hidden md:inline">Ẩn danh sách</span>
+                </>
               )}
-              <span>{isListOpen ? 'Ẩn danh sách' : 'Hiện danh sách'}</span>
             </button>
           </div>
 
@@ -544,7 +567,7 @@ export function SanBaseView() {
               type="button"
               onClick={() => handleSelectProvince('ALL')}
               className={cn(
-                'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
+                'inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md sm:h-8',
                 province === 'ALL'
                   ? 'bg-booking text-on-brand'
                   : 'bg-primary text-on-brand hover:bg-primary/90',
@@ -562,7 +585,7 @@ export function SanBaseView() {
                 type="button"
                 onClick={() => handleSelectProvince(p.name)}
                 className={cn(
-                  'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
+                  'inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md sm:h-8',
                   province === p.name
                     ? 'bg-booking text-on-brand'
                     : 'bg-primary text-on-brand hover:bg-primary/90',
@@ -579,7 +602,7 @@ export function SanBaseView() {
               aria-label="Chọn tỉnh thành"
               value={province}
               onChange={(e) => handleSelectProvince(e.target.value)}
-              className="h-8 w-28 shrink-0 cursor-pointer truncate rounded-full bg-primary px-2.5 text-micro font-bold text-on-brand shadow-md outline-none hover:bg-primary/90"
+              className="h-10 w-32 shrink-0 cursor-pointer truncate rounded-full bg-primary px-2.5 text-body font-bold text-on-brand shadow-md outline-none hover:bg-primary/90 sm:h-8 sm:w-28 sm:text-micro"
             >
               <option value="ALL">Tỉnh khác</option>
               {(metaQuery.data?.provinces ?? []).map((p) => (
@@ -591,8 +614,8 @@ export function SanBaseView() {
           </div>
 
           {filterAvailableSlot ? (
-            <div className="pointer-events-auto flex w-fit max-w-full flex-wrap items-end gap-2.5 rounded-2xl border border-surface-muted/80 bg-surface/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md">
-              <div className="w-44">
+            <div className="pointer-events-auto grid w-full max-w-full grid-cols-1 gap-2 rounded-2xl border border-surface-muted/80 bg-surface/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md sm:flex sm:w-fit sm:flex-wrap sm:items-end sm:gap-2.5">
+              <div className="w-full sm:w-44">
                 <Input
                   label="Ngày muốn đá"
                   type="date"
@@ -601,32 +624,34 @@ export function SanBaseView() {
                   onChange={(e) => setSlotDate(e.target.value)}
                 />
               </div>
-              <div className="w-40">
-                <Input
-                  label="Từ giờ"
-                  type="time"
-                  value={slotStartTime}
-                  onChange={(e) => setSlotStartTime(e.target.value)}
-                />
-              </div>
-              <div className="w-40">
-                <Input
-                  label="Đến giờ"
-                  type="time"
-                  value={slotEndTime}
-                  onChange={(e) => setSlotEndTime(e.target.value)}
-                />
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-2.5">
+                <div className="w-full sm:w-36">
+                  <Input
+                    label="Từ giờ"
+                    type="time"
+                    value={slotStartTime}
+                    onChange={(e) => setSlotStartTime(e.target.value)}
+                  />
+                </div>
+                <div className="w-full sm:w-36">
+                  <Input
+                    label="Đến giờ"
+                    type="time"
+                    value={slotEndTime}
+                    onChange={(e) => setSlotEndTime(e.target.value)}
+                  />
+                </div>
               </div>
               {slotStartTime >= slotEndTime ? (
-                <p className="pb-2.5 text-micro font-bold text-error">
+                <p className="text-micro font-bold text-error sm:pb-2.5">
                   Giờ kết thúc phải sau giờ bắt đầu
                 </p>
               ) : isSelectedSlotInPast ? (
-                <p className="pb-2.5 text-micro font-bold text-error">
+                <p className="text-micro font-bold text-error sm:pb-2.5">
                   Khung giờ đã qua, vui lòng chọn giờ sau hiện tại hoặc ngày khác
                 </p>
               ) : (
-                <p className="pb-2.5 text-micro text-booking">
+                <p className="text-micro text-booking sm:pb-2.5">
                   Còn trống {slotStartTime} - {slotEndTime}
                 </p>
               )}
@@ -637,7 +662,7 @@ export function SanBaseView() {
             <button
               type="button"
               onClick={() => setCommitRequestId((prev) => prev + 1)}
-              className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-surface-muted bg-surface px-3.5 text-micro font-bold text-primary shadow-md hover:bg-surface-subtle"
+              className="pointer-events-auto inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-surface-muted bg-surface px-3.5 text-micro font-bold text-primary shadow-md hover:bg-surface-subtle sm:h-8"
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0 text-booking" strokeWidth={2} />
               <span>Tìm sân trong khu vực này</span>
@@ -648,57 +673,63 @@ export function SanBaseView() {
             <button
               type="button"
               onClick={() => setViewportBounds(null)}
-              className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
+              className="pointer-events-auto inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface sm:h-8"
             >
               <span>Đang lọc trong khung bản đồ</span>
               <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
             </button>
           ) : null}
         </div>
-      </div>
 
-      {/* Thẻ danh sách cụm sân nổi bên trái bản đồ (đặt sát dưới hàng chip) */}
-      {isListOpen ? (
-        <section
-          aria-label="Danh sách cụm sân"
-          className="pointer-events-auto absolute top-[102px] bottom-3 left-3 z-[950] flex w-[372px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-surface-muted/80 bg-surface/95 shadow-xl backdrop-blur-md md:left-4"
-        >
-              <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-body-bold font-bold text-primary">
-                      <span className="font-mono tabular-nums">{totalVenuesFound}</span>{' '}
-                      cụm sân
-                    </p>
-                    {locationLabel ? (
-                      <Badge variant={isGpsExact ? 'success' : 'neutral'}>
-                        {isGpsExact ? 'GPS' : 'IP'}
-                      </Badge>
-                    ) : null}
-                  </div>
-                  <p className="truncate text-micro text-secondary">
-                    {locationLabel
-                      ? isGpsExact
-                        ? `${locationLabel} • Bấm sân để đặt lịch`
-                        : `${locationLabel} • Bật GPS để chính xác hơn`
-                      : 'Bấm sân để xem lịch trống'}
+        {/* Hàng chứa danh sách sân (trái) và bộ lọc bộ môn (phải) */}
+        <div className="relative flex min-h-0 flex-1 items-start justify-between gap-3">
+          <section
+            aria-label="Danh sách cụm sân"
+            className={cn(
+              'pointer-events-auto h-full w-full flex-col overflow-hidden rounded-2xl border border-surface-muted/80 bg-surface/95 shadow-xl backdrop-blur-md md:w-[372px] md:shrink-0',
+              listOpenPref === true
+                ? 'flex'
+                : listOpenPref === false
+                  ? 'hidden'
+                  : 'hidden md:flex',
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-muted/80 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="text-body-bold font-bold text-primary">
+                    <span className="font-mono tabular-nums">{totalVenuesFound}</span>{' '}
+                    cụm sân
                   </p>
+                  {locationLabel ? (
+                    <Badge variant={isGpsExact ? 'success' : 'neutral'}>
+                      {isGpsExact ? 'GPS' : 'IP'}
+                    </Badge>
+                  ) : null}
                 </div>
-
-                <Select
-                  aria-label="Sắp xếp danh sách sân"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as MapPinSortBy)}
-                  className="h-9 w-32 shrink-0 text-micro"
-                >
-                  <option value="most_courts">Nhiều sân</option>
-                  <option value="distance" disabled={!coords}>
-                    Gần nhất
-                  </option>
-                  <option value="rating">Đánh giá cao</option>
-                  <option value="price_asc">Giá thấp nhất</option>
-                </Select>
+                <p className="truncate text-micro text-secondary">
+                  {locationLabel
+                    ? isGpsExact
+                      ? `${locationLabel} • Bấm sân để đặt lịch`
+                      : `${locationLabel} • Bật GPS để chính xác hơn`
+                    : 'Bấm sân để xem lịch trống'}
+                </p>
               </div>
+
+              <Select
+                aria-label="Sắp xếp danh sách sân"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as MapPinSortBy)}
+                className="h-11 w-36 shrink-0 text-body sm:h-9 sm:w-32 sm:text-micro"
+              >
+                <option value="most_courts">Nhiều sân</option>
+                <option value="distance" disabled={!coords}>
+                  Gần nhất
+                </option>
+                <option value="rating">Đánh giá cao</option>
+                <option value="price_asc">Giá thấp nhất</option>
+              </Select>
+            </div>
 
               <div className="flex-1 overflow-y-auto p-3 [scrollbar-width:thin]">
                 {pinsInfiniteQuery.isLoading ? (
@@ -818,7 +849,7 @@ export function SanBaseView() {
                                 rel="noreferrer"
                                 aria-label={`Mở ${venue.name} trên Google Maps`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary"
+                                className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary sm:h-8 sm:w-8"
                               >
                                 <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
                               </a>
@@ -832,7 +863,7 @@ export function SanBaseView() {
                             <Button
                               type="button"
                               variant="booking"
-                              className="h-9 rounded-lg px-3.5 text-micro"
+                              className="h-11 rounded-lg px-3.5 text-micro sm:h-9"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 setActiveVenueId(venue.id)
@@ -866,58 +897,67 @@ export function SanBaseView() {
                   </div>
                 )}
               </div>
-            </section>
-          ) : null}
+          </section>
 
-      {/* Bảng lọc bộ môn nổi bên phải bản đồ (thu gọn được, không đè zoom & AI) */}
-      {activeVenueId === null ? (
-        <div className="pointer-events-none absolute top-[102px] right-3 z-[950] flex flex-col items-end md:right-4">
-          <div
-            className={cn(
-              'pointer-events-auto items-center gap-1 rounded-full shadow-lg',
-              sportsPanelPref === true
-                ? 'hidden'
-                : sportsPanelPref === false
-                  ? 'inline-flex'
-                  : 'inline-flex lg:hidden',
-              selectedSport !== 'ALL'
-                ? 'bg-booking text-on-brand'
-                : 'border border-surface-muted/80 bg-surface/95 text-primary backdrop-blur-md hover:bg-surface',
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => setSportsPanelPref(true)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold"
+          {/* Bảng lọc bộ môn nổi bên phải bản đồ (ẩn trên mobile khi đang mở danh sách sân) */}
+          {activeVenueId === null ? (
+            <div
+              className={cn(
+                'pointer-events-none ml-auto max-h-full flex-col items-end',
+                listOpenPref === true ? 'hidden md:flex' : 'flex',
+              )}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              <span>
-                {selectedSport === 'ALL' ? 'Bộ môn' : SPORT_LABELS[selectedSport]}
-              </span>
-            </button>
-            {selectedSport !== 'ALL' ? (
-              <button
-                type="button"
-                aria-label="Bỏ lọc môn thể thao"
-                onClick={() => setSelectedSport('ALL')}
-                className="mr-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-surface/20"
+              <div
+                className={cn(
+                  'pointer-events-auto items-center gap-1 rounded-full shadow-lg',
+                  sportsPanelPref === true
+                    ? 'hidden'
+                    : sportsPanelPref === false
+                      ? 'inline-flex'
+                      : 'inline-flex lg:hidden',
+                  selectedSport !== 'ALL'
+                    ? 'bg-booking text-on-brand'
+                    : 'border border-surface-muted/80 bg-surface/95 text-primary backdrop-blur-md hover:bg-surface',
+                )}
               >
-                <X className="h-3.5 w-3.5" strokeWidth={2} />
-              </button>
-            ) : null}
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSportsPanelPref(true)
+                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                      setListOpenPref(false)
+                    }
+                  }}
+                  className="inline-flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold sm:h-9"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>
+                    {selectedSport === 'ALL' ? 'Bộ môn' : SPORT_LABELS[selectedSport]}
+                  </span>
+                </button>
+                {selectedSport !== 'ALL' ? (
+                  <button
+                    type="button"
+                    aria-label="Bỏ lọc môn thể thao"
+                    onClick={() => setSelectedSport('ALL')}
+                    className="mr-1 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-surface/20 sm:mr-1.5 sm:h-6 sm:w-6"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
+                ) : null}
+              </div>
 
-          <aside
-            aria-label="Lọc theo môn thể thao"
-            className={cn(
-              'pointer-events-auto w-[220px] flex-col overflow-hidden rounded-2xl border border-surface-muted/80 bg-surface/95 shadow-xl backdrop-blur-md',
-              sportsPanelPref === true
-                ? 'flex'
-                : sportsPanelPref === false
-                  ? 'hidden'
-                  : 'hidden lg:flex',
-            )}
-          >
+              <aside
+                aria-label="Lọc theo môn thể thao"
+                className={cn(
+                  'pointer-events-auto max-h-full w-[220px] flex-col overflow-y-auto rounded-2xl border border-surface-muted/80 bg-surface/95 shadow-xl backdrop-blur-md',
+                  sportsPanelPref === true
+                    ? 'flex'
+                    : sportsPanelPref === false
+                      ? 'hidden'
+                      : 'hidden lg:flex',
+                )}
+              >
             <div className="flex items-center justify-between gap-2 border-b border-surface-muted/80 px-3.5 py-2.5">
               <div className="flex items-center gap-1.5">
                 <SlidersHorizontal
@@ -1031,6 +1071,8 @@ export function SanBaseView() {
           </aside>
         </div>
       ) : null}
+        </div>
+      </div>
 
       <MapVenueDrawer
         key={activeVenueId ?? 'closed'}

@@ -143,13 +143,13 @@ export function UserBookingDetailView({ code }: { code: string }) {
         </Link>
       </div>
 
-      <section className="flex flex-col gap-5 rounded-lg bg-surface p-6">
+      <section className="flex flex-col gap-5 rounded-lg bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-mono text-h2 font-bold tabular-nums text-primary">
               {booking.bookingCode}
             </p>
-            <h1 className="mt-1 text-h1 font-bold text-primary">
+            <h1 className="mt-1 text-h2 font-bold text-primary md:text-h1">
               {booking.court?.venue.name ?? 'Cụm sân'}
             </h1>
             <p className="text-body text-secondary">
@@ -233,7 +233,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
         </div>
 
         <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-secondary">
               Giá ca sân ({formatSlotCategory(booking.slotCategory)})
             </span>
@@ -242,14 +242,14 @@ export function UserBookingDetailView({ code }: { code: string }) {
             </span>
           </div>
           {BigInt(booking.voucherDiscount || '0') > BigInt(0) ? (
-            <div className="flex items-center justify-between text-booking">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-booking">
               <span>Giảm giá voucher ({booking.voucherCode})</span>
               <span className="font-mono font-bold tabular-nums">
                 -{formatVnd(booking.voucherDiscount)}
               </span>
             </div>
           ) : null}
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
             <span className="font-mono text-h2 font-bold tabular-nums text-booking">
               {formatVnd(booking.finalAmount)}

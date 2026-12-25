@@ -218,7 +218,7 @@ export function PartnerVenuesView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">Quản lý cụm sân & Sân con</h1>
           <p className="mt-1 text-micro text-secondary">
@@ -561,7 +561,7 @@ export function PartnerVenuesView() {
             </label>
 
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-label font-bold text-primary">Khung giá theo giờ</span>
                 <Button
                   type="button"
@@ -592,7 +592,7 @@ export function PartnerVenuesView() {
                         ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 text-micro text-primary"
+                    className="h-11 rounded-md border border-outline bg-surface px-2 text-body text-primary sm:text-micro"
                   >
                     <option value="OFF_PEAK">Thấp điểm</option>
                     <option value="STANDARD">Tiêu chuẩn</option>
@@ -606,7 +606,7 @@ export function PartnerVenuesView() {
                         prev.map((r, i) => (i === idx ? { ...r, startTime: e.target.value } : r)),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro"
+                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-body sm:text-micro"
                   />
                   <input
                     type="time"
@@ -616,7 +616,7 @@ export function PartnerVenuesView() {
                         prev.map((r, i) => (i === idx ? { ...r, endTime: e.target.value } : r)),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro"
+                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-body sm:text-micro"
                   />
                   <input
                     type="number"
@@ -628,7 +628,7 @@ export function PartnerVenuesView() {
                         ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro"
+                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-body sm:text-micro"
                   />
                   <button
                     type="button"
