@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { ReferralOverviewData } from '@/types/promo'
+import type { AdminReferralOverviewData, ReferralOverviewData } from '@/types/promo'
 
 export async function getMyReferralOverview(
   page = 1,
@@ -15,4 +15,11 @@ export async function trackReferralClick(code: string): Promise<void> {
   await apiFetch(`/engage-promo/referrals/${encodeURIComponent(code)}/click`, {
     method: 'POST',
   })
+}
+
+export async function getAdminReferralOverview(): Promise<AdminReferralOverviewData> {
+  const res = await apiFetch<AdminReferralOverviewData>(
+    '/engage-promo/referrals/admin/overview',
+  )
+  return res.data
 }

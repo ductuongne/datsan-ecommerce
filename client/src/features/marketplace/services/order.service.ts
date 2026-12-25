@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api'
+import { apiFetch, apiFetchBlob, type ApiBlobResponse } from '@/lib/api'
 import type { ApiSuccessResponse } from '@/types/api'
 import type {
   CancelOrderRequest,
@@ -20,6 +20,12 @@ export async function listOrders(
   if (query.status) params.set('status', query.status)
   if (query.paymentStatus) params.set('paymentStatus', query.paymentStatus)
   if (query.channel) params.set('channel', query.channel)
+  if (query.fulfillmentType) params.set('fulfillmentType', query.fulfillmentType)
+  if (query.district) params.set('district', query.district)
+  if (query.utmSource) params.set('utmSource', query.utmSource)
+  if (query.sportType) params.set('sportType', query.sportType)
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
   if (query.search) params.set('search', query.search)
   const qs = params.toString()
   return apiFetch<OrderDetailItem[]>(`/marketplace/orders${qs ? `?${qs}` : ''}`)
@@ -58,4 +64,12 @@ export async function updateOrderStatus(
     body: payload,
   })
   return res.data
+}
+
+export async function downloadOrderInvoicePdf(
+  orderId: number,
+  orderCode?: string,
+): Promise<ApiBlobResponse> {
+  const fallback = orderCode ? `invoice-${orderCode}.pdf` : `invoice-${orderId}.pdf`
+  return apiFetchBlob(`/marketplace/orders/${orderId}/invoice/pdf`, {}, fallback)
 }

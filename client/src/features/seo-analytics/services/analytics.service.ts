@@ -7,6 +7,7 @@ import type {
   DistrictDensityData,
   OperationalSafetyData,
   RevenueBreakdownData,
+  SeoPerformanceResponse,
   UtmAttributionData,
 } from '@/types/analytics'
 
@@ -69,9 +70,10 @@ export async function getDistrictDensity(
 
 export async function getBookingHeatmap(
   params: AnalyticsRangeParams,
+  dateField: 'bookingDate' | 'createdAt' = 'bookingDate',
 ): Promise<BookingHeatmapData> {
   const res = await apiFetch<BookingHeatmapData>(
-    `/seo-analytics/analytics/heatmap?${buildRangeQs(params)}`,
+    `/seo-analytics/analytics/heatmap?${buildRangeQs(params, { dateField })}`,
   )
   return res.data
 }
@@ -99,6 +101,15 @@ export async function getUtmAttribution(
 ): Promise<UtmAttributionData> {
   const res = await apiFetch<UtmAttributionData>(
     `/seo-analytics/analytics/utm-attribution?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getSeoPerformance(
+  params: Pick<AnalyticsRangeParams, 'from' | 'to'>,
+): Promise<SeoPerformanceResponse> {
+  const res = await apiFetch<SeoPerformanceResponse>(
+    `/seo-analytics/analytics/seo-performance?${buildRangeQs(params)}`,
   )
   return res.data
 }

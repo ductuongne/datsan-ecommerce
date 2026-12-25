@@ -182,3 +182,35 @@ export interface ListAdminTransactionsQuery {
   from?: string
   to?: string
 }
+
+export interface SandboxVietQrRequest {
+  transferContent: string
+  amount: string
+}
+
+export interface SandboxVietQrResponse {
+  processed?: boolean
+  ignored?: boolean
+  reason?: string
+  status?: PaymentStatus
+  transactionId?: number
+  errorCode?: string
+}
+
+export type SignedDocumentType = 'BOOKING_TICKET' | 'ORDER_INVOICE'
+
+export interface VerifyDocumentRequest {
+  docType: SignedDocumentType
+  code: string
+  amount: string
+  paymentStatus: string
+  issuedAt: string
+  signature: string
+}
+
+export interface VerifyDocumentResponse {
+  valid: boolean
+  docType: SignedDocumentType
+  code: string
+  algorithm: string
+}

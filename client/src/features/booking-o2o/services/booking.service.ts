@@ -1,9 +1,10 @@
-import { apiFetch } from '@/lib/api'
+import { apiFetch, apiFetchBlob, type ApiBlobResponse } from '@/lib/api'
 import type { ApiSuccessResponse } from '@/types/api'
 import type {
   BookingItem,
   CancelBookingRequest,
   CreateBookingRequest,
+  ForceCancelBookingRequest,
   ListAdminBookingsQuery,
   ListMyBookingsQuery,
   ListVenueBookingsQuery,
@@ -93,4 +94,23 @@ export async function listAdminBookings(
   if (query.to) params.set('to', query.to)
   const qs = params.toString()
   return apiFetch<BookingItem[]>(`/booking-o2o/bookings${qs ? `?${qs}` : ''}`)
+}
+
+export async function forceCancelBooking(
+  id: number,
+  payload: ForceCancelBookingRequest,
+): Promise<BookingItem> {
+  const res = await apiFetch<BookingItem>(`/booking-o2o/bookings/${id}/force-cancel`, {
+    method: 'PATCH',
+    body: payload,
+  })
+  return res.data
+}
+
+export async function downloadBookingTicketPdf(
+  id: number,
+  bookingCode?: string,
+): Promise<ApiBlobResponse> {
+  const fallback = bookingCode ? `ticket-${bookingCode}.pdf` : `ticket-${id}.pdf`
+  return apiFetchBlob(`/booking-o2o/bookings/${id}/ticket/pdf`, {}, fallback)
 }

@@ -1,4 +1,4 @@
-import type { SportType } from './booking'
+import type { SportType, TimeSlotCategory } from './booking'
 import type { SecurityActionType, SeverityLevel } from './auth'
 import type { SeoMetadata } from './shop'
 
@@ -99,6 +99,7 @@ export interface FunnelQuery {
   to?: string
   utmSource?: string
   deviceType?: DeviceType
+  district?: string
 }
 
 export interface SafetyFilterQuery {
@@ -129,6 +130,8 @@ export interface RevenueSeriesPoint {
   period: string
   courtRevenue: string
   auxRevenue: string
+  auxRentalRevenue?: string
+  auxSaleRevenue?: string
   marketplaceRevenue: string
   totalRevenue: string
   bookingCount: number
@@ -148,6 +151,7 @@ export interface BookingHeatmapCell {
   sportType: SportType
   dayOfWeek: number
   hour: number
+  slotCategory?: TimeSlotCategory
   bookings: number
   revenue: string
 }
@@ -157,11 +161,15 @@ export interface BookingHeatmapData {
     from: string
     to: string
   }
+  dateField?: 'bookingDate' | 'createdAt'
+  totalAvailableCourts?: number
+  courtsBySport?: Array<{ sportType: SportType; courtCount: number }>
   cells: BookingHeatmapCell[]
 }
 
 export interface DistrictDensityItem {
   district: string
+  province?: string
   bookingCount: number
   courtRevenue: string
   orderCount: number
@@ -171,12 +179,20 @@ export interface DistrictDensityItem {
   avgLng?: number | null
 }
 
+export interface ProvinceDensityItem {
+  province: string
+  bookingCount: number
+  orderCount: number
+  totalRevenue: string
+}
+
 export interface DistrictDensityData {
   period: {
     from: string
     to: string
   }
   districts: DistrictDensityItem[]
+  provinces?: ProvinceDensityItem[]
 }
 
 export interface FunnelStageItem {
@@ -216,6 +232,25 @@ export interface UtmAttributionData {
   sources: UtmAttributionItem[]
 }
 
+export interface TopCancellingUserItem {
+  userId: number
+  fullName: string
+  email: string
+  cancelledBookings: number
+  cancelledOrders: number
+  totalCancelled: number
+  isAbnormal: boolean
+}
+
+export interface SafetyDailyTrendPoint {
+  date: string
+  failedPayments: number
+  securityIncidents: number
+  cancelledBookings: number
+  cancelledOrders: number
+  suspiciousClicks: number
+}
+
 export interface OperationalSafetyData {
   period: {
     from: string
@@ -242,6 +277,7 @@ export interface OperationalSafetyData {
     totalOrders: number
     cancelledOrders: number
     orderCancelRatePercent: number
+    topCancellingUsers?: TopCancellingUserItem[]
   }
   clickFraudMonitoring: {
     totalEvents: number
@@ -249,6 +285,7 @@ export interface OperationalSafetyData {
     fraudRatePercent: number
     topFraudIps: Array<{ ipAddress: string; suspiciousCount: number }>
   }
+  dailyTrend?: SafetyDailyTrendPoint[]
 }
 
 export interface SitemapFullResponse {

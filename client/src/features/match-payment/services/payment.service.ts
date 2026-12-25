@@ -6,6 +6,10 @@ import type {
   ListMyTransactionsQuery,
   PaymentTargetRequest,
   PaymentTransactionItem,
+  SandboxVietQrRequest,
+  SandboxVietQrResponse,
+  VerifyDocumentRequest,
+  VerifyDocumentResponse,
   VietQrPaymentData,
   WalletBalanceData,
   WalletTopupRequest,
@@ -71,4 +75,30 @@ export async function listAdminTransactions(
   return apiFetch<AdminPaymentTransactionItem[]>(
     `/match-payment/payments/admin/transactions${qs ? `?${qs}` : ''}`,
   )
+}
+
+export async function simulateSandboxVietQr(
+  payload: SandboxVietQrRequest,
+): Promise<SandboxVietQrResponse> {
+  const res = await apiFetch<SandboxVietQrResponse>(
+    '/match-payment/payments/vietqr/sandbox-confirm',
+    {
+      method: 'POST',
+      body: payload,
+    },
+  )
+  return res.data
+}
+
+export async function verifySignedDocument(
+  payload: VerifyDocumentRequest,
+): Promise<VerifyDocumentResponse> {
+  const res = await apiFetch<VerifyDocumentResponse>(
+    '/match-payment/payments/documents/verify',
+    {
+      method: 'POST',
+      body: payload,
+    },
+  )
+  return res.data
 }

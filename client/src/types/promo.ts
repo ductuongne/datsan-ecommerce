@@ -320,3 +320,32 @@ export interface AssistantAskResponse {
   userMessage: ChatMessageItem
   assistantMessage: ChatMessageItem
 }
+
+export interface AdminReferralOverviewData {
+  summary: {
+    totalLinks: number
+    totalClicks: number
+    totalRegistered: number
+    totalRewarded: number
+    conversionRatePercent: number
+  }
+  topReferrers: Array<{
+    linkId: number
+    code: string
+    user: { id: number; fullName: string; email: string }
+    clickCount: number
+    registeredCount: number
+    rewardedCount: number
+  }>
+}
+
+export interface AssistantMessageMetadata {
+  intent?: AssistantIntent
+  detectedFilters?: {
+    sportType?: SportType
+    district?: string
+    maxPrice?: string
+  }
+  cards?: Array<Record<string, unknown>>
+  quickReplies?: string[]
+}
