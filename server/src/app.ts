@@ -31,6 +31,11 @@ export const createApp = (): Express => {
     cors({
       origin: envConfig.CLIENT_URL,
       credentials: true,
+      exposedHeaders: [
+        'Content-Disposition',
+        'X-Document-Signature',
+        'X-Document-Issued-At',
+      ],
     }),
   )
   app.use(cookieParser())

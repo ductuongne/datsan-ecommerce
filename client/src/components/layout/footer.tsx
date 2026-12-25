@@ -23,6 +23,12 @@ export function Footer() {
           <Link href="/blog" className="text-micro text-secondary hover:text-primary">
             Cẩm nang thể thao
           </Link>
+          <Link
+            href="/xac-thuc-chung-tu"
+            className="text-micro text-secondary hover:text-primary"
+          >
+            Xác thực chứng từ PDF
+          </Link>
         </div>
 
         <div className="flex flex-col gap-2">

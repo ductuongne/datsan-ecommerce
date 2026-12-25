@@ -9,10 +9,16 @@ import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { ReviewFormModal } from '@/features/engage-promo/components/review-form-modal'
+import { SignedDocumentCard } from '@/features/match-payment/components/signed-document-card'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
-import { cancelOrder, getOrderById, listOrders } from '../services/order.service'
+import {
+  cancelOrder,
+  downloadOrderInvoicePdf,
+  getOrderById,
+  listOrders,
+} from '../services/order.service'
 
 async function resolveOrderByCodeOrId(codeOrId: string) {
   if (/^\d+$/.test(codeOrId)) {
@@ -232,6 +238,22 @@ export function UserOrderDetailView({ code }: { code: string }) {
           ) : null}
         </div>
       </section>
+
+      {order.status !== 'CANCELLED' ? (
+        <SignedDocumentCard
+          docType="ORDER_INVOICE"
+          code={order.orderCode}
+          amount={order.finalTotal}
+          paymentStatus={order.paymentStatus}
+          accent="shop"
+          title="Hóa đơn điện tử PDF"
+          description="Tải hóa đơn mua sắm hoặc thuê dụng cụ có gắn mã QR và chữ ký số HMAC-SHA256."
+          buttonLabel="Tải hóa đơn PDF"
+          onDownload={() =>
+            downloadOrderInvoicePdf(order.id, order.orderCode)
+          }
+        />
+      ) : null}
 
       <VietQrPaymentModal
         open={payOpen}

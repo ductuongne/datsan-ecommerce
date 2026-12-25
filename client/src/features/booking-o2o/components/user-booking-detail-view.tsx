@@ -8,6 +8,7 @@ import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatSlotCategory, formatTimeRange, formatVnd } from '@/lib/format'
 import { ReviewFormModal } from '@/features/engage-promo/components/review-form-modal'
+import { SignedDocumentCard } from '@/features/match-payment/components/signed-document-card'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { useSlotHoldCountdown } from '../hooks/use-slot-hold-countdown'
@@ -16,7 +17,12 @@ import {
   PAYMENT_STATUS_LABELS,
   SPORT_LABELS,
 } from '../schemas/booking.schema'
-import { cancelBooking, getBookingById, listMyBookings } from '../services/booking.service'
+import {
+  cancelBooking,
+  downloadBookingTicketPdf,
+  getBookingById,
+  listMyBookings,
+} from '../services/booking.service'
 import { QrTicket } from './qr-ticket'
 
 async function resolveBookingByCodeOrId(codeOrId: string) {
@@ -130,6 +136,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
   const showQrTicket =
     (booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN') &&
     Boolean(booking.ticketInfo?.qrToken)
+  const canDownloadTicketPdf = Boolean(booking.ticketInfo?.qrToken)
 
   return (
     <div className="flex flex-col gap-6">
@@ -309,6 +316,22 @@ export function UserBookingDetailView({ code }: { code: string }) {
           bookingDate={booking.bookingDate}
           startTime={booking.startTime}
           endTime={booking.endTime}
+        />
+      ) : null}
+
+      {canDownloadTicketPdf ? (
+        <SignedDocumentCard
+          docType="BOOKING_TICKET"
+          code={booking.bookingCode}
+          amount={booking.finalAmount}
+          paymentStatus={booking.paymentStatus}
+          accent="booking"
+          title="Vé điện tử PDF có chữ ký số"
+          description="Xuất vé đặt sân định dạng A4 kèm mã QR check-in và chữ ký xác thực HMAC-SHA256."
+          buttonLabel="Tải vé PDF"
+          onDownload={() =>
+            downloadBookingTicketPdf(booking.id, booking.bookingCode)
+          }
         />
       ) : null}
 
