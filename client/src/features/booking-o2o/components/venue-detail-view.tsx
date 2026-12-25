@@ -127,12 +127,6 @@ export function VenueDetailView({ slug }: { slug: string }) {
     },
     onSuccess: (booking) => {
       void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
-      void trackEvent({
-        eventType: 'BOOKING_CREATED',
-        pageUrl: `/san/${slug}`,
-        targetEntityType: 'Booking',
-        targetEntityId: booking.id,
-      })
       setCreatedBooking(booking)
       setPaymentModalOpen(true)
       setSelectedCourt(null)

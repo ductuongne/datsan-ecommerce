@@ -7,6 +7,7 @@ import {
   SecurityActionType,
   SeverityLevel,
   SportType,
+  TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 
@@ -265,7 +266,7 @@ export async function findRevenueBreakdown(
 
   return prisma.$queryRaw<RevenueTimeSeriesRow[]>`
     WITH court AS (
-      SELECT date_trunc(${truncUnit}, b."bookingDate")::date AS period,
+      SELECT date_trunc(${truncUnit}, b."createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS period,
              COALESCE(SUM(b."finalAmount"), 0)::bigint AS revenue,
              COUNT(*)::int AS booking_count
       FROM "Booking" b
@@ -273,8 +274,8 @@ export async function findRevenueBreakdown(
       JOIN "Venue" v ON v."id" = c."venueId"
       WHERE b."paymentStatus" = 'PAID'
         AND b."status" <> 'CANCELLED'
-        AND b."bookingDate" >= (${filter.from}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-        AND b."bookingDate" <= (${filter.to}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+        AND b."createdAt" >= ${filter.from}
+        AND b."createdAt" <= ${filter.to}
         ${bookingOwnerClause}
         ${bookingVenueClause}
         ${bookingDistrictClause}
@@ -587,7 +588,10 @@ export async function findOperationalSafetyStats(from: Date, to: Date) {
   const range = { gte: from, lte: to }
 
   const [
-    paymentByStatus,
+    paidCount,
+    failedCount,
+    pendingCount,
+    refundedCount,
     paymentErrorCodes,
     auditByAction,
     auditBySeverity,
@@ -600,10 +604,30 @@ export async function findOperationalSafetyStats(from: Date, to: Date) {
     suspiciousClickEvents,
     topFraudClickIps,
   ] = await Promise.all([
-    prisma.paymentTransaction.groupBy({
-      by: ['status'],
-      where: { createdAt: range },
-      _count: { _all: true },
+    prisma.paymentTransaction.count({
+      where: {
+        createdAt: range,
+        status: PaymentStatus.PAID,
+        transactionType: { not: TransactionType.WALLET_REFUND },
+      },
+    }),
+    prisma.paymentTransaction.count({
+      where: { createdAt: range, status: PaymentStatus.FAILED },
+    }),
+    prisma.paymentTransaction.count({
+      where: { createdAt: range, status: PaymentStatus.PENDING },
+    }),
+    prisma.paymentTransaction.count({
+      where: {
+        createdAt: range,
+        OR: [
+          { status: PaymentStatus.REFUNDED },
+          {
+            status: PaymentStatus.PAID,
+            transactionType: TransactionType.WALLET_REFUND,
+          },
+        ],
+      },
     }),
     prisma.paymentTransaction.groupBy({
       by: ['errorCode'],
@@ -653,7 +677,12 @@ export async function findOperationalSafetyStats(from: Date, to: Date) {
   ])
 
   return {
-    paymentByStatus,
+    paymentByStatus: [
+      { status: PaymentStatus.PAID, _count: { _all: paidCount } },
+      { status: PaymentStatus.FAILED, _count: { _all: failedCount } },
+      { status: PaymentStatus.PENDING, _count: { _all: pendingCount } },
+      { status: PaymentStatus.REFUNDED, _count: { _all: refundedCount } },
+    ].filter((row) => row._count._all > 0),
     paymentErrorCodes,
     auditByAction: auditByAction as Array<{
       actionType: SecurityActionType
@@ -672,6 +701,83 @@ export async function findOperationalSafetyStats(from: Date, to: Date) {
     suspiciousClickEvents,
     topFraudClickIps,
   }
+}
+
+export interface SequentialFunnelRow {
+  pageViewSessions: number
+  viewDetailSessions: number
+  addToCartSessions: number
+  beginCheckoutSessions: number
+  conversionSessions: number
+}
+
+export async function findSequentialFunnelCounts(params: {
+  from: Date
+  to: Date
+  utmSource?: string
+  deviceType?: string
+}): Promise<SequentialFunnelRow> {
+  const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, params.utmSource)
+  const deviceClause = params.deviceType
+    ? Prisma.sql`AND "deviceType" = ${params.deviceType}`
+    : Prisma.empty
+
+  const rows = await prisma.$queryRaw<SequentialFunnelRow[]>`
+    WITH scoped AS (
+      SELECT "sessionId", "eventType", "createdAt"
+      FROM "TrafficEventLog"
+      WHERE "isSuspiciousClick" = false
+        AND "createdAt" >= ${params.from}
+        AND "createdAt" <= ${params.to}
+        ${utmClause}
+        ${deviceClause}
+    ),
+    s1 AS (
+      SELECT "sessionId", MIN("createdAt") AS ts
+      FROM scoped
+      WHERE "eventType" = 'PAGE_VIEW'
+      GROUP BY "sessionId"
+    ),
+    s2 AS (
+      SELECT sc."sessionId", MIN(sc."createdAt") AS ts
+      FROM scoped sc JOIN s1 ON s1."sessionId" = sc."sessionId"
+      WHERE sc."eventType" IN ('VIEW_VENUE', 'VIEW_PRODUCT') AND sc."createdAt" >= s1.ts
+      GROUP BY sc."sessionId"
+    ),
+    s3 AS (
+      SELECT sc."sessionId", MIN(sc."createdAt") AS ts
+      FROM scoped sc JOIN s2 ON s2."sessionId" = sc."sessionId"
+      WHERE sc."eventType" = 'ADD_TO_CART' AND sc."createdAt" >= s2.ts
+      GROUP BY sc."sessionId"
+    ),
+    s4 AS (
+      SELECT sc."sessionId", MIN(sc."createdAt") AS ts
+      FROM scoped sc JOIN s3 ON s3."sessionId" = sc."sessionId"
+      WHERE sc."eventType" = 'BEGIN_CHECKOUT' AND sc."createdAt" >= s3.ts
+      GROUP BY sc."sessionId"
+    ),
+    s5 AS (
+      SELECT sc."sessionId", MIN(sc."createdAt") AS ts
+      FROM scoped sc JOIN s4 ON s4."sessionId" = sc."sessionId"
+      WHERE sc."eventType" IN ('BOOKING_CREATED', 'PURCHASE') AND sc."createdAt" >= s4.ts
+      GROUP BY sc."sessionId"
+    )
+    SELECT
+      (SELECT COUNT(*)::int FROM s1) AS "pageViewSessions",
+      (SELECT COUNT(*)::int FROM s2) AS "viewDetailSessions",
+      (SELECT COUNT(*)::int FROM s3) AS "addToCartSessions",
+      (SELECT COUNT(*)::int FROM s4) AS "beginCheckoutSessions",
+      (SELECT COUNT(*)::int FROM s5) AS "conversionSessions"
+  `
+  return (
+    rows[0] ?? {
+      pageViewSessions: 0,
+      viewDetailSessions: 0,
+      addToCartSessions: 0,
+      beginCheckoutSessions: 0,
+      conversionSessions: 0,
+    }
+  )
 }
 
 export async function findSuspiciousIpsInWindow(

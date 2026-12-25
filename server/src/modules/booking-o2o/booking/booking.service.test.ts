@@ -43,6 +43,10 @@ vi.mock('@/common/helpers/qr.helper', () => ({
   verifyQrCheckinToken: vi.fn(),
 }))
 
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))

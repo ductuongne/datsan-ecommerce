@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { UserRole, UserStatus } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
+import { httpUrlSchema } from '@/common/schemas'
 import {
   normalizeLocationName,
   resolveVietnamProvince,
@@ -8,16 +9,10 @@ import {
 
 const VIETNAM_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
 
-const avatarUrlSchema = z
-  .string()
-  .trim()
-  .max(500, 'URL ảnh đại diện tối đa 500 ký tự')
-  .pipe(
-    z.url({
-      protocol: /^https?$/,
-      error: 'URL ảnh đại diện phải sử dụng giao thức http hoặc https',
-    }),
-  )
+const avatarUrlSchema = httpUrlSchema(
+  'URL ảnh đại diện phải sử dụng giao thức http, https hoặc /images/...',
+  500,
+)
 
 export const updateProfileSchema = z
   .object({

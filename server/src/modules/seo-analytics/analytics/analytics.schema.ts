@@ -27,7 +27,7 @@ const createAnalyticsDateSchema = (boundary: 'start' | 'end') =>
             return z.NEVER
           }
           const suffix =
-            boundary === 'start' ? 'T00:00:00.000Z' : 'T23:59:59.999Z'
+            boundary === 'start' ? 'T00:00:00.000+07:00' : 'T23:59:59.999+07:00'
           return new Date(`${raw}${suffix}`)
         }
         const parsed = new Date(raw)
@@ -42,13 +42,23 @@ const createAnalyticsDateSchema = (boundary: 'start' | 'end') =>
       .optional(),
   )
 
+const CLIENT_TRACKABLE_EVENTS = [
+  EventType.PAGE_VIEW,
+  EventType.SEARCH_VENUE,
+  EventType.VIEW_VENUE,
+  EventType.VIEW_PRODUCT,
+  EventType.CLICK_REFERRAL,
+  EventType.ADD_TO_CART,
+  EventType.BEGIN_CHECKOUT,
+] as const
+
 export const trackEventBodySchema = z.object({
   sessionId: z
     .string()
     .trim()
     .min(4, 'sessionId tối thiểu 4 ký tự')
     .max(120, 'sessionId tối đa 120 ký tự'),
-  eventType: z.enum(EventType),
+  eventType: z.enum(CLIENT_TRACKABLE_EVENTS),
   pageUrl: z
     .string()
     .trim()

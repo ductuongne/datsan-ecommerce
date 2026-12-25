@@ -79,7 +79,7 @@ export interface TrackEventRequest {
   searchDistrict?: string
 }
 
-export type AnalyticsGranularity = 'day' | 'week' | 'month'
+export type AnalyticsGranularity = 'day' | 'month'
 
 export interface DashboardFilterQuery {
   from?: string

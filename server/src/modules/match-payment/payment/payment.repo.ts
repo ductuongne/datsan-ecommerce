@@ -109,6 +109,10 @@ export async function findOrderForPayment(orderId: number, db: DbClient = prisma
       finalTotal: true,
       paymentStatus: true,
       status: true,
+      sessionId: true,
+      utmSource: true,
+      utmMedium: true,
+      utmCampaign: true,
       booking: { select: { id: true, status: true, holdExpiresAt: true } },
     },
   })
@@ -126,6 +130,10 @@ export async function findOrderByCode(orderCode: string, db: DbClient = prisma) 
       finalTotal: true,
       paymentStatus: true,
       status: true,
+      sessionId: true,
+      utmSource: true,
+      utmMedium: true,
+      utmCampaign: true,
       booking: { select: { id: true, status: true, holdExpiresAt: true } },
     },
   })

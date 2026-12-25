@@ -113,12 +113,6 @@ export function CheckoutView() {
     mutationFn: createOrder,
     onSuccess: (order) => {
       void queryClient.invalidateQueries({ queryKey: ['cart'] })
-      void trackEvent({
-        eventType: 'PURCHASE',
-        pageUrl: '/shop/checkout',
-        targetEntityType: 'Order',
-        targetEntityId: order.id,
-      })
       setCreatedOrder(order)
       setPayOpen(true)
       showToast(`Đã tạo đơn hàng ${order.orderCode}`, 'success')
@@ -187,10 +181,6 @@ export function CheckoutView() {
         />
       </main>
     )
-  }
-
-  if (!group) {
-    return null
   }
 
   const resolvedReceiverName = receiverName ?? defaultAddr?.recipientName ?? ''

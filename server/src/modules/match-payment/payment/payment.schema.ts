@@ -57,11 +57,14 @@ export const sepayWebhookBodySchema = z
     transferAmount: z
       .union([
         z.number().nonnegative(),
-        z.string().trim().regex(/^\d+$/),
+        z.string().trim().regex(/^\d+(?:\.0+)?$/),
       ])
-      .transform((val) =>
-        typeof val === 'string' ? BigInt(val) : BigInt(Math.round(val)),
-      ),
+      .transform((val) => {
+        if (typeof val === 'string') {
+          return BigInt(val.split('.')[0])
+        }
+        return BigInt(Math.round(val))
+      }),
     content: z.string().optional().default(''),
     description: z.string().optional(),
     referenceCode: z.string().optional(),

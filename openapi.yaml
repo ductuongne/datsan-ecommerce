@@ -7729,11 +7729,23 @@ components:
         - SEARCH_VENUE
         - VIEW_VENUE
         - VIEW_PRODUCT
+        - CLICK_REFERRAL
         - ADD_TO_CART
         - BEGIN_CHECKOUT
         - BOOKING_CREATED
         - JOIN_MATCH
         - PURCHASE
+    ClientTrackableEventType:
+      type: string
+      description: Events allowed to be submitted directly from client browsers (server records BOOKING_CREATED/PURCHASE)
+      enum:
+        - PAGE_VIEW
+        - SEARCH_VENUE
+        - VIEW_VENUE
+        - VIEW_PRODUCT
+        - CLICK_REFERRAL
+        - ADD_TO_CART
+        - BEGIN_CHECKOUT
     TrackEventRequest:
       type: object
       required:
@@ -7746,7 +7758,7 @@ components:
           minLength: 4
           maxLength: 120
         eventType:
-          $ref: '#/components/schemas/EventType'
+          $ref: '#/components/schemas/ClientTrackableEventType'
         pageUrl:
           type: string
           maxLength: 500

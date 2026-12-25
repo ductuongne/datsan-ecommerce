@@ -329,5 +329,16 @@ describe('seo-article.service', () => {
 
       expect(result).toEqual(rows)
     })
+
+    it('sanitizeArticleMarkdown chặn XSS lồng thẻ, event handler cách bằng / và entity out-of-range', () => {
+      const payload =
+        '# Tiêu đề\n<scr<script>ipt>alert(1)</scr</script>ipt><img src=x/onerror=alert(2)><a href="&#106;avascript:alert(3)">x</a>&#9999999999;'
+      const cleaned = seoArticleService.sanitizeArticleMarkdown(payload)
+
+      expect(cleaned).not.toMatch(/<script/i)
+      expect(cleaned).not.toMatch(/onerror\s*=/i)
+      expect(cleaned).not.toMatch(/javascript\s*:/i)
+      expect(cleaned).toContain('# Tiêu đề')
+    })
   })
 })

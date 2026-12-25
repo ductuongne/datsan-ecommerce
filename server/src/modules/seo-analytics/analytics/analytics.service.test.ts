@@ -240,8 +240,11 @@ describe('analytics.service', () => {
         { eventType: EventType.BOOKING_CREATED, uniqueSessions: 35, totalEvents: 35 },
         { eventType: EventType.PURCHASE, uniqueSessions: 25, totalEvents: 25 },
       ])
-      vi.mocked(analyticsRepo.findFunnelCombinedStageCounts).mockResolvedValue({
+      vi.mocked(analyticsRepo.findSequentialFunnelCounts).mockResolvedValue({
+        pageViewSessions: 1000,
         viewDetailSessions: 450,
+        addToCartSessions: 150,
+        beginCheckoutSessions: 90,
         conversionSessions: 55,
       })
 
