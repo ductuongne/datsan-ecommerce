@@ -324,3 +324,99 @@ export async function getWalletBalance(userId: number, db: DbClient = prisma) {
     select: { id: true, walletBalance: true },
   })
 }
+
+export interface ListAdminTransactionsFilter {
+  transactionType?: TransactionType
+  provider?: PaymentProvider
+  status?: PaymentStatus
+  errorCode?: string
+  search?: string
+  from?: Date
+  to?: Date
+}
+
+export async function listTransactionsForAdmin(
+  filter: ListAdminTransactionsFilter,
+  skip: number,
+  take: number,
+) {
+  // Khớp logic findOperationalSafetyStats: status=REFUNDED gồm cả WALLET_REFUND có status=PAID
+  const statusWhere: Prisma.PaymentTransactionWhereInput =
+    filter.status === PaymentStatus.REFUNDED
+      ? {
+          OR: [
+            { status: PaymentStatus.REFUNDED },
+            {
+              status: PaymentStatus.PAID,
+              transactionType: TransactionType.WALLET_REFUND,
+            },
+          ],
+        }
+      : filter.status === PaymentStatus.PAID
+        ? {
+            status: PaymentStatus.PAID,
+            ...(filter.transactionType
+              ? {}
+              : { transactionType: { not: TransactionType.WALLET_REFUND } }),
+          }
+        : filter.status !== undefined
+          ? { status: filter.status }
+          : {}
+
+  const where: Prisma.PaymentTransactionWhereInput = {
+    ...(filter.transactionType !== undefined
+      ? { transactionType: filter.transactionType }
+      : {}),
+    ...(filter.provider !== undefined ? { provider: filter.provider } : {}),
+    ...(filter.errorCode
+      ? { errorCode: { equals: filter.errorCode, mode: 'insensitive' } }
+      : {}),
+    ...(filter.from !== undefined || filter.to !== undefined
+      ? {
+          createdAt: {
+            ...(filter.from !== undefined ? { gte: filter.from } : {}),
+            ...(filter.to !== undefined ? { lte: filter.to } : {}),
+          },
+        }
+      : {}),
+    ...(filter.search
+      ? {
+          OR: [
+            { providerTransId: { contains: filter.search, mode: 'insensitive' } },
+            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+            { booking: { bookingCode: { contains: filter.search, mode: 'insensitive' } } },
+            { order: { orderCode: { contains: filter.search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+    ...statusWhere,
+  }
+
+  const [totalItems, items] = await Promise.all([
+    prisma.paymentTransaction.count({ where }),
+    prisma.paymentTransaction.findMany({
+      where,
+      skip,
+      take,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        userId: true,
+        bookingId: true,
+        orderId: true,
+        splitShareId: true,
+        transactionType: true,
+        provider: true,
+        providerTransId: true,
+        amount: true,
+        errorCode: true,
+        status: true,
+        createdAt: true,
+        user: { select: { id: true, fullName: true, email: true } },
+        booking: { select: { bookingCode: true } },
+        order: { select: { orderCode: true } },
+      },
+    }),
+  ])
+  return { totalItems, items }
+}

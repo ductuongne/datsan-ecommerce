@@ -6,6 +6,7 @@ import {
   Prisma,
   SecurityActionType,
   SeverityLevel,
+  SportType,
   TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -246,6 +247,78 @@ export async function lockBookingForUpdate(
     SELECT "id" FROM "Booking" WHERE "id" = ${bookingId} FOR UPDATE
   `
   return rows.length > 0
+}
+
+export interface ListAllBookingsFilter {
+  status?: BookingStatus
+  paymentStatus?: PaymentStatus
+  sportType?: SportType
+  district?: string
+  venueId?: number
+  utmSource?: string
+  search?: string
+  from?: Date
+  to?: Date
+}
+
+export async function listAllBookings(
+  filter: ListAllBookingsFilter,
+  skip: number,
+  take: number,
+) {
+  const utmWhere: Prisma.BookingWhereInput = filter.utmSource
+    ? filter.utmSource.trim().toLowerCase() === 'direct'
+      ? {
+          OR: [
+            { utmSource: null },
+            { utmSource: '' },
+            { utmSource: { equals: 'direct', mode: 'insensitive' } },
+          ],
+        }
+      : { utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' } }
+    : {}
+
+  const where: Prisma.BookingWhereInput = {
+    ...(filter.status !== undefined ? { status: filter.status } : {}),
+    ...(filter.paymentStatus !== undefined
+      ? { paymentStatus: filter.paymentStatus }
+      : {}),
+    ...(filter.sportType !== undefined ? { sportType: filter.sportType } : {}),
+    ...(filter.district
+      ? { district: { equals: filter.district, mode: 'insensitive' } }
+      : {}),
+    ...(filter.venueId !== undefined ? { court: { venueId: filter.venueId } } : {}),
+    ...(filter.from !== undefined || filter.to !== undefined
+      ? {
+          createdAt: {
+            ...(filter.from !== undefined ? { gte: filter.from } : {}),
+            ...(filter.to !== undefined ? { lte: filter.to } : {}),
+          },
+        }
+      : {}),
+    ...utmWhere,
+    ...(filter.search
+      ? {
+          OR: [
+            { bookingCode: { contains: filter.search, mode: 'insensitive' } },
+            { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  }
+
+  const [totalItems, items] = await Promise.all([
+    prisma.booking.count({ where }),
+    prisma.booking.findMany({
+      where,
+      skip,
+      take,
+      include: bookingDetailInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    }),
+  ])
+  return { totalItems, items }
 }
 
 export async function findBookingPaidAt(

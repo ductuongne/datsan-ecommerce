@@ -10,6 +10,7 @@ import type {
   CancelBookingBodyInput,
   CheckinBodyInput,
   CreateBookingBodyInput,
+  ListAdminBookingsQueryInput,
   ListMyBookingsQueryInput,
   ListVenueBookingsQueryInput,
 } from './booking.schema'
@@ -137,4 +138,11 @@ export async function downloadTicketPdf(req: Request, res: Response) {
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
   res.setHeader('X-Document-Signature', signature)
   return res.status(200).send(buffer)
+}
+
+export async function listAllForAdmin(req: Request, res: Response) {
+  const result = await bookingService.listAllBookingsForAdmin(
+    req.query as unknown as ListAdminBookingsQueryInput,
+  )
+  return sendPaginated(res, result.items, result.pagination)
 }

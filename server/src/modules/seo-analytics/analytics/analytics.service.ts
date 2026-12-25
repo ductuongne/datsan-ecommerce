@@ -244,6 +244,8 @@ export async function getDistrictDensity(
       orderCount: row.orderCount,
       orderRevenue: orderRev.toString(),
       totalRevenue: (courtRev + orderRev).toString(),
+      avgLat: row.avgLat ?? null,
+      avgLng: row.avgLng ?? null,
     }
   })
 

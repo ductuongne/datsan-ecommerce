@@ -164,3 +164,21 @@ export interface ListMyTransactionsQuery {
   transactionType?: TransactionType
   status?: PaymentStatus
 }
+
+export interface AdminPaymentTransactionItem extends PaymentTransactionItem {
+  user?: { id: number; fullName: string; email: string }
+  booking?: { bookingCode: string } | null
+  order?: { orderCode: string } | null
+}
+
+export interface ListAdminTransactionsQuery {
+  page?: number
+  limit?: number
+  transactionType?: TransactionType
+  provider?: PaymentProvider
+  status?: PaymentStatus
+  errorCode?: string
+  search?: string
+  from?: string
+  to?: string
+}

@@ -167,6 +167,8 @@ export interface DistrictDensityItem {
   orderCount: number
   orderRevenue: string
   totalRevenue: string
+  avgLat?: number | null
+  avgLng?: number | null
 }
 
 export interface DistrictDensityData {

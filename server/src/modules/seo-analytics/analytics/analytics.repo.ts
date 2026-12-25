@@ -44,6 +44,8 @@ export interface DistrictDensityRow {
   courtRevenue: string
   orderCount: number
   orderRevenue: string
+  avgLat?: number | null
+  avgLng?: number | null
 }
 
 export interface FunnelStepCountRow {
@@ -390,7 +392,9 @@ export async function findDistrictDensity(
       SELECT LOWER(TRIM(b."district")) AS district_key,
              MIN(TRIM(b."district")) AS district_label,
              COUNT(*)::int AS booking_count,
-             COALESCE(SUM(b."finalAmount"), 0)::bigint AS court_revenue
+             COALESCE(SUM(b."finalAmount"), 0)::bigint AS court_revenue,
+             AVG(v."latitude")::float8 AS avg_lat,
+             AVG(v."longitude")::float8 AS avg_lng
       FROM "Booking" b
       JOIN "Court" c ON c."id" = b."courtId"
       JOIN "Venue" v ON v."id" = c."venueId"
@@ -409,7 +413,9 @@ export async function findDistrictDensity(
       SELECT LOWER(TRIM(COALESCE(o."shippingDistrict", ov."district", 'Không xác định'))) AS district_key,
              MIN(TRIM(COALESCE(o."shippingDistrict", ov."district", 'Không xác định'))) AS district_label,
              COUNT(*)::int AS order_count,
-             COALESCE(SUM(o."finalTotal"), 0)::bigint AS order_revenue
+             COALESCE(SUM(o."finalTotal"), 0)::bigint AS order_revenue,
+             AVG(ov."latitude")::float8 AS avg_lat,
+             AVG(ov."longitude")::float8 AS avg_lng
       FROM "Order" o
       JOIN "Shop" s ON s."id" = o."shopId"
       LEFT JOIN "Venue" ov ON ov."id" = o."venueId"
@@ -423,14 +429,25 @@ export async function findDistrictDensity(
         ${orderSportClause}
         ${orderUtmClause}
       GROUP BY 1
+    ),
+    v_coords AS (
+      SELECT LOWER(TRIM("district")) AS district_key,
+             AVG("latitude")::float8 AS avg_lat,
+             AVG("longitude")::float8 AS avg_lng
+      FROM "Venue"
+      WHERE "status" = 'ACTIVE'
+      GROUP BY 1
     )
     SELECT COALESCE(b_dist.district_label, o_dist.district_label) AS district,
            COALESCE(b_dist.booking_count, 0)::int AS "bookingCount",
            COALESCE(b_dist.court_revenue, 0)::bigint::text AS "courtRevenue",
            COALESCE(o_dist.order_count, 0)::int AS "orderCount",
-           COALESCE(o_dist.order_revenue, 0)::bigint::text AS "orderRevenue"
+           COALESCE(o_dist.order_revenue, 0)::bigint::text AS "orderRevenue",
+           COALESCE(b_dist.avg_lat, o_dist.avg_lat, vc.avg_lat) AS "avgLat",
+           COALESCE(b_dist.avg_lng, o_dist.avg_lng, vc.avg_lng) AS "avgLng"
     FROM b_dist
     FULL OUTER JOIN o_dist ON b_dist.district_key = o_dist.district_key
+    LEFT JOIN v_coords vc ON vc.district_key = COALESCE(b_dist.district_key, o_dist.district_key)
     ORDER BY (COALESCE(b_dist.court_revenue, 0) + COALESCE(o_dist.order_revenue, 0)) DESC
   `
 }
