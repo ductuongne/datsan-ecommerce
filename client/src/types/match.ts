@@ -108,6 +108,10 @@ export interface AttachMatchBookingRequest {
   startTime: string
   endTime: string
   hostVoucherCode?: string
+  sessionId?: string
+  utmSource?: string
+  utmMedium?: string
+  utmCampaign?: string
 }
 
 export interface ApplyShareVoucherRequest {

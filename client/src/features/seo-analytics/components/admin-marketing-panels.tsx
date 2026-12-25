@@ -58,16 +58,19 @@ export function AdminMarketingPanels({
     <div className="flex flex-col gap-6">
       <SectionCard
         title="Hiệu quả bài viết SEO ra đơn đặt sân"
-        description="Đối chiếu phiên đọc bài cẩm nang theo khu vực và số lượt đặt sân chuyển đổi thực tế."
+        description="Đối chiếu phiên đọc bài cẩm nang theo khu vực và số lượt đặt sân chuyển đổi thực tế (chỉ lọc theo khoảng ngày)."
         actions={
-          <Link href="/admin/blog">
-            <Button
-              variant="secondary"
-              leftIcon={<FileText className="h-4 w-4" strokeWidth={1.75} />}
-            >
-              Quản lý bài viết
-            </Button>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="neutral">Chỉ lọc theo khoảng ngày</Badge>
+            <Link href="/admin/blog">
+              <Button
+                variant="secondary"
+                leftIcon={<FileText className="h-4 w-4" strokeWidth={1.75} />}
+              >
+                Quản lý bài viết
+              </Button>
+            </Link>
+          </div>
         }
       >
         {seoQuery.isLoading ? (
@@ -164,17 +167,25 @@ export function AdminMarketingPanels({
                 ))}
               </TableBody>
             </Table>
+            {seo.articles.length > 8 ? (
+              <p className="text-right text-micro text-secondary">
+                Đang hiển thị 8/{seo.articles.length} bài viết.
+              </p>
+            ) : null}
           </div>
         )}
       </SectionCard>
 
       <SectionCard
         title="Hiệu quả chương trình Giới thiệu bạn bè (Referral)"
-        description="Thống kê lượt click link giới thiệu, đăng ký mới và voucher thưởng đã cấp toàn sàn."
+        description="Thống kê lượt click link giới thiệu, đăng ký mới và voucher thưởng đã cấp toàn sàn (số liệu toàn thời gian)."
         actions={
-          <Badge variant="success" icon={<Gift className="h-3.5 w-3.5" strokeWidth={1.75} />}>
-            Thưởng 50.000 đ / lượt
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="neutral">Toàn thời gian</Badge>
+            <Badge variant="success" icon={<Gift className="h-3.5 w-3.5" strokeWidth={1.75} />}>
+              Thưởng 50.000 đ / lượt
+            </Badge>
+          </div>
         }
       >
         {referralQuery.isLoading ? (

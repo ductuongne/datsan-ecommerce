@@ -21,6 +21,7 @@ import { formatTimeShort, formatVnd } from '@/lib/format'
 import { VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
+import { getMyShop } from '@/features/marketplace/services/shop.service'
 import { SPORT_LABELS, SPORT_OPTIONS } from '../schemas/booking.schema'
 import { createCourt, listVenueCourts, updateCourt } from '../services/court.service'
 import { createVenue, listMyVenues, updateVenue } from '../services/venue.service'
@@ -70,6 +71,14 @@ export function PartnerVenuesView() {
     queryKey: ['partner', 'venues', 'mine', page],
     queryFn: () => listMyVenues({ page, limit: 10 }),
   })
+
+  const myShopQuery = useQuery({
+    queryKey: ['partner', 'shop', 'me'],
+    queryFn: getMyShop,
+    retry: false,
+    staleTime: 60_000,
+  })
+  const hasPartnerShop = Boolean(myShopQuery.data)
 
   const courtsQuery = useQuery({
     queryKey: ['partner', 'venue-courts', courtsVenue?.id],
@@ -448,17 +457,22 @@ export function PartnerVenuesView() {
             </div>
           ) : null}
 
-          <label className="flex cursor-pointer items-start gap-2 rounded-md bg-surface-subtle p-3 text-micro text-primary">
-            <input
-              type="checkbox"
-              checked={enableServiceCounter}
-              onChange={(e) => setEnableServiceCounter(e.target.checked)}
-              className="mt-1 h-4 w-4"
-            />
-            <span>
-              <strong>Mở sẵn quầy dịch vụ tại sân</strong> (tự động khởi tạo cửa hàng nội bộ để bán nước uống và cho thuê vợt/bóng ngay khi sân được duyệt).
-            </span>
-          </label>
+          {!hasPartnerShop ? (
+            <label className="flex cursor-pointer items-start gap-2 rounded-md bg-surface-subtle p-3 text-micro text-primary">
+              <input
+                type="checkbox"
+                checked={enableServiceCounter}
+                onChange={(e) => setEnableServiceCounter(e.target.checked)}
+                className="mt-1 h-4 w-4"
+              />
+              <span>
+                <strong>Mở sẵn quầy dịch vụ tại sân</strong>{' '}
+                {editingVenue?.status === 'ACTIVE'
+                  ? '(tự động khởi tạo cửa hàng nội bộ để bán nước uống và cho thuê vợt/bóng ngay lập tức).'
+                  : '(tự động khởi tạo cửa hàng nội bộ để bán nước uống và cho thuê vợt/bóng ngay khi sân được duyệt).'}
+              </span>
+            </label>
+          ) : null}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setVenueModalOpen(false)}>

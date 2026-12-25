@@ -27,6 +27,11 @@ import type { PaymentProvider, TransactionType } from '@/types/match'
 
 export function AdminPaymentsView() {
   const searchParams = useSearchParams()
+  return <AdminPaymentsViewInner key={searchParams.toString()} />
+}
+
+function AdminPaymentsViewInner() {
+  const searchParams = useSearchParams()
   const [status, setStatus] = useState<PaymentStatus | ''>(
     () => (searchParams.get('status') as PaymentStatus | null) || '',
   )

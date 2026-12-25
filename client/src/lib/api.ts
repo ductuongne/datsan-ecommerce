@@ -215,10 +215,21 @@ export interface ApiBlobResponse {
   issuedAt: string | null
 }
 
-function parseContentDispositionFilename(header: string | null, fallback: string): string {
+function parseContentDispositionFilename(
+  header: string | null,
+  fallback: string,
+): string {
   if (!header) return fallback
-  const match = header.match(/filename="?([^";]+)"?/i)
-  return match?.[1]?.trim() || fallback
+  const utf8Match = header.match(/filename\*\s*=\s*UTF-8''([^;\s]+)/i)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim())
+    } catch {
+      return utf8Match[1].trim()
+    }
+  }
+  const asciiMatch = header.match(/filename="?([^";]+)"?/i)
+  return asciiMatch?.[1]?.trim() || fallback
 }
 
 export async function apiFetchBlob(

@@ -16,8 +16,9 @@ interface SandboxVietQrButtonProps {
 }
 
 const SANDBOX_ENABLED =
-  process.env.NEXT_PUBLIC_ENABLE_SANDBOX_PAYMENT !== 'false' &&
-  process.env.NODE_ENV !== 'production'
+  process.env.NEXT_PUBLIC_ENABLE_SANDBOX_PAYMENT === 'true' ||
+  (process.env.NEXT_PUBLIC_ENABLE_SANDBOX_PAYMENT !== 'false' &&
+    process.env.NODE_ENV !== 'production')
 
 export function SandboxVietQrButton({
   transferContent,

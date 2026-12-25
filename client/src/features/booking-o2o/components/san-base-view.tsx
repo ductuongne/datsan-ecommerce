@@ -82,6 +82,11 @@ const PAGE_SIZE = 15
 
 export function SanBaseView() {
   const searchParams = useSearchParams()
+  return <SanBaseViewInner key={searchParams.toString()} />
+}
+
+function SanBaseViewInner() {
+  const searchParams = useSearchParams()
   const { showToast } = useToast()
 
   const [selectedSport, setSelectedSport] = useState<SportType | 'ALL'>(

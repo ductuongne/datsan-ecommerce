@@ -41,6 +41,11 @@ import type {
 
 export function AdminOrdersView() {
   const searchParams = useSearchParams()
+  return <AdminOrdersViewInner key={searchParams.toString()} />
+}
+
+function AdminOrdersViewInner() {
+  const searchParams = useSearchParams()
 
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>(
     () => (searchParams.get('status') as OrderStatus | null) || '',

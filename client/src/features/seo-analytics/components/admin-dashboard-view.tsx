@@ -592,9 +592,12 @@ export function AdminDashboardView() {
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-h2 font-bold text-primary">
-              Giám sát an toàn vận hành
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-h2 font-bold text-primary">
+                Giám sát an toàn vận hành
+              </h2>
+              <Badge variant="neutral">Chỉ lọc theo khoảng ngày</Badge>
+            </div>
             <p className="mt-1 text-micro text-secondary">
               Lỗi thanh toán, cảnh báo đăng nhập/ABAC, tỷ lệ hủy bất thường và IP click ảo.
             </p>
@@ -735,6 +738,7 @@ export function AdminDashboardView() {
                         >
                           <div className="min-w-0">
                             <p className="truncate font-bold text-primary">{u.fullName}</p>
+                            <p className="truncate text-secondary">{u.email}</p>
                             <p className="truncate text-secondary">
                               {u.cancelledBookings} sân · {u.cancelledOrders} đơn
                             </p>

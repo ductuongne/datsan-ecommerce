@@ -136,7 +136,8 @@ export function UserBookingDetailView({ code }: { code: string }) {
   const showQrTicket =
     (booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN') &&
     Boolean(booking.ticketInfo?.qrToken)
-  const canDownloadTicketPdf = Boolean(booking.ticketInfo?.qrToken)
+  const canDownloadTicketPdf =
+    booking.status !== 'CANCELLED' && Boolean(booking.ticketInfo?.qrToken)
 
   return (
     <div className="flex flex-col gap-6">
@@ -218,7 +219,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
         {booking.paymentMode === 'SPLIT_MATCH' ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4 text-micro text-booking">
             <span className="font-bold">
-              Đây là lịch đặt sân ghép đội — vui lòng thanh toán phần chia tiền hoặc quản lý giữ sân tại Phòng ghép kèo.
+              Đây là lịch đặt sân ghép đội. Vui lòng thanh toán phần chia tiền hoặc quản lý giữ sân tại Phòng ghép kèo.
             </span>
             <Link href="/keo">
               <Button variant="booking">Đi tới Phòng ghép kèo</Button>

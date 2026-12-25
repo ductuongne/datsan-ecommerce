@@ -23,99 +23,90 @@ export function AiMessageCards({
   if (!metadata) return null
 
   const parsed = metadata as AssistantMessageMetadata
-  const intent = parsed.intent
-  const cards = Array.isArray(parsed.cards) ? parsed.cards : []
   const quickReplies = Array.isArray(parsed.quickReplies)
     ? parsed.quickReplies.filter((q): q is string => typeof q === 'string')
     : []
 
-  if (cards.length === 0 && (!showQuickReplies || quickReplies.length === 0)) {
+  const hasCards = Array.isArray(parsed.cards) && parsed.cards.length > 0
+  if (!hasCards && (!showQuickReplies || quickReplies.length === 0)) {
     return null
   }
 
   return (
     <div className="mt-2 flex flex-col gap-2">
-      {cards.length > 0 ? (
+      {parsed.intent === 'FIND_VENUE' && Array.isArray(parsed.cards) && parsed.cards.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          {cards.slice(0, 4).map((raw, idx) => {
-            if (intent === 'FIND_VENUE' && typeof raw.slug === 'string') {
-              return (
-                <Link
-                  key={`v-${String(raw.id ?? idx)}`}
-                  href={`/san/${raw.slug}`}
-                  onClick={onNavigate}
-                  className="rounded-md bg-surface p-2.5 text-micro hover:bg-booking-soft"
-                >
-                  <p className="font-bold text-primary">
-                    {String(raw.name ?? 'Cụm sân')}
-                  </p>
-                  <p className="text-secondary">
-                    {String(raw.district ?? '')}
-                    {raw.minPricePerHour
-                      ? ` | Từ ${formatVnd(String(raw.minPricePerHour))}/giờ`
-                      : ''}
-                  </p>
-                </Link>
-              )
-            }
+          {parsed.cards.slice(0, 4).map((card) => (
+            <Link
+              key={`v-${card.id}`}
+              href={`/san/${card.slug}`}
+              onClick={onNavigate}
+              className="rounded-md bg-surface p-2.5 text-micro hover:bg-booking-soft"
+            >
+              <p className="font-bold text-primary">{card.name}</p>
+              <p className="text-secondary">
+                {card.district}
+                {card.minPricePerHour
+                  ? ` | Từ ${formatVnd(card.minPricePerHour)}/giờ`
+                  : ''}
+              </p>
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
-            if (intent === 'FIND_PRODUCT' && typeof raw.slug === 'string') {
-              return (
-                <Link
-                  key={`p-${String(raw.id ?? idx)}`}
-                  href={`/shop/product/${raw.slug}`}
-                  onClick={onNavigate}
-                  className="rounded-md bg-surface p-2.5 text-micro hover:bg-shop-soft"
-                >
-                  <p className="font-bold text-primary">
-                    {String(raw.name ?? 'Sản phẩm')}
-                  </p>
-                  <p className="font-mono font-bold tabular-nums text-shop">
-                    {raw.salePrice ? formatVnd(String(raw.salePrice)) : ''}
-                  </p>
-                </Link>
-              )
-            }
+      {parsed.intent === 'FIND_PRODUCT' && Array.isArray(parsed.cards) && parsed.cards.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          {parsed.cards.slice(0, 4).map((card) => (
+            <Link
+              key={`p-${card.id}`}
+              href={`/shop/product/${card.slug}`}
+              onClick={onNavigate}
+              className="rounded-md bg-surface p-2.5 text-micro hover:bg-shop-soft"
+            >
+              <p className="font-bold text-primary">{card.name}</p>
+              <p className="font-mono font-bold tabular-nums text-shop">
+                {formatVnd(card.salePrice)}
+              </p>
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
-            if (intent === 'FIND_MATCH' && typeof raw.inviteCode === 'string') {
-              return (
-                <Link
-                  key={`m-${String(raw.id ?? idx)}`}
-                  href={`/keo/${raw.inviteCode}`}
-                  onClick={onNavigate}
-                  className="rounded-md bg-surface p-2.5 text-micro hover:bg-booking-soft"
-                >
-                  <p className="font-bold text-primary">
-                    {String(raw.hostTeamName ?? 'Phòng ghép đội')}
-                  </p>
-                  <p className="text-secondary">
-                    {String(raw.venueName ?? raw.district ?? '')} | Còn{' '}
-                    {String(raw.remainingSlots ?? 0)} suất
-                  </p>
-                </Link>
-              )
-            }
+      {parsed.intent === 'FIND_MATCH' && Array.isArray(parsed.cards) && parsed.cards.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          {parsed.cards.slice(0, 4).map((card) => (
+            <Link
+              key={`m-${card.id}`}
+              href={`/keo/${card.inviteCode}`}
+              onClick={onNavigate}
+              className="rounded-md bg-surface p-2.5 text-micro hover:bg-booking-soft"
+            >
+              <p className="font-bold text-primary">{card.hostTeamName}</p>
+              <p className="text-secondary">
+                {card.venueName ?? card.district} | Còn {card.remainingSlots} suất
+              </p>
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
-            if (intent === 'FIND_VOUCHER' && typeof raw.code === 'string') {
-              const code = raw.code
-              return (
-                <button
-                  key={`vc-${String(raw.id ?? idx)}`}
-                  type="button"
-                  onClick={() => void copyText(code, `mã ${code}`)}
-                  className="flex cursor-pointer items-center justify-between gap-2 rounded-md bg-surface p-2.5 text-left text-micro hover:bg-booking-soft"
-                >
-                  <span className="font-mono font-bold text-booking">{code}</span>
-                  <span className="inline-flex items-center gap-1 text-secondary">
-                    <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>Chép</span>
-                  </span>
-                </button>
-              )
-            }
-
-            return null
-          })}
+      {parsed.intent === 'FIND_VOUCHER' && Array.isArray(parsed.cards) && parsed.cards.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          {parsed.cards.slice(0, 4).map((card) => (
+            <button
+              key={`vc-${card.id}`}
+              type="button"
+              onClick={() => void copyText(card.code, `mã ${card.code}`)}
+              className="flex cursor-pointer items-center justify-between gap-2 rounded-md bg-surface p-2.5 text-left text-micro hover:bg-booking-soft"
+            >
+              <span className="font-mono font-bold text-booking">{card.code}</span>
+              <span className="inline-flex items-center gap-1 text-secondary">
+                <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Chép</span>
+              </span>
+            </button>
+          ))}
         </div>
       ) : null}
 

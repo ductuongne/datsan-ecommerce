@@ -37,6 +37,11 @@ interface ParsedPdfQrPayload {
 
 export function VerifyDocumentView() {
   const searchParams = useSearchParams()
+  return <VerifyDocumentViewInner key={searchParams.toString()} />
+}
+
+function VerifyDocumentViewInner() {
+  const searchParams = useSearchParams()
   const { showToast } = useToast()
 
   const initialDocType: SignedDocumentType =
@@ -115,9 +120,9 @@ export function VerifyDocumentView() {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     setFormError(null)
-    const cleanedAmount = amount.replace(/\D/g, '')
-    if (!cleanedAmount) {
-      setFormError('Vui lòng nhập số tiền hợp lệ (số nguyên không âm).')
+    const trimmedAmount = amount.trim()
+    if (!/^\d+$/.test(trimmedAmount)) {
+      setFormError('Tổng tiền phải là chuỗi số nguyên không âm (chỉ gồm chữ số 0-9).')
       return
     }
     const cleanedSig = signature.trim().toLowerCase()
@@ -128,7 +133,7 @@ export function VerifyDocumentView() {
     verifyMutation.mutate({
       docType,
       code: code.trim(),
-      amount: cleanedAmount,
+      amount: trimmedAmount,
       paymentStatus: paymentStatus.trim().toUpperCase(),
       issuedAt: issuedAt.trim(),
       signature: cleanedSig,

@@ -17,19 +17,40 @@ import {
   DISTRICT_SLUG_MAP,
   serializeJsonLd,
   SITE_URL,
+  toVietnameseSlug,
 } from '@/lib/seo'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { CopyCodeButton } from '@/features/engage-promo/components/copy-code-button'
-import type { SeoLandingResponse } from '@/types/analytics'
+import type { SeoLandingResponse, SitemapFullResponse } from '@/types/analytics'
 import type { SportType } from '@/types/booking'
 
 const API_BASE = getServerApiBaseUrl()
 
-function resolveLocationSegment(rawSlug: string): {
+const fetchSitemapDistrictMap = cache(async (): Promise<Record<string, string>> => {
+  try {
+    const res = await fetch(`${API_BASE}/seo-analytics/articles/sitemap/full`, {
+      next: { revalidate: 600 },
+    })
+    if (!res.ok) return {}
+    const json = (await res.json()) as { data?: SitemapFullResponse }
+    const map: Record<string, string> = {}
+    for (const lp of json.data?.landingPages ?? []) {
+      const slug = toVietnameseSlug(lp.district)
+      if (slug && !map[slug]) {
+        map[slug] = lp.district
+      }
+    }
+    return map
+  } catch {
+    return {}
+  }
+})
+
+async function resolveLocationSegment(rawSlug: string): Promise<{
   label: string
   province?: string
   districtSearch?: string
-} {
+}> {
   const normalized = decodeURIComponent(rawSlug).trim().toLowerCase()
   const province = findProvinceBySlug(normalized)
   if (province) {
@@ -38,6 +59,10 @@ function resolveLocationSegment(rawSlug: string): {
   const mappedDistrict = DISTRICT_SLUG_MAP[normalized]
   if (mappedDistrict) {
     return { label: mappedDistrict, districtSearch: mappedDistrict }
+  }
+  const dynamicMap = await fetchSitemapDistrictMap()
+  if (dynamicMap[normalized]) {
+    return { label: dynamicMap[normalized], districtSearch: dynamicMap[normalized] }
   }
   const fallback = decodeURIComponent(rawSlug).replace(/-/g, ' ')
   return { label: fallback, districtSearch: fallback }
@@ -48,7 +73,7 @@ const fetchSeoLanding = cache(
     districtSlug: string,
     sportSlug: string,
   ): Promise<SeoLandingResponse | null> => {
-    const location = resolveLocationSegment(districtSlug)
+    const location = await resolveLocationSegment(districtSlug)
     const sportKey = sportSlug.toUpperCase() as SportType
     const qs = new URLSearchParams({
       ...(location.province ? { province: location.province } : {}),
@@ -76,7 +101,7 @@ export async function generateMetadata({
   params: Promise<{ district: string; sport: string }>
 }): Promise<Metadata> {
   const { district, sport } = await params
-  const location = resolveLocationSegment(district)
+  const location = await resolveLocationSegment(district)
   const sportKey = sport.toUpperCase() as SportType
   const sportLabel = SPORT_LABELS[sportKey] || sport
   const landing = await fetchSeoLanding(district, sport)
@@ -109,7 +134,7 @@ export default async function LocalSeoVenuePage({
   params: Promise<{ district: string; sport: string }>
 }) {
   const { district, sport } = await params
-  const location = resolveLocationSegment(district)
+  const location = await resolveLocationSegment(district)
   const districtName = location.label
   const sportKey = sport.toUpperCase() as SportType
   const sportLabel = SPORT_LABELS[sportKey] || sport

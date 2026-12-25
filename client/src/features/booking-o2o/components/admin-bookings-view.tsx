@@ -39,6 +39,11 @@ import type {
 
 export function AdminBookingsView() {
   const searchParams = useSearchParams()
+  return <AdminBookingsViewInner key={searchParams.toString()} />
+}
+
+function AdminBookingsViewInner() {
+  const searchParams = useSearchParams()
   const [status, setStatus] = useState<BookingStatus | ''>(
     () => (searchParams.get('status') as BookingStatus | null) || '',
   )
@@ -330,7 +335,7 @@ export function AdminBookingsView() {
               {detailBooking.user?.phoneNumber})
             </p>
             <p>
-              <strong>Cụm sân:</strong> {detailBooking.court?.venue.name} —{' '}
+              <strong>Cụm sân:</strong> {detailBooking.court?.venue.name} |{' '}
               {detailBooking.court?.name} ({detailBooking.district})
             </p>
             <p>

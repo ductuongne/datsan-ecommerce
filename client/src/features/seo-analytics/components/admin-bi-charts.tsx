@@ -108,13 +108,19 @@ export function RevenueBreakdownEChart({
         const court = Number(point.courtRevenue || 0)
         const aux = Number(point.auxRevenue || 0)
         const market = Number(point.marketplaceRevenue || 0)
+        const auxRental = Number(point.auxRentalRevenue ?? 0)
+        const auxSale = Number(point.auxSaleRevenue ?? 0)
         const auxShare =
           court + aux > 0 ? Math.round((aux / (court + aux)) * 1000) / 10 : 0
         return [
-          `<strong>Kỳ ${formatRevenuePeriodLabel(point.period, granularity)}</strong>`,
+          `<strong>Kỳ ${escapeHtml(formatRevenuePeriodLabel(point.period, granularity))}</strong>`,
           `Tổng GMV: <strong style="color:#0F172A">${formatVnd(total)}</strong>`,
           `• Tiền sân (${point.bookingCount} ca): ${formatVnd(court)}`,
           `• Phụ trợ tại sân: ${formatVnd(aux)} (${auxShare}% so với sân+phụ trợ)`,
+          aux > 0 &&
+          (point.auxRentalRevenue !== undefined || point.auxSaleRevenue !== undefined)
+            ? `<span style="color:#64748B;padding-left:10px">Thuê dụng cụ: ${formatVnd(auxRental)} | Mua tại quầy: ${formatVnd(auxSale)}</span>`
+            : '',
           `• Sàn TMĐT: ${formatVnd(market)} (${point.orderCount} đơn tổng)`,
           granularity === 'month'
             ? `<span style="color:#64748B;font-size:11px">Bấm cột để xem chi tiết từng ngày</span>`
@@ -240,8 +246,8 @@ export function BookingHeatmapEChart({
         const day = HEATMAP_DAY_ORDER[dIdx]?.label ?? ''
         const isPeak = hour >= 17 && hour <= 21
         return [
-          `<strong>${day} · ${hour}:00–${hour + 1}:00</strong>`,
-          sportLabel ? `Môn: ${sportLabel}` : 'Môn: Tất cả loại sân',
+          `<strong>${escapeHtml(day)} · ${hour}:00-${hour + 1}:00</strong>`,
+          sportLabel ? `Môn: ${escapeHtml(sportLabel)}` : 'Môn: Tất cả loại sân',
           `Phân loại: ${isPeak ? 'Cao điểm' : hour < 11 ? 'Thấp điểm' : 'Tiêu chuẩn'}`,
           `Số lượt đặt: <strong>${bookings}</strong>`,
           `Doanh thu: <strong style="color:#047857">${formatVnd(revenue)}</strong>`,
@@ -301,7 +307,7 @@ export function DistrictRankingEChart({
         const d = top[first?.dataIndex ?? -1]
         if (!d) return ''
         return [
-          `<strong>${d.district}</strong>`,
+          `<strong>${escapeHtml(d.district)}</strong>`,
           `Tổng doanh thu: <strong>${formatVnd(d.totalRevenue)}</strong>`,
           `• Tiền sân (${d.bookingCount} lượt): ${formatVnd(d.courtRevenue)}`,
           `• Đơn hàng (${d.orderCount} đơn): ${formatVnd(d.orderRevenue)}`,
@@ -390,9 +396,9 @@ export function ConversionFunnelEChart({
       formatter: (rawParams: unknown) => {
         const name = String((rawParams as { name?: string })?.name ?? '')
         const stage = byName.get(name)
-        if (!stage) return name
+        if (!stage) return escapeHtml(name)
         return [
-          `<strong>${stage.label}</strong>`,
+          `<strong>${escapeHtml(stage.label)}</strong>`,
           `Số phiên: <strong>${stage.sessions.toLocaleString('vi-VN')}</strong>`,
           `Chuyển đổi từ bước trước: <strong>${stage.stepConversionPercent}%</strong>`,
           `So với bước đầu: <strong>${stage.overallConversionPercent}%</strong>`,
@@ -457,7 +463,7 @@ export function UtmAttributionEChart({
         const s = top[first?.dataIndex ?? -1]
         if (!s) return ''
         return [
-          `<strong>Kênh: ${s.source || 'direct'}</strong>`,
+          `<strong>Kênh: ${escapeHtml(s.source || 'direct')}</strong>`,
           `Tổng doanh thu: <strong style="color:#047857">${formatVnd(s.totalRevenue)}</strong>`,
           `• Booking (${s.bookings}): ${formatVnd(s.bookingRevenue)}`,
           `• Đơn hàng (${s.orders}): ${formatVnd(s.orderRevenue)}`,
@@ -558,7 +564,7 @@ export function OperationalSafetyEChart({
               percent?: number
             }
             return [
-              `<strong>${info.name ?? ''}</strong>`,
+              `<strong>${escapeHtml(info.name ?? '')}</strong>`,
               `Số giao dịch: <strong>${info.value ?? 0}</strong> (${info.percent ?? 0}%)`,
               `<span style="color:#64748B;font-size:11px">Bấm để mở danh sách giao dịch chi tiết</span>`,
             ].join('<br/>')
