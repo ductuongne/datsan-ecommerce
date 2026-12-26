@@ -34,6 +34,7 @@ function extractFeatureName(props?: Record<string, unknown>): string {
   const candidates = [
     props.name,
     props.Name,
+    props.TinhThanh,
     props.NAME_1,
     props.ten_tinh,
     props.Ten_Tinh,
