@@ -134,6 +134,18 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
     setAssignOpen(true)
   }
 
+  const toggleAvailableMutation = useMutation({
+    mutationFn: ({ id, isAvailable }: { id: number; isAvailable: boolean }) =>
+      updateVenueProduct(id, { isAvailable }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'venue-products', venueId] })
+      showToast('Đã cập nhật trạng thái mở bán tại sân', 'success')
+    },
+    onError: (err) => {
+      showToast(getApiErrorMessage(err, 'Không thể cập nhật trạng thái'), 'error')
+    },
+  })
+
   const deleteMutation = useMutation({
     mutationFn: (id: number) => deleteVenueProduct(id),
     onSuccess: () => {
@@ -230,10 +242,25 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
                   <Badge variant="success">
                     Thuê: {vp.rentalStockQty} | {formatVnd(vp.rentalPricePerSlot || '0')}/ca
                   </Badge>
+                  <Badge variant={vp.isAvailable ? 'success' : 'neutral'}>
+                    {vp.isAvailable ? 'Đang mở' : 'Tạm ẩn'}
+                  </Badge>
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={vp.isAvailable ? 'secondary' : 'booking'}
+                  disabled={toggleAvailableMutation.isPending}
+                  onClick={() =>
+                    toggleAvailableMutation.mutate({
+                      id: vp.id,
+                      isAvailable: !vp.isAvailable,
+                    })
+                  }
+                >
+                  {vp.isAvailable ? 'Tạm ẩn' : 'Mở bán'}
+                </Button>
                 <Button
                   variant="secondary"
                   onClick={() => openEditModal(vp)}

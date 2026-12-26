@@ -306,15 +306,15 @@ export function ProfileAccountView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="grid grid-cols-1 gap-6 rounded-lg bg-primary p-6 text-on-brand md:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 rounded-lg bg-primary p-4 text-on-brand sm:p-6 md:grid-cols-12">
         <div className="flex flex-col justify-between gap-4 md:col-span-7">
           <div className="flex items-center gap-3">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-md bg-booking text-on-brand">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-booking text-on-brand">
               <Wallet className="h-5 w-5" strokeWidth={1.75} />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-label font-bold text-surface-muted">Số dư Ví DatSanVN</p>
-              <p className="font-mono text-h1 font-bold tabular-nums text-on-brand">
+              <p className="break-words font-mono text-h2 font-bold tabular-nums text-on-brand sm:text-h1">
                 {formatVnd(currentBalance)}
               </p>
             </div>
@@ -338,7 +338,7 @@ export function ProfileAccountView() {
       </section>
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <form onSubmit={handleProfileSave} className="rounded-lg bg-surface p-6 lg:col-span-7">
+        <form onSubmit={handleProfileSave} className="rounded-lg bg-surface p-4 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="relative h-14 w-14 overflow-hidden rounded-full bg-surface-muted">
@@ -406,7 +406,7 @@ export function ProfileAccountView() {
           </div>
         </form>
 
-        <div className="flex flex-col justify-between gap-4 rounded-lg bg-surface p-6 lg:col-span-5">
+        <div className="flex flex-col justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6 lg:col-span-5">
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-h2 font-bold text-primary">Sổ địa chỉ</h2>
@@ -490,7 +490,7 @@ export function ProfileAccountView() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-h2 font-bold text-primary">Lịch sử giao dịch</h2>

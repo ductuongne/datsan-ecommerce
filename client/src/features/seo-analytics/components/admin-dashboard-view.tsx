@@ -7,12 +7,16 @@ import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
+  Download,
   ExternalLink,
   List,
   Map as MapIcon,
+  MapPin,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Store,
   Wallet,
   X,
 } from 'lucide-react'
@@ -32,6 +36,8 @@ import {
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatDisplayIp, formatVnd } from '@/lib/format'
 import { SPORT_LABELS, SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
+import { listVenues } from '@/features/booking-o2o/services/venue.service'
+import { listShops } from '@/features/marketplace/services/shop.service'
 import {
   getAnalyticsOverview,
   getBookingHeatmap,
@@ -111,10 +117,27 @@ const DEVICE_OPTIONS = [
   { value: 'tablet', label: 'Tablet' },
 ] as const
 
+function escapeCsvCell(value: string | number): string {
+  const raw = String(value)
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  if (
+    neutralized.includes(',') ||
+    neutralized.includes('"') ||
+    neutralized.includes('\n') ||
+    neutralized.includes('\r')
+  ) {
+    return `"${neutralized.replaceAll('"', '""')}"`
+  }
+  return neutralized
+}
+
 export function AdminDashboardView() {
   const router = useRouter()
   const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
     createPresetDateRange(180),
+  )
+  const [last24hIso] = useState(() =>
+    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
   )
   const [sportType, setSportType] = useState<SportType | ''>('')
   const [district, setDistrict] = useState<string>('')
@@ -190,6 +213,21 @@ export function AdminDashboardView() {
       return res.data
     },
   })
+  const pendingVenuesQuery = useQuery({
+    queryKey: ['admin', 'pending-count', 'venues'],
+    queryFn: () => listVenues({ includeAll: true, status: 'PENDING', limit: 1 }),
+  })
+  const pendingShopsQuery = useQuery({
+    queryKey: ['admin', 'pending-count', 'shops'],
+    queryFn: () => listShops({ includeAll: true, status: 'PENDING', limit: 1 }),
+  })
+  const criticalAuditQuery = useQuery({
+    queryKey: ['admin', 'pending-count', 'critical-audit', last24hIso],
+    queryFn: () =>
+      apiFetch<SecurityAuditLogItem[]>(
+        `/identity/audit-logs?severity=CRITICAL&from=${encodeURIComponent(last24hIso)}&page=1&limit=1`,
+      ),
+  })
 
   const districtOptions = useMemo(
     () =>
@@ -235,6 +273,100 @@ export function AdminDashboardView() {
   const hasActiveFilter = Boolean(sportType || district || utmSource || deviceType)
   const kpis = overviewQuery.data?.kpis
   const safety = safetyQuery.data
+  const pendingVenuesCount = pendingVenuesQuery.data?.meta?.totalItems ?? 0
+  const pendingShopsCount = pendingShopsQuery.data?.meta?.totalItems ?? 0
+  const criticalAuditCount = criticalAuditQuery.data?.meta?.totalItems ?? 0
+
+  const handleExportCsv = () => {
+    const lines: string[] = []
+    lines.push('DatSanVN - Bao cao BI')
+    lines.push(
+      `Ky bao cao,${escapeCsvCell(dateRange.fromDate)},${escapeCsvCell(dateRange.toDate)}`,
+    )
+    lines.push(
+      `Bo loc,${escapeCsvCell(sportType || 'Tat ca mon')},${escapeCsvCell(district || 'Tat ca khu vuc')},${escapeCsvCell(utmSource || 'Tat ca UTM')}`,
+    )
+    lines.push('')
+    lines.push('KPI,Gia tri')
+    lines.push(`Tong GMV,${escapeCsvCell(kpis?.totalRevenue ?? '0')}`)
+    lines.push(`Doanh thu san,${escapeCsvCell(kpis?.courtRevenue ?? '0')}`)
+    lines.push(`Doanh thu don hang,${escapeCsvCell(kpis?.orderRevenue ?? '0')}`)
+    lines.push(
+      `Hoa hong san,${escapeCsvCell(kpis?.totalPlatformCommission ?? '0')}`,
+    )
+    lines.push(`Tong luot dat san,${escapeCsvCell(kpis?.totalBookings ?? 0)}`)
+    lines.push(`Tong don hang,${escapeCsvCell(kpis?.totalOrders ?? 0)}`)
+    lines.push(
+      `Ty le chuyen doi (%),${escapeCsvCell(kpis?.conversionRatePercent ?? 0)}`,
+    )
+    lines.push('')
+    lines.push(
+      'Chuoi doanh thu,Tien san,Phu tro tai san,San TMDT,Tong,So booking,So don',
+    )
+    for (const r of revenueQuery.data?.series ?? []) {
+      lines.push(
+        [
+          r.period,
+          r.courtRevenue,
+          r.auxRevenue,
+          r.marketplaceRevenue,
+          r.totalRevenue,
+          r.bookingCount,
+          r.orderCount,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      )
+    }
+    lines.push('')
+    lines.push('Khu vuc,So booking,Tien san,So don,Tien don,Tong doanh thu')
+    for (const d of districtsQuery.data?.districts ?? []) {
+      lines.push(
+        [
+          d.district,
+          d.bookingCount,
+          d.courtRevenue,
+          d.orderCount,
+          d.orderRevenue,
+          d.totalRevenue,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      )
+    }
+    lines.push('')
+    lines.push(
+      'Nguon UTM,Phien,Booking,Doanh thu san,Don hang,Doanh thu don,Tong doanh thu,Chuyen doi (%)',
+    )
+    for (const s of utmQuery.data?.sources ?? []) {
+      lines.push(
+        [
+          s.source,
+          s.sessions,
+          s.bookings,
+          s.bookingRevenue,
+          s.orders,
+          s.orderRevenue,
+          s.totalRevenue,
+          s.conversionRatePercent,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      )
+    }
+
+    const blob = new Blob([`\uFEFF${lines.join('\n')}`], {
+      type: 'text/csv;charset=utf-8;',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `datsanvn-bi-${dateRange.fromDate}-to-${dateRange.toDate}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 
   const bookingsDrillHref = (() => {
     const qs = new URLSearchParams({ from: dateRange.fromDate, to: dateRange.toDate })
@@ -264,7 +396,17 @@ export function AdminDashboardView() {
               Bấm trực tiếp lên khu vực, cột UTM, cột tháng hoặc biểu đồ thanh toán để lọc chéo & drill-down.
             </p>
           </div>
-          <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
+          <div className="flex flex-wrap items-center gap-2">
+            <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleExportCsv}
+              leftIcon={<Download className="h-4 w-4" strokeWidth={1.75} />}
+            >
+              Xuất CSV
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -357,6 +499,54 @@ export function AdminDashboardView() {
             </Button>
           </div>
         ) : null}
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Link
+          href="/admin/venues"
+          className="flex items-center justify-between gap-3 rounded-lg bg-surface p-4 hover:bg-surface-subtle"
+        >
+          <div>
+            <p className="text-micro font-bold text-secondary">Cụm sân chờ duyệt</p>
+            <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
+              {pendingVenuesQuery.isLoading ? '-' : pendingVenuesCount}
+            </p>
+          </div>
+          <MapPin
+            className={pendingVenuesCount > 0 ? 'h-5 w-5 text-shop' : 'h-5 w-5 text-booking'}
+            strokeWidth={1.75}
+          />
+        </Link>
+        <Link
+          href="/admin/shops"
+          className="flex items-center justify-between gap-3 rounded-lg bg-surface p-4 hover:bg-surface-subtle"
+        >
+          <div>
+            <p className="text-micro font-bold text-secondary">Gian hàng chờ duyệt</p>
+            <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
+              {pendingShopsQuery.isLoading ? '-' : pendingShopsCount}
+            </p>
+          </div>
+          <Store
+            className={pendingShopsCount > 0 ? 'h-5 w-5 text-shop' : 'h-5 w-5 text-booking'}
+            strokeWidth={1.75}
+          />
+        </Link>
+        <Link
+          href="/admin/security"
+          className="flex items-center justify-between gap-3 rounded-lg bg-surface p-4 hover:bg-surface-subtle"
+        >
+          <div>
+            <p className="text-micro font-bold text-secondary">Cảnh báo CRITICAL (24h)</p>
+            <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
+              {criticalAuditQuery.isLoading ? '-' : criticalAuditCount}
+            </p>
+          </div>
+          <ShieldAlert
+            className={criticalAuditCount > 0 ? 'h-5 w-5 text-error' : 'h-5 w-5 text-booking'}
+            strokeWidth={1.75}
+          />
+        </Link>
       </section>
 
       {overviewQuery.isLoading ? (

@@ -212,7 +212,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
         </Link>
       </div>
 
-      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -224,7 +224,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                 Mã: {match.inviteCode}
               </span>
             </div>
-            <h1 className="mt-2 text-h1 font-bold text-primary">{match.hostTeamName}</h1>
+            <h1 className="mt-2 text-h2 font-bold text-primary md:text-h1">{match.hostTeamName}</h1>
             <p className="mt-1 text-micro text-secondary">
               Trình độ: {SKILL_LEVEL_LABELS[match.skillLevel]} | Hạn ghép:{' '}
               {formatDateTimeVi(match.matchDeadline)}
@@ -287,7 +287,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
       </section>
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="flex flex-col gap-4 rounded-lg bg-surface p-6 lg:col-span-5">
+        <div className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6 lg:col-span-5">
           <h2 className="text-h2 font-bold text-primary">Thành viên trong phòng</h2>
 
           <div className="flex flex-col gap-2">
@@ -357,7 +357,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-4 rounded-lg bg-surface p-6 lg:col-span-7">
+        <div className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-h2 font-bold text-primary">Sân thi đấu & Chia tiền</h2>
             {isHost && match.status === 'MATCHED' && !booking ? (
@@ -393,7 +393,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                   </p>
                 </div>
 
-                <div className="flex flex-col items-end gap-1">
+                <div className="flex flex-col items-start gap-1 sm:items-end">
                   <Badge variant={booking.status === 'CONFIRMED' ? 'success' : 'neutral'}>
                     {BOOKING_STATUS_LABELS[booking.status]}
                   </Badge>
@@ -469,7 +469,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
               {myPendingShare && isHoldActive ? (
                 <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
                   {!myPendingShare.voucherCode ? (
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
                         value={shareVoucherCode}

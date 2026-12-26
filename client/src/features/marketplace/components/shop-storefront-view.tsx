@@ -63,8 +63,8 @@ export function ShopStorefrontView({ slug }: { slug: string }) {
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
-        <div className="flex items-center gap-4">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
+        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
           <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-surface-subtle">
             <Image
               src={logoUrl}
@@ -74,9 +74,9 @@ export function ShopStorefrontView({ slug }: { slug: string }) {
               className="object-cover"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-h1 font-bold text-primary">{shop.name}</h1>
+              <h1 className="text-h2 font-bold text-primary md:text-h1">{shop.name}</h1>
               {shop.allowDelivery ? <Badge variant="shop">Hỗ trợ giao hàng</Badge> : null}
             </div>
             <p className="mt-1 flex items-center gap-1.5 text-micro text-secondary">

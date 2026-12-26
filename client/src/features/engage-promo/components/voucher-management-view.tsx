@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -67,6 +67,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   const { showToast } = useToast()
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<VoucherItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<VoucherItem | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -123,6 +124,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   })
 
   const resetForm = () => {
+    setEditing(null)
     setCode('')
     setFormError(null)
     setVoucherCategory(isAdmin ? 'OFF_PEAK' : 'SHOP_ONLY')
@@ -135,6 +137,27 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
     setApplicableEndTime(isAdmin ? '11:00' : '')
     setTotalUsageLimit(isAdmin ? '200' : '50')
     setUserUsageLimit('1')
+    setStartDate(getVietnamTodayIso())
+    setEndDate(getVietnamTodayIso(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)))
+  }
+
+  const openEdit = (v: VoucherItem) => {
+    setEditing(v)
+    setFormError(null)
+    setCode(v.code)
+    setVoucherCategory(v.voucherCategory)
+    setAppliesTo(v.appliesTo)
+    setDiscountType(v.discountType)
+    setDiscountValue(v.discountValue)
+    setMaxDiscountAmt(v.maxDiscountAmt ?? '')
+    setMinOrderValue(v.minOrderValue)
+    setApplicableStartTime(v.applicableStartTime ? formatTimeShort(v.applicableStartTime) : '')
+    setApplicableEndTime(v.applicableEndTime ? formatTimeShort(v.applicableEndTime) : '')
+    setTotalUsageLimit(String(v.totalUsageLimit))
+    setUserUsageLimit(String(v.userUsageLimit))
+    setStartDate(v.startDate.slice(0, 10))
+    setEndDate(v.endDate.slice(0, 10))
+    setModalOpen(true)
   }
 
   const createMutation = useMutation({
@@ -164,11 +187,9 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
         )
       }
 
-      return createVoucher({
-        ...(isAdmin ? {} : { shopId: shop!.id }),
-        code: code.trim().toUpperCase(),
-        voucherCategory: isAdmin ? voucherCategory : 'SHOP_ONLY',
-        appliesTo: isAdmin ? appliesTo : 'ORDER',
+      const commonPayload = {
+        voucherCategory: isAdmin ? voucherCategory : 'SHOP_ONLY' as const,
+        appliesTo: isAdmin ? appliesTo : 'ORDER' as const,
         discountType,
         discountValue: discountValue.trim(),
         maxDiscountAmt:
@@ -182,6 +203,14 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
         userUsageLimit: Math.max(1, Number(userUsageLimit) || 1),
         startDate: new Date(`${startDate}T00:00:00+07:00`).toISOString(),
         endDate: new Date(`${endDate}T23:59:59+07:00`).toISOString(),
+      }
+      if (editing) {
+        return updateVoucher(editing.id, commonPayload)
+      }
+      return createVoucher({
+        ...(isAdmin ? {} : { shopId: shop!.id }),
+        code: code.trim().toUpperCase(),
+        ...commonPayload,
         isActive: true,
       })
     },
@@ -192,7 +221,11 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
       setModalOpen(false)
       resetForm()
       showToast(
-        isAdmin ? 'Đã tạo voucher toàn sàn' : 'Đã tạo mã khuyến mãi mới',
+        editing
+          ? 'Đã cập nhật voucher'
+          : isAdmin
+            ? 'Đã tạo voucher toàn sàn'
+            : 'Đã tạo mã khuyến mãi mới',
         'success',
       )
     },
@@ -200,7 +233,10 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
       const msg =
         err instanceof Error && !(err instanceof ApiClientError)
           ? err.message
-          : getApiErrorMessage(err, 'Không thể tạo voucher')
+          : getApiErrorMessage(
+              err,
+              editing ? 'Không thể cập nhật voucher' : 'Không thể tạo voucher',
+            )
       setFormError(msg)
     },
   })
@@ -365,6 +401,13 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="secondary"
+                        onClick={() => openEdit(v)}
+                        leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Sửa
+                      </Button>
+                      <Button
+                        variant="secondary"
                         disabled={toggleActiveMutation.isPending}
                         onClick={() =>
                           toggleActiveMutation.mutate({
@@ -395,8 +438,17 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={isAdmin ? 'Tạo voucher toàn sàn' : 'Tạo mã khuyến mãi Shop'}
+        onClose={() => {
+          setModalOpen(false)
+          resetForm()
+        }}
+        title={
+          editing
+            ? `Chỉnh sửa voucher ${editing.code}`
+            : isAdmin
+              ? 'Tạo voucher toàn sàn'
+              : 'Tạo mã khuyến mãi Shop'
+        }
         maxWidthClassName="max-w-2xl"
       >
         <form
@@ -410,6 +462,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
           <Input
             label="Mã voucher"
             value={code}
+            disabled={Boolean(editing)}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             placeholder="Ví dụ: GIOVANG25"
             required
@@ -573,7 +626,11 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
               variant={accentVariant}
               disabled={createMutation.isPending}
             >
-              {createMutation.isPending ? 'Đang tạo...' : 'Tạo voucher'}
+              {createMutation.isPending
+                ? 'Đang lưu...'
+                : editing
+                  ? 'Lưu thay đổi'
+                  : 'Tạo voucher'}
             </Button>
           </div>
         </form>

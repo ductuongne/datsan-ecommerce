@@ -212,7 +212,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
         </Link>
       </div>
 
-      <section className="grid grid-cols-1 gap-6 rounded-lg bg-surface p-6 lg:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 rounded-lg bg-surface p-4 sm:p-6 lg:grid-cols-12">
         <div className="relative aspect-[16/9] overflow-hidden rounded-lg bg-surface-muted lg:col-span-5">
           <Image
             src={coverUrl}
@@ -234,7 +234,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
               </span>
             </div>
 
-            <h1 className="text-h1 font-bold text-primary">{venue.name}</h1>
+            <h1 className="text-h2 font-bold text-primary md:text-h1">{venue.name}</h1>
             <p className="text-body text-secondary">{venue.description}</p>
 
             <div className="grid grid-cols-1 gap-3 rounded-lg bg-surface-subtle p-4 sm:grid-cols-3">
@@ -304,7 +304,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
       ) : null}
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-[8fr_4fr]">
-        <div className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-h2 font-bold text-primary">Chọn khung giờ trống</h2>
@@ -313,7 +313,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
               <label className="flex flex-col gap-1">
                 <span className="text-micro font-bold text-secondary">Ngày đặt</span>
                 <input
@@ -325,7 +325,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                     setSelectedCourt(null)
                     setSelectedSlots([])
                   }}
-                  className="h-11 rounded-md border border-outline bg-surface px-3 font-mono text-body tabular-nums text-primary"
+                  className="h-11 w-full rounded-md border border-outline bg-surface px-3 font-mono text-body tabular-nums text-primary sm:w-auto"
                 />
               </label>
 
@@ -338,7 +338,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                     setSelectedCourt(null)
                     setSelectedSlots([])
                   }}
-                  className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+                  className="h-11 w-full rounded-md border border-outline bg-surface px-3 text-body text-primary sm:w-auto"
                 >
                   <option value="">Tất cả môn</option>
                   {SPORT_OPTIONS.map((opt) => (
@@ -358,7 +358,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                     setSelectedCourt(null)
                     setSelectedSlots([])
                   }}
-                  className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+                  className="h-11 w-full rounded-md border border-outline bg-surface px-3 text-body text-primary sm:w-auto"
                 >
                   <option value={60}>60 phút / ô</option>
                   <option value={30}>30 phút / ô</option>
@@ -391,7 +391,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
           )}
         </div>
 
-        <aside className="flex h-fit flex-col gap-4 rounded-lg bg-surface p-6 lg:sticky lg:top-20">
+        <aside className="flex h-fit flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6 lg:sticky lg:top-20">
           <h2 className="text-h2 font-bold text-primary">Tóm tắt giữ chỗ</h2>
 
           {selectedCourt && validSelectedSlots.length > 0 ? (
@@ -444,7 +444,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
             <label htmlFor="booking-voucher" className="text-label font-bold text-primary">
               Mã giảm giá (tùy chọn)
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 id="booking-voucher"
                 type="text"

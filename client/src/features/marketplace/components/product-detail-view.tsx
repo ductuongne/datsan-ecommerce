@@ -78,7 +78,7 @@ export function ProductDetailView({ slug }: { slug: string }) {
         </Link>
       </div>
 
-      <section className="grid grid-cols-1 gap-6 rounded-lg bg-surface p-6 lg:grid-cols-12">
+      <section className="grid grid-cols-1 gap-6 rounded-lg bg-surface p-4 sm:p-6 lg:grid-cols-12">
         <div className="relative aspect-square overflow-hidden rounded-lg bg-surface-subtle lg:col-span-5">
           <Image
             src={coverUrl}
@@ -101,14 +101,14 @@ export function ProductDetailView({ slug }: { slug: string }) {
               </span>
             </div>
 
-            <h1 className="text-h1 font-bold text-primary">{product.name}</h1>
+            <h1 className="text-h2 font-bold text-primary md:text-h1">{product.name}</h1>
 
             {product.businessType === 'RENTAL_ONLY' ? (
               <p className="rounded-md bg-booking-soft p-3 text-body-bold font-bold text-booking">
                 Sản phẩm chỉ cho thuê trực tiếp tại các cụm sân
               </p>
             ) : (
-              <p className="font-mono text-h1 font-bold tabular-nums text-shop">
+              <p className="font-mono text-h2 font-bold tabular-nums text-shop md:text-h1">
                 {formatVnd(product.salePrice)}
               </p>
             )}

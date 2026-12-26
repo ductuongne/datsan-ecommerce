@@ -64,9 +64,9 @@ export function KeoListView() {
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div>
-          <h1 className="text-h1 font-bold text-primary">Ghép kèo & Chia tiền sân</h1>
+          <h1 className="text-h2 font-bold text-primary md:text-h1">Ghép kèo & Chia tiền sân</h1>
           <p className="mt-1 text-micro text-secondary">
             Tạo phòng ghép N thành viên, đủ người mới chọn sân và chia tiền tự động từng suất.
           </p>
@@ -84,7 +84,7 @@ export function KeoListView() {
 
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => {

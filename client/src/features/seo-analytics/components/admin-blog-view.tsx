@@ -41,6 +41,8 @@ const DEFAULT_ARTICLE_THUMB = '/images/hero-sports.png'
 export function AdminBlogView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<ArticleStatus | ''>('')
   const [page, setPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<SeoArticleItem | null>(null)
@@ -52,6 +54,9 @@ export function AdminBlogView() {
   const [content, setContent] = useState('')
   const [thumbnailUrl, setThumbnailUrl] = useState(DEFAULT_ARTICLE_THUMB)
   const [status, setStatus] = useState<ArticleStatus>('PUBLISHED')
+  const [metaTitle, setMetaTitle] = useState('')
+  const [metaDescription, setMetaDescription] = useState('')
+  const [metaKeywords, setMetaKeywords] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(false)
 
   const resetForm = () => {
@@ -62,6 +67,9 @@ export function AdminBlogView() {
     setContent('')
     setThumbnailUrl(DEFAULT_ARTICLE_THUMB)
     setStatus('PUBLISHED')
+    setMetaTitle('')
+    setMetaDescription('')
+    setMetaKeywords('')
     setLoadingDetail(false)
   }
 
@@ -78,11 +86,17 @@ export function AdminBlogView() {
     setContent(article.content ?? '')
     setThumbnailUrl(article.thumbnailUrl || DEFAULT_ARTICLE_THUMB)
     setStatus(article.status)
+    setMetaTitle(article.seoMetadata?.metaTitle ?? '')
+    setMetaDescription(article.seoMetadata?.metaDescription ?? '')
+    setMetaKeywords((article.seoMetadata?.keywords ?? []).join(', '))
     setModalOpen(true)
     setLoadingDetail(true)
     try {
       const full = await getArticleById(article.id)
       setContent(full.content ?? '')
+      setMetaTitle(full.seoMetadata?.metaTitle ?? '')
+      setMetaDescription(full.seoMetadata?.metaDescription ?? '')
+      setMetaKeywords((full.seoMetadata?.keywords ?? []).join(', '))
     } catch (err) {
       showToast(getApiErrorMessage(err, 'Không thể tải nội dung bài viết'), 'error')
       setModalOpen(false)
@@ -92,12 +106,31 @@ export function AdminBlogView() {
   }
 
   const articlesQuery = useQuery({
-    queryKey: ['admin', 'articles', page],
-    queryFn: () => listArticles({ includeAll: true, page, limit: 15 }),
+    queryKey: ['admin', 'articles', search, statusFilter, page],
+    queryFn: () =>
+      listArticles({
+        includeAll: true,
+        search: search.trim() || undefined,
+        status: statusFilter || undefined,
+        page,
+        limit: 15,
+      }),
   })
 
   const saveMutation = useMutation({
     mutationFn: () => {
+      const keywords = metaKeywords
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean)
+      const seoMetadata =
+        metaTitle.trim() || metaDescription.trim() || keywords.length > 0
+          ? {
+              ...(metaTitle.trim() ? { metaTitle: metaTitle.trim() } : {}),
+              ...(metaDescription.trim() ? { metaDescription: metaDescription.trim() } : {}),
+              ...(keywords.length > 0 ? { keywords } : {}),
+            }
+          : undefined
       const payload = {
         title: title.trim(),
         targetDistrict: targetDistrict.trim(),
@@ -105,6 +138,7 @@ export function AdminBlogView() {
         content: content.trim(),
         thumbnailUrl,
         status,
+        ...(seoMetadata ? { seoMetadata } : {}),
       }
       if (editing) {
         return updateArticle(editing.id, payload)
@@ -154,20 +188,50 @@ export function AdminBlogView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
-        <div>
-          <h1 className="text-h2 font-bold text-primary">Quản lý bài viết SEO / Blog</h1>
-          <p className="mt-1 text-micro text-secondary">
-            Xuất bản cẩm nang thể thao và bài viết tối ưu tìm kiếm theo khu vực.
-          </p>
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-h2 font-bold text-primary md:text-h1">Quản lý bài viết SEO / Blog</h1>
+            <p className="mt-1 text-micro text-secondary">
+              Xuất bản cẩm nang thể thao và bài viết tối ưu tìm kiếm theo khu vực.
+            </p>
+          </div>
+          <Button
+            variant="booking"
+            onClick={openCreate}
+            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+          >
+            Viết bài mới
+          </Button>
         </div>
-        <Button
-          variant="booking"
-          onClick={openCreate}
-          leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-        >
-          Viết bài mới
-        </Button>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-lg">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Tìm tiêu đề, khu vực..."
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+          />
+
+          <select
+            aria-label="Lọc trạng thái bài viết"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as ArticleStatus | '')
+              setPage(1)
+            }}
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="DRAFT">DRAFT</option>
+            <option value="PUBLISHED">PUBLISHED</option>
+            <option value="ARCHIVED">ARCHIVED</option>
+          </select>
+        </div>
       </section>
 
       {articlesQuery.isLoading ? (
@@ -312,6 +376,29 @@ export function AdminBlogView() {
               onUploaded={setThumbnailUrl}
             />
             <span className="truncate text-micro text-secondary">{thumbnailUrl}</span>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
+            <p className="text-label font-bold text-primary">Tối ưu SEO (Meta)</p>
+            <Input
+              label="Meta Title"
+              value={metaTitle}
+              onChange={(e) => setMetaTitle(e.target.value)}
+              placeholder="Tiêu đề hiển thị trên Google..."
+            />
+            <Textarea
+              label="Meta Description"
+              rows={2}
+              value={metaDescription}
+              onChange={(e) => setMetaDescription(e.target.value)}
+              placeholder="Mô tả ngắn gọn chuẩn SEO (120-160 ký tự)..."
+            />
+            <Input
+              label="Từ khóa SEO (cách nhau bởi dấu phẩy)"
+              value={metaKeywords}
+              onChange={(e) => setMetaKeywords(e.target.value)}
+              placeholder="san cau long quan 7, dat san pickleball..."
+            />
           </div>
 
           <div className="flex justify-end gap-2">
