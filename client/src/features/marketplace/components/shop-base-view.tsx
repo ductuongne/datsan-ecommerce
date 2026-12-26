@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Search, ShoppingBag } from 'lucide-react'
+import { Search, ShoppingBag, SlidersHorizontal } from 'lucide-react'
 import { Button, EmptyState, Pagination, Select, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -28,8 +28,15 @@ export function ShopBaseView() {
   const [sportType, setSportType] = useState<SportType | ''>('')
   const [sortBy, setSortBy] = useState<ProductSortBy>('newest')
   const [keyword, setKeyword] = useState<string>('')
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false)
   const debouncedKeyword = useDebounce(keyword.trim(), 300)
   const [page, setPage] = useState<number>(1)
+
+  const activeFilterCount =
+    (categoryId !== 'ALL' ? 1 : 0) +
+    (businessFilter !== 'ALL' ? 1 : 0) +
+    (sportType ? 1 : 0) +
+    (sortBy !== 'newest' ? 1 : 0)
 
   const categoriesQuery = useQuery({
     queryKey: ['marketplace', 'categories', 'flat'],
@@ -92,7 +99,31 @@ export function ShopBaseView() {
       </section>
 
       <section className="flex flex-col gap-6 lg:flex-row">
-        <aside className="flex w-full shrink-0 flex-col gap-6 rounded-lg bg-surface p-5 lg:w-64">
+        <div className="lg:hidden">
+          <button
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            className="flex h-11 w-full cursor-pointer items-center justify-between rounded-lg bg-surface px-4 text-label font-bold text-primary"
+          >
+            <span className="inline-flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-shop" strokeWidth={1.75} />
+              <span>
+                Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </span>
+            </span>
+            <span className="text-micro text-secondary">
+              {mobileFiltersOpen ? 'Thu gọn' : 'Mở'}
+            </span>
+          </button>
+        </div>
+
+        <aside
+          className={cn(
+            'w-full shrink-0 flex-col gap-6 rounded-lg bg-surface p-5 lg:flex lg:w-64',
+            mobileFiltersOpen ? 'flex' : 'hidden',
+          )}
+        >
           <div className="flex flex-col gap-2">
             <p className="text-label font-bold text-primary">Danh mục</p>
             <div className="flex flex-col gap-1">

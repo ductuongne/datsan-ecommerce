@@ -6,6 +6,7 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  Modal,
   Pagination,
   Skeleton,
   StatusBadge,
@@ -15,6 +16,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi } from '@/lib/format'
@@ -38,6 +40,7 @@ export function AdminUsersView() {
   const [status, setStatus] = useState<UserStatus | ''>('')
   const [page, setPage] = useState(1)
   const [banTarget, setBanTarget] = useState<AdminUserItem | null>(null)
+  const [banReason, setBanReason] = useState('')
   const [roleTarget, setRoleTarget] = useState<{
     user: AdminUserItem
     nextRole: UserRole
@@ -70,10 +73,18 @@ export function AdminUsersView() {
   })
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, nextStatus }: { id: number; nextStatus: UserStatus }) =>
-      updateAdminUserStatus(id, nextStatus),
+    mutationFn: ({
+      id,
+      nextStatus,
+      reason,
+    }: {
+      id: number
+      nextStatus: UserStatus
+      reason?: string
+    }) => updateAdminUserStatus(id, nextStatus, reason),
     onSuccess: () => {
       setBanTarget(null)
+      setBanReason('')
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
       showToast('Đã cập nhật trạng thái tài khoản', 'success')
     },
@@ -262,22 +273,63 @@ export function AdminUsersView() {
         isSubmitting={roleMutation.isPending}
       />
 
-      <ConfirmDialog
+      <Modal
         open={Boolean(banTarget)}
-        onClose={() => setBanTarget(null)}
-        onConfirm={() => {
-          if (!banTarget) return
-          statusMutation.mutate({
-            id: banTarget.id,
-            nextStatus: banTarget.status === 'ACTIVE' ? 'BANNED' : 'ACTIVE',
-          })
+        onClose={() => {
+          setBanTarget(null)
+          setBanReason('')
         }}
         title={banTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-        message={`Xác nhận thay đổi trạng thái tài khoản "${banTarget?.email ?? ''}"?`}
-        confirmText="Xác nhận"
-        confirmVariant={banTarget?.status === 'ACTIVE' ? 'danger' : 'booking'}
-        isSubmitting={statusMutation.isPending}
-      />
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!banTarget) return
+            statusMutation.mutate({
+              id: banTarget.id,
+              nextStatus: banTarget.status === 'ACTIVE' ? 'BANNED' : 'ACTIVE',
+              reason: banReason.trim() || undefined,
+            })
+          }}
+          className="flex flex-col gap-4"
+        >
+          <p className="text-body text-secondary">
+            Xác nhận thay đổi trạng thái tài khoản{' '}
+            <strong className="text-primary">{banTarget?.email ?? ''}</strong>?
+          </p>
+          <Textarea
+            label="Lý do (lưu vào nhật ký kiểm toán, tùy chọn)"
+            value={banReason}
+            onChange={(e) => setBanReason(e.target.value)}
+            maxLength={300}
+            rows={3}
+            placeholder={
+              banTarget?.status === 'ACTIVE'
+                ? 'Ví dụ: Hành vi spam hoặc gian lận đặt sân...'
+                : 'Ví dụ: Đã xác minh và mở lại tài khoản...'
+            }
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setBanTarget(null)
+                setBanReason('')
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="submit"
+              variant={banTarget?.status === 'ACTIVE' ? 'danger' : 'booking'}
+              disabled={statusMutation.isPending}
+            >
+              {statusMutation.isPending ? 'Đang xử lý...' : 'Xác nhận'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }
