@@ -34,9 +34,16 @@ export function RealtimeNotificationBridge() {
       }
     }
 
+    const handleNewMessage = () => {
+      void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
+      void queryClient.invalidateQueries({ queryKey: ['chats'] })
+    }
+
     socket.on('notification', handleNotification)
+    socket.on('new_message', handleNewMessage)
     return () => {
       socket.off('notification', handleNotification)
+      socket.off('new_message', handleNewMessage)
     }
   }, [user, queryClient, showToast])
 

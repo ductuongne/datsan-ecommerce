@@ -245,7 +245,7 @@ export function MapVenueDrawer({
                     rel="noreferrer"
                     className={getButtonClassName({
                       variant: 'secondary',
-                      className: 'h-9 px-3 text-micro',
+                      className: 'px-3 text-micro',
                     })}
                   >
                     <Navigation className="h-4 w-4" strokeWidth={1.75} />
@@ -255,7 +255,7 @@ export function MapVenueDrawer({
                     href={`/san/${detail.slug}`}
                     className={getButtonClassName({
                       variant: 'secondary',
-                      className: 'h-9 px-3 text-micro',
+                      className: 'px-3 text-micro',
                     })}
                   >
                     <ExternalLink className="h-4 w-4" strokeWidth={1.75} />

@@ -11,6 +11,7 @@ import {
   TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
@@ -87,9 +88,13 @@ export async function listPublicMatches(
     const skillClause = filter.skillLevel
       ? Prisma.sql`AND tm."skillLevel" = ${filter.skillLevel}::"SkillLevel"`
       : Prisma.empty
-    const provinceClause = filter.province
-      ? Prisma.sql`AND LOWER(tm."province") = LOWER(${filter.province})`
-      : Prisma.empty
+    const provinceAliases = filter.province
+      ? getProvinceQueryAliases(filter.province).map((p) => p.toLowerCase())
+      : []
+    const provinceClause =
+      provinceAliases.length > 0
+        ? Prisma.sql`AND LOWER(tm."province") IN (${Prisma.join(provinceAliases)})`
+        : Prisma.empty
     const districtClause = filter.district
       ? Prisma.sql`AND LOWER(tm."district") = LOWER(${filter.district})`
       : Prisma.empty
@@ -137,7 +142,12 @@ export async function listPublicMatches(
     ...(filter.sportType !== undefined ? { sportType: filter.sportType } : {}),
     ...(filter.skillLevel !== undefined ? { skillLevel: filter.skillLevel } : {}),
     ...(filter.province
-      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      ? {
+          province: {
+            in: getProvinceQueryAliases(filter.province),
+            mode: 'insensitive',
+          },
+        }
       : {}),
     ...(filter.district
       ? { district: { equals: filter.district, mode: 'insensitive' } }

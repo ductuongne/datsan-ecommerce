@@ -8,7 +8,7 @@ import {
 } from '@/generated/prisma/client'
 import { incrWithTtl } from '@/database/redis'
 import { SECURITY_CONSTANTS } from '@/common/constants'
-import { normalizeLocationName } from '@/common/constants/districts'
+import { normalizeLocationName, resolveVietnamProvince } from '@/common/constants/districts'
 import { ForbiddenError, NotFoundError } from '@/common/errors'
 import { extractClientIp } from '@/common/helpers'
 import { createLogger } from '@/common/logger'
@@ -457,7 +457,8 @@ export async function getDistrictDensity(
   const districts = Array.from(distMap.entries())
     .map(([key, e]) => {
       const fb = venueCoordFallback.get(key)
-      const province = e.province ?? fb?.province ?? 'Không xác định'
+      const rawProvince = e.province ?? fb?.province ?? 'Không xác định'
+      const province = resolveVietnamProvince(rawProvince) ?? rawProvince
       const avgLat =
         e.coordCount > 0 ? e.sumLat / e.coordCount : fb ? fb.sumLat / fb.count : null
       const avgLng =

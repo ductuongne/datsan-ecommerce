@@ -10,6 +10,7 @@ import {
   VoucherCategory,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 const authorSelect = {
   id: true,
@@ -208,7 +209,14 @@ export async function findLandingPageSources(params: {
 
   const venueWhere: Prisma.VenueWhereInput = {
     status: VenueStatus.ACTIVE,
-    ...(params.province ? { province: { equals: params.province, mode: 'insensitive' } } : {}),
+    ...(params.province
+      ? {
+          province: {
+            in: getProvinceQueryAliases(params.province),
+            mode: 'insensitive',
+          },
+        }
+      : {}),
     ...(params.district ? { district: { equals: params.district, mode: 'insensitive' } } : {}),
     courts: { some: courtWhere },
   }

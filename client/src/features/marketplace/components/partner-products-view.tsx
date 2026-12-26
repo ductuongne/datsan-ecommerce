@@ -200,7 +200,7 @@ export function PartnerProductsView() {
     <div className="flex flex-col gap-6">
       {isShopSuspended ? (
         <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
-          Gian hàng của bạn đang tạm ngưng (SUSPENDED). Bạn không thể đăng sản phẩm mới cho tới khi được Quản trị viên mở lại.
+          Gian hàng của bạn đang tạm ngưng. Bạn không thể đăng sản phẩm mới cho tới khi được Quản trị viên mở lại.
         </div>
       ) : null}
 

@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { VIETNAM_PROVINCES } from '@/common/constants/districts'
+import {
+  resolveVietnamProvince,
+  VIETNAM_PROVINCES,
+} from '@/common/constants/districts'
 
 export interface OsmVenueRecord {
   osmId: string
@@ -55,10 +58,10 @@ const SEARCH_JOBS: Array<{
   { keyword: 'sân bóng đá', province: 'TP. Đà Nẵng', sportType: 'FOOTBALL' },
   { keyword: 'sân bóng đá', province: 'TP. Hải Phòng', sportType: 'FOOTBALL' },
   { keyword: 'sân bóng đá', province: 'TP. Cần Thơ', sportType: 'FOOTBALL' },
-  { keyword: 'sân bóng đá', province: 'Bình Dương', sportType: 'FOOTBALL' },
+  { keyword: 'sân bóng đá Bình Dương', province: 'TP. Hồ Chí Minh', sportType: 'FOOTBALL' },
   { keyword: 'sân bóng đá', province: 'Đồng Nai', sportType: 'FOOTBALL' },
   { keyword: 'sân bóng đá', province: 'Khánh Hòa', sportType: 'FOOTBALL' },
-  { keyword: 'sân bóng đá', province: 'Thừa Thiên Huế', sportType: 'FOOTBALL' },
+  { keyword: 'sân bóng đá', province: 'TP. Huế', sportType: 'FOOTBALL' },
   { keyword: 'sân bóng đá', province: 'Nghệ An', sportType: 'FOOTBALL' },
   { keyword: 'sân cầu lông', province: 'TP. Hồ Chí Minh', sportType: 'BADMINTON' },
   { keyword: 'sân cầu lông', province: 'TP. Hà Nội', sportType: 'BADMINTON' },
@@ -108,7 +111,9 @@ function resolveProvince(
       }
     }
   }
-  const matched = VIETNAM_PROVINCES.find((p) => p.name === fallbackProvince)
+  const canonicalFallback =
+    resolveVietnamProvince(fallbackProvince) ?? fallbackProvince
+  const matched = VIETNAM_PROVINCES.find((p) => p.name === canonicalFallback)
   if (matched && haversineKm(lat, lng, matched.lat, matched.lng) <= 80) {
     return matched.name
   }

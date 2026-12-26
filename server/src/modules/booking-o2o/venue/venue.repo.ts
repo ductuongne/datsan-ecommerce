@@ -8,6 +8,7 @@ import {
   VenueStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
@@ -53,7 +54,12 @@ export async function searchVenues(
 ) {
   const where: Prisma.VenueWhereInput = {
     ...(filter.province
-      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      ? {
+          province: {
+            in: getProvinceQueryAliases(filter.province),
+            mode: 'insensitive',
+          },
+        }
       : {}),
     ...(filter.district
       ? { district: { equals: filter.district, mode: 'insensitive' } }
@@ -111,9 +117,13 @@ export async function searchVenuesNearby(params: {
   sportType?: SportType
   search?: string
 }): Promise<NearbyVenueIdRow[]> {
-  const provinceClause = params.province
-    ? Prisma.sql`AND LOWER(v."province") = LOWER(${params.province})`
-    : Prisma.empty
+  const provinceAliases = params.province
+    ? getProvinceQueryAliases(params.province).map((p) => p.toLowerCase())
+    : []
+  const provinceClause =
+    provinceAliases.length > 0
+      ? Prisma.sql`AND LOWER(v."province") IN (${Prisma.join(provinceAliases)})`
+      : Prisma.empty
 
   const districtClause = params.district
     ? Prisma.sql`AND LOWER(v."district") = LOWER(${params.district})`
@@ -316,7 +326,12 @@ export async function findMapMetaCounts(params: {
   sportType?: SportType
 }) {
   const provinceFilter: Prisma.VenueWhereInput = params.province
-    ? { province: { equals: params.province, mode: 'insensitive' } }
+    ? {
+        province: {
+          in: getProvinceQueryAliases(params.province),
+          mode: 'insensitive',
+        },
+      }
     : {}
   const hasAvailableCourt: Prisma.VenueWhereInput = {
     courts: { some: { status: CourtStatus.AVAILABLE } },
@@ -424,7 +439,12 @@ export async function findMapVenuePinCandidates(
       ? { longitude: { gte: filter.minLng, lte: filter.maxLng } }
       : {}),
     ...(filter.province
-      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      ? {
+          province: {
+            in: getProvinceQueryAliases(filter.province),
+            mode: 'insensitive',
+          },
+        }
       : {}),
     ...(filter.district
       ? { district: { equals: filter.district, mode: 'insensitive' } }

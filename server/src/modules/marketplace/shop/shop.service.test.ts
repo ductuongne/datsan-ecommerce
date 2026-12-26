@@ -271,7 +271,7 @@ describe('shop.service', () => {
       ).rejects.toThrow(ConflictError)
     })
 
-    it('ném BadRequestError nếu tỉnh/thành không nằm trong danh sách 63 tỉnh thành Việt Nam', async () => {
+    it('ném BadRequestError nếu tỉnh/thành không nằm trong danh sách 34 tỉnh/thành Việt Nam', async () => {
       vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValue(null)
       vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValue(null)
 

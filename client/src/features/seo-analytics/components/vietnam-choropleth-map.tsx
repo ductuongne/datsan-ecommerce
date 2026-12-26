@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as echarts from 'echarts'
 import { formatVnd } from '@/lib/format'
+import { resolveVietnamProvinceSlug } from '@/lib/geo'
 import type { ProvinceDensityItem } from '@/types/analytics'
 
 interface GeoJsonFeature {
@@ -28,26 +29,16 @@ function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;')
 }
 
-function normalizeProvinceKey(raw: string): string {
-  return raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'd')
-    .toLowerCase()
-    .replace(/^(tp\.?|thanh pho|tinh)\s+/i, '')
-    .replace(/[-–—]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 function extractFeatureName(props?: Record<string, unknown>): string {
   if (!props) return ''
   const candidates = [
     props.name,
+    props.Name,
+    props.TinhThanh,
     props.NAME_1,
     props.ten_tinh,
     props.Ten_Tinh,
+    props.TEN_TINH,
     props.province,
     props.VARNAME_1,
   ]
@@ -64,7 +55,9 @@ async function ensureVietnamMapRegistered(): Promise<boolean> {
       .then(async (res) => {
         if (!res.ok) return false
         const raw = (await res.json()) as GeoJsonCollection
-        if (!raw || !Array.isArray(raw.features)) return false
+        if (!raw || !Array.isArray(raw.features) || raw.features.length === 0) {
+          return false
+        }
         const normalized: GeoJsonCollection = {
           ...raw,
           features: raw.features.map((f) => ({
@@ -112,21 +105,17 @@ export function VietnamChoroplethMap({ provinces }: VietnamChoroplethMapProps) {
     }
   }, [mapState])
 
-  const { seriesData, maxRevenue } = useMemo(() => {
-    if (mapState !== 'ready') {
-      return { seriesData: [], maxRevenue: 1 }
-    }
+  const seriesData = useMemo(() => {
+    if (mapState !== 'ready') return []
     const mapAsset = echarts.getMap('vietnam') as
       | { geoJson?: GeoJsonCollection }
       | undefined
     const features = mapAsset?.geoJson?.features ?? []
-    const canonicalByKey = new Map<string, string>()
+    const canonicalBySlug = new Map<string, string>()
     for (const f of features) {
       const featureName = extractFeatureName(f.properties)
-      if (!featureName) continue
-      const key = normalizeProvinceKey(featureName)
-      if (key && !canonicalByKey.has(key)) {
-        canonicalByKey.set(key, featureName)
+      if (featureName) {
+        canonicalBySlug.set(resolveVietnamProvinceSlug(featureName), featureName)
       }
     }
 
@@ -134,129 +123,142 @@ export function VietnamChoroplethMap({ provinces }: VietnamChoroplethMapProps) {
       string,
       {
         name: string
-        label: string
-        revenue: number
+        provinceLabel: string
         bookingCount: number
         orderCount: number
+        totalRevenue: bigint
       }
     >()
 
-    for (const item of provinces) {
-      const key = normalizeProvinceKey(item.province)
-      const canonicalName = canonicalByKey.get(key) ?? item.province
-      const rev = Number(item.totalRevenue || 0)
-      const prev = aggregated.get(canonicalName)
+    for (const p of provinces) {
+      const slug = resolveVietnamProvinceSlug(p.province)
+      const matchedName = canonicalBySlug.get(slug) ?? p.province
+      const rev = BigInt(p.totalRevenue || '0')
+      const prev = aggregated.get(slug)
       if (prev) {
-        prev.revenue += rev
-        prev.bookingCount += item.bookingCount
-        prev.orderCount += item.orderCount
+        prev.bookingCount += p.bookingCount
+        prev.orderCount += p.orderCount
+        prev.totalRevenue += rev
       } else {
-        aggregated.set(canonicalName, {
-          name: canonicalName,
-          label: item.province,
-          revenue: rev,
-          bookingCount: item.bookingCount,
-          orderCount: item.orderCount,
+        aggregated.set(slug, {
+          name: matchedName,
+          provinceLabel: matchedName,
+          bookingCount: p.bookingCount,
+          orderCount: p.orderCount,
+          totalRevenue: rev,
         })
       }
     }
 
-    const list = Array.from(aggregated.values()).map((entry) => ({
-      name: entry.name,
-      value: entry.revenue,
-      labelVi: entry.label,
-      bookingCount: entry.bookingCount,
-      orderCount: entry.orderCount,
+    return Array.from(aggregated.values()).map((item) => ({
+      name: item.name,
+      value: Number(item.totalRevenue),
+      provinceLabel: item.provinceLabel,
+      bookingCount: item.bookingCount,
+      orderCount: item.orderCount,
+      totalRevenue: item.totalRevenue.toString(),
     }))
-    const maxVal = Math.max(1, ...list.map((d) => d.value))
-    return { seriesData: list, maxRevenue: maxVal }
   }, [mapState, provinces])
 
   useEffect(() => {
     if (mapState !== 'ready' || !containerRef.current) return
-    const chart = echarts.init(containerRef.current)
-    chartRef.current = chart
+    const el = containerRef.current
+    if (!chartRef.current) {
+      chartRef.current = echarts.init(el)
+    }
+    const chart = chartRef.current
+    const maxVal = Math.max(1, ...seriesData.map((d) => d.value))
+
+    chart.setOption(
+      {
+        animation: false,
+        tooltip: {
+          trigger: 'item',
+          formatter: (rawParams: unknown) => {
+            const p = rawParams as {
+              name?: string
+              data?: {
+                provinceLabel?: string
+                bookingCount?: number
+                orderCount?: number
+                totalRevenue?: string
+              }
+            }
+            const title = escapeHtml(p.data?.provinceLabel || p.name || '')
+            if (!p.data) {
+              return `<strong>${title}</strong><br/>Chưa có giao dịch trong kỳ`
+            }
+            return [
+              `<strong>${title}</strong>`,
+              `Tổng doanh thu: <strong style="color:#047857">${formatVnd(p.data.totalRevenue ?? '0')}</strong>`,
+              `Đặt sân: <strong>${p.data.bookingCount ?? 0}</strong> · Đơn hàng: <strong>${p.data.orderCount ?? 0}</strong>`,
+            ].join('<br/>')
+          },
+        },
+        visualMap: {
+          min: 0,
+          max: maxVal,
+          left: 'left',
+          bottom: 0,
+          text: ['Cao', 'Thấp'],
+          calculable: false,
+          inRange: {
+            color: ['#E2E8F0', '#A7F3D0', '#059669', '#047857'],
+          },
+        },
+        series: [
+          {
+            name: 'Mật độ theo tỉnh',
+            type: 'map',
+            map: 'vietnam',
+            roam: true,
+            emphasis: {
+              label: { show: false },
+              itemStyle: { areaColor: '#C2410C' },
+            },
+            itemStyle: {
+              areaColor: '#F1F5F9',
+              borderColor: '#94A3B8',
+              borderWidth: 0.75,
+            },
+            data: seriesData,
+          },
+        ],
+      },
+      true,
+    )
+
     const observer = new ResizeObserver(() => chart.resize())
-    observer.observe(containerRef.current)
+    observer.observe(el)
     return () => {
       observer.disconnect()
-      chart.dispose()
-      chartRef.current = null
     }
-  }, [mapState])
+  }, [mapState, seriesData])
 
   useEffect(() => {
-    if (mapState !== 'ready' || !chartRef.current) return
-    const option: echarts.EChartsCoreOption = {
-      animation: false,
-      tooltip: {
-        trigger: 'item',
-        formatter: (rawParams: unknown) => {
-          const info = rawParams as {
-            name?: string
-            value?: number
-            data?: { labelVi?: string; bookingCount?: number; orderCount?: number }
-          }
-          const displayName = escapeHtml(info.data?.labelVi || info.name || '')
-          const rev = Number.isFinite(info.value) ? Number(info.value) : 0
-          const bookings = info.data?.bookingCount ?? 0
-          const orders = info.data?.orderCount ?? 0
-          return [
-            `<strong>${displayName}</strong>`,
-            `Doanh thu: <strong style="color:#047857">${formatVnd(rev)}</strong>`,
-            `Lượt đặt sân: <strong>${bookings}</strong>`,
-            `Đơn hàng: <strong>${orders}</strong>`,
-          ].join('<br/>')
-        },
-      },
-      visualMap: {
-        min: 0,
-        max: maxRevenue,
-        left: 12,
-        bottom: 12,
-        calculable: false,
-        text: ['Cao', 'Thấp'],
-        inRange: {
-          color: ['#E2E8F0', '#A7F3D0', '#059669', '#047857'],
-        },
-      },
-      series: [
-        {
-          name: 'Doanh thu theo tỉnh/thành',
-          type: 'map',
-          map: 'vietnam',
-          roam: true,
-          emphasis: {
-            label: { show: false },
-            itemStyle: { areaColor: '#C2410C' },
-          },
-          itemStyle: {
-            areaColor: '#F1F5F9',
-            borderColor: '#CBD5E1',
-            borderWidth: 0.6,
-          },
-          data: seriesData,
-        },
-      ],
+    return () => {
+      chartRef.current?.dispose()
+      chartRef.current = null
     }
-    chartRef.current.setOption(option, true)
-  }, [mapState, seriesData, maxRevenue])
-
-  if (mapState === 'loading') {
-    return (
-      <div className="flex h-72 items-center justify-center rounded-lg bg-surface-subtle text-micro text-secondary">
-        Đang tải bản đồ tỉnh/thành Việt Nam...
-      </div>
-    )
-  }
+  }, [])
 
   if (mapState === 'missing') {
     return (
       <div className="flex h-72 items-center justify-center rounded-lg bg-surface-subtle p-4 text-center text-micro text-secondary">
-        Không thể tải dữ liệu bản đồ /geo/vietnam.geojson. Vui lòng chuyển sang chế độ Bản đồ quận hoặc Danh sách.
+        Không tìm thấy dữ liệu bản đồ GeoJSON tại /geo/vietnam.geojson. Vui lòng chuyển sang chế độ Bản đồ quận hoặc Danh sách.
       </div>
     )
   }
 
-  return <div ref={containerRef} className="h-72 w-full rounded-lg bg-surface-subtle" />
+  return (
+    <div className="flex flex-col gap-2">
+      <div
+        ref={containerRef}
+        className="h-72 w-full rounded-lg bg-surface-subtle"
+      />
+      <p className="text-micro text-secondary">
+        Bản đồ Choropleth 34 tỉnh, thành phố Việt Nam (bao gồm quần đảo Hoàng Sa và Trường Sa) theo tổng doanh thu.
+      </p>
+    </div>
+  )
 }

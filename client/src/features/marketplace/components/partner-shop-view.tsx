@@ -8,7 +8,7 @@ import { Upload } from 'lucide-react'
 import { Badge, Button, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
 import { createShop, getMyShop, updateShop } from '../services/shop.service'
@@ -56,7 +56,10 @@ export function PartnerShopView() {
 
   const resolvedName = name ?? shop?.name ?? ''
   const resolvedPhone = phoneNumber ?? shop?.phoneNumber ?? ''
-  const resolvedProvince = province ?? shop?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedProvince =
+    province ??
+    (shop?.province ? resolveVietnamProvinceName(shop.province) : null) ??
+    VIETNAM_PROVINCES[0].name
   const resolvedDistrict = district ?? shop?.district ?? ''
   const resolvedAddress = fullAddress ?? shop?.fullAddress ?? ''
   const resolvedLat = latitude ?? (shop ? Number(shop.latitude) : 10.7769)
@@ -124,7 +127,7 @@ export function PartnerShopView() {
     <div className="flex flex-col gap-6">
       {isSuspended ? (
         <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
-          Gian hàng của bạn đang tạm ngưng (SUSPENDED). Không thể chỉnh sửa thông tin cho tới khi Quản trị viên mở lại.
+          Gian hàng của bạn đang tạm ngưng. Không thể chỉnh sửa thông tin cho tới khi Quản trị viên mở lại.
         </div>
       ) : null}
 
@@ -246,11 +249,11 @@ export function PartnerShopView() {
               onChange={(e) => setAllowDelivery(e.target.checked)}
               className="h-4 w-4"
             />
-            <span>Hỗ trợ giao hàng tận nơi (DELIVERY)</span>
+            <span>Hỗ trợ giao hàng tận nơi</span>
           </label>
           {willTriggerReapproval ? (
             <p className="text-micro font-bold text-shop">
-              Lưu ý: Khi bật giao hàng tận nơi, gian hàng sẽ chuyển về trạng thái PENDING để Quản trị viên duyệt lại.
+              Lưu ý: Khi bật giao hàng tận nơi, gian hàng sẽ chuyển về trạng thái Chờ duyệt để Quản trị viên xác nhận lại.
             </p>
           ) : null}
         </div>

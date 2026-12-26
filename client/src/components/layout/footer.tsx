@@ -9,7 +9,7 @@ export function Footer() {
           <p className="text-micro text-secondary">
             Nền tảng đặt sân thể thao O2O, ghép kèo chia tiền VietQR và sàn dụng cụ toàn quốc.
           </p>
-          <p className="text-micro text-secondary">Phủ sóng 63 tỉnh, thành phố Việt Nam.</p>
+          <p className="text-micro text-secondary">Phủ sóng 34 tỉnh, thành phố Việt Nam.</p>
         </div>
 
         <div className="flex flex-col gap-2">

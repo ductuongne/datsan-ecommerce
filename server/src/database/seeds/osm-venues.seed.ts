@@ -7,6 +7,7 @@ import {
   TimeSlotCategory,
   VenueStatus,
 } from '@/generated/prisma/client'
+import { resolveVietnamProvince } from '@/common/constants/districts'
 import { toSlug } from '@/common/helpers'
 import {
   buildImageUrl,
@@ -144,19 +145,20 @@ export async function seedOsmVenues(
       }
     })
 
+    const normalizedProvince = resolveVietnamProvince(rec.province) ?? rec.province
     const normalizedDistrict = normalizeSeedDistrict(
       rec.district,
       rec.fullAddress,
-      rec.province,
+      normalizedProvince,
     )
 
     venuesToCreate.push({
       ownerId: owners[i % owners.length],
       name: rec.name,
       slug,
-      description: `${rec.name} tại ${normalizedDistrict}, ${rec.province}. Dữ liệu tọa độ thực tế từ ${rec.source}.`,
+      description: `${rec.name} tại ${normalizedDistrict}, ${normalizedProvince}. Dữ liệu tọa độ thực tế từ ${rec.source}.`,
       phoneNumber: `090${String(1000000 + i).slice(-7)}`,
-      province: rec.province,
+      province: normalizedProvince,
       district: normalizedDistrict,
       fullAddress: rec.fullAddress,
       latitude: rec.latitude,
@@ -169,8 +171,8 @@ export async function seedOsmVenues(
       averageRating: rating,
       reviewCount,
       seoMetadata: {
-        metaTitle: `${rec.name} - Đặt sân ${rec.province}`,
-        metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${rec.province}.`,
+        metaTitle: `${rec.name} - Đặt sân ${normalizedProvince}`,
+        metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${normalizedProvince}.`,
       },
       status: VenueStatus.ACTIVE,
       courts: {

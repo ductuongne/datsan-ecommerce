@@ -496,7 +496,9 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
       totalNationwide: 15,
       totalInSelectedProvince: 10,
       provinceRows: [
-        { province: 'TP. Hồ Chí Minh', count: 10 },
+        { province: 'TP. Hồ Chí Minh', count: 7 },
+        { province: 'Bình Dương', count: 2 },
+        { province: 'Bà Rịa - Vũng Tàu', count: 1 },
         { province: 'TP. Hà Nội', count: 5 },
       ],
       sportRows: [

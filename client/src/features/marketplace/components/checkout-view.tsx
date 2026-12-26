@@ -9,7 +9,7 @@ import { PortalRoleGuard } from '@/components/layout/portal-role-guard'
 import { Button, EmptyState, Input, Select, Skeleton, Textarea } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMyAddresses } from '@/features/identity/hooks/use-profile'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
@@ -94,7 +94,9 @@ export function CheckoutView() {
     if (!found) return
     setReceiverName(found.recipientName)
     setPhoneNumber(found.phoneNumber)
-    setProvince(found.province)
+    setProvince(
+      resolveVietnamProvinceName(found.province) ?? VIETNAM_PROVINCES[0].name,
+    )
     setDistrict(found.district)
     setFullAddress(formatFullStreet(found))
   }
@@ -194,7 +196,10 @@ export function CheckoutView() {
 
   const resolvedReceiverName = receiverName ?? defaultAddr?.recipientName ?? ''
   const resolvedPhone = phoneNumber ?? defaultAddr?.phoneNumber ?? ''
-  const resolvedProvince = province ?? defaultAddr?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedProvince =
+    province ??
+    (defaultAddr ? resolveVietnamProvinceName(defaultAddr.province) : null) ??
+    VIETNAM_PROVINCES[0].name
   const resolvedDistrict = district ?? defaultAddr?.district ?? ''
   const resolvedAddress = fullAddress ?? formatFullStreet(defaultAddr)
 
