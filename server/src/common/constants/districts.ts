@@ -123,3 +123,43 @@ export function resolveVietnamProvince(value: string): string | null {
   const resolved = VIETNAM_PROVINCES.find((p) => p.slug === targetSlug)
   return resolved ? resolved.name : null
 }
+
+const PROVINCE_LEGACY_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'ho-chi-minh': ['Bình Dương', 'Bà Rịa - Vũng Tàu'],
+  'ha-noi': ['Thủ đô Hà Nội'],
+  'da-nang': ['Quảng Nam'],
+  'hai-phong': ['Hải Dương'],
+  'can-tho': ['Sóc Trăng', 'Hậu Giang'],
+  hue: ['Thừa Thiên Huế', 'Huế'],
+  'dong-nai': ['Bình Phước', 'TP. Đồng Nai'],
+  'quang-ninh': ['TP. Quảng Ninh'],
+  'bac-ninh': ['Bắc Giang', 'TP. Bắc Ninh'],
+  'an-giang': ['Kiên Giang'],
+  'ca-mau': ['Bạc Liêu'],
+  'dak-lak': ['Phú Yên'],
+  'dong-thap': ['Tiền Giang'],
+  'gia-lai': ['Bình Định'],
+  'hung-yen': ['Thái Bình'],
+  'khanh-hoa': ['Ninh Thuận'],
+  'lam-dong': ['Đắk Nông', 'Bình Thuận'],
+  'lao-cai': ['Yên Bái'],
+  'ninh-binh': ['Hà Nam', 'Nam Định'],
+  'phu-tho': ['Vĩnh Phúc', 'Hòa Bình'],
+  'quang-ngai': ['Kon Tum'],
+  'quang-tri': ['Quảng Bình'],
+  'tay-ninh': ['Long An'],
+  'thai-nguyen': ['Bắc Kạn'],
+  'tuyen-quang': ['Hà Giang'],
+  'vinh-long': ['Bến Tre', 'Trà Vinh'],
+}
+
+export function getProvinceQueryAliases(province: string): string[] {
+  const canonical = resolveVietnamProvince(province)
+  if (!canonical) {
+    const trimmed = normalizeLocationName(province)
+    return trimmed ? [trimmed] : []
+  }
+  const entry = VIETNAM_PROVINCES.find((p) => p.name === canonical)
+  const legacy = entry ? (PROVINCE_LEGACY_NAMES[entry.slug] ?? []) : []
+  return Array.from(new Set([canonical, ...legacy]))
+}

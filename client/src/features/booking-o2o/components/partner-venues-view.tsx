@@ -20,7 +20,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort, formatVnd } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
 import { getMyShop } from '@/features/marketplace/services/shop.service'
@@ -136,7 +136,9 @@ export function PartnerVenuesView() {
     setName(v.name)
     setDescription(v.description)
     setPhoneNumber(v.phoneNumber)
-    setProvince(v.province)
+    setProvince(
+      resolveVietnamProvinceName(v.province) ?? VIETNAM_PROVINCES[0].name,
+    )
     setDistrict(v.district)
     setFullAddress(v.fullAddress)
     setLatitude(Number(v.latitude) || 10.7769)

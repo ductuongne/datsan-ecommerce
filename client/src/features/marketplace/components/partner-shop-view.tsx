@@ -8,7 +8,7 @@ import { Upload } from 'lucide-react'
 import { Badge, Button, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
 import { createShop, getMyShop, updateShop } from '../services/shop.service'
@@ -56,7 +56,10 @@ export function PartnerShopView() {
 
   const resolvedName = name ?? shop?.name ?? ''
   const resolvedPhone = phoneNumber ?? shop?.phoneNumber ?? ''
-  const resolvedProvince = province ?? shop?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedProvince =
+    province ??
+    (shop?.province ? resolveVietnamProvinceName(shop.province) : null) ??
+    VIETNAM_PROVINCES[0].name
   const resolvedDistrict = district ?? shop?.district ?? ''
   const resolvedAddress = fullAddress ?? shop?.fullAddress ?? ''
   const resolvedLat = latitude ?? (shop ? Number(shop.latitude) : 10.7769)
