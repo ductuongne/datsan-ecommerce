@@ -433,34 +433,34 @@ export function AdminDashboardView() {
         />
       ) : (
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Tổng GMV toàn sàn</p>
-              <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              <Wallet className="h-5 w-5 shrink-0 text-booking" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-booking 2xl:text-h1">
               {formatVnd(kpis?.totalRevenue ?? '0')}
             </p>
             <p className="mt-1 text-micro text-secondary">Tổng giá trị đặt sân và đơn hàng.</p>
           </div>
 
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Hoa hồng sàn</p>
-              <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
+              <ShoppingBag className="h-5 w-5 shrink-0 text-shop" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-shop">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-shop 2xl:text-h1">
               {formatVnd(kpis?.totalPlatformCommission ?? '0')}
             </p>
             <p className="mt-1 text-micro text-secondary">Tính từ booking và order đã thanh toán.</p>
           </div>
 
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Tổng giao dịch</p>
-              <Activity className="h-5 w-5 text-primary" strokeWidth={1.75} />
+              <Activity className="h-5 w-5 shrink-0 text-primary" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-primary 2xl:text-h1">
               {(kpis?.totalBookings ?? 0) + (kpis?.totalOrders ?? 0)}
             </p>
             <p className="mt-1 text-micro text-secondary">
@@ -468,12 +468,12 @@ export function AdminDashboardView() {
             </p>
           </div>
 
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg bg-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-label font-bold text-secondary">Tỷ lệ chuyển đổi</p>
-              <ShieldCheck className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              <ShieldCheck className="h-5 w-5 shrink-0 text-booking" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-primary 2xl:text-h1">
               {kpis?.conversionRatePercent ?? 0}%
             </p>
             <p className="mt-1 text-micro text-secondary">
@@ -505,7 +505,7 @@ export function AdminDashboardView() {
       </section>
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Doanh thu 3 nguồn</h2>
           {revenueQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
@@ -517,7 +517,7 @@ export function AdminDashboardView() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Xếp hạng doanh thu theo khu vực</h2>
           {districtsQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
@@ -526,7 +526,7 @@ export function AdminDashboardView() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Heatmap khung giờ đặt sân</h2>
           {heatmapQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
@@ -535,7 +535,7 @@ export function AdminDashboardView() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
           <h2 className="text-h2 font-bold text-primary">Phễu chuyển đổi 5 bước</h2>
           {funnelQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
@@ -544,7 +544,7 @@ export function AdminDashboardView() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6 lg:col-span-2">
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6 lg:col-span-2">
           <h2 className="text-h2 font-bold text-primary">Hiệu quả nguồn chiến dịch UTM</h2>
           {utmQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />

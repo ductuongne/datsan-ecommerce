@@ -64,8 +64,8 @@ export function RevenueBreakdownEChart({
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: { trigger: 'axis' },
-    legend: { bottom: 0 },
-    grid: { top: 20, left: 60, right: 20, bottom: 45 },
+    legend: { bottom: 0, type: 'scroll' },
+    grid: { top: 20, left: 12, right: 12, bottom: 48, containLabel: true },
     xAxis: {
       type: 'category',
       data: recent.map((s) => formatRevenuePeriodLabel(s.period, granularity)),
@@ -130,7 +130,7 @@ export function BookingHeatmapEChart({ cells }: { cells: BookingHeatmapCell[] })
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: { position: 'top' },
-    grid: { top: 15, left: 40, right: 20, bottom: 40 },
+    grid: { top: 12, left: 8, right: 12, bottom: 28, containLabel: true },
     xAxis: { type: 'category', data: hours.map((h) => `${h}h`) },
     yAxis: { type: 'category', data: days },
     visualMap: {
@@ -167,7 +167,7 @@ export function DistrictRankingEChart({ districts }: { districts: DistrictDensit
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: { trigger: 'axis' },
-    grid: { top: 10, left: 120, right: 30, bottom: 25 },
+    grid: { top: 10, left: 12, right: 20, bottom: 20, containLabel: true },
     xAxis: { type: 'value' },
     yAxis: { type: 'category', data: top.map((d) => d.district) },
     series: [
@@ -227,8 +227,8 @@ export function UtmAttributionEChart({ sources }: { sources: UtmAttributionItem[
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: { trigger: 'axis' },
-    legend: { bottom: 0 },
-    grid: { top: 20, left: 70, right: 50, bottom: 45 },
+    legend: { bottom: 0, type: 'scroll' },
+    grid: { top: 28, left: 12, right: 12, bottom: 48, containLabel: true },
     xAxis: { type: 'category', data: top.map((s) => s.source || 'direct') },
     yAxis: [
       { type: 'value', name: 'VND' },
@@ -269,7 +269,7 @@ export function OperationalSafetyEChart({ safety }: { safety?: OperationalSafety
     ? {
         animation: false,
         tooltip: { trigger: 'item' },
-        legend: { bottom: 0 },
+        legend: { bottom: 0, type: 'scroll' },
         series: [
           {
             type: 'pie',
@@ -319,7 +319,7 @@ export function VietnamDensityEChart({ districts }: { districts: DistrictDensity
           const pct = Math.max(4, Math.round((rev / maxRev) * 100))
           return (
             <div key={item.district} className="flex flex-col gap-1">
-              <div className="flex items-center justify-between gap-2 text-micro">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-micro">
                 <span className="truncate font-bold text-primary">{item.district}</span>
                 <span className="shrink-0 font-mono tabular-nums text-secondary">
                   {item.bookingCount} sân | {item.orderCount} đơn |{' '}

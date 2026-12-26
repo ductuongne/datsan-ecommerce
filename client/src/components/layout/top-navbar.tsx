@@ -54,8 +54,8 @@ export function TopNavbar() {
   return (
     <header className="sticky top-0 z-40 h-16 bg-surface shadow-xs">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5 text-h2 font-bold text-primary">
+        <div className="flex min-w-0 items-center gap-6">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-h2 font-bold text-primary">
             <svg
               width="34"
               height="34"
@@ -72,7 +72,7 @@ export function TopNavbar() {
             <span>DatSanVN</span>
           </Link>
 
-          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
             {PUBLIC_NAV_LINKS.map((item) => {
               const active = isActive(item.href)
               return (
@@ -80,7 +80,7 @@ export function TopNavbar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    'inline-flex h-11 items-center rounded-md px-3.5 text-body-bold font-bold',
+                    'inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-md px-3.5 text-body-bold font-bold',
                     active
                       ? item.accent === 'shop'
                         ? 'bg-shop-soft text-shop'
@@ -95,11 +95,11 @@ export function TopNavbar() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden shrink-0 items-center gap-2 lg:flex">
           <Link
             href="/shop/cart"
             aria-label="Giỏ hàng"
-            className="relative inline-flex h-11 w-11 items-center justify-center rounded-md text-primary hover:bg-surface-subtle"
+            className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-primary hover:bg-surface-subtle"
           >
             <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
             {cartCount > 0 ? (
@@ -114,7 +114,7 @@ export function TopNavbar() {
               {user.role === 'PARTNER' ? (
                 <Link
                   href="/partner/dashboard"
-                  className={getButtonClassName({ variant: 'secondary' })}
+                  className={getButtonClassName({ variant: 'secondary', className: 'shrink-0 whitespace-nowrap' })}
                 >
                   Cổng Đối tác
                 </Link>
@@ -122,16 +122,16 @@ export function TopNavbar() {
               {user.role === 'ADMIN' ? (
                 <Link
                   href="/admin/dashboard"
-                  className={getButtonClassName({ variant: 'secondary' })}
+                  className={getButtonClassName({ variant: 'secondary', className: 'shrink-0 whitespace-nowrap' })}
                 >
                   Quản trị
                 </Link>
               ) : null}
               <Link
                 href="/tai-khoan"
-                className="inline-flex h-11 items-center gap-2 rounded-md bg-surface-subtle px-3 text-label font-bold text-primary hover:bg-surface-muted"
+                className="inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-surface-subtle px-3 text-label font-bold text-primary hover:bg-surface-muted"
               >
-                <User className="h-4 w-4 text-booking" strokeWidth={1.75} />
+                <User className="h-4 w-4 shrink-0 text-booking" strokeWidth={1.75} />
                 <span className="max-w-28 truncate">{user.fullName}</span>
                 <span className="font-mono text-micro font-bold tabular-nums text-booking">
                   {formatVnd(user.walletBalance)}
@@ -142,45 +142,60 @@ export function TopNavbar() {
                 aria-label="Đăng xuất"
                 disabled={logoutMutation.isPending}
                 onClick={handleLogout}
-                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
               >
                 <LogOut className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </>
           ) : (
             <>
-              <Link href="/register" className={getButtonClassName({ variant: 'ghost' })}>
+              <Link href="/register" className={getButtonClassName({ variant: 'ghost', className: 'shrink-0 whitespace-nowrap' })}>
                 Đăng ký
               </Link>
-              <Link href="/login" className={getButtonClassName({ variant: 'booking' })}>
+              <Link href="/login" className={getButtonClassName({ variant: 'booking', className: 'shrink-0 whitespace-nowrap' })}>
                 Đăng nhập
               </Link>
             </>
           )}
         </div>
 
-        <button
-          type="button"
-          aria-label={mobileOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover md:hidden"
-        >
-          {mobileOpen ? (
-            <X className="h-5 w-5" strokeWidth={1.75} />
-          ) : (
-            <Menu className="h-5 w-5" strokeWidth={1.75} />
-          )}
-        </button>
+        <div className="flex shrink-0 items-center gap-2 lg:hidden">
+          <Link
+            href="/shop/cart"
+            aria-label="Giỏ hàng"
+            className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-primary hover:bg-surface-subtle"
+          >
+            <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
+            {cartCount > 0 ? (
+              <span className="absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-shop px-1 font-mono text-[11px] font-bold tabular-nums text-on-brand">
+                {cartCount}
+              </span>
+            ) : null}
+          </Link>
+
+          <button
+            type="button"
+            aria-label={mobileOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
+          >
+            {mobileOpen ? (
+              <X className="h-5 w-5" strokeWidth={1.75} />
+            ) : (
+              <Menu className="h-5 w-5" strokeWidth={1.75} />
+            )}
+          </button>
+        </div>
       </div>
 
       {mobileOpen ? (
         <div
-          className="fixed inset-0 top-16 z-40 bg-primary/40 md:hidden"
+          className="fixed inset-0 top-16 z-40 bg-primary/40 lg:hidden"
           onClick={() => setMobileOpen(false)}
         >
           <div
-            className="flex flex-col gap-2 bg-surface p-4 shadow-xl"
+            className="flex max-h-[calc(100dvh-4rem)] flex-col gap-2 overflow-y-auto bg-surface p-4 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
             {PUBLIC_NAV_LINKS.map((item) => (

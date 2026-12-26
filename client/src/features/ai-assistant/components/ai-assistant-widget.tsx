@@ -75,27 +75,27 @@ export function AiAssistantWidget() {
   }, [open, messages.length])
 
   return (
-    <div className="fixed right-4 bottom-4 z-[1150]">
+    <div className="fixed right-3 bottom-3 z-[1150] sm:right-4 sm:bottom-4">
       {open ? (
         <section
           aria-label="Trợ lý AI DatSanVN"
-          className="flex h-[30rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col justify-between rounded-lg bg-surface p-4 shadow-xl"
+          className="flex h-[30rem] max-h-[calc(100dvh-2rem)] w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col justify-between rounded-lg bg-surface p-4 shadow-xl sm:max-w-[calc(100vw-2rem)]"
         >
-          <div className="flex items-center justify-between pb-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-booking text-on-brand">
+          <div className="flex items-center justify-between gap-2 pb-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-booking text-on-brand">
                 <Bot className="h-4 w-4" strokeWidth={1.75} />
               </span>
-              <div>
-                <p className="text-label font-bold text-primary">Trợ lý AI DatSanVN</p>
-                <p className="text-micro text-secondary">Tư vấn sân, kèo & dụng cụ</p>
+              <div className="min-w-0">
+                <p className="truncate text-label font-bold text-primary">Trợ lý AI DatSanVN</p>
+                <p className="truncate text-micro text-secondary">Tư vấn sân, kèo & dụng cụ</p>
               </div>
             </div>
             <button
               type="button"
               aria-label="Đóng trợ lý AI"
               onClick={() => setOpen(false)}
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>

@@ -39,24 +39,26 @@ export function RevenueBreakdownBars({ series }: { series: RevenueSeriesPoint[] 
         </span>
       </div>
 
-      <div className="grid h-56 grid-cols-7 items-end gap-3 rounded-lg bg-surface-subtle p-4">
-        {recent.map((item) => {
-          const bookingPct = Math.round((Number(item.courtRevenue || 0) / maxVal) * 100)
-          const auxPct = Math.round((Number(item.auxRevenue || 0) / maxVal) * 100)
-          const marketPct = Math.round((Number(item.marketplaceRevenue || 0) / maxVal) * 100)
-          return (
-            <div key={item.period} className="flex h-full flex-col items-center justify-end gap-2">
-              <div className="flex h-full w-full max-w-10 flex-col justify-end overflow-hidden rounded-md bg-surface">
-                <div className="w-full bg-secondary" style={{ height: `${marketPct}%` }} />
-                <div className="w-full bg-shop" style={{ height: `${auxPct}%` }} />
-                <div className="w-full bg-booking" style={{ height: `${bookingPct}%` }} />
+      <div className="overflow-x-auto rounded-lg bg-surface-subtle p-4">
+        <div className="grid h-56 min-w-[340px] grid-cols-7 items-end gap-3">
+          {recent.map((item) => {
+            const bookingPct = Math.round((Number(item.courtRevenue || 0) / maxVal) * 100)
+            const auxPct = Math.round((Number(item.auxRevenue || 0) / maxVal) * 100)
+            const marketPct = Math.round((Number(item.marketplaceRevenue || 0) / maxVal) * 100)
+            return (
+              <div key={item.period} className="flex h-full flex-col items-center justify-end gap-2">
+                <div className="flex h-full w-full max-w-10 flex-col justify-end overflow-hidden rounded-md bg-surface">
+                  <div className="w-full bg-secondary" style={{ height: `${marketPct}%` }} />
+                  <div className="w-full bg-shop" style={{ height: `${auxPct}%` }} />
+                  <div className="w-full bg-booking" style={{ height: `${bookingPct}%` }} />
+                </div>
+                <span className="font-mono text-micro font-bold tabular-nums text-secondary">
+                  {formatDateVi(item.period).slice(0, 5)}
+                </span>
               </div>
-              <span className="font-mono text-micro font-bold tabular-nums text-secondary">
-                {formatDateVi(item.period).slice(0, 5)}
-              </span>
-            </div>
-          )
-        })}
+            )
+          })}
+        </div>
       </div>
     </div>
   )
@@ -101,35 +103,37 @@ export function BookingHeatmapGrid({ cells }: { cells: BookingHeatmapCell[] }) {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
-      <div className="grid grid-cols-[40px_repeat(6,1fr)] gap-2 text-center font-mono text-micro font-bold text-secondary">
-        <span />
-        {slots.map((slot) => (
-          <span key={slot.label}>{slot.label}</span>
+    <div className="overflow-x-auto rounded-lg bg-surface-subtle p-4">
+      <div className="flex min-w-[420px] flex-col gap-3">
+        <div className="grid grid-cols-[40px_repeat(6,1fr)] gap-2 text-center font-mono text-micro font-bold text-secondary">
+          <span />
+          {slots.map((slot) => (
+            <span key={slot.label}>{slot.label}</span>
+          ))}
+        </div>
+        {days.map((day) => (
+          <div key={day.dow} className="grid grid-cols-[40px_repeat(6,1fr)] items-center gap-2">
+            <span className="font-mono text-micro font-bold text-secondary">{day.label}</span>
+            {slots.map((slot) => {
+              const count = countMap.get(`${day.dow}:${slot.label}`) ?? 0
+              const ratio = count / maxBookings
+              return (
+                <div
+                  key={`${day.dow}-${slot.label}`}
+                  title={`${day.label} ${slot.label} - ${count} lượt`}
+                  className={
+                    ratio >= 0.66
+                      ? 'h-7 rounded-md bg-booking'
+                      : ratio >= 0.25
+                        ? 'h-7 rounded-md bg-booking-soft'
+                        : 'h-7 rounded-md bg-surface-muted'
+                  }
+                />
+              )
+            })}
+          </div>
         ))}
       </div>
-      {days.map((day) => (
-        <div key={day.dow} className="grid grid-cols-[40px_repeat(6,1fr)] items-center gap-2">
-          <span className="font-mono text-micro font-bold text-secondary">{day.label}</span>
-          {slots.map((slot) => {
-            const count = countMap.get(`${day.dow}:${slot.label}`) ?? 0
-            const ratio = count / maxBookings
-            return (
-              <div
-                key={`${day.dow}-${slot.label}`}
-                title={`${day.label} ${slot.label} - ${count} lượt`}
-                className={
-                  ratio >= 0.66
-                    ? 'h-7 rounded-md bg-booking'
-                    : ratio >= 0.25
-                      ? 'h-7 rounded-md bg-booking-soft'
-                      : 'h-7 rounded-md bg-surface-muted'
-                }
-              />
-            )
-          })}
-        </div>
-      ))}
     </div>
   )
 }

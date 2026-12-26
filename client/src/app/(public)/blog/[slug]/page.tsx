@@ -82,7 +82,7 @@ export default async function BlogDetailPage({
         </Link>
       </div>
 
-      <article className="flex flex-col gap-5 rounded-lg bg-surface p-6">
+      <article className="flex flex-col gap-5 rounded-lg bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="neutral">{article.targetDistrict}</Badge>
           {article.publishedAt ? (
@@ -92,7 +92,7 @@ export default async function BlogDetailPage({
           ) : null}
         </div>
 
-        <h1 className="text-h1 font-bold text-primary">{article.title}</h1>
+        <h1 className="text-h2 font-bold text-primary md:text-h1">{article.title}</h1>
 
         <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg bg-surface-muted">
           <Image
@@ -105,7 +105,7 @@ export default async function BlogDetailPage({
           />
         </div>
 
-        <div className="flex flex-col gap-3 text-body leading-relaxed text-primary">
+        <div className="flex flex-col gap-3 break-words text-body leading-relaxed text-primary [&_img]:max-w-full [&_pre]:overflow-x-auto [&_table]:block [&_table]:overflow-x-auto">
           <Markdown>{article.content}</Markdown>
         </div>
 
@@ -113,7 +113,7 @@ export default async function BlogDetailPage({
           <p className="text-body-bold font-bold text-booking">
             Tìm sân trống & dụng cụ tại {article.targetDistrict}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link
               href={`/san?search=${encodeURIComponent(article.targetDistrict)}`}
               className={getButtonClassName({ variant: 'booking' })}

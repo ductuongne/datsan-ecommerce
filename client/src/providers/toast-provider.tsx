@@ -47,20 +47,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="fixed top-20 right-4 z-[1300] flex max-w-[24rem] flex-col gap-2"
+          className="fixed top-20 right-4 left-4 z-[1300] flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-[24rem]"
         >
           {toasts.map((toast) => (
             <div
               key={toast.id}
               role="status"
-              className={`flex items-center justify-between gap-4 rounded-md px-4 py-3 text-sm font-bold shadow-lg ${VARIANT_CLASSES[toast.variant]}`}
+              className={`flex items-center justify-between gap-3 rounded-md px-4 py-3 text-sm font-bold shadow-lg ${VARIANT_CLASSES[toast.variant]}`}
             >
-              <span className="whitespace-pre-line">{toast.message}</span>
+              <span className="min-w-0 break-words whitespace-pre-line">{toast.message}</span>
               <button
                 type="button"
                 aria-label="Đóng thông báo"
                 onClick={() => dismissToast(toast.id)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-surface-muted-hover"
+                className="-mr-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-surface-muted-hover"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>

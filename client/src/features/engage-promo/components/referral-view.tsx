@@ -68,7 +68,7 @@ export function ReferralView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div className="flex items-center gap-3">
           <span className="inline-flex h-11 w-11 items-center justify-center rounded-md bg-booking-soft text-booking">
             <Gift className="h-5 w-5" strokeWidth={1.75} />
@@ -83,10 +83,10 @@ export function ReferralView() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle p-4">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-subtle p-4">
+            <div className="min-w-0">
               <p className="text-micro text-secondary">Mã giới thiệu của bạn</p>
-              <p className="font-mono text-h2 font-bold tabular-nums text-booking">
+              <p className="break-all font-mono text-h2 font-bold tabular-nums text-booking">
                 {link.code}
               </p>
             </div>
@@ -99,7 +99,7 @@ export function ReferralView() {
             </Button>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-subtle p-4">
             <div className="min-w-0 flex-1">
               <p className="text-micro text-secondary">Liên kết mời bạn bè</p>
               <p className="truncate font-mono text-label font-bold text-primary">
@@ -144,7 +144,7 @@ export function ReferralView() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <h2 className="text-h2 font-bold text-primary">Danh sách bạn bè đã mời</h2>
 
         {records.length === 0 ? (

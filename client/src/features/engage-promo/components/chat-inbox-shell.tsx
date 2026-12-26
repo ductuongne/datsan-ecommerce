@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessageSquare, Send } from 'lucide-react'
+import { ArrowLeft, MessageSquare, Send } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -59,6 +59,7 @@ export function ChatInboxShell({
   const { showToast } = useToast()
 
   const [selectedChatId, setSelectedChatId] = useState<number>(initialChatId)
+  const [mobileView, setMobileView] = useState<'list' | 'chat'>(initialChatId > 0 ? 'chat' : 'list')
   const [prevScope, setPrevScope] = useState(scope)
   const [prevInitialChatId, setPrevInitialChatId] = useState(initialChatId)
   const [messageText, setMessageText] = useState('')
@@ -68,10 +69,12 @@ export function ChatInboxShell({
   if (prevScope !== scope) {
     setPrevScope(scope)
     setSelectedChatId(0)
+    setMobileView('list')
   } else if (prevInitialChatId !== initialChatId) {
     setPrevInitialChatId(initialChatId)
     if (initialChatId > 0) {
       setSelectedChatId(initialChatId)
+      setMobileView('chat')
     }
   }
 
@@ -208,8 +211,13 @@ export function ChatInboxShell({
       ) : chats.length === 0 ? (
         <EmptyState title={emptyTitle} description={emptyDescription} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 rounded-lg bg-surface p-4 lg:grid-cols-12">
-          <aside className="flex flex-col gap-2 lg:col-span-4">
+        <div className="grid grid-cols-1 gap-4 rounded-lg bg-surface p-3 sm:p-4 lg:grid-cols-12">
+          <aside
+            className={cn(
+              'flex-col gap-2 lg:col-span-4 lg:flex lg:max-h-[520px] lg:overflow-y-auto',
+              mobileView === 'chat' ? 'hidden' : 'flex',
+            )}
+          >
             {sidebarTitle ? (
               <h1 className="px-2 text-h2 font-bold text-primary">{sidebarTitle}</h1>
             ) : null}
@@ -220,7 +228,10 @@ export function ChatInboxShell({
                   <button
                     key={chat.id}
                     type="button"
-                    onClick={() => setSelectedChatId(chat.id)}
+                    onClick={() => {
+                      setSelectedChatId(chat.id)
+                      setMobileView('chat')
+                    }}
                     className={cn(
                       'flex cursor-pointer flex-col gap-1 rounded-md p-3 text-left',
                       isSelected
@@ -245,35 +256,50 @@ export function ChatInboxShell({
             </div>
           </aside>
 
-          <section className="flex h-[520px] flex-col justify-between gap-3 rounded-lg bg-surface-subtle p-4 lg:col-span-8">
+          <section
+            className={cn(
+              'h-[min(70dvh,560px)] flex-col justify-between gap-3 rounded-lg bg-surface-subtle p-3 sm:p-4 lg:col-span-8 lg:flex lg:h-[520px]',
+              mobileView === 'list' ? 'hidden' : 'flex',
+            )}
+          >
             {activeChat ? (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="Quay lại danh sách hội thoại"
+                      onClick={() => setMobileView('list')}
+                      className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface text-primary hover:bg-surface-muted lg:hidden"
+                    >
+                      <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+                    </button>
                     {viewerRole === 'CUSTOMER' ? (
-                      <MessageSquare className="h-4 w-4 text-booking" strokeWidth={1.75} />
+                      <MessageSquare className="hidden h-4 w-4 shrink-0 text-booking sm:block" strokeWidth={1.75} />
                     ) : null}
-                    <span className="text-body-bold font-bold text-primary">
+                    <span className="truncate text-body-bold font-bold text-primary">
                       {getChatTitle(activeChat, viewerRole)}
                     </span>
                   </div>
-                  {viewerRole === 'PARTNER' ? (
-                    activeChat.status === 'OPEN' ? (
-                      <Button
-                        variant="secondary"
-                        disabled={closeMutation.isPending}
-                        onClick={() => closeMutation.mutate()}
-                      >
-                        Đóng hội thoại
-                      </Button>
+                  <div className="shrink-0">
+                    {viewerRole === 'PARTNER' ? (
+                      activeChat.status === 'OPEN' ? (
+                        <Button
+                          variant="secondary"
+                          disabled={closeMutation.isPending}
+                          onClick={() => closeMutation.mutate()}
+                        >
+                          Đóng hội thoại
+                        </Button>
+                      ) : (
+                        <Badge variant="neutral">Đã đóng</Badge>
+                      )
                     ) : (
-                      <Badge variant="neutral">Đã đóng</Badge>
-                    )
-                  ) : (
-                    <Badge variant={activeChat.status === 'OPEN' ? 'success' : 'neutral'}>
-                      {activeChat.status === 'OPEN' ? 'Đang mở' : 'Đã đóng'}
-                    </Badge>
-                  )}
+                      <Badge variant={activeChat.status === 'OPEN' ? 'success' : 'neutral'}>
+                        {activeChat.status === 'OPEN' ? 'Đang mở' : 'Đã đóng'}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-1 flex-col gap-2 overflow-y-auto py-2">

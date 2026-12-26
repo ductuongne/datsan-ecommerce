@@ -66,9 +66,9 @@ export function CartView() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div>
-          <h1 className="text-h1 font-bold text-primary">Giỏ hàng của bạn</h1>
+          <h1 className="text-h2 font-bold text-primary md:text-h1">Giỏ hàng của bạn</h1>
           <p className="mt-1 text-micro text-secondary">
             Sản phẩm được gom theo từng Shop để tính phí giao và áp dụng voucher riêng.
           </p>
@@ -89,7 +89,7 @@ export function CartView() {
           const checkoutHref = `/shop/checkout?shopId=${group.shopId}`
 
           return (
-            <section key={group.shopId} className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+            <section key={group.shopId} className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Link
                   href={`/cua-hang/${group.shopSlug}`}
@@ -145,7 +145,7 @@ export function CartView() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end sm:gap-4">
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -187,7 +187,7 @@ export function CartView() {
                           </button>
                         </div>
 
-                        <span className="min-w-28 text-right font-mono text-body-bold font-bold tabular-nums text-shop">
+                        <span className="min-w-0 text-right font-mono text-body-bold font-bold tabular-nums text-shop sm:min-w-28">
                           {formatVnd(item.lineTotal)}
                         </span>
 

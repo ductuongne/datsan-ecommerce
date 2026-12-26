@@ -85,8 +85,8 @@ export function CategoryProductsView({ categorySlug }: { categorySlug: string })
         </Link>
       </div>
 
-      <section className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-        <h1 className="text-h1 font-bold text-primary">{category.name}</h1>
+      <section className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
+        <h1 className="text-h2 font-bold text-primary md:text-h1">{category.name}</h1>
         {category.children && category.children.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {category.children.map((child) => (

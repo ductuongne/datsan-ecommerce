@@ -33,15 +33,15 @@ export function BlogListView() {
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div>
-          <h1 className="text-h1 font-bold text-primary">Cẩm nang thể thao DatSanVN</h1>
+          <h1 className="text-h2 font-bold text-primary md:text-h1">Cẩm nang thể thao DatSanVN</h1>
           <p className="mt-1 text-micro text-secondary">
             Kinh nghiệm chọn sân, chọn vợt, giày thi đấu và mẹo ghép kèo theo từng khu vực.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <input
             type="text"
             value={search}
@@ -50,7 +50,7 @@ export function BlogListView() {
               setPage(1)
             }}
             placeholder="Tìm bài viết..."
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+            className="h-11 w-full rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary sm:w-auto"
           />
           <select
             aria-label="Lọc theo bộ môn"
@@ -59,7 +59,7 @@ export function BlogListView() {
               setSportType(e.target.value as SportType | '')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+            className="h-11 w-full rounded-md border border-outline bg-surface px-3 text-body text-primary sm:w-auto"
           >
             <option value="">Tất cả môn</option>
             {SPORT_OPTIONS.map((o) => (

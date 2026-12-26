@@ -149,7 +149,7 @@ export function MapVenueDrawer({
         onClick={(e) => e.stopPropagation()}
         className="flex h-full w-full max-w-xl flex-col bg-surface shadow-xl"
       >
-        <div className="flex items-center justify-between border-b border-surface-muted px-5 py-4">
+        <div className="flex items-center justify-between gap-2 border-b border-surface-muted px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
             <p className="text-micro text-secondary">Chi tiết cụm sân</p>
             <h2 className="truncate text-h2 font-bold text-primary">
@@ -160,14 +160,14 @@ export function MapVenueDrawer({
             type="button"
             variant="secondary"
             aria-label="Đóng chi tiết cụm sân"
-            className="h-9 px-3"
+            className="w-11 shrink-0 px-0"
             onClick={onClose}
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </Button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {detailQuery.isLoading ? (
             <div className="flex flex-col gap-4">
               <Skeleton className="h-44 w-full" rounded="lg" />
@@ -233,7 +233,7 @@ export function MapVenueDrawer({
                     rel="noreferrer"
                     className={getButtonClassName({
                       variant: 'secondary',
-                      className: 'h-9 px-3 text-micro',
+                      className: 'h-11 px-3 text-micro sm:h-9',
                     })}
                   >
                     <Navigation className="h-4 w-4" strokeWidth={1.75} />
@@ -243,7 +243,7 @@ export function MapVenueDrawer({
                     href={`/san/${detail.slug}`}
                     className={getButtonClassName({
                       variant: 'secondary',
-                      className: 'h-9 px-3 text-micro',
+                      className: 'h-11 px-3 text-micro sm:h-9',
                     })}
                   >
                     <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
@@ -266,8 +266,8 @@ export function MapVenueDrawer({
 
               {activeTab === 'booking' ? (
                 <div className="flex flex-col gap-4">
-                  <div className="flex items-end justify-between gap-3">
-                    <div className="w-48">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="w-full sm:w-48">
                       <Input
                         label="Chọn ngày đá"
                         type="date"
@@ -354,7 +354,7 @@ export function MapVenueDrawer({
         </div>
 
         {activeTab === 'booking' && selectedCourt && selectedSlots.length > 0 ? (
-          <div className="flex items-center justify-between gap-3 border-t border-surface-muted bg-surface-subtle px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-surface-muted bg-surface-subtle px-4 py-3.5 sm:px-5 sm:py-4">
             <div>
               <p className="text-label font-bold text-primary">
                 {selectedCourt.name} ({startTime} - {endTime})

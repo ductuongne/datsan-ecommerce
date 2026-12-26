@@ -97,7 +97,7 @@ export function SlotPicker({
   return (
     <div className="flex flex-col gap-5">
       {courts.map((court) => (
-        <div key={court.courtId} className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
+        <div key={court.courtId} className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-body-bold font-bold text-primary">{court.name}</h3>
@@ -138,7 +138,7 @@ export function SlotPicker({
                   <span className="font-mono text-label font-bold tabular-nums">
                     {slot.startTime} - {slot.endTime}
                   </span>
-                  <div className="flex w-full items-center justify-between gap-1">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
                     <span className="font-mono text-micro font-bold tabular-nums">
                       {formatVnd(slot.price)}
                     </span>
