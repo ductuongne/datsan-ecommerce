@@ -226,7 +226,10 @@ export async function getDistrictDensity(
   req?: Request,
 ) {
   const filter = await buildScopeFilter(query, actor, req)
-  const rows = await analyticsRepo.findDistrictDensity(filter)
+  const [rows, provinceRows] = await Promise.all([
+    analyticsRepo.findDistrictDensity(filter),
+    analyticsRepo.findProvinceDensity(filter),
+  ])
 
   const districts = rows.map((row) => {
     const courtRev = BigInt(row.courtRevenue)
@@ -241,9 +244,23 @@ export async function getDistrictDensity(
     }
   })
 
+  const provinces = (provinceRows ?? []).map((row) => {
+    const courtRev = BigInt(row.courtRevenue)
+    const orderRev = BigInt(row.orderRevenue)
+    return {
+      province: row.province,
+      bookingCount: row.bookingCount,
+      courtRevenue: courtRev.toString(),
+      orderCount: row.orderCount,
+      orderRevenue: orderRev.toString(),
+      totalRevenue: (courtRev + orderRev).toString(),
+    }
+  })
+
   return {
     period: { from: filter.from, to: filter.to },
     districts,
+    provinces,
   }
 }
 

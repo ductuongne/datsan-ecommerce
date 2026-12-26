@@ -68,7 +68,7 @@ export async function listMyTransactions(req: Request, res: Response) {
     throw new UnauthorizedError()
   }
   const result = await paymentService.listMyTransactions(
-    req.user.userId,
+    { userId: req.user.userId, role: req.user.role },
     req.query as unknown as ListMyTransactionsQueryInput,
   )
   return sendPaginated(res, result.items, result.pagination)

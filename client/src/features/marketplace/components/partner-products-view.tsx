@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -38,6 +38,8 @@ import type { ProductBusinessType, ProductItem, ProductStatus } from '@/types/sh
 export function PartnerProductsView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<ProductStatus | ''>('')
   const [page, setPage] = useState(1)
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -55,6 +57,7 @@ export function PartnerProductsView() {
   const [specs, setSpecs] = useState('')
   const [description, setDescription] = useState('')
   const [thumbnailUrl, setThumbnailUrl] = useState('/images/product-racket.png')
+  const [imageUrls, setImageUrls] = useState<string[]>([])
   const [status, setStatus] = useState<ProductStatus>('ACTIVE')
 
   const shopQuery = useQuery({
@@ -78,11 +81,13 @@ export function PartnerProductsView() {
   })
 
   const productsQuery = useQuery({
-    queryKey: ['partner', 'products', shop?.id, page],
+    queryKey: ['partner', 'products', shop?.id, search, statusFilter, page],
     queryFn: () =>
       listProducts({
         shopId: shop!.id,
         includeAll: true,
+        search: search.trim() || undefined,
+        status: statusFilter || undefined,
         page,
         limit: 12,
       }),
@@ -102,6 +107,7 @@ export function PartnerProductsView() {
     setSpecs('')
     setDescription('')
     setThumbnailUrl('/images/product-racket.png')
+    setImageUrls([])
     setStatus('ACTIVE')
     setModalOpen(true)
   }
@@ -119,6 +125,7 @@ export function PartnerProductsView() {
     setSpecs(p.specs ?? '')
     setDescription(p.description)
     setThumbnailUrl(p.thumbnailUrl)
+    setImageUrls(p.imageUrls ?? [])
     setStatus(p.status)
     setModalOpen(true)
   }
@@ -143,6 +150,7 @@ export function PartnerProductsView() {
         onlineStockQty: isRentalOnly ? 0 : Number(onlineStockQty) || 0,
         description: description.trim(),
         thumbnailUrl,
+        imageUrls,
         status,
       }
       if (editing) {
@@ -204,21 +212,52 @@ export function PartnerProductsView() {
         </div>
       ) : null}
 
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
-        <div>
-          <h1 className="text-h2 font-bold text-primary">Quản lý sản phẩm ({shop.name})</h1>
-          <p className="mt-1 text-micro text-secondary">
-            Đăng bán dụng cụ thể thao online hoặc phân bổ xuống từng cụm sân cho thuê.
-          </p>
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-h2 font-bold text-primary md:text-h1">
+              Quản lý sản phẩm ({shop.name})
+            </h1>
+            <p className="mt-1 text-micro text-secondary">
+              Đăng bán dụng cụ thể thao online hoặc phân bổ xuống từng cụm sân cho thuê.
+            </p>
+          </div>
+          <Button
+            variant="shop"
+            disabled={isShopSuspended}
+            onClick={openCreate}
+            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+          >
+            Thêm sản phẩm
+          </Button>
         </div>
-        <Button
-          variant="shop"
-          disabled={isShopSuspended}
-          onClick={openCreate}
-          leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-        >
-          Thêm sản phẩm
-        </Button>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-lg">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Tìm tên sản phẩm, thương hiệu..."
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+          />
+          <select
+            aria-label="Lọc trạng thái sản phẩm"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as ProductStatus | '')
+              setPage(1)
+            }}
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="ACTIVE">Đang bán (ACTIVE)</option>
+            <option value="OUT_OF_STOCK">Hết hàng (OUT_OF_STOCK)</option>
+            <option value="HIDDEN">Đang ẩn (HIDDEN)</option>
+          </select>
+        </div>
       </section>
 
       {productsQuery.isLoading ? (
@@ -425,21 +464,57 @@ export function PartnerProductsView() {
             required
           />
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-surface-subtle">
-              <Image
-                src={thumbnailUrl || '/images/product-racket.png'}
-                alt="Ảnh đại diện sản phẩm"
-                fill
-                unoptimized={(thumbnailUrl || '').startsWith('http')}
-                className="object-cover"
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-surface-subtle">
+                <Image
+                  src={thumbnailUrl || '/images/product-racket.png'}
+                  alt="Ảnh đại diện sản phẩm"
+                  fill
+                  unoptimized={(thumbnailUrl || '').startsWith('http')}
+                  className="object-cover"
+                />
+              </div>
+              <MediaUploadButton
+                folder="products"
+                label="Tải ảnh đại diện sản phẩm"
+                onUploaded={setThumbnailUrl}
+              />
+              <MediaUploadButton
+                folder="products"
+                label={`Thêm ảnh thư viện (${imageUrls.length})`}
+                onUploaded={(url) => setImageUrls((prev) => [...prev, url])}
               />
             </div>
-            <MediaUploadButton
-              folder="products"
-              label="Tải ảnh đại diện sản phẩm"
-              onUploaded={setThumbnailUrl}
-            />
+
+            {imageUrls.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {imageUrls.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="relative h-16 w-16 overflow-hidden rounded-md border border-outline bg-surface-subtle"
+                  >
+                    <Image
+                      src={url}
+                      alt={`Ảnh phụ ${idx + 1}`}
+                      fill
+                      unoptimized={url.startsWith('http')}
+                      className="object-cover"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Xóa ảnh phụ ${idx + 1}`}
+                      onClick={() =>
+                        setImageUrls((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="absolute top-0.5 right-0.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm bg-primary/80 text-on-brand hover:bg-error"
+                    >
+                      <X className="h-3 w-3" strokeWidth={2} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="flex justify-end gap-2">

@@ -10,6 +10,7 @@ import {
   SecurityActionType,
   SeverityLevel,
   TransactionType,
+  UserRole,
   UserStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -1070,11 +1071,49 @@ export async function getMyWallet(userId: number) {
   return wallet
 }
 
+function parseOptionalFilterDate(raw: string | undefined, endOfDay: boolean): Date | undefined {
+  if (!raw) return undefined
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? `${raw}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}+07:00`
+    : raw
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) {
+    throw new BadRequestError('Định dạng ngày lọc không hợp lệ')
+  }
+  return parsed
+}
+
 export async function listMyTransactions(
-  userId: number,
+  actor: number | { userId: number; role: UserRole },
   query: ListMyTransactionsQueryInput,
 ) {
+  const userId = typeof actor === 'number' ? actor : actor.userId
+  const role = typeof actor === 'number' ? UserRole.USER : actor.role
   const skip = (query.page - 1) * query.limit
+
+  if (query.scope === 'all') {
+    if (role !== UserRole.ADMIN) {
+      throw new ForbiddenError('Chỉ quản trị viên mới có quyền xem toàn bộ giao dịch')
+    }
+    const { totalItems, items } = await paymentRepo.listAllTransactions(
+      {
+        userId: query.userId,
+        transactionType: query.transactionType,
+        status: query.status,
+        provider: query.provider,
+        search: query.search,
+        from: parseOptionalFilterDate(query.from, false),
+        to: parseOptionalFilterDate(query.to, true),
+      },
+      skip,
+      query.limit,
+    )
+    return {
+      items,
+      pagination: { page: query.page, limit: query.limit, totalItems },
+    }
+  }
+
   const { totalItems, items } = await paymentRepo.listTransactionsByUser(
     userId,
     {

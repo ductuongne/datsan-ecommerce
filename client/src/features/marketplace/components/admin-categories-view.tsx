@@ -36,6 +36,7 @@ export function AdminCategoriesView() {
   const [editing, setEditing] = useState<CategoryItem | null>(null)
   const [name, setName] = useState('')
   const [parentId, setParentId] = useState('')
+  const [iconUrl, setIconUrl] = useState('')
   const [isVisible, setIsVisible] = useState(true)
   const [deleteTarget, setDeleteTarget] = useState<CategoryItem | null>(null)
 
@@ -48,6 +49,7 @@ export function AdminCategoriesView() {
     setEditing(null)
     setName('')
     setParentId('')
+    setIconUrl('')
     setIsVisible(true)
     setModalOpen(true)
   }
@@ -56,6 +58,7 @@ export function AdminCategoriesView() {
     setEditing(category)
     setName(category.name)
     setParentId(category.parentId ? String(category.parentId) : '')
+    setIconUrl(category.iconUrl ?? '')
     setIsVisible(category.isVisible)
     setModalOpen(true)
   }
@@ -65,6 +68,7 @@ export function AdminCategoriesView() {
       const payload = {
         name: name.trim(),
         parentId: parentId ? Number(parentId) : null,
+        iconUrl: iconUrl.trim() || null,
         isVisible,
       }
       if (editing) {
@@ -79,6 +83,7 @@ export function AdminCategoriesView() {
       setEditing(null)
       setName('')
       setParentId('')
+      setIconUrl('')
       setIsVisible(true)
       showToast(editing ? 'Đã cập nhật danh mục' : 'Đã tạo danh mục mới', 'success')
     },
@@ -104,6 +109,7 @@ export function AdminCategoriesView() {
   })
 
   const categories = categoriesQuery.data ?? []
+  const parentNameMap = new Map(categories.map((c) => [c.id, c.name]))
   const parentOptions = categories.filter((c) => !editing || c.id !== editing.id)
 
   return (
@@ -133,6 +139,7 @@ export function AdminCategoriesView() {
               <TableRow>
                 <TableHeaderCell>ID</TableHeaderCell>
                 <TableHeaderCell>Tên danh mục</TableHeaderCell>
+                <TableHeaderCell>Danh mục cha</TableHeaderCell>
                 <TableHeaderCell>Slug</TableHeaderCell>
                 <TableHeaderCell>Hiển thị</TableHeaderCell>
                 <TableHeaderCell>Thao tác</TableHeaderCell>
@@ -143,6 +150,9 @@ export function AdminCategoriesView() {
                 <TableRow key={c.id}>
                   <TableCell className="font-mono font-bold tabular-nums">#{c.id}</TableCell>
                   <TableCell className="font-bold text-primary">{c.name}</TableCell>
+                  <TableCell className="text-micro text-secondary">
+                    {c.parentId ? (parentNameMap.get(c.parentId) ?? `#${c.parentId}`) : 'Danh mục gốc'}
+                  </TableCell>
                   <TableCell className="font-mono text-secondary">{c.slug}</TableCell>
                   <TableCell>
                     <Badge variant={c.isVisible ? 'success' : 'neutral'}>
@@ -203,6 +213,12 @@ export function AdminCategoriesView() {
               { value: '', label: 'Danh mục gốc' },
               ...parentOptions.map((c) => ({ value: String(c.id), label: c.name })),
             ]}
+          />
+          <Input
+            label="URL biểu tượng (tùy chọn)"
+            value={iconUrl}
+            onChange={(e) => setIconUrl(e.target.value)}
+            placeholder="https://... hoặc /icons/..."
           />
           <label className="flex cursor-pointer items-center gap-2 text-micro text-primary">
             <input

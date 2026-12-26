@@ -156,11 +156,31 @@ export interface PaymentTransactionItem {
   errorCode: string | null
   status: PaymentStatus
   createdAt: string
+  user?: {
+    id: number
+    fullName: string
+    email: string
+    phoneNumber: string | null
+  }
+  booking?: {
+    id: number
+    bookingCode: string
+  } | null
+  order?: {
+    id: number
+    orderCode: string
+  } | null
 }
 
 export interface ListMyTransactionsQuery {
   page?: number
   limit?: number
+  scope?: 'mine' | 'all'
+  userId?: number
+  provider?: PaymentProvider
   transactionType?: TransactionType
   status?: PaymentStatus
+  search?: string
+  from?: string
+  to?: string
 }

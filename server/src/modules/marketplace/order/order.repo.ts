@@ -369,3 +369,29 @@ export async function refundOrderToWalletInTx(
   })
   return true
 }
+
+export async function findOrderVoucherShopId(
+  orderId: number,
+  voucherCode: string | null,
+  db: DbClient = prisma,
+): Promise<number | null> {
+  if (!voucherCode) {
+    return null
+  }
+  const redemption = await db.voucherRedemption.findUnique({
+    where: { orderId },
+    select: {
+      voucher: {
+        select: { shopId: true },
+      },
+    },
+  })
+  if (redemption) {
+    return redemption.voucher.shopId ?? null
+  }
+  const voucher = await db.voucher.findUnique({
+    where: { code: voucherCode },
+    select: { shopId: true },
+  })
+  return voucher?.shopId ?? null
+}

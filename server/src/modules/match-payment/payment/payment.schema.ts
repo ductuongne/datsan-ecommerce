@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PaymentStatus, TransactionType } from '@/generated/prisma/client'
+import { PaymentProvider, PaymentStatus, TransactionType } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
 
 const positiveIdSchema = z.coerce.number().int().positive('ID phải là số nguyên dương')
@@ -78,8 +78,14 @@ export const listMyTransactionsQuerySchema = z.object({
     .positive()
     .max(PAGINATION_DEFAULT.MAX_LIMIT)
     .default(PAGINATION_DEFAULT.LIMIT),
+  scope: z.enum(['mine', 'all']).optional().default('mine'),
+  userId: positiveIdSchema.optional(),
+  provider: z.enum(PaymentProvider).optional(),
   transactionType: z.enum(TransactionType).optional(),
   status: z.enum(PaymentStatus).optional(),
+  search: z.string().trim().max(100).optional(),
+  from: z.string().trim().min(1).max(40).optional(),
+  to: z.string().trim().min(1).max(40).optional(),
 })
 
 export type PaymentTargetInput = z.infer<typeof paymentTargetSchema>

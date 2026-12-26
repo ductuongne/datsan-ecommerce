@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import {
   BarChart3,
   CalendarDays,
+  CreditCard,
   FileText,
   FolderTree,
   Gift,
@@ -95,7 +96,9 @@ const ADMIN_GROUPS: readonly SidebarGroup[] = [
       { href: '/admin/shops', label: 'Cửa hàng', icon: <Store className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/categories', label: 'Danh mục', icon: <FolderTree className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/products', label: 'Sản phẩm', icon: <Package className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/bookings', label: 'Lịch đặt sân', icon: <CalendarDays className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/orders', label: 'Đơn hàng', icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/transactions', label: 'Giao dịch', icon: <CreditCard className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/vouchers', label: 'Khuyến mãi', icon: <Ticket className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/reviews', label: 'Đánh giá', icon: <Star className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/blog', label: 'Bài viết SEO', icon: <FileText className="h-4 w-4" strokeWidth={1.75} /> },

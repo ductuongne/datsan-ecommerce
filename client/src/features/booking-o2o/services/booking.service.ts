@@ -4,6 +4,7 @@ import type {
   BookingItem,
   CancelBookingRequest,
   CreateBookingRequest,
+  ListAdminBookingsQuery,
   ListMyBookingsQuery,
   ListVenueBookingsQuery,
 } from '@/types/booking'
@@ -54,10 +55,27 @@ export async function listVenueBookings(
   if (query.date) params.set('date', query.date)
   if (query.status) params.set('status', query.status)
   if (query.courtId) params.set('courtId', String(query.courtId))
+  if (query.search) params.set('search', query.search)
   const qs = params.toString()
   return apiFetch<BookingItem[]>(
     `/booking-o2o/venues/${venueId}/bookings${qs ? `?${qs}` : ''}`,
   )
+}
+
+export async function listAdminBookings(
+  query: ListAdminBookingsQuery = {},
+): Promise<ApiSuccessResponse<BookingItem[]>> {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.status) params.set('status', query.status)
+  if (query.paymentStatus) params.set('paymentStatus', query.paymentStatus)
+  if (query.sportType) params.set('sportType', query.sportType)
+  if (query.venueId) params.set('venueId', String(query.venueId))
+  if (query.date) params.set('date', query.date)
+  if (query.search) params.set('search', query.search)
+  const qs = params.toString()
+  return apiFetch<BookingItem[]>(`/booking-o2o/bookings${qs ? `?${qs}` : ''}`)
 }
 
 export async function checkInBooking(qrToken: string): Promise<BookingItem> {

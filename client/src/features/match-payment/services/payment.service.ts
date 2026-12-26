@@ -44,10 +44,22 @@ export async function listMyTransactions(
   const params = new URLSearchParams()
   if (query.page) params.set('page', String(query.page))
   if (query.limit) params.set('limit', String(query.limit))
+  if (query.scope) params.set('scope', query.scope)
+  if (query.userId) params.set('userId', String(query.userId))
+  if (query.provider) params.set('provider', query.provider)
   if (query.transactionType) params.set('transactionType', query.transactionType)
   if (query.status) params.set('status', query.status)
+  if (query.search) params.set('search', query.search)
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
   const qs = params.toString()
   return apiFetch<PaymentTransactionItem[]>(
     `/match-payment/payments/transactions${qs ? `?${qs}` : ''}`,
   )
+}
+
+export async function listAdminTransactions(
+  query: Omit<ListMyTransactionsQuery, 'scope'> = {},
+): Promise<ApiSuccessResponse<PaymentTransactionItem[]>> {
+  return listMyTransactions({ ...query, scope: 'all' })
 }

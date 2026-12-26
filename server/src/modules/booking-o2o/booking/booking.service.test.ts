@@ -15,6 +15,7 @@ import {
 } from '@/generated/prisma/client'
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
 } from '@/common/errors'
@@ -53,6 +54,16 @@ vi.mock('@/modules/engage-promo/voucher/voucher.service', () => ({
   releaseVoucherInTx: vi.fn().mockResolvedValue(null),
 }))
 
+vi.mock('@/modules/match-payment/payment/partner-payout.service', () => ({
+  creditBookingPartnerPayoutInTx: vi.fn().mockResolvedValue({
+    credited: true,
+    providerTransId: 'PAYOUT-BK-50',
+    payoutAmount: 90_000n,
+    platformVoucherSubsidy: 0n,
+    shopVoucherDiscount: 0n,
+  }),
+}))
+
 vi.mock('./booking.repo')
 
 import { prisma } from '@/database/prisma'
@@ -63,6 +74,7 @@ import {
   evaluateVoucherForUser,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import * as bookingRepo from './booking.repo'
 import * as bookingService from './booking.service'
 
@@ -640,9 +652,29 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
     )
     expect(checkedIn.status).toBe(BookingStatus.CHECKED_IN)
 
-    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
-      makeBookingDetail({ status: BookingStatus.CHECKED_IN }),
-    )
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById)
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+          courtPrice: 100_000n,
+          voucherDiscount: 20_000n,
+          platformCommission: 10_000n,
+          finalAmount: 80_000n,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+          courtPrice: 100_000n,
+          voucherDiscount: 20_000n,
+          platformCommission: 10_000n,
+          finalAmount: 80_000n,
+        }),
+      )
+    vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
     vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
 
     const completed = await bookingService.completeBooking(
@@ -651,6 +683,69 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
       fakeReq,
     )
     expect(completed.status).toBe(BookingStatus.COMPLETED)
+    expect(creditBookingPartnerPayoutInTx).toHaveBeenCalledWith(fakeTx, {
+      bookingId: 50,
+      bookingCode: 'BK-20261218-AABBCCDD',
+      partnerUserId: 10,
+      courtPrice: 100_000n,
+      voucherDiscount: 20_000n,
+      platformCommission: 10_000n,
+      req: fakeReq,
+    })
+  })
+
+  it('completeBooking không cộng ví khi chưa PAID và ném ConflictError khi xung đột trạng thái', async () => {
+    vi.mocked(creditBookingPartnerPayoutInTx).mockClear()
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById)
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PENDING,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PENDING,
+        }),
+      )
+    vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+
+    const unpaidCompleted = await bookingService.completeBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      fakeReq,
+    )
+    expect(unpaidCompleted.status).toBe(BookingStatus.COMPLETED)
+    expect(creditBookingPartnerPayoutInTx).not.toHaveBeenCalled()
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById)
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: BookingStatus.CHECKED_IN,
+          paymentStatus: PaymentStatus.PAID,
+        }),
+      )
+    vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(0)
+
+    await expect(
+      bookingService.completeBooking(
+        50,
+        { userId: 10, role: UserRole.PARTNER },
+        fakeReq,
+      ),
+    ).rejects.toThrow(ConflictError)
+    expect(creditBookingPartnerPayoutInTx).not.toHaveBeenCalled()
   })
 
   it('getBookingDetail đính kèm qrToken cho người đặt/ADMIN và ẩn ticketInfo với chủ sân', async () => {
@@ -719,10 +814,54 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
     })
     const adminList = await bookingService.listVenueBookings(
       1,
-      { page: 1, limit: 12 },
+      { page: 1, limit: 12, search: 'BK-2026' },
       { userId: 1, role: UserRole.ADMIN },
     )
     expect(adminList.items[0].ticketInfo).toEqual({ qrToken: 'secret-qr' })
+    expect(bookingRepo.listBookingsByVenue).toHaveBeenLastCalledWith(
+      1,
+      {
+        bookingDate: undefined,
+        status: undefined,
+        courtId: undefined,
+        search: 'BK-2026',
+      },
+      0,
+      12,
+    )
+  })
+
+  it('listAllBookings chuyển đúng filter, date, search và pagination cho Admin', async () => {
+    vi.mocked(bookingRepo.listAllBookings).mockResolvedValueOnce({
+      totalItems: 1,
+      items: [makeBookingDetail({ status: BookingStatus.CONFIRMED })],
+    })
+
+    const result = await bookingService.listAllBookings({
+      page: 2,
+      limit: 10,
+      status: BookingStatus.CONFIRMED,
+      paymentStatus: PaymentStatus.PAID,
+      sportType: SportType.BADMINTON,
+      venueId: 1,
+      date: '2026-12-18',
+      search: '0909',
+    })
+
+    expect(bookingRepo.listAllBookings).toHaveBeenCalledWith(
+      {
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        sportType: SportType.BADMINTON,
+        venueId: 1,
+        bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+        search: '0909',
+      },
+      10,
+      10,
+    )
+    expect(result.pagination).toEqual({ page: 2, limit: 10, totalItems: 1 })
+    expect(result.items).toHaveLength(1)
   })
 })
 
