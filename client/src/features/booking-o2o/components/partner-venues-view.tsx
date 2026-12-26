@@ -462,26 +462,30 @@ export function PartnerVenuesView() {
               {imageUrls.map((url, idx) => (
                 <div
                   key={`${url}-${idx}`}
-                  className="relative h-20 w-28 overflow-hidden rounded-md bg-surface-muted"
+                  className="flex flex-col gap-1.5 rounded-lg bg-surface-subtle p-2"
                 >
-                  <Image
-                    src={url}
-                    alt={`Ảnh sân ${idx + 1}`}
-                    fill
-                    unoptimized={url.startsWith('http')}
-                    sizes="112px"
-                    className="object-cover"
-                  />
-                  <button
+                  <div className="relative h-20 w-28 overflow-hidden rounded-md bg-surface-muted">
+                    <Image
+                      src={url}
+                      alt={`Ảnh sân ${idx + 1}`}
+                      fill
+                      unoptimized={url.startsWith('http')}
+                      sizes="112px"
+                      className="object-cover"
+                    />
+                  </div>
+                  <Button
                     type="button"
+                    variant="secondary"
                     aria-label={`Xóa ảnh ${idx + 1}`}
                     onClick={() =>
                       setImageUrls((prev) => prev.filter((_, i) => i !== idx))
                     }
-                    className="absolute top-1 right-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-primary text-on-brand hover:bg-error"
+                    leftIcon={<X className="h-4 w-4" strokeWidth={1.75} />}
+                    className="w-full"
                   >
-                    <X className="h-3.5 w-3.5" strokeWidth={2} />
-                  </button>
+                    Xóa
+                  </Button>
                 </div>
               ))}
             </div>
@@ -578,7 +582,8 @@ export function PartnerVenuesView() {
 
           {courtsVenue && isVenueLocked(courtsVenue.status) ? (
             <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
-              Cụm sân đang ở trạng thái {courtsVenue.status}. Không thể thêm sân con mới cho tới khi được Quản trị viên mở lại.
+              Cụm sân đang ở trạng thái{' '}
+              {courtsVenue.status === 'REJECTED' ? 'Từ chối' : 'Tạm ngưng'}. Không thể thêm hoặc sửa sân con cho tới khi Quản trị viên mở lại.
             </div>
           ) : (
             <form

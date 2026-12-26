@@ -124,7 +124,7 @@ export function PartnerShopView() {
     <div className="flex flex-col gap-6">
       {isSuspended ? (
         <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
-          Gian hàng của bạn đang tạm ngưng (SUSPENDED). Không thể chỉnh sửa thông tin cho tới khi Quản trị viên mở lại.
+          Gian hàng của bạn đang tạm ngưng. Không thể chỉnh sửa thông tin cho tới khi Quản trị viên mở lại.
         </div>
       ) : null}
 
@@ -246,11 +246,11 @@ export function PartnerShopView() {
               onChange={(e) => setAllowDelivery(e.target.checked)}
               className="h-4 w-4"
             />
-            <span>Hỗ trợ giao hàng tận nơi (DELIVERY)</span>
+            <span>Hỗ trợ giao hàng tận nơi</span>
           </label>
           {willTriggerReapproval ? (
             <p className="text-micro font-bold text-shop">
-              Lưu ý: Khi bật giao hàng tận nơi, gian hàng sẽ chuyển về trạng thái PENDING để Quản trị viên duyệt lại.
+              Lưu ý: Khi bật giao hàng tận nơi, gian hàng sẽ chuyển về trạng thái Chờ duyệt để Quản trị viên xác nhận lại.
             </p>
           ) : null}
         </div>

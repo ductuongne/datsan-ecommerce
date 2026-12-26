@@ -25,7 +25,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
 import { WalletTopupModal } from '@/features/match-payment/components/wallet-topup-modal'
@@ -199,7 +199,9 @@ export function ProfileAccountView() {
       setAddrStreet(addr.street)
       setAddrWard(addr.ward)
       setAddrDistrict(addr.district)
-      setAddrProvince(addr.province)
+      setAddrProvince(
+        resolveVietnamProvinceName(addr.province) ?? VIETNAM_PROVINCES[0].name,
+      )
       setAddrIsDefault(addr.isDefault)
     } else {
       setEditingAddr(null)

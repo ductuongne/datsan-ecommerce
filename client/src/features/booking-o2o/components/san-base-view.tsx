@@ -761,7 +761,7 @@ function SanBaseViewInner() {
                   type="button"
                   aria-label="Đóng danh sách sân"
                   onClick={() => setListPanelPref(false)}
-                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary md:hidden"
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary md:hidden"
                 >
                   <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
@@ -1018,7 +1018,7 @@ function SanBaseViewInner() {
                     type="button"
                     aria-label="Thu gọn bảng bộ môn"
                     onClick={() => setSportsPanelPref(false)}
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-secondary hover:bg-surface-muted hover:text-primary lg:h-7 lg:w-7"
+                    className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-secondary hover:bg-surface-muted hover:text-primary lg:h-9 lg:w-9"
                   >
                     <PanelRightClose className="hidden h-4 w-4 lg:block" strokeWidth={1.75} />
                     <X className="h-4 w-4 lg:hidden" strokeWidth={1.75} />

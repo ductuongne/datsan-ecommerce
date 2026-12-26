@@ -1,6 +1,6 @@
 'use client'
 
-import { Badge, Button, Modal } from '@/components/ui'
+import { Badge, Button, Modal, StatusBadge } from '@/components/ui'
 import { formatDateTimeVi, formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
@@ -85,13 +85,15 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
           ) : null}
 
           {order.booking ? (
-            <div className="rounded-lg bg-booking-soft p-3 text-booking">
-              <p className="font-bold">Gắn với lịch đặt sân {order.booking.bookingCode}</p>
-              <p className="font-mono tabular-nums">
-                {formatDateVi(order.booking.bookingDate)} |{' '}
-                {formatTimeRange(order.booking.startTime, order.booking.endTime)} (
-                {order.booking.status})
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-booking-soft p-3 text-booking">
+              <div>
+                <p className="font-bold">Gắn với lịch đặt sân {order.booking.bookingCode}</p>
+                <p className="font-mono tabular-nums">
+                  {formatDateVi(order.booking.bookingDate)} |{' '}
+                  {formatTimeRange(order.booking.startTime, order.booking.endTime)}
+                </p>
+              </div>
+              <StatusBadge domain="booking" status={order.booking.status} />
             </div>
           ) : null}
 
