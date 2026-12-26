@@ -22,6 +22,7 @@ import {
   getAnalyticsOverview,
   getBookingHeatmap,
   getRevenueBreakdown,
+  getUtmAttribution,
 } from '../services/analytics.service'
 import {
   createPresetDateRange,
@@ -37,36 +38,51 @@ const RevenueBreakdownEChart = dynamic(
   () => import('./admin-bi-charts').then((m) => m.RevenueBreakdownEChart),
   { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
 )
+const UtmAttributionEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.UtmAttributionEChart),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
+)
 
 export function PartnerDashboardView() {
   const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
     createPresetDateRange(30),
   )
+  const [selectedVenueId, setSelectedVenueId] = useState<number>(0)
   const { from, to, cacheKey, label } = resolveApiDateRange(dateRange)
   const diffDays =
     (new Date(dateRange.toDate).getTime() - new Date(dateRange.fromDate).getTime()) /
     (24 * 60 * 60 * 1000)
   const granularity: 'day' | 'month' = diffDays > 35 ? 'month' : 'day'
+  const rangeParams = {
+    from,
+    to,
+    ...(selectedVenueId ? { venueId: selectedVenueId } : {}),
+  }
 
   const overviewQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'overview', cacheKey],
-    queryFn: () => getAnalyticsOverview({ from, to }),
+    queryKey: ['partner', 'analytics', 'overview', cacheKey, selectedVenueId],
+    queryFn: () => getAnalyticsOverview(rangeParams),
   })
 
   const revenueQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'revenue', cacheKey, granularity],
-    queryFn: () => getRevenueBreakdown({ from, to }, granularity),
+    queryKey: ['partner', 'analytics', 'revenue', cacheKey, granularity, selectedVenueId],
+    queryFn: () => getRevenueBreakdown(rangeParams, granularity),
   })
 
   const heatmapQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'heatmap', cacheKey],
-    queryFn: () => getBookingHeatmap({ from, to }),
+    queryKey: ['partner', 'analytics', 'heatmap', cacheKey, selectedVenueId],
+    queryFn: () => getBookingHeatmap(rangeParams),
+  })
+
+  const utmQuery = useQuery({
+    queryKey: ['partner', 'analytics', 'utm', cacheKey, selectedVenueId],
+    queryFn: () => getUtmAttribution(rangeParams),
   })
 
   const venuesQuery = useQuery({
-    queryKey: ['partner', 'venues', 'mine'],
+    queryKey: ['partner', 'venues', 'mine', 'dashboard'],
     queryFn: async () => {
-      const res = await apiFetch<VenueSummaryItem[]>('/booking-o2o/venues/mine?page=1&limit=5')
+      const res = await apiFetch<VenueSummaryItem[]>('/booking-o2o/venues/mine?page=1&limit=50')
       return res.data
     },
   })
@@ -85,14 +101,36 @@ export function PartnerDashboardView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
-        <div>
-          <h1 className="text-h2 font-bold text-primary">Tổng quan vận hành Đối tác</h1>
-          <p className="mt-1 text-micro text-secondary">
-            Theo dõi doanh thu sân, đơn hàng phụ trợ tại sân và lịch đặt mới nhất.
-          </p>
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-h2 font-bold text-primary md:text-h1">
+              Tổng quan vận hành Đối tác
+            </h1>
+            <p className="mt-1 text-micro text-secondary">
+              Theo dõi doanh thu sân, đơn hàng phụ trợ tại sân và hiệu quả nguồn khách.
+            </p>
+          </div>
+          <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
         </div>
-        <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
+
+        {(venuesQuery.data ?? []).length > 0 ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Lọc theo cụm sân"
+              value={selectedVenueId}
+              onChange={(e) => setSelectedVenueId(Number(e.target.value))}
+              className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+            >
+              <option value={0}>Tất cả cụm sân</option>
+              {(venuesQuery.data ?? []).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
       </section>
 
       {overviewQuery.isLoading ? (
@@ -182,6 +220,15 @@ export function PartnerDashboardView() {
             <Skeleton className="h-56 w-full" rounded="lg" />
           ) : (
             <BookingHeatmapGrid cells={heatmapQuery.data?.cells ?? []} />
+          )}
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6 lg:col-span-2">
+          <h2 className="text-h2 font-bold text-primary">Nguồn khách hàng & Chiến dịch UTM</h2>
+          {utmQuery.isLoading ? (
+            <Skeleton className="h-64 w-full" rounded="lg" />
+          ) : (
+            <UtmAttributionEChart sources={utmQuery.data?.sources ?? []} />
           )}
         </div>
       </section>

@@ -288,6 +288,68 @@ export async function listTransactionsByUser(
   return { totalItems, items }
 }
 
+export async function listAllTransactions(
+  filter: {
+    userId?: number
+    transactionType?: TransactionType
+    status?: PaymentStatus
+    provider?: PaymentProvider
+    search?: string
+    from?: Date
+    to?: Date
+  },
+  skip: number,
+  take: number,
+) {
+  const search = filter.search?.trim()
+  const createdAtFilter: Prisma.DateTimeFilter = {
+    ...(filter.from ? { gte: filter.from } : {}),
+    ...(filter.to ? { lte: filter.to } : {}),
+  }
+  const where: Prisma.PaymentTransactionWhereInput = {
+    ...(filter.userId !== undefined ? { userId: filter.userId } : {}),
+    ...(filter.transactionType !== undefined
+      ? { transactionType: filter.transactionType }
+      : {}),
+    ...(filter.status !== undefined ? { status: filter.status } : {}),
+    ...(filter.provider !== undefined ? { provider: filter.provider } : {}),
+    ...(filter.from || filter.to ? { createdAt: createdAtFilter } : {}),
+    ...(search
+      ? {
+          OR: [
+            { providerTransId: { contains: search, mode: 'insensitive' } },
+            { errorCode: { contains: search, mode: 'insensitive' } },
+            { user: { fullName: { contains: search, mode: 'insensitive' } } },
+            { user: { email: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  }
+
+  const [totalItems, items] = await Promise.all([
+    prisma.paymentTransaction.count({ where }),
+    prisma.paymentTransaction.findMany({
+      where,
+      skip,
+      take,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: { id: true, fullName: true, email: true, phoneNumber: true },
+        },
+        booking: {
+          select: { id: true, bookingCode: true },
+        },
+        order: {
+          select: { id: true, orderCode: true },
+        },
+      },
+    }),
+  ])
+
+  return { totalItems, items }
+}
+
 export async function getWalletBalance(userId: number, db: DbClient = prisma) {
   return db.user.findUnique({
     where: { id: userId },

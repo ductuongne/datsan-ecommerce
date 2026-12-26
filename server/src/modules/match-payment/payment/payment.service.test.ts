@@ -4,9 +4,12 @@ import {
   BookingStatus,
   OrderStatus,
   PaymentMode,
+  PaymentProvider,
   PaymentStatus,
   Prisma,
   SecurityActionType,
+  TransactionType,
+  UserRole,
 } from '@/generated/prisma/client'
 import {
   BadRequestError,
@@ -385,6 +388,60 @@ describe('payment.service - VietQR & handleSepayWebhook', () => {
     expect(mockEmit).toHaveBeenCalledWith(
       'payment_success',
       expect.objectContaining({ kind: 'WALLET_TOPUP', amount: '200000' }),
+    )
+  })
+})
+
+describe('payment.service - listMyTransactions', () => {
+  it('cho phép ADMIN dùng scope=all với bộ lọc và chặn user thường', async () => {
+    vi.mocked(paymentRepo.listTransactionsByUser).mockResolvedValueOnce({
+      totalItems: 1,
+      items: [{ id: 1 } as never],
+    })
+    const mineRes = await paymentService.listMyTransactions(
+      { userId: 20, role: UserRole.USER },
+      { page: 1, limit: 20, scope: 'mine' },
+    )
+    expect(mineRes.pagination).toEqual({ page: 1, limit: 20, totalItems: 1 })
+    expect(paymentRepo.listTransactionsByUser).toHaveBeenCalledTimes(1)
+
+    await expect(
+      paymentService.listMyTransactions(
+        { userId: 20, role: UserRole.USER },
+        { page: 1, limit: 20, scope: 'all' },
+      ),
+    ).rejects.toThrow(ForbiddenError)
+
+    vi.mocked(paymentRepo.listAllTransactions).mockResolvedValueOnce({
+      totalItems: 2,
+      items: [{ id: 10 } as never, { id: 11 } as never],
+    })
+    const allRes = await paymentService.listMyTransactions(
+      { userId: 1, role: UserRole.ADMIN },
+      {
+        page: 1,
+        limit: 20,
+        scope: 'all',
+        provider: PaymentProvider.VIETQR,
+        transactionType: TransactionType.PAYMENT,
+        status: PaymentStatus.FAILED,
+        search: 'UNDERPAID',
+        from: '2026-12-01',
+        to: '2026-12-31',
+      },
+    )
+    expect(allRes.pagination).toEqual({ page: 1, limit: 20, totalItems: 2 })
+    expect(paymentRepo.listAllTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: PaymentProvider.VIETQR,
+        transactionType: TransactionType.PAYMENT,
+        status: PaymentStatus.FAILED,
+        search: 'UNDERPAID',
+        from: expect.any(Date),
+        to: expect.any(Date),
+      }),
+      0,
+      20,
     )
   })
 })

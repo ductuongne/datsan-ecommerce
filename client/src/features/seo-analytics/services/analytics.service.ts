@@ -4,17 +4,23 @@ import type {
   AnalyticsOverviewData,
   BookingHeatmapData,
   ConversionFunnelData,
+  DeviceType,
   DistrictDensityData,
   OperationalSafetyData,
   RevenueBreakdownData,
   UtmAttributionData,
 } from '@/types/analytics'
+import type { SportType } from '@/types/booking'
 
 export interface AnalyticsRangeParams {
   from: string
   to: string
   venueId?: number
   shopId?: number
+  sportType?: SportType
+  district?: string
+  utmSource?: string
+  deviceType?: DeviceType
 }
 
 function buildRangeQs(params: AnalyticsRangeParams, extra?: Record<string, string>): string {
@@ -23,6 +29,10 @@ function buildRangeQs(params: AnalyticsRangeParams, extra?: Record<string, strin
   qs.set('to', params.to)
   if (params.venueId) qs.set('venueId', String(params.venueId))
   if (params.shopId) qs.set('shopId', String(params.shopId))
+  if (params.sportType) qs.set('sportType', params.sportType)
+  if (params.district) qs.set('district', params.district)
+  if (params.utmSource) qs.set('utmSource', params.utmSource)
+  if (params.deviceType) qs.set('deviceType', params.deviceType)
   if (extra) {
     for (const [k, v] of Object.entries(extra)) {
       qs.set(k, v)

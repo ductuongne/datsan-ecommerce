@@ -1381,6 +1381,64 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /api/v1/booking-o2o/bookings:
+    get:
+      tags:
+        - Bookings
+      summary: List all bookings across platform (Admin only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: paymentStatus
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, PAID, FAILED, REFUNDED]
+        - name: sportType
+          in: query
+          schema:
+            $ref: '#/components/schemas/SportType'
+        - name: venueId
+          in: query
+          schema:
+            type: integer
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: search
+          in: query
+          description: Filter by bookingCode, user fullName/phoneNumber, or venue name
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Paginated list of platform bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
   /api/v1/booking-o2o/bookings/mine:
     get:
       tags:
@@ -1582,6 +1640,12 @@ paths:
           in: query
           schema:
             type: integer
+        - name: search
+          in: query
+          description: Filter by bookingCode, user fullName, or phoneNumber
+          schema:
+            type: string
+            maxLength: 100
       responses:
         '200':
           description: Paginated list of venue bookings
@@ -1927,16 +1991,67 @@ paths:
     get:
       tags:
         - Payments
-      summary: List current user payment transactions
+      summary: List payment transactions (current user or all for Admin with scope=all)
       security:
         - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [mine, all]
+            default: mine
+        - name: userId
+          in: query
+          schema:
+            type: integer
+        - name: provider
+          in: query
+          schema:
+            type: string
+            enum: [VIETQR, INTERNAL_WALLET]
+        - name: transactionType
+          in: query
+          schema:
+            type: string
+            enum: [PAYMENT, WALLET_TOPUP, WALLET_REFUND]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, PAID, FAILED, REFUNDED]
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: from
+          in: query
+          schema:
+            type: string
+        - name: to
+          in: query
+          schema:
+            type: string
       responses:
         '200':
-          description: Paginated list of payment transactions
+          description: Paginated list of payment transactions (includes user/booking/order summaries when scope=all)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentTransactionListResponse'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
 
   /api/v1/match-payment/payments/webhook:
     post:
@@ -5046,7 +5161,7 @@ paths:
     get:
       tags:
         - 'Analytics - BI'
-      summary: 'Get district revenue & order density (Partner/Admin)'
+      summary: 'Get district and province revenue & order density (Partner/Admin)'
       security:
         - cookieAuth: []
       parameters:

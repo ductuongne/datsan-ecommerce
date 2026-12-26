@@ -7,6 +7,7 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  Modal,
   Pagination,
   Skeleton,
   Table,
@@ -15,9 +16,10 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatDateTimeVi } from '@/lib/format'
+import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { useMe } from '../hooks/use-auth'
 import {
@@ -38,6 +40,7 @@ export function AdminUsersView() {
   const [status, setStatus] = useState<UserStatus | ''>('')
   const [page, setPage] = useState(1)
   const [banTarget, setBanTarget] = useState<AdminUserItem | null>(null)
+  const [banReason, setBanReason] = useState('')
   const [roleTarget, setRoleTarget] = useState<{
     user: AdminUserItem
     nextRole: UserRole
@@ -70,10 +73,18 @@ export function AdminUsersView() {
   })
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, nextStatus }: { id: number; nextStatus: UserStatus }) =>
-      updateAdminUserStatus(id, nextStatus),
+    mutationFn: ({
+      id,
+      nextStatus,
+      reason,
+    }: {
+      id: number
+      nextStatus: UserStatus
+      reason?: string
+    }) => updateAdminUserStatus(id, nextStatus, reason),
     onSuccess: () => {
       setBanTarget(null)
+      setBanReason('')
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
       showToast('Đã cập nhật trạng thái tài khoản', 'success')
     },
@@ -171,7 +182,8 @@ export function AdminUsersView() {
             <TableHead>
               <TableRow>
                 <TableHeaderCell>ID</TableHeaderCell>
-                <TableHeaderCell>Họ tên & Email</TableHeaderCell>
+                <TableHeaderCell>Họ tên, Email & SĐT</TableHeaderCell>
+                <TableHeaderCell>Số dư ví</TableHeaderCell>
                 <TableHeaderCell>Vai trò</TableHeaderCell>
                 <TableHeaderCell>Trạng thái</TableHeaderCell>
                 <TableHeaderCell>Ngày tạo</TableHeaderCell>
@@ -181,12 +193,22 @@ export function AdminUsersView() {
             <TableBody>
               {users.map((u) => {
                 const isSelf = me?.id === u.id
+                const isTempLocked = Boolean(
+                  u.lockedUntil &&
+                    new Date(u.lockedUntil).getTime() > usersQuery.dataUpdatedAt,
+                )
                 return (
                   <TableRow key={u.id}>
                     <TableCell className="font-mono font-bold tabular-nums">#{u.id}</TableCell>
                     <TableCell>
                       <p className="font-bold text-primary">{u.fullName}</p>
                       <p className="text-micro text-secondary">{u.email}</p>
+                      <p className="font-mono text-micro tabular-nums text-secondary">
+                        {u.phoneNumber || 'Chưa cập nhật SĐT'}
+                      </p>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
+                      {formatVnd(u.walletBalance)}
                     </TableCell>
                     <TableCell>
                       <select
@@ -207,9 +229,18 @@ export function AdminUsersView() {
                       </select>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={u.status === 'ACTIVE' ? 'success' : 'error'}>
-                        {u.status}
-                      </Badge>
+                      <div className="flex flex-col gap-1">
+                        <Badge variant={u.status === 'ACTIVE' ? 'success' : 'error'}>
+                          {u.status}
+                        </Badge>
+                        {isTempLocked ? (
+                          <Badge variant="error">Khóa tạm</Badge>
+                        ) : u.failedLoginCount > 0 ? (
+                          <span className="font-mono text-micro tabular-nums text-shop">
+                            Sai MK: {u.failedLoginCount} lần
+                          </span>
+                        ) : null}
+                      </div>
                     </TableCell>
                     <TableCell className="font-mono tabular-nums text-secondary">
                       {formatDateTimeVi(u.createdAt)}
@@ -230,7 +261,10 @@ export function AdminUsersView() {
                         <Button
                           variant={u.status === 'ACTIVE' ? 'danger' : 'booking'}
                           disabled={isSelf || statusMutation.isPending}
-                          onClick={() => setBanTarget(u)}
+                          onClick={() => {
+                            setBanTarget(u)
+                            setBanReason('')
+                          }}
                         >
                           {u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
                         </Button>
@@ -264,22 +298,58 @@ export function AdminUsersView() {
         isSubmitting={roleMutation.isPending}
       />
 
-      <ConfirmDialog
+      <Modal
         open={Boolean(banTarget)}
-        onClose={() => setBanTarget(null)}
-        onConfirm={() => {
-          if (!banTarget) return
-          statusMutation.mutate({
-            id: banTarget.id,
-            nextStatus: banTarget.status === 'ACTIVE' ? 'BANNED' : 'ACTIVE',
-          })
+        onClose={() => {
+          setBanTarget(null)
+          setBanReason('')
         }}
         title={banTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-        message={`Xác nhận thay đổi trạng thái tài khoản "${banTarget?.email ?? ''}"?`}
-        confirmText="Xác nhận"
-        confirmVariant={banTarget?.status === 'ACTIVE' ? 'danger' : 'booking'}
-        isSubmitting={statusMutation.isPending}
-      />
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!banTarget) return
+            statusMutation.mutate({
+              id: banTarget.id,
+              nextStatus: banTarget.status === 'ACTIVE' ? 'BANNED' : 'ACTIVE',
+              reason: banReason.trim() || undefined,
+            })
+          }}
+          className="flex flex-col gap-4"
+        >
+          <p className="text-micro text-secondary">
+            Xác nhận thay đổi trạng thái tài khoản{' '}
+            <strong className="text-primary">{banTarget?.email ?? ''}</strong>?
+          </p>
+          <Textarea
+            label="Lý do (lưu nhật ký kiểm duyệt)"
+            rows={3}
+            value={banReason}
+            onChange={(e) => setBanReason(e.target.value)}
+            placeholder="Nhập lý do khóa hoặc mở khóa tài khoản..."
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setBanTarget(null)
+                setBanReason('')
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="submit"
+              variant={banTarget?.status === 'ACTIVE' ? 'danger' : 'booking'}
+              disabled={statusMutation.isPending}
+            >
+              {statusMutation.isPending ? 'Đang xử lý...' : 'Xác nhận'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

@@ -45,6 +45,14 @@ export interface DistrictDensityRow {
   orderRevenue: string
 }
 
+export interface ProvinceDensityRow {
+  province: string
+  bookingCount: number
+  courtRevenue: string
+  orderCount: number
+  orderRevenue: string
+}
+
 export interface FunnelStepCountRow {
   eventType: EventType
   uniqueSessions: number
@@ -431,6 +439,87 @@ export async function findDistrictDensity(
     FROM b_dist
     FULL OUTER JOIN o_dist ON b_dist.district_key = o_dist.district_key
     ORDER BY (COALESCE(b_dist.court_revenue, 0) + COALESCE(o_dist.order_revenue, 0)) DESC
+  `
+}
+
+export async function findProvinceDensity(
+  filter: AnalyticsScopeFilter,
+): Promise<ProvinceDensityRow[]> {
+  const bookingOwnerClause = filter.ownerId
+    ? Prisma.sql`AND v."ownerId" = ${filter.ownerId}`
+    : Prisma.empty
+  const bookingVenueClause = filter.venueId
+    ? Prisma.sql`AND c."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const bookingSportClause = filter.sportType
+    ? Prisma.sql`AND b."sportType" = ${filter.sportType}::"SportType"`
+    : Prisma.empty
+  const bookingDistrictClause = filter.district
+    ? Prisma.sql`AND LOWER(b."district") = LOWER(${filter.district})`
+    : Prisma.empty
+  const bookingUtmClause = buildUtmSqlClause(Prisma.sql`b."utmSource"`, filter.utmSource)
+
+  const orderOwnerClause = filter.ownerId
+    ? Prisma.sql`AND s."ownerId" = ${filter.ownerId}`
+    : Prisma.empty
+  const orderVenueClause = filter.venueId
+    ? Prisma.sql`AND o."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const orderDistrictClause = filter.district
+    ? Prisma.sql`AND (LOWER(COALESCE(o."shippingDistrict", '')) = LOWER(${filter.district}) OR LOWER(COALESCE(ov."district", '')) = LOWER(${filter.district}))`
+    : Prisma.empty
+  const orderSportClause = filter.sportType
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderItem" oi JOIN "Product" p ON p."id" = oi."productId" WHERE oi."orderId" = o."id" AND p."sportType" = ${filter.sportType}::"SportType")`
+    : Prisma.empty
+  const orderUtmClause = buildUtmSqlClause(Prisma.sql`o."utmSource"`, filter.utmSource)
+
+  return prisma.$queryRaw<ProvinceDensityRow[]>`
+    WITH b_prov AS (
+      SELECT LOWER(TRIM(COALESCE(NULLIF(v."province", ''), 'Không xác định'))) AS prov_key,
+             MIN(TRIM(COALESCE(NULLIF(v."province", ''), 'Không xác định'))) AS prov_label,
+             COUNT(*)::int AS booking_count,
+             COALESCE(SUM(b."finalAmount"), 0)::bigint AS court_revenue
+      FROM "Booking" b
+      JOIN "Court" c ON c."id" = b."courtId"
+      JOIN "Venue" v ON v."id" = c."venueId"
+      WHERE b."status" <> 'CANCELLED'
+        AND b."paymentStatus" = 'PAID'
+        AND b."createdAt" >= ${filter.from}
+        AND b."createdAt" <= ${filter.to}
+        ${bookingOwnerClause}
+        ${bookingVenueClause}
+        ${bookingDistrictClause}
+        ${bookingSportClause}
+        ${bookingUtmClause}
+      GROUP BY 1
+    ),
+    o_prov AS (
+      SELECT LOWER(TRIM(COALESCE(NULLIF(ov."province", ''), NULLIF(s."province", ''), 'Không xác định'))) AS prov_key,
+             MIN(TRIM(COALESCE(NULLIF(ov."province", ''), NULLIF(s."province", ''), 'Không xác định'))) AS prov_label,
+             COUNT(*)::int AS order_count,
+             COALESCE(SUM(o."finalTotal"), 0)::bigint AS order_revenue
+      FROM "Order" o
+      JOIN "Shop" s ON s."id" = o."shopId"
+      LEFT JOIN "Venue" ov ON ov."id" = o."venueId"
+      WHERE o."status" <> 'CANCELLED'
+        AND o."paymentStatus" = 'PAID'
+        AND o."createdAt" >= ${filter.from}
+        AND o."createdAt" <= ${filter.to}
+        ${orderOwnerClause}
+        ${orderVenueClause}
+        ${orderDistrictClause}
+        ${orderSportClause}
+        ${orderUtmClause}
+      GROUP BY 1
+    )
+    SELECT COALESCE(b_prov.prov_label, o_prov.prov_label) AS province,
+           COALESCE(b_prov.booking_count, 0)::int AS "bookingCount",
+           COALESCE(b_prov.court_revenue, 0)::bigint::text AS "courtRevenue",
+           COALESCE(o_prov.order_count, 0)::int AS "orderCount",
+           COALESCE(o_prov.order_revenue, 0)::bigint::text AS "orderRevenue"
+    FROM b_prov
+    FULL OUTER JOIN o_prov ON b_prov.prov_key = o_prov.prov_key
+    ORDER BY (COALESCE(b_prov.court_revenue, 0) + COALESCE(o_prov.order_revenue, 0)) DESC
   `
 }
 

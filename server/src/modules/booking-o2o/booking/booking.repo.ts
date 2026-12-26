@@ -6,6 +6,7 @@ import {
   Prisma,
   SecurityActionType,
   SeverityLevel,
+  SportType,
   TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -119,15 +120,25 @@ export async function listBookingsByUser(
 
 export async function listBookingsByVenue(
   venueId: number,
-  filter: { bookingDate?: Date; status?: BookingStatus; courtId?: number },
+  filter: { bookingDate?: Date; status?: BookingStatus; courtId?: number; search?: string },
   skip: number,
   take: number,
 ) {
+  const search = filter.search?.trim()
   const where: Prisma.BookingWhereInput = {
     court: { venueId },
     ...(filter.bookingDate !== undefined ? { bookingDate: filter.bookingDate } : {}),
     ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.courtId !== undefined ? { courtId: filter.courtId } : {}),
+    ...(search
+      ? {
+          OR: [
+            { bookingCode: { contains: search, mode: 'insensitive' } },
+            { user: { fullName: { contains: search, mode: 'insensitive' } } },
+            { user: { phoneNumber: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -138,6 +149,51 @@ export async function listBookingsByVenue(
       take,
       include: bookingDetailInclude,
       orderBy: [{ bookingDate: 'desc' }, { startTime: 'asc' }],
+    }),
+  ])
+
+  return { totalItems, items }
+}
+
+export async function listAllBookings(
+  filter: {
+    status?: BookingStatus
+    paymentStatus?: PaymentStatus
+    sportType?: SportType
+    venueId?: number
+    bookingDate?: Date
+    search?: string
+  },
+  skip: number,
+  take: number,
+) {
+  const search = filter.search?.trim()
+  const where: Prisma.BookingWhereInput = {
+    ...(filter.status !== undefined ? { status: filter.status } : {}),
+    ...(filter.paymentStatus !== undefined ? { paymentStatus: filter.paymentStatus } : {}),
+    ...(filter.sportType !== undefined ? { sportType: filter.sportType } : {}),
+    ...(filter.venueId !== undefined ? { court: { venueId: filter.venueId } } : {}),
+    ...(filter.bookingDate !== undefined ? { bookingDate: filter.bookingDate } : {}),
+    ...(search
+      ? {
+          OR: [
+            { bookingCode: { contains: search, mode: 'insensitive' } },
+            { user: { fullName: { contains: search, mode: 'insensitive' } } },
+            { user: { phoneNumber: { contains: search, mode: 'insensitive' } } },
+            { court: { venue: { name: { contains: search, mode: 'insensitive' } } } },
+          ],
+        }
+      : {}),
+  }
+
+  const [totalItems, items] = await Promise.all([
+    prisma.booking.count({ where }),
+    prisma.booking.findMany({
+      where,
+      skip,
+      take,
+      include: bookingDetailInclude,
+      orderBy: { createdAt: 'desc' },
     }),
   ])
 

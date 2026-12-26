@@ -25,7 +25,9 @@ import { SPORT_LABELS, SPORT_OPTIONS } from '../schemas/booking.schema'
 import { createCourt, listVenueCourts, updateCourt } from '../services/court.service'
 import { createVenue, listMyVenues, updateVenue } from '../services/venue.service'
 import type {
+  CourtItem,
   CourtPricingRule,
+  CourtStatus,
   SportType,
   TimeSlotCategory,
   VenueSummaryItem,
@@ -58,11 +60,13 @@ export function PartnerVenuesView() {
   const [uploading, setUploading] = useState(false)
 
   const [courtsVenue, setCourtsVenue] = useState<VenueSummaryItem | null>(null)
+  const [editingCourt, setEditingCourt] = useState<CourtItem | null>(null)
   const [courtName, setCourtName] = useState('')
   const [courtSport, setCourtSport] = useState<SportType>('FOOTBALL')
   const [surfaceType, setSurfaceType] = useState('Cỏ nhân tạo')
   const [isIndoor, setIsIndoor] = useState(false)
   const [basePrice, setBasePrice] = useState('200000')
+  const [courtStatus, setCourtStatus] = useState<CourtStatus>('AVAILABLE')
   const [pricingRules, setPricingRules] = useState<CourtPricingRule[]>([])
 
   const venuesQuery = useQuery({
@@ -96,13 +100,31 @@ export function PartnerVenuesView() {
   const isVenueLocked = (status: VenueSummaryItem['status']) =>
     status === 'SUSPENDED' || status === 'REJECTED'
 
-  const openCourtsModal = (venue: VenueSummaryItem) => {
-    setCourtsVenue(venue)
+  const resetCourtForm = () => {
+    setEditingCourt(null)
     setCourtName('')
+    setCourtSport('FOOTBALL')
     setSurfaceType('Cỏ nhân tạo')
     setBasePrice('200000')
     setIsIndoor(false)
+    setCourtStatus('AVAILABLE')
     setPricingRules([])
+  }
+
+  const openCourtsModal = (venue: VenueSummaryItem) => {
+    setCourtsVenue(venue)
+    resetCourtForm()
+  }
+
+  const startEditCourt = (court: CourtItem) => {
+    setEditingCourt(court)
+    setCourtName(court.name)
+    setCourtSport(court.sportType)
+    setSurfaceType(court.surfaceType)
+    setIsIndoor(court.isIndoor)
+    setBasePrice(court.basePricePerHour)
+    setCourtStatus(court.status)
+    setPricingRules(court.pricingRules.map((rule) => ({ ...rule })))
   }
 
   const openEditVenue = (v: VenueSummaryItem) => {
@@ -158,26 +180,36 @@ export function PartnerVenuesView() {
     },
   })
 
-  const createCourtMutation = useMutation({
-    mutationFn: () =>
-      createCourt({
-        venueId: courtsVenue!.id,
+  const saveCourtMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         sportType: courtSport,
         name: courtName.trim(),
         surfaceType: surfaceType.trim(),
         isIndoor,
         basePricePerHour: basePrice.trim(),
         pricingRules,
-      }),
+      }
+      if (editingCourt) {
+        return updateCourt(editingCourt.id, {
+          ...payload,
+          status: courtStatus,
+        })
+      }
+      return createCourt({
+        venueId: courtsVenue!.id,
+        ...payload,
+      })
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'venue-courts', courtsVenue?.id] })
       void queryClient.invalidateQueries({ queryKey: ['partner', 'venues'] })
-      setCourtName('')
-      setPricingRules([])
-      showToast('Đã thêm sân con mới', 'success')
+      const wasEditing = Boolean(editingCourt)
+      resetCourtForm()
+      showToast(wasEditing ? 'Đã cập nhật sân con' : 'Đã thêm sân con mới', 'success')
     },
     onError: (err) => {
-      const msg = getApiErrorMessage(err, 'Không thể thêm sân con')
+      const msg = getApiErrorMessage(err, editingCourt ? 'Không thể cập nhật sân con' : 'Không thể thêm sân con')
       showToast(msg, 'error')
     },
   })
@@ -488,6 +520,14 @@ export function PartnerVenuesView() {
                     <Button
                       type="button"
                       variant="secondary"
+                      onClick={() => startEditCourt(court)}
+                      leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                    >
+                      Sửa
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
                       disabled={toggleCourtStatusMutation.isPending}
                       onClick={() =>
                         toggleCourtStatusMutation.mutate({
@@ -513,11 +553,20 @@ export function PartnerVenuesView() {
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                createCourtMutation.mutate()
+                saveCourtMutation.mutate()
               }}
               className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4"
             >
-            <p className="text-body-bold font-bold text-primary">Thêm sân con mới</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-body-bold font-bold text-primary">
+                {editingCourt ? `Chỉnh sửa ${editingCourt.name}` : 'Thêm sân con mới'}
+              </p>
+              {editingCourt ? (
+                <Button type="button" variant="secondary" onClick={resetCourtForm}>
+                  Hủy sửa
+                </Button>
+              ) : null}
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Tên sân con"
@@ -644,8 +693,25 @@ export function PartnerVenuesView() {
               ))}
             </div>
 
-            <Button type="submit" variant="booking" disabled={createCourtMutation.isPending}>
-              {createCourtMutation.isPending ? 'Đang thêm...' : 'Thêm sân con'}
+            {editingCourt ? (
+              <Select
+                label="Trạng thái sân con"
+                value={courtStatus}
+                onChange={(e) => setCourtStatus(e.target.value as CourtStatus)}
+                options={[
+                  { value: 'AVAILABLE', label: 'Đang mở (AVAILABLE)' },
+                  { value: 'MAINTENANCE', label: 'Bảo trì (MAINTENANCE)' },
+                  { value: 'INACTIVE', label: 'Ngừng hoạt động (INACTIVE)' },
+                ]}
+              />
+            ) : null}
+
+            <Button type="submit" variant="booking" disabled={saveCourtMutation.isPending}>
+              {saveCourtMutation.isPending
+                ? 'Đang lưu...'
+                : editingCourt
+                  ? 'Lưu thay đổi sân con'
+                  : 'Thêm sân con'}
             </Button>
           </form>
           )}

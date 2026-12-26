@@ -39,6 +39,7 @@ import type {
   CancelBookingBodyInput,
   CheckinBodyInput,
   CreateBookingBodyInput,
+  ListAdminBookingsQueryInput,
   ListMyBookingsQueryInput,
   ListVenueBookingsQueryInput,
 } from './booking.schema'
@@ -479,6 +480,7 @@ export async function listVenueBookings(
       bookingDate,
       status: query.status,
       courtId: query.courtId,
+      search: query.search,
     },
     skip,
     query.limit,
@@ -493,6 +495,29 @@ export async function listVenueBookings(
 
   return {
     items: sanitizedItems,
+    pagination: { page: query.page, limit: query.limit, totalItems },
+  }
+}
+
+export async function listAllBookings(query: ListAdminBookingsQueryInput) {
+  const skip = (query.page - 1) * query.limit
+  const bookingDate = query.date ? parseIsoDateToUtcMidnight(query.date) : undefined
+
+  const { totalItems, items } = await bookingRepo.listAllBookings(
+    {
+      status: query.status,
+      paymentStatus: query.paymentStatus,
+      sportType: query.sportType,
+      venueId: query.venueId,
+      bookingDate,
+      search: query.search,
+    },
+    skip,
+    query.limit,
+  )
+
+  return {
+    items,
     pagination: { page: query.page, limit: query.limit, totalItems },
   }
 }
