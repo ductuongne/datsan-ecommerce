@@ -538,9 +538,12 @@ export async function getMapMeta(query: MapMetaQueryInput) {
     sportType: query.sportType,
   })
 
-  const provinceCountMap = new Map(
-    provinceRows.map((row) => [row.province.toLowerCase(), row.count]),
-  )
+  const provinceCountMap = new Map<string, number>()
+  for (const row of provinceRows) {
+    const canonical = resolveVietnamProvince(row.province) ?? row.province
+    const key = canonical.toLowerCase()
+    provinceCountMap.set(key, (provinceCountMap.get(key) ?? 0) + row.count)
+  }
   const provinces = VIETNAM_PROVINCES.map((p) => ({
     slug: p.slug,
     name: p.name,
