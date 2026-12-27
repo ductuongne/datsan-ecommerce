@@ -108,6 +108,54 @@ describe('csrfGuard', () => {
     expect(fn).toHaveBeenCalledWith()
   })
 
+  it('bắt buộc kiểm tra CSRF cho /logout và /refresh khi có auth cookie', () => {
+    const { fn: fnLogoutBlocked, next: nextLogoutBlocked } = makeNext()
+    csrfGuard(
+      makeReq({
+        originalUrl: '/api/v1/identity/auth/logout',
+        cookies: { access_token: 'tok' },
+      }),
+      {} as Response,
+      nextLogoutBlocked,
+    )
+    expect(fnLogoutBlocked).toHaveBeenCalledWith(expect.any(ForbiddenError))
+
+    const { fn: fnRefreshBlocked, next: nextRefreshBlocked } = makeNext()
+    csrfGuard(
+      makeReq({
+        originalUrl: '/api/v1/identity/auth/refresh',
+        cookies: { refresh_token: 'ref-tok' },
+      }),
+      {} as Response,
+      nextRefreshBlocked,
+    )
+    expect(fnRefreshBlocked).toHaveBeenCalledWith(expect.any(ForbiddenError))
+
+    const { fn: fnLogoutOk, next: nextLogoutOk } = makeNext()
+    csrfGuard(
+      makeReq({
+        originalUrl: '/api/v1/identity/auth/logout',
+        cookies: { access_token: 'tok', [CSRF_COOKIE_NAME]: 'csrf-ok' },
+        headers: { origin: 'http://localhost:3000', [CSRF_HEADER_NAME]: 'csrf-ok' },
+      }),
+      {} as Response,
+      nextLogoutOk,
+    )
+    expect(fnLogoutOk).toHaveBeenCalledWith()
+
+    const { fn: fnRefreshOk, next: nextRefreshOk } = makeNext()
+    csrfGuard(
+      makeReq({
+        originalUrl: '/api/v1/identity/auth/refresh',
+        cookies: { refresh_token: 'ref-tok', [CSRF_COOKIE_NAME]: 'csrf-ok' },
+        headers: { origin: 'http://localhost:3000', [CSRF_HEADER_NAME]: 'csrf-ok' },
+      }),
+      {} as Response,
+      nextRefreshOk,
+    )
+    expect(fnRefreshOk).toHaveBeenCalledWith()
+  })
+
   it('issueCsrfToken đặt cookie csrf_token và trả JSON csrfToken', () => {
     const cookie = vi.fn()
     const json = vi.fn()

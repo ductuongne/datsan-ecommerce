@@ -39,9 +39,11 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   cookie?: string
   /** Skip automatic 401 token refresh retry */
   skipAuthRefresh?: boolean
+  /** Skip automatic 403 CSRF token refresh retry */
+  skipCsrfRetry?: boolean
 }
 
-const PUBLIC_AUTH_PATHS = new Set([
+const SKIP_REFRESH_PATHS = new Set([
   '/identity/auth/login',
   '/identity/auth/register',
   '/identity/auth/register/verify',
@@ -51,6 +53,34 @@ const PUBLIC_AUTH_PATHS = new Set([
   '/identity/auth/verify-otp',
   '/identity/auth/reset-password',
 ])
+
+const CSRF_EXEMPT_PATHS = new Set([
+  '/identity/auth/login',
+  '/identity/auth/register',
+  '/identity/auth/register/verify',
+  '/identity/auth/forgot-password',
+  '/identity/auth/verify-otp',
+  '/identity/auth/reset-password',
+])
+
+async function isCsrfErrorResponse(response: Response): Promise<boolean> {
+  if (response.status !== 403) return false
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) return false
+  const payload = (await response.clone().json().catch(() => null)) as
+    | Partial<ApiErrorResponse>
+    | null
+  return Boolean(payload?.error?.message?.includes('CSRF'))
+}
+
+function buildHeadersWithCsrf(
+  headers: HeadersInit | undefined,
+  csrfToken: string,
+): Headers {
+  const nextHeaders = new Headers(headers)
+  nextHeaders.set('X-CSRF-Token', csrfToken)
+  return nextHeaders
+}
 
 let refreshPromise: Promise<boolean> | null = null
 let csrfTokenPromise: Promise<string | null> | null = null
@@ -106,18 +136,38 @@ function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_URL || '/api/v1').replace(/\/$/, '')
 }
 
+async function postRefreshRequest(csrfToken: string | null): Promise<Response> {
+  const headers = new Headers()
+  if (csrfToken) {
+    headers.set('X-CSRF-Token', csrfToken)
+  }
+  return fetch(`${getApiBaseUrl()}/identity/auth/refresh`, {
+    method: 'POST',
+    headers,
+    credentials: 'include',
+  })
+}
+
 async function refreshAuthSession(): Promise<boolean> {
   if (typeof window === 'undefined') return false
   if (!refreshPromise) {
-    refreshPromise = fetch(`${getApiBaseUrl()}/identity/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
+    refreshPromise = (async () => {
+      try {
+        const csrfToken = await ensureCsrfToken()
+        let res = await postRefreshRequest(csrfToken)
+        if (await isCsrfErrorResponse(res)) {
+          const freshToken = await ensureCsrfToken(true)
+          if (freshToken) {
+            res = await postRefreshRequest(freshToken)
+          }
+        }
+        return res.ok
+      } catch {
+        return false
+      }
+    })().finally(() => {
+      refreshPromise = null
     })
-      .then((res) => res.ok)
-      .catch(() => false)
-      .finally(() => {
-        refreshPromise = null
-      })
   }
   return refreshPromise
 }
@@ -126,7 +176,14 @@ export async function apiFetch<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<ApiSuccessResponse<T>> {
-  const { body, cookie, headers, skipAuthRefresh = false, ...rest } = options
+  const {
+    body,
+    cookie,
+    headers,
+    skipAuthRefresh = false,
+    skipCsrfRetry = false,
+    ...rest
+  } = options
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const normalizedBasePath = normalizedPath.split('?')[0]
   const url = `${getApiBaseUrl()}${normalizedPath}`
@@ -140,12 +197,12 @@ export async function apiFetch<T>(
   }
 
   const method = (rest.method ?? 'GET').toUpperCase()
-  if (
+  const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !PUBLIC_AUTH_PATHS.has(normalizedBasePath) &&
-    !requestHeaders.has('X-CSRF-Token')
-  ) {
+    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+
+  if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()
     if (csrfToken) {
       requestHeaders.set('X-CSRF-Token', csrfToken)
@@ -164,11 +221,22 @@ export async function apiFetch<T>(
           : JSON.stringify(body),
   })
 
+  if (needsCsrf && !skipCsrfRetry && (await isCsrfErrorResponse(response))) {
+    const freshToken = await ensureCsrfToken(true)
+    if (freshToken) {
+      return apiFetch<T>(path, {
+        ...options,
+        headers: buildHeadersWithCsrf(headers, freshToken),
+        skipCsrfRetry: true,
+      })
+    }
+  }
+
   if (
     response.status === 401 &&
     !skipAuthRefresh &&
     typeof window !== 'undefined' &&
-    !PUBLIC_AUTH_PATHS.has(normalizedBasePath)
+    !SKIP_REFRESH_PATHS.has(normalizedBasePath)
   ) {
     let shouldRefresh = true
     if (normalizedBasePath === '/identity/auth/change-password') {
@@ -237,7 +305,14 @@ export async function apiFetchBlob(
   options: ApiRequestOptions = {},
   fallbackFilename = 'document.pdf',
 ): Promise<ApiBlobResponse> {
-  const { body, cookie, headers, skipAuthRefresh = false, ...rest } = options
+  const {
+    body,
+    cookie,
+    headers,
+    skipAuthRefresh = false,
+    skipCsrfRetry = false,
+    ...rest
+  } = options
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const normalizedBasePath = normalizedPath.split('?')[0]
   const url = `${getApiBaseUrl()}${normalizedPath}`
@@ -250,12 +325,12 @@ export async function apiFetchBlob(
   }
 
   const method = (rest.method ?? 'GET').toUpperCase()
-  if (
+  const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !PUBLIC_AUTH_PATHS.has(normalizedBasePath) &&
-    !requestHeaders.has('X-CSRF-Token')
-  ) {
+    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+
+  if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()
     if (csrfToken) {
       requestHeaders.set('X-CSRF-Token', csrfToken)
@@ -274,7 +349,27 @@ export async function apiFetchBlob(
           : JSON.stringify(body),
   })
 
-  if (response.status === 401 && !skipAuthRefresh && typeof window !== 'undefined') {
+  if (needsCsrf && !skipCsrfRetry && (await isCsrfErrorResponse(response))) {
+    const freshToken = await ensureCsrfToken(true)
+    if (freshToken) {
+      return apiFetchBlob(
+        path,
+        {
+          ...options,
+          headers: buildHeadersWithCsrf(headers, freshToken),
+          skipCsrfRetry: true,
+        },
+        fallbackFilename,
+      )
+    }
+  }
+
+  if (
+    response.status === 401 &&
+    !skipAuthRefresh &&
+    typeof window !== 'undefined' &&
+    !SKIP_REFRESH_PATHS.has(normalizedBasePath)
+  ) {
     const refreshed = await refreshAuthSession()
     if (refreshed) {
       return apiFetchBlob(path, { ...options, skipAuthRefresh: true }, fallbackFilename)
