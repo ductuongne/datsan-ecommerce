@@ -1,6 +1,7 @@
 import {
   BookingStatus,
   CourtStatus,
+  PaymentMode,
   Prisma,
   SportType,
 } from '@/generated/prisma/client'
@@ -84,18 +85,25 @@ export async function updateCourt(
 export async function findActiveBookingsOfCourtsOnDate(
   courtIds: number[],
   bookingDate: Date,
-  _now?: Date,
+  now?: Date,
   db: DbClient = prisma,
 ) {
   if (courtIds.length === 0) {
     return []
   }
 
+  const effectiveNow = now ?? new Date()
   return db.booking.findMany({
     where: {
       courtId: { in: courtIds },
       bookingDate,
       status: { not: BookingStatus.CANCELLED },
+      OR: [
+        { status: { not: BookingStatus.PENDING_HOLD } },
+        { paymentMode: { not: PaymentMode.FULL_PAYMENT } },
+        { holdExpiresAt: null },
+        { holdExpiresAt: { gte: effectiveNow } },
+      ],
     },
     select: {
       id: true,

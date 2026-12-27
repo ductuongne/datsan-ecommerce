@@ -1,6 +1,7 @@
 import {
   BookingStatus,
   CourtStatus,
+  PaymentMode,
   Prisma,
   ProductStatus,
   ShopStatus,
@@ -319,6 +320,7 @@ export interface MapPinCandidatesFilter {
   bookingDate?: Date
   slotStartTime?: Date
   slotEndTime?: Date
+  now?: Date
 }
 
 export async function findMapMetaCounts(params: {
@@ -407,6 +409,7 @@ export async function findMapMetaCounts(params: {
 export async function findMapVenuePinCandidates(
   filter: MapPinCandidatesFilter,
 ) {
+  const effectiveNow = filter.now ?? new Date()
   const availableInSlotFilter: Prisma.CourtWhereInput =
     filter.bookingDate && filter.slotStartTime && filter.slotEndTime
       ? {
@@ -416,6 +419,12 @@ export async function findMapVenuePinCandidates(
               bookingDate: filter.bookingDate,
               startTime: { lt: filter.slotEndTime },
               endTime: { gt: filter.slotStartTime },
+              OR: [
+                { status: { not: BookingStatus.PENDING_HOLD } },
+                { paymentMode: { not: PaymentMode.FULL_PAYMENT } },
+                { holdExpiresAt: null },
+                { holdExpiresAt: { gte: effectiveNow } },
+              ],
             },
           },
         }

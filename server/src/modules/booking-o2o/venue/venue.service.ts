@@ -666,6 +666,7 @@ export async function listMapVenuePins(
     bookingDate,
     slotStartTime,
     slotEndTime,
+    now,
   })
 
   const requiredAmenities = (query.amenities ?? []).map((a) => a.toLowerCase())
@@ -1036,6 +1037,7 @@ export async function getMapVenueClusters(
     bookingDate,
     slotStartTime,
     slotEndTime,
+    now,
   })
 
   const requiredAmenities = (query.amenities ?? []).map((a) => a.toLowerCase())
