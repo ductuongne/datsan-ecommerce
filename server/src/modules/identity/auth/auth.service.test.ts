@@ -81,6 +81,7 @@ vi.mock('@/modules/engage-promo/referral/referral.service', () => ({
 
 vi.mock('./auth.repo', () => ({
   existsUserByEmail: vi.fn(),
+  existsUserByPhone: vi.fn(),
   findUserForAuthByEmail: vi.fn(),
   findSafeUserById: vi.fn(),
   findUserForRefreshById: vi.fn(),
@@ -174,6 +175,7 @@ describe('auth.service', () => {
   describe('requestRegisterOtp', () => {
     it('throws ConflictError if email already exists', async () => {
       vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(true)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(false)
 
       await expect(
         requestRegisterOtp({
@@ -186,8 +188,26 @@ describe('auth.service', () => {
       ).rejects.toThrow(ConflictError)
     })
 
+    it('throws ConflictError if phone number already exists without sending OTP', async () => {
+      vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(false)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(true)
+
+      await expect(
+        requestRegisterOtp({
+          fullName: 'Test',
+          email: 'new@example.com',
+          phoneNumber: '0901234567',
+          password: 'Password123!',
+          referralCode: undefined,
+        }),
+      ).rejects.toThrow(ConflictError)
+      expect(acquireOtpCooldown).not.toHaveBeenCalled()
+      expect(sendVerificationEmail).not.toHaveBeenCalled()
+    })
+
     it('throws 429 AppError if OTP cooldown is active', async () => {
       vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(false)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(false)
       vi.mocked(acquireOtpCooldown).mockResolvedValue(false)
 
       await expect(
@@ -203,6 +223,7 @@ describe('auth.service', () => {
 
     it('saves challenge, sends email, and cleans up on mail failure', async () => {
       vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(false)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(false)
       vi.mocked(acquireOtpCooldown).mockResolvedValue(true)
       vi.mocked(hashPassword).mockResolvedValue('hashed-pw')
       vi.mocked(sendVerificationEmail).mockResolvedValue(undefined)

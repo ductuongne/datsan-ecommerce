@@ -17,6 +17,7 @@ import {
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
+import { listMyVenues } from '@/features/booking-o2o/services/venue.service'
 import { listProducts } from '../services/product.service'
 import { getMyShop } from '../services/shop.service'
 import {
@@ -57,6 +58,17 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
     },
     retry: false,
   })
+
+  const venuesQuery = useQuery({
+    queryKey: ['partner', 'venues', 'mine', 'status-check'],
+    queryFn: () => listMyVenues({ limit: 100 }),
+    staleTime: 60_000,
+  })
+  const currentVenue = (venuesQuery.data?.data ?? []).find((v) => v.id === venueId)
+  const isShopSuspended = shopQuery.data?.status === 'SUSPENDED'
+  const isVenueLocked =
+    currentVenue?.status === 'SUSPENDED' || currentVenue?.status === 'REJECTED'
+  const isLocked = isShopSuspended || isVenueLocked
 
   const shopProductsQuery = useQuery({
     queryKey: ['partner', 'shop-products', shopQuery.data?.id],
@@ -198,6 +210,14 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
         </Link>
       </div>
 
+      {isLocked ? (
+        <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
+          {isVenueLocked
+            ? `Cụm sân đang ở trạng thái ${currentVenue?.status === 'REJECTED' ? 'Từ chối' : 'Tạm ngưng'}. Không thể thêm, sửa hoặc gỡ sản phẩm tại sân cho tới khi Quản trị viên mở lại.`
+            : 'Gian hàng của bạn đang bị tạm ngưng. Không thể thêm, sửa hoặc gỡ sản phẩm tại sân cho tới khi Quản trị viên mở lại.'}
+        </div>
+      ) : null}
+
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">Đồ bán & Cho thuê tại sân #{venueId}</h1>
@@ -207,6 +227,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
         </div>
         <Button
           variant="shop"
+          disabled={isLocked}
           onClick={() => {
             resetForm()
             setAssignOpen(true)
@@ -251,7 +272,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant={vp.isAvailable ? 'secondary' : 'booking'}
-                  disabled={toggleAvailableMutation.isPending}
+                  disabled={isLocked || toggleAvailableMutation.isPending}
                   onClick={() =>
                     toggleAvailableMutation.mutate({
                       id: vp.id,
@@ -263,6 +284,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
                 </Button>
                 <Button
                   variant="secondary"
+                  disabled={isLocked}
                   onClick={() => openEditModal(vp)}
                   leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
                 >
@@ -270,6 +292,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
                 </Button>
                 <Button
                   variant="danger"
+                  disabled={isLocked}
                   onClick={() => setDeleteTargetId(vp.id)}
                   leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
                 >

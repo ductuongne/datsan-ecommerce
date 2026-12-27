@@ -69,6 +69,14 @@ export async function existsUserByEmail(email: string): Promise<boolean> {
   return existing !== null
 }
 
+export async function existsUserByPhone(phoneNumber: string): Promise<boolean> {
+  const existing = await prisma.user.findFirst({
+    where: { phoneNumber },
+    select: { id: true },
+  })
+  return existing !== null
+}
+
 export async function findUserForAuthByEmail(email: string): Promise<UserForAuth | null> {
   return prisma.user.findUnique({
     where: { email },

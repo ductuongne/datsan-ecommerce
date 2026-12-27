@@ -72,9 +72,15 @@ export interface LoginResult extends AuthTokens {
 export async function requestRegisterOtp(
   input: RegisterInput,
 ): Promise<{ message: string }> {
-  const emailExists = await authRepo.existsUserByEmail(input.email)
+  const [emailExists, phoneExists] = await Promise.all([
+    authRepo.existsUserByEmail(input.email),
+    authRepo.existsUserByPhone(input.phoneNumber),
+  ])
   if (emailExists) {
     throw new ConflictError('Email này đã được sử dụng')
+  }
+  if (phoneExists) {
+    throw new ConflictError('Số điện thoại này đã được sử dụng')
   }
 
   const { dataKey, cooldownKey, attemptsKey } = registerOtpKeys(input.email)

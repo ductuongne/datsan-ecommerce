@@ -280,7 +280,7 @@ export function PartnerProductsView() {
           title="Chưa có sản phẩm nào"
           description="Hãy thêm sản phẩm đầu tiên cho gian hàng của bạn."
           action={
-            <Button variant="shop" onClick={openCreate}>
+            <Button variant="shop" disabled={isShopSuspended} onClick={openCreate}>
               Thêm sản phẩm
             </Button>
           }
@@ -317,6 +317,7 @@ export function PartnerProductsView() {
                     <div className="flex gap-2">
                       <Button
                         variant="secondary"
+                        disabled={isShopSuspended}
                         onClick={() => openEdit(p)}
                         leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
                       >
@@ -324,6 +325,7 @@ export function PartnerProductsView() {
                       </Button>
                       <Button
                         variant="danger"
+                        disabled={isShopSuspended}
                         onClick={() => setDeleteTarget(p)}
                         leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
                       >

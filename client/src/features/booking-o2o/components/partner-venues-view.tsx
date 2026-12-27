@@ -565,7 +565,10 @@ export function PartnerVenuesView() {
                     <Button
                       type="button"
                       variant="secondary"
-                      disabled={toggleCourtStatusMutation.isPending}
+                      disabled={
+                        toggleCourtStatusMutation.isPending ||
+                        Boolean(courtsVenue && isVenueLocked(courtsVenue.status))
+                      }
                       onClick={() =>
                         toggleCourtStatusMutation.mutate({
                           id: court.id,

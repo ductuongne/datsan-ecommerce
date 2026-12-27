@@ -161,7 +161,7 @@ export default async function LocalSeoVenuePage({
 
   const mapHref = location.province
     ? `/san?province=${encodeURIComponent(location.province)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
-    : `/san?search=${encodeURIComponent(districtName)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
+    : `/san?district=${encodeURIComponent(districtName)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
 
   const canonicalPath =
     landing?.seo.canonicalPath ||

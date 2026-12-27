@@ -261,7 +261,9 @@ export function PartnerDashboardView() {
             <RevenueBreakdownEChart
               series={revenueQuery.data?.series ?? []}
               granularity={revenueQuery.data?.granularity ?? granularity}
-              onSelectPeriod={handleDrillDownPeriod}
+              onSelectPeriod={
+                granularity === 'month' ? handleDrillDownPeriod : undefined
+              }
             />
           )}
         </div>

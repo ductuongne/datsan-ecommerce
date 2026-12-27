@@ -43,7 +43,10 @@ export async function generateMetadata({
   const { slug } = await params
   const article = await fetchArticle(slug)
   if (!article) {
-    return { title: 'Bài viết | DatSanVN' }
+    return {
+      title: 'Không tìm thấy bài viết',
+      robots: { index: false, follow: false },
+    }
   }
   const title = article.seoMetadata?.metaTitle || article.title
   const description =
@@ -251,7 +254,7 @@ export default async function BlogDetailPage({
           </p>
           <div className="flex flex-wrap gap-2">
             <Link
-              href={`/san?search=${encodeURIComponent(article.targetDistrict)}`}
+              href={`/san?district=${encodeURIComponent(article.targetDistrict)}`}
               className={getButtonClassName({ variant: 'booking' })}
             >
               Đặt sân ngay

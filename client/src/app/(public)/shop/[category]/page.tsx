@@ -41,7 +41,12 @@ export async function generateMetadata({
   const { category } = await params
   if (RESERVED_SHOP_SLUGS.has(category)) return {}
   const cat = findCat(await fetchCategoryTree(), category)
-  if (!cat) return { title: 'Danh mục sản phẩm' }
+  if (!cat) {
+    return {
+      title: 'Không tìm thấy danh mục',
+      robots: { index: false, follow: false },
+    }
+  }
 
   const title = `${cat.name} chính hãng - Mua & thuê`
   const description = `Khám phá ${cat.name} chính hãng trên DatSanVN, hỗ trợ giao tận nơi hoặc nhận trực tiếp tại sân.`
@@ -66,13 +71,14 @@ export default async function ShopCategoryPage({
     notFound()
   }
   const cat = findCat(await fetchCategoryTree(), category)
-  const breadcrumb = cat
-    ? buildBreadcrumbJsonLd([
-        { name: 'Trang chủ', path: '/' },
-        { name: 'Cửa hàng', path: '/shop' },
-        { name: cat.name, path: `/shop/${cat.slug}` },
-      ])
-    : null
+  if (!cat) {
+    notFound()
+  }
+  const breadcrumb = buildBreadcrumbJsonLd([
+    { name: 'Trang chủ', path: '/' },
+    { name: 'Cửa hàng', path: '/shop' },
+    { name: cat.name, path: `/shop/${cat.slug}` },
+  ])
 
   return (
     <>

@@ -288,9 +288,16 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
 
   const vouchers = vouchersQuery.data?.data ?? []
   const accentVariant = isAdmin ? 'booking' : 'shop'
+  const isShopSuspended = !isAdmin && shop?.status === 'SUSPENDED'
 
   return (
     <div className="flex flex-col gap-6">
+      {isShopSuspended ? (
+        <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
+          Gian hàng của bạn đang bị tạm ngưng. Bạn không thể tạo, sửa, bật/tắt hoặc xóa voucher cho tới khi được Quản trị viên mở lại.
+        </div>
+      ) : null}
+
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">
@@ -306,6 +313,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
         </div>
         <Button
           variant={accentVariant}
+          disabled={isShopSuspended}
           onClick={() => {
             resetForm()
             setModalOpen(true)
@@ -333,7 +341,11 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
           title="Chưa có voucher nào"
           description="Hãy tạo mã giảm giá đầu tiên để thu hút khách hàng."
           action={
-            <Button variant={accentVariant} onClick={() => setModalOpen(true)}>
+            <Button
+              variant={accentVariant}
+              disabled={isShopSuspended}
+              onClick={() => setModalOpen(true)}
+            >
               Tạo voucher
             </Button>
           }
@@ -401,6 +413,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="secondary"
+                        disabled={isShopSuspended}
                         onClick={() => openEdit(v)}
                         leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
                       >
@@ -408,7 +421,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                       </Button>
                       <Button
                         variant="secondary"
-                        disabled={toggleActiveMutation.isPending}
+                        disabled={isShopSuspended || toggleActiveMutation.isPending}
                         onClick={() =>
                           toggleActiveMutation.mutate({
                             id: v.id,
@@ -421,6 +434,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                       {v.usedCount === 0 ? (
                         <Button
                           variant="danger"
+                          disabled={isShopSuspended}
                           onClick={() => setDeleteTarget(v)}
                           leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
                         >

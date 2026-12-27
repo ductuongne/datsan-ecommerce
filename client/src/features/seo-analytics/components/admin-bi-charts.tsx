@@ -283,16 +283,24 @@ export function BookingHeatmapEChart({
           totalAvailableCourts && totalAvailableCourts > 0 && weeksInPeriod > 0
             ? Math.round(totalAvailableCourts * weeksInPeriod)
             : 0
-        const occupancyPct =
-          capacity > 0 ? Math.min(100, Math.round((bookings / capacity) * 1000) / 10) : null
+        const rawPct =
+          capacity > 0 ? Math.min(100, (bookings / capacity) * 100) : null
+        const occupancyLabel =
+          rawPct === null
+            ? null
+            : bookings > 0 && rawPct < 0.01
+              ? '<0.01%'
+              : rawPct < 0.1
+                ? `${rawPct.toFixed(2)}%`
+                : `${Math.round(rawPct * 10) / 10}%`
 
         return [
           `<strong>${escapeHtml(day)} · ${hour}:00-${hour + 1}:00</strong>`,
           sportLabel ? `Môn: ${escapeHtml(sportLabel)}` : 'Môn: Tất cả loại sân',
           `Phân loại: ${formatSlotCategory(slotCategory)}`,
           `Số lượt đặt: <strong>${bookings}</strong>`,
-          occupancyPct !== null
-            ? `Tỷ lệ lấp đầy ước tính: <strong>${occupancyPct}%</strong> (${bookings}/${capacity} lượt-sân)`
+          occupancyLabel !== null
+            ? `Tỷ lệ lấp đầy ước tính: <strong>${occupancyLabel}</strong> (${bookings}/${capacity} lượt-sân)`
             : '',
           `Doanh thu: <strong style="color:#047857">${formatVnd(revenue)}</strong>`,
         ]
