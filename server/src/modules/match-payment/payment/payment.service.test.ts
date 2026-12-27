@@ -561,6 +561,25 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
     })
   })
 
+  it('listMyTransactions truyền đúng bộ lọc onlyPayouts xuống paymentRepo', async () => {
+    vi.mocked(paymentRepo.listTransactionsByUser).mockResolvedValueOnce({
+      totalItems: 1,
+      items: [{ id: 1, providerTransId: 'PAYOUT-BK-50' } as never],
+    })
+    const res = await paymentService.listMyTransactions(10, {
+      page: 1,
+      limit: 10,
+      onlyPayouts: true,
+    })
+    expect(paymentRepo.listTransactionsByUser).toHaveBeenCalledWith(
+      10,
+      { transactionType: undefined, status: undefined, onlyPayouts: true },
+      0,
+      10,
+    )
+    expect(res.pagination.totalItems).toBe(1)
+  })
+
   it('verifySignedDocument trả về đúng kết quả xác thực HMAC-SHA256', () => {
     vi.mocked(verifyDocumentSignature).mockReturnValueOnce(true).mockReturnValueOnce(false)
     const input = {

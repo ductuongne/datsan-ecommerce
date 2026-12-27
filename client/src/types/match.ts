@@ -160,6 +160,8 @@ export interface PaymentTransactionItem {
   errorCode: string | null
   status: PaymentStatus
   createdAt: string
+  booking?: { bookingCode: string } | null
+  order?: { orderCode: string } | null
 }
 
 export interface ListMyTransactionsQuery {
@@ -167,6 +169,7 @@ export interface ListMyTransactionsQuery {
   limit?: number
   transactionType?: TransactionType
   status?: PaymentStatus
+  onlyPayouts?: boolean
 }
 
 export interface AdminPaymentTransactionItem extends PaymentTransactionItem {

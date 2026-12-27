@@ -1249,6 +1249,7 @@ export async function listMyTransactions(
     {
       transactionType: query.transactionType,
       status: query.status,
+      onlyPayouts: query.onlyPayouts,
     },
     skip,
     query.limit,

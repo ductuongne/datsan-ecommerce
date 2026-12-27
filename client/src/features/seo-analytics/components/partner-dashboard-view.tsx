@@ -6,8 +6,10 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ShoppingBag, TrendingUp, Wallet } from 'lucide-react'
 import {
+  Badge,
   Button,
   EmptyState,
+  Pagination,
   Select,
   Skeleton,
   StatusBadge,
@@ -21,6 +23,10 @@ import {
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
+import {
+  getMyWallet,
+  listMyTransactions,
+} from '@/features/match-payment/services/payment.service'
 import {
   getAnalyticsOverview,
   getBookingHeatmap,
@@ -52,6 +58,7 @@ export function PartnerDashboardView() {
   )
   const [venueId, setVenueId] = useState<string>('')
   const [sportType, setSportType] = useState<SportType | ''>('')
+  const [payoutPage, setPayoutPage] = useState(1)
 
   const { from, to, cacheKey, label } = resolveApiDateRange(dateRange)
   const diffDays =
@@ -96,6 +103,15 @@ export function PartnerDashboardView() {
       )
       return res.data
     },
+  })
+  const walletQuery = useQuery({
+    queryKey: ['partner', 'wallet', 'me'],
+    queryFn: getMyWallet,
+  })
+  const payoutsQuery = useQuery({
+    queryKey: ['partner', 'payouts', payoutPage],
+    queryFn: () =>
+      listMyTransactions({ page: payoutPage, limit: 8, onlyPayouts: true }),
   })
 
   const kpis = overviewQuery.data?.kpis
@@ -335,6 +351,84 @@ export function PartnerDashboardView() {
             </Table>
           )}
         </div>
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-h2 font-bold text-primary">
+              Ví đối tác &amp; Lịch sử giải ngân
+            </h2>
+            <p className="mt-1 text-micro text-secondary">
+              Tiền thực nhận sau trừ hoa hồng sàn được cộng tự động khi ca sân hoặc đơn hàng hoàn tất.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-lg bg-booking-soft px-4 py-2 text-right">
+              <p className="text-micro font-bold text-booking">Số dư ví hiện tại</p>
+              <p className="font-mono text-h2 font-bold tabular-nums text-booking">
+                {formatVnd(walletQuery.data?.walletBalance ?? '0')}
+              </p>
+            </div>
+            <Link href="/tai-khoan">
+              <Button variant="secondary">Xem toàn bộ giao dịch</Button>
+            </Link>
+          </div>
+        </div>
+        {payoutsQuery.isLoading ? (
+          <Skeleton className="h-44 w-full" rounded="lg" />
+        ) : (payoutsQuery.data?.data ?? []).length === 0 ? (
+          <p className="text-micro text-secondary">
+            Chưa có giao dịch giải ngân nào. Hoàn tất ca sân hoặc đơn hàng đã thanh toán để nhận tiền về ví.
+          </p>
+        ) : (
+          <>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Mã giải ngân</TableHeaderCell>
+                  <TableHeaderCell>Nguồn</TableHeaderCell>
+                  <TableHeaderCell>Mã liên kết</TableHeaderCell>
+                  <TableHeaderCell>Số tiền thực nhận</TableHeaderCell>
+                  <TableHeaderCell>Thời gian</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(payoutsQuery.data?.data ?? []).map((tx) => {
+                  const isBooking = tx.providerTransId.startsWith('PAYOUT-BK-')
+                  return (
+                    <TableRow key={tx.id}>
+                      <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums">
+                        {tx.providerTransId}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={isBooking ? 'success' : 'shop'}>
+                          {isBooking ? 'Đặt sân' : 'Đơn hàng'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-mono text-micro tabular-nums">
+                        {tx.booking?.bookingCode ?? tx.order?.orderCode ?? '-'}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
+                        +{formatVnd(tx.amount)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono tabular-nums text-secondary">
+                        {formatDateTimeVi(tx.createdAt)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+            {payoutsQuery.data?.meta ? (
+              <Pagination
+                page={payoutsQuery.data.meta.page}
+                totalPages={payoutsQuery.data.meta.totalPages}
+                onPageChange={setPayoutPage}
+              />
+            ) : null}
+          </>
+        )}
       </section>
     </div>
   )

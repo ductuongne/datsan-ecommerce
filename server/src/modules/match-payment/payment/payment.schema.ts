@@ -83,6 +83,10 @@ export const listMyTransactionsQuerySchema = z.object({
     .default(PAGINATION_DEFAULT.LIMIT),
   transactionType: z.enum(TransactionType).optional(),
   status: z.enum(PaymentStatus).optional(),
+  onlyPayouts: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 })
 
 export type PaymentTargetInput = z.infer<typeof paymentTargetSchema>

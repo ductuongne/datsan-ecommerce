@@ -279,7 +279,11 @@ export async function markOrderPaymentPaid(
 
 export async function listTransactionsByUser(
   userId: number,
-  filter: { transactionType?: TransactionType; status?: PaymentStatus },
+  filter: {
+    transactionType?: TransactionType
+    status?: PaymentStatus
+    onlyPayouts?: boolean
+  },
   skip: number,
   take: number,
 ) {
@@ -289,6 +293,9 @@ export async function listTransactionsByUser(
       ? { transactionType: filter.transactionType }
       : {}),
     ...(filter.status !== undefined ? { status: filter.status } : {}),
+    ...(filter.onlyPayouts
+      ? { providerTransId: { startsWith: 'PAYOUT-' } }
+      : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -298,6 +305,10 @@ export async function listTransactionsByUser(
       skip,
       take,
       orderBy: { createdAt: 'desc' },
+      include: {
+        booking: { select: { bookingCode: true } },
+        order: { select: { orderCode: true } },
+      },
     }),
   ])
 
