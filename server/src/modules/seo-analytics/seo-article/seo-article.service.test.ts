@@ -329,5 +329,123 @@ describe('seo-article.service', () => {
 
       expect(result).toEqual(rows)
     })
+
+    it('sanitizeArticleMarkdown chặn XSS lồng thẻ, event handler cách bằng / và entity out-of-range', () => {
+      const payload =
+        '# Tiêu đề\n<scr<script>ipt>alert(1)</scr</script>ipt><img src=x/onerror=alert(2)><a href="&#106;avascript:alert(3)">x</a>&#9999999999;'
+      const cleaned = seoArticleService.sanitizeArticleMarkdown(payload)
+
+      expect(cleaned).not.toMatch(/<script/i)
+      expect(cleaned).not.toMatch(/onerror\s*=/i)
+      expect(cleaned).not.toMatch(/javascript\s*:/i)
+      expect(cleaned).toContain('# Tiêu đề')
+    })
+
+    it('getFullSitemap gộp đủ 4 nguồn và sinh landingPages không trùng lặp', async () => {
+      const now = new Date('2026-12-20T00:00:00.000Z')
+      vi.mocked(seoArticleRepo.findFullSitemapSources).mockResolvedValue({
+        articles: [
+          {
+            slug: 'bai-1',
+            targetDistrict: 'Quận 7',
+            sportType: SportType.FOOTBALL,
+            publishedAt: now,
+          },
+        ],
+        venues: [
+          {
+            slug: 'san-a',
+            province: 'TP. Hồ Chí Minh',
+            district: 'Quận 7',
+            createdAt: now,
+            courts: [{ sportType: SportType.FOOTBALL }, { sportType: SportType.FOOTBALL }],
+          },
+          {
+            slug: 'san-b',
+            province: 'TP. Hồ Chí Minh',
+            district: 'Quận 7',
+            createdAt: now,
+            courts: [{ sportType: SportType.FOOTBALL }],
+          },
+        ],
+        shops: [{ slug: 'shop-a', createdAt: now }],
+        products: [{ slug: 'prod-a', createdAt: now }],
+      })
+
+      const result = await seoArticleService.getFullSitemap()
+
+      expect(result.articles).toHaveLength(1)
+      expect(result.venues).toHaveLength(2)
+      expect(result.shops).toHaveLength(1)
+      expect(result.products).toHaveLength(1)
+      expect(result.landingPages).toEqual([
+        {
+          province: 'TP. Hồ Chí Minh',
+          district: 'Quận 7',
+          sportType: SportType.FOOTBALL,
+          slug: 'dat-san-bong-da-quan-7',
+          venueCount: 2,
+        },
+      ])
+    })
+
+    it('getDistrictSportLanding tính lowestPricePerHour, metaTitle/breadcrumbs và xử lý khi không có sân', async () => {
+      vi.mocked(seoArticleRepo.findLandingPageSources).mockResolvedValueOnce({
+        totalVenues: 1,
+        venues: [
+          {
+            id: 1,
+            name: 'Sân Q7 Arena',
+            slug: 'san-q7-arena',
+            province: 'TP. Hồ Chí Minh',
+            district: 'Quận 7',
+            fullAddress: '123 Nguyễn Thị Thập',
+            latitude: 10.734 as never,
+            longitude: 106.721 as never,
+            imageUrls: ['https://cdn.example.com/a.jpg'],
+            averageRating: 4.8 as never,
+            reviewCount: 10,
+            seoMetadata: {},
+            courts: [
+              { id: 10, sportType: SportType.PICKLEBALL, basePricePerHour: 150_000n },
+            ],
+          },
+        ],
+        articles: [],
+        offPeakVouchers: [],
+      })
+
+      const filled = await seoArticleService.getDistrictSportLanding({
+        province: 'TP. Hồ Chí Minh',
+        district: 'Quận 7',
+        sportType: SportType.PICKLEBALL,
+        limit: 12,
+      })
+
+      expect(filled.summary).toEqual({ totalVenues: 1, lowestPricePerHour: '150000' })
+      expect(filled.seo.canonicalSlug).toBe('dat-san-pickleball-quan-7')
+      expect(filled.seo.breadcrumbs).toHaveLength(3)
+
+      vi.mocked(seoArticleRepo.findLandingPageSources).mockResolvedValueOnce({
+        totalVenues: 0,
+        venues: [],
+        articles: [],
+        offPeakVouchers: [],
+      })
+
+      const empty = await seoArticleService.getDistrictSportLanding({
+        district: 'Quận 7',
+        limit: 12,
+      })
+      expect(empty.summary).toEqual({ totalVenues: 0, lowestPricePerHour: null })
+    })
+  })
+
+  it('giữ nguyên Markdown blockquote đầu dòng và loại bỏ javascript: trong sanitizeArticleMarkdown', () => {
+    const cleaned = seoArticleService.sanitizeArticleMarkdown(
+      '> Trích dẫn\n[x](javascript:alert(1))',
+    )
+    expect(cleaned).toContain('> Trích dẫn')
+    expect(cleaned).not.toMatch(/javascript:/i)
   })
 })

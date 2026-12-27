@@ -270,9 +270,11 @@ describe('category.service', () => {
 
     it('ném BadRequestError khi phát hiện vòng lặp phân cấp cha-con (1 -> 2 -> 3, gắn cha của 1 là 3)', async () => {
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 1 }))
-      vi.mocked(categoryRepo.findCategoryParentChain)
-        .mockResolvedValueOnce({ id: 3, parentId: 2 })
-        .mockResolvedValueOnce({ id: 2, parentId: 1 })
+      vi.mocked(categoryRepo.findAllCategoryParentLinks).mockResolvedValueOnce([
+        { id: 1, parentId: null },
+        { id: 2, parentId: 1 },
+        { id: 3, parentId: 2 },
+      ])
 
       await expect(categoryService.updateCategory(1, { parentId: 3 })).rejects.toThrow(
         BadRequestError,
@@ -281,7 +283,9 @@ describe('category.service', () => {
 
     it('ném NotFoundError khi parentId mới không tồn tại trong DB', async () => {
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 1 }))
-      vi.mocked(categoryRepo.findCategoryParentChain).mockResolvedValueOnce(null)
+      vi.mocked(categoryRepo.findAllCategoryParentLinks).mockResolvedValueOnce([
+        { id: 1, parentId: null },
+      ])
 
       await expect(categoryService.updateCategory(1, { parentId: 404 })).rejects.toThrow(
         NotFoundError,
@@ -291,10 +295,10 @@ describe('category.service', () => {
     it('cập nhật parentId hợp lệ khi chuỗi cha không có vòng lặp', async () => {
       const updated = makeCategoryRow({ id: 2, parentId: 1 })
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(makeCategoryDetail({ id: 2 }))
-      vi.mocked(categoryRepo.findCategoryParentChain).mockResolvedValueOnce({
-        id: 1,
-        parentId: null,
-      })
+      vi.mocked(categoryRepo.findAllCategoryParentLinks).mockResolvedValueOnce([
+        { id: 1, parentId: null },
+        { id: 2, parentId: null },
+      ])
       vi.mocked(categoryRepo.updateCategory).mockResolvedValue(updated)
 
       const result = await categoryService.updateCategory(2, { parentId: 1, isVisible: false })

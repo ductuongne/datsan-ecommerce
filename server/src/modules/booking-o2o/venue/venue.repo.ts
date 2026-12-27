@@ -8,6 +8,7 @@ import {
   VenueStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
@@ -53,7 +54,12 @@ export async function searchVenues(
 ) {
   const where: Prisma.VenueWhereInput = {
     ...(filter.province
-      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      ? {
+          province: {
+            in: getProvinceQueryAliases(filter.province),
+            mode: 'insensitive',
+          },
+        }
       : {}),
     ...(filter.district
       ? { district: { equals: filter.district, mode: 'insensitive' } }
@@ -111,9 +117,13 @@ export async function searchVenuesNearby(params: {
   sportType?: SportType
   search?: string
 }): Promise<NearbyVenueIdRow[]> {
-  const provinceClause = params.province
-    ? Prisma.sql`AND LOWER(v."province") = LOWER(${params.province})`
-    : Prisma.empty
+  const provinceAliases = params.province
+    ? getProvinceQueryAliases(params.province).map((p) => p.toLowerCase())
+    : []
+  const provinceClause =
+    provinceAliases.length > 0
+      ? Prisma.sql`AND LOWER(v."province") IN (${Prisma.join(provinceAliases)})`
+      : Prisma.empty
 
   const districtClause = params.district
     ? Prisma.sql`AND LOWER(v."district") = LOWER(${params.district})`
@@ -267,6 +277,26 @@ export async function updateVenueStatus(
   })
 }
 
+export async function findPendingCounterShopByOwner(
+  ownerId: number,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.shop.findFirst({
+    where: { ownerId, status: ShopStatus.PENDING, allowDelivery: false },
+    select: { id: true },
+  })
+}
+
+export async function activateShopInTx(
+  shopId: number,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.shop.update({
+    where: { id: shopId },
+    data: { status: ShopStatus.ACTIVE },
+  })
+}
+
 const activeVenueProductWhere: Prisma.VenueProductWhereInput = {
   isAvailable: true,
   product: {
@@ -296,7 +326,12 @@ export async function findMapMetaCounts(params: {
   sportType?: SportType
 }) {
   const provinceFilter: Prisma.VenueWhereInput = params.province
-    ? { province: { equals: params.province, mode: 'insensitive' } }
+    ? {
+        province: {
+          in: getProvinceQueryAliases(params.province),
+          mode: 'insensitive',
+        },
+      }
     : {}
   const hasAvailableCourt: Prisma.VenueWhereInput = {
     courts: { some: { status: CourtStatus.AVAILABLE } },
@@ -312,14 +347,12 @@ export async function findMapMetaCounts(params: {
       }
     : hasAvailableCourt
 
-  const sportTypes = Object.values(SportType)
-
   const [
     totalActiveVenues,
     totalNationwide,
     totalInSelectedProvince,
     provinceGroups,
-    sportCounts,
+    distinctVenueSports,
   ] = await Promise.all([
     prisma.venue.count({
       where: { status: VenueStatus.ACTIVE, ...provinceFilter, ...sportFilter },
@@ -339,21 +372,25 @@ export async function findMapMetaCounts(params: {
       where: { status: VenueStatus.ACTIVE, ...sportFilter },
       _count: { _all: true },
     }),
-    Promise.all(
-      sportTypes.map(async (sportType) => ({
-        sportType,
-        count: await prisma.venue.count({
-          where: {
-            status: VenueStatus.ACTIVE,
-            ...provinceFilter,
-            courts: {
-              some: { status: CourtStatus.AVAILABLE, sportType },
-            },
-          },
-        }),
-      })),
-    ),
+    prisma.court.findMany({
+      where: {
+        status: CourtStatus.AVAILABLE,
+        venue: { status: VenueStatus.ACTIVE, ...provinceFilter },
+      },
+      distinct: ['venueId', 'sportType'],
+      select: { sportType: true },
+    }),
   ])
+
+  const sportCountMap = new Map<SportType, number>()
+  for (const row of distinctVenueSports) {
+    sportCountMap.set(row.sportType, (sportCountMap.get(row.sportType) ?? 0) + 1)
+  }
+
+  const sportRows = Object.values(SportType).map((sportType) => ({
+    sportType,
+    count: sportCountMap.get(sportType) ?? 0,
+  }))
 
   return {
     totalActiveVenues,
@@ -363,7 +400,7 @@ export async function findMapMetaCounts(params: {
       province: row.province,
       count: row._count._all,
     })),
-    sportRows: sportCounts,
+    sportRows,
   }
 }
 
@@ -402,7 +439,12 @@ export async function findMapVenuePinCandidates(
       ? { longitude: { gte: filter.minLng, lte: filter.maxLng } }
       : {}),
     ...(filter.province
-      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      ? {
+          province: {
+            in: getProvinceQueryAliases(filter.province),
+            mode: 'insensitive',
+          },
+        }
       : {}),
     ...(filter.district
       ? { district: { equals: filter.district, mode: 'insensitive' } }

@@ -68,3 +68,21 @@ export async function updateStatus(req: Request, res: Response) {
   )
   return sendSuccess(res, data)
 }
+
+export async function downloadInvoicePdf(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const { buffer, signature, filename, issuedAt } =
+    await orderService.getOrderInvoicePdf(
+      Number(req.params.orderId),
+      { userId: req.user.userId, role: req.user.role },
+      req,
+    )
+
+  res.setHeader('Content-Type', 'application/pdf')
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+  res.setHeader('X-Document-Signature', signature)
+  res.setHeader('X-Document-Issued-At', issuedAt)
+  return res.status(200).send(buffer)
+}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MapPin, Pencil, Plus, ShoppingBag, Upload, X } from 'lucide-react'
@@ -14,20 +15,21 @@ import {
   Pagination,
   Select,
   Skeleton,
+  StatusBadge,
   Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort, formatVnd } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
+import { getMyShop } from '@/features/marketplace/services/shop.service'
 import { SPORT_LABELS, SPORT_OPTIONS } from '../schemas/booking.schema'
 import { createCourt, listVenueCourts, updateCourt } from '../services/court.service'
 import { createVenue, listMyVenues, updateVenue } from '../services/venue.service'
 import type {
   CourtItem,
   CourtPricingRule,
-  CourtStatus,
   SportType,
   TimeSlotCategory,
   VenueSummaryItem,
@@ -57,6 +59,7 @@ export function PartnerVenuesView() {
   const [closeTime, setCloseTime] = useState('22:00')
   const [amenitiesText, setAmenitiesText] = useState('Wifi, Bãi xe, Nước uống')
   const [imageUrls, setImageUrls] = useState<string[]>([])
+  const [enableServiceCounter, setEnableServiceCounter] = useState(false)
   const [uploading, setUploading] = useState(false)
 
   const [courtsVenue, setCourtsVenue] = useState<VenueSummaryItem | null>(null)
@@ -66,13 +69,20 @@ export function PartnerVenuesView() {
   const [surfaceType, setSurfaceType] = useState('Cỏ nhân tạo')
   const [isIndoor, setIsIndoor] = useState(false)
   const [basePrice, setBasePrice] = useState('200000')
-  const [courtStatus, setCourtStatus] = useState<CourtStatus>('AVAILABLE')
   const [pricingRules, setPricingRules] = useState<CourtPricingRule[]>([])
 
   const venuesQuery = useQuery({
     queryKey: ['partner', 'venues', 'mine', page],
     queryFn: () => listMyVenues({ page, limit: 10 }),
   })
+
+  const myShopQuery = useQuery({
+    queryKey: ['partner', 'shop', 'me'],
+    queryFn: getMyShop,
+    retry: false,
+    staleTime: 60_000,
+  })
+  const hasPartnerShop = Boolean(myShopQuery.data)
 
   const courtsQuery = useQuery({
     queryKey: ['partner', 'venue-courts', courtsVenue?.id],
@@ -94,26 +104,21 @@ export function PartnerVenuesView() {
     setCloseTime('22:00')
     setAmenitiesText('Wifi, Bãi xe, Nước uống')
     setImageUrls([])
+    setEnableServiceCounter(false)
     setVenueModalOpen(true)
   }
 
   const isVenueLocked = (status: VenueSummaryItem['status']) =>
     status === 'SUSPENDED' || status === 'REJECTED'
 
-  const resetCourtForm = () => {
+  const openCourtsModal = (venue: VenueSummaryItem) => {
+    setCourtsVenue(venue)
     setEditingCourt(null)
     setCourtName('')
-    setCourtSport('FOOTBALL')
     setSurfaceType('Cỏ nhân tạo')
     setBasePrice('200000')
     setIsIndoor(false)
-    setCourtStatus('AVAILABLE')
     setPricingRules([])
-  }
-
-  const openCourtsModal = (venue: VenueSummaryItem) => {
-    setCourtsVenue(venue)
-    resetCourtForm()
   }
 
   const startEditCourt = (court: CourtItem) => {
@@ -123,8 +128,7 @@ export function PartnerVenuesView() {
     setSurfaceType(court.surfaceType)
     setIsIndoor(court.isIndoor)
     setBasePrice(court.basePricePerHour)
-    setCourtStatus(court.status)
-    setPricingRules(court.pricingRules.map((rule) => ({ ...rule })))
+    setPricingRules(Array.isArray(court.pricingRules) ? court.pricingRules : [])
   }
 
   const openEditVenue = (v: VenueSummaryItem) => {
@@ -132,7 +136,9 @@ export function PartnerVenuesView() {
     setName(v.name)
     setDescription(v.description)
     setPhoneNumber(v.phoneNumber)
-    setProvince(v.province)
+    setProvince(
+      resolveVietnamProvinceName(v.province) ?? VIETNAM_PROVINCES[0].name,
+    )
     setDistrict(v.district)
     setFullAddress(v.fullAddress)
     setLatitude(Number(v.latitude) || 10.7769)
@@ -141,6 +147,7 @@ export function PartnerVenuesView() {
     setCloseTime(formatTimeShort(v.closeTime) || '22:00')
     setAmenitiesText(v.amenities.join(', '))
     setImageUrls(v.imageUrls)
+    setEnableServiceCounter(false)
     setVenueModalOpen(true)
   }
 
@@ -163,6 +170,7 @@ export function PartnerVenuesView() {
         closeTime,
         amenities,
         imageUrls,
+        enableServiceCounter,
       }
       if (editingVenue) {
         return updateVenue(editingVenue.id, payload)
@@ -171,6 +179,7 @@ export function PartnerVenuesView() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'venues'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'shop'] })
       setVenueModalOpen(false)
       showToast(editingVenue ? 'Đã cập nhật cụm sân' : 'Đã tạo cụm sân mới', 'success')
     },
@@ -191,25 +200,25 @@ export function PartnerVenuesView() {
         pricingRules,
       }
       if (editingCourt) {
-        return updateCourt(editingCourt.id, {
-          ...payload,
-          status: courtStatus,
-        })
+        return updateCourt(editingCourt.id, payload)
       }
-      return createCourt({
-        venueId: courtsVenue!.id,
-        ...payload,
-      })
+      return createCourt({ venueId: courtsVenue!.id, ...payload })
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['partner', 'venue-courts', courtsVenue?.id] })
+      void queryClient.invalidateQueries({
+        queryKey: ['partner', 'venue-courts', courtsVenue?.id],
+      })
       void queryClient.invalidateQueries({ queryKey: ['partner', 'venues'] })
-      const wasEditing = Boolean(editingCourt)
-      resetCourtForm()
-      showToast(wasEditing ? 'Đã cập nhật sân con' : 'Đã thêm sân con mới', 'success')
+      setEditingCourt(null)
+      setCourtName('')
+      setPricingRules([])
+      showToast(
+        editingCourt ? 'Đã cập nhật sân con' : 'Đã thêm sân con mới',
+        'success',
+      )
     },
     onError: (err) => {
-      const msg = getApiErrorMessage(err, editingCourt ? 'Không thể cập nhật sân con' : 'Không thể thêm sân con')
+      const msg = getApiErrorMessage(err, 'Không thể lưu thông tin sân con')
       showToast(msg, 'error')
     },
   })
@@ -250,7 +259,7 @@ export function PartnerVenuesView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
         <div>
           <h1 className="text-h2 font-bold text-primary">Quản lý cụm sân & Sân con</h1>
           <p className="mt-1 text-micro text-secondary">
@@ -300,9 +309,7 @@ export function PartnerVenuesView() {
               <div className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-body-bold font-bold text-primary">{venue.name}</h2>
-                  <Badge variant={venue.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                    {venue.status}
-                  </Badge>
+                  <StatusBadge domain="venue" status={venue.status} />
                   <Badge variant="neutral">{venue._count?.courts ?? 0} sân con</Badge>
                 </div>
                 <p className="flex items-center gap-1.5 text-micro text-secondary">
@@ -453,26 +460,54 @@ export function PartnerVenuesView() {
           </div>
 
           {imageUrls.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3">
               {imageUrls.map((url, idx) => (
                 <div
                   key={`${url}-${idx}`}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-surface-subtle px-2.5 py-1.5 text-micro text-primary"
+                  className="flex flex-col gap-1.5 rounded-lg bg-surface-subtle p-2"
                 >
-                  <span className="max-w-[14rem] truncate">{url}</span>
-                  <button
+                  <div className="relative h-20 w-28 overflow-hidden rounded-md bg-surface-muted">
+                    <Image
+                      src={url}
+                      alt={`Ảnh sân ${idx + 1}`}
+                      fill
+                      unoptimized={url.startsWith('http')}
+                      sizes="112px"
+                      className="object-cover"
+                    />
+                  </div>
+                  <Button
                     type="button"
+                    variant="secondary"
                     aria-label={`Xóa ảnh ${idx + 1}`}
                     onClick={() =>
                       setImageUrls((prev) => prev.filter((_, i) => i !== idx))
                     }
-                    className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-secondary hover:bg-surface-muted hover:text-error"
+                    leftIcon={<X className="h-4 w-4" strokeWidth={1.75} />}
+                    className="w-full"
                   >
-                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
+                    Xóa
+                  </Button>
                 </div>
               ))}
             </div>
+          ) : null}
+
+          {!hasPartnerShop ? (
+            <label className="flex cursor-pointer items-start gap-2 rounded-md bg-surface-subtle p-3 text-micro text-primary">
+              <input
+                type="checkbox"
+                checked={enableServiceCounter}
+                onChange={(e) => setEnableServiceCounter(e.target.checked)}
+                className="mt-1 h-4 w-4"
+              />
+              <span>
+                <strong>Mở sẵn quầy dịch vụ tại sân</strong>{' '}
+                {editingVenue?.status === 'ACTIVE'
+                  ? '(tự động khởi tạo cửa hàng nội bộ để bán nước uống và cho thuê vợt/bóng ngay lập tức).'
+                  : '(tự động khởi tạo cửa hàng nội bộ để bán nước uống và cho thuê vợt/bóng ngay khi sân được duyệt).'}
+              </span>
+            </label>
           ) : null}
 
           <div className="flex justify-end gap-2 pt-2">
@@ -517,14 +552,16 @@ export function PartnerVenuesView() {
                     <span className="font-mono font-bold tabular-nums text-booking">
                       {formatVnd(court.basePricePerHour)}/giờ
                     </span>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => startEditCourt(court)}
-                      leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
-                    >
-                      Sửa
-                    </Button>
+                    {courtsVenue && !isVenueLocked(courtsVenue.status) ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => startEditCourt(court)}
+                        leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
+                      >
+                        Sửa
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       variant="secondary"
@@ -547,7 +584,8 @@ export function PartnerVenuesView() {
 
           {courtsVenue && isVenueLocked(courtsVenue.status) ? (
             <div className="rounded-lg bg-error-soft p-4 text-micro font-bold text-error">
-              Cụm sân đang ở trạng thái {courtsVenue.status}. Không thể thêm sân con mới cho tới khi được Quản trị viên mở lại.
+              Cụm sân đang ở trạng thái{' '}
+              {courtsVenue.status === 'REJECTED' ? 'Từ chối' : 'Tạm ngưng'}. Không thể thêm hoặc sửa sân con cho tới khi Quản trị viên mở lại.
             </div>
           ) : (
             <form
@@ -557,16 +595,9 @@ export function PartnerVenuesView() {
               }}
               className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4"
             >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-body-bold font-bold text-primary">
-                {editingCourt ? `Chỉnh sửa ${editingCourt.name}` : 'Thêm sân con mới'}
-              </p>
-              {editingCourt ? (
-                <Button type="button" variant="secondary" onClick={resetCourtForm}>
-                  Hủy sửa
-                </Button>
-              ) : null}
-            </div>
+            <p className="text-body-bold font-bold text-primary">
+              {editingCourt ? `Sửa sân con: ${editingCourt.name}` : 'Thêm sân con mới'}
+            </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label="Tên sân con"
@@ -610,7 +641,7 @@ export function PartnerVenuesView() {
             </label>
 
             <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center justify-between">
                 <span className="text-label font-bold text-primary">Khung giá theo giờ</span>
                 <Button
                   type="button"
@@ -631,43 +662,56 @@ export function PartnerVenuesView() {
                 </Button>
               </div>
               {pricingRules.map((rule, idx) => (
-                <div key={idx} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-                  <select
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 gap-2 rounded-md bg-surface p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1.1fr_auto] lg:items-end"
+                >
+                  <Select
+                    label="Loại giờ"
                     value={rule.category}
                     onChange={(e) =>
                       setPricingRules((prev) =>
                         prev.map((r, i) =>
-                          i === idx ? { ...r, category: e.target.value as TimeSlotCategory } : r,
+                          i === idx
+                            ? { ...r, category: e.target.value as TimeSlotCategory }
+                            : r,
                         ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 text-body text-primary sm:text-micro"
-                  >
-                    <option value="OFF_PEAK">Thấp điểm</option>
-                    <option value="STANDARD">Tiêu chuẩn</option>
-                    <option value="PEAK_HOUR">Cao điểm</option>
-                  </select>
-                  <input
+                    options={[
+                      { value: 'OFF_PEAK', label: 'Thấp điểm' },
+                      { value: 'STANDARD', label: 'Tiêu chuẩn' },
+                      { value: 'PEAK_HOUR', label: 'Cao điểm' },
+                    ]}
+                  />
+                  <Input
+                    label="Từ giờ"
                     type="time"
                     value={rule.startTime}
                     onChange={(e) =>
                       setPricingRules((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, startTime: e.target.value } : r)),
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, startTime: e.target.value } : r,
+                        ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-body sm:text-micro"
+                    className="font-mono tabular-nums"
                   />
-                  <input
+                  <Input
+                    label="Đến giờ"
                     type="time"
                     value={rule.endTime}
                     onChange={(e) =>
                       setPricingRules((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, endTime: e.target.value } : r)),
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, endTime: e.target.value } : r,
+                        ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-body sm:text-micro"
+                    className="font-mono tabular-nums"
                   />
-                  <input
+                  <Input
+                    label="Giá/giờ (VND)"
                     type="number"
                     value={rule.pricePerHour}
                     onChange={(e) =>
@@ -677,7 +721,7 @@ export function PartnerVenuesView() {
                         ),
                       )
                     }
-                    className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-body sm:text-micro"
+                    className="font-mono tabular-nums"
                   />
                   <button
                     type="button"
@@ -693,26 +737,28 @@ export function PartnerVenuesView() {
               ))}
             </div>
 
-            {editingCourt ? (
-              <Select
-                label="Trạng thái sân con"
-                value={courtStatus}
-                onChange={(e) => setCourtStatus(e.target.value as CourtStatus)}
-                options={[
-                  { value: 'AVAILABLE', label: 'Đang mở (AVAILABLE)' },
-                  { value: 'MAINTENANCE', label: 'Bảo trì (MAINTENANCE)' },
-                  { value: 'INACTIVE', label: 'Ngừng hoạt động (INACTIVE)' },
-                ]}
-              />
-            ) : null}
-
-            <Button type="submit" variant="booking" disabled={saveCourtMutation.isPending}>
-              {saveCourtMutation.isPending
-                ? 'Đang lưu...'
-                : editingCourt
-                  ? 'Lưu thay đổi sân con'
-                  : 'Thêm sân con'}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {editingCourt ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setEditingCourt(null)
+                    setCourtName('')
+                    setPricingRules([])
+                  }}
+                >
+                  Hủy sửa
+                </Button>
+              ) : null}
+              <Button type="submit" variant="booking" disabled={saveCourtMutation.isPending}>
+                {saveCourtMutation.isPending
+                  ? 'Đang lưu...'
+                  : editingCourt
+                    ? 'Lưu thay đổi sân con'
+                    : 'Thêm sân con'}
+              </Button>
+            </div>
           </form>
           )}
         </div>

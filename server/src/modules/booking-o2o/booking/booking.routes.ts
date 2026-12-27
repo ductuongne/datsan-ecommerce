@@ -10,6 +10,7 @@ import {
   cancelBookingBodySchema,
   checkinBodySchema,
   createBookingBodySchema,
+  forceCancelBookingBodySchema,
   listAdminBookingsQuerySchema,
   listMyBookingsQuerySchema,
   listVenueBookingsQuerySchema,
@@ -18,21 +19,21 @@ import {
 
 export const bookingRouter = Router()
 
-bookingRouter.post(
-  '/',
-  generalApiLimiter,
-  requireAuth,
-  validateRequest({ body: createBookingBodySchema }),
-  bookingController.create,
-)
-
 bookingRouter.get(
   '/',
   generalApiLimiter,
   requireAuth,
   requireAdmin,
   validateRequest({ query: listAdminBookingsQuerySchema }),
-  bookingController.listAll,
+  bookingController.listAllForAdmin,
+)
+
+bookingRouter.post(
+  '/',
+  generalApiLimiter,
+  requireAuth,
+  validateRequest({ body: createBookingBodySchema }),
+  bookingController.create,
 )
 
 // Đặt /mine và /check-in TRƯỚC /:id
@@ -54,6 +55,14 @@ bookingRouter.post(
 )
 
 bookingRouter.get(
+  '/:id/ticket/pdf',
+  generalApiLimiter,
+  requireAuth,
+  validateRequest({ params: bookingIdParamSchema }),
+  bookingController.downloadTicketPdf,
+)
+
+bookingRouter.get(
   '/:id',
   generalApiLimiter,
   requireAuth,
@@ -67,6 +76,15 @@ bookingRouter.patch(
   requireAuth,
   validateRequest({ params: bookingIdParamSchema, body: cancelBookingBodySchema }),
   bookingController.cancel,
+)
+
+bookingRouter.patch(
+  '/:id/force-cancel',
+  generalApiLimiter,
+  requireAuth,
+  requirePartnerOrAdmin,
+  validateRequest({ params: bookingIdParamSchema, body: forceCancelBookingBodySchema }),
+  bookingController.forceCancel,
 )
 
 bookingRouter.patch(

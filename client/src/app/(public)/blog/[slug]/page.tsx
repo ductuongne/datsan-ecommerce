@@ -3,12 +3,18 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import { ArrowLeft } from 'lucide-react'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
 import { formatDateVi } from '@/lib/format'
-import { buildArticleJsonLd, serializeJsonLd, SITE_URL } from '@/lib/seo'
+import {
+  buildArticleJsonLd,
+  buildBreadcrumbJsonLd,
+  serializeJsonLd,
+  SITE_URL,
+  toAbsoluteUrl,
+} from '@/lib/seo'
 import type { SeoArticleItem } from '@/types/analytics'
 
 const API_BASE = getServerApiBaseUrl()
@@ -37,13 +43,94 @@ export async function generateMetadata({
   if (!article) {
     return { title: 'Bài viết | DatSanVN' }
   }
+  const title = article.seoMetadata?.metaTitle || article.title
+  const description =
+    article.seoMetadata?.metaDescription ||
+    article.content
+      .replace(/[#*_`>[\]()]/g, '')
+      .replace(/\s+/g, ' ')
+      .slice(0, 160)
+  const ogImage = toAbsoluteUrl(
+    article.seoMetadata?.ogImage || article.thumbnailUrl,
+  )
+  const canonical = `${SITE_URL}/blog/${article.slug}`
+
   return {
-    title: article.seoMetadata?.metaTitle || `${article.title} | DatSanVN`,
-    description: article.seoMetadata?.metaDescription || article.content.slice(0, 150),
-    alternates: {
-      canonical: `${SITE_URL}/blog/${article.slug}`,
+    title,
+    description,
+    keywords: article.seoMetadata?.keywords,
+    alternates: { canonical },
+    openGraph: {
+      type: 'article',
+      locale: 'vi_VN',
+      url: canonical,
+      title,
+      description,
+      publishedTime: article.publishedAt ?? undefined,
+      images: [{ url: ogImage, alt: article.title }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
     },
   }
+}
+
+const MARKDOWN_COMPONENTS: Components = {
+  h1: ({ children }) => (
+    <h2 className="mt-4 text-h2 font-bold text-primary">{children}</h2>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-4 text-h2 font-bold text-primary">{children}</h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mt-3 text-body-bold font-bold text-primary">{children}</h3>
+  ),
+  p: ({ children }) => (
+    <p className="text-body leading-relaxed text-primary">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="flex list-disc flex-col gap-1.5 pl-5 text-body text-primary">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-body text-primary">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="rounded-md bg-surface-subtle p-4 text-body text-secondary">
+      {children}
+    </blockquote>
+  ),
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target={href?.startsWith('http') ? '_blank' : undefined}
+      rel={href?.startsWith('http') ? 'noopener noreferrer' : undefined}
+      className="font-bold text-booking underline hover:text-booking-hover"
+    >
+      {children}
+    </a>
+  ),
+  strong: ({ children }) => (
+    <strong className="font-bold text-primary">{children}</strong>
+  ),
+  code: ({ children }) => (
+    <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-micro text-primary">
+      {children}
+    </code>
+  ),
+  pre: ({ children }) => (
+    <pre className="overflow-x-auto rounded-lg bg-surface-subtle p-4 font-mono text-micro text-primary">
+      {children}
+    </pre>
+  ),
+  hr: () => <div className="my-2 h-2" aria-hidden="true" />,
 }
 
 export default async function BlogDetailPage({
@@ -57,11 +144,23 @@ export default async function BlogDetailPage({
     notFound()
   }
 
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: 'Trang chủ', path: '/' },
+    { name: 'Cẩm nang thể thao', path: '/blog' },
+    { name: article.title, path: `/blog/${article.slug}` },
+  ])
   const jsonLd = buildArticleJsonLd({
     title: article.title,
+    description:
+      article.seoMetadata?.metaDescription ||
+      article.content
+        .replace(/[#*_`>[\]()]/g, '')
+        .replace(/\s+/g, ' ')
+        .slice(0, 160),
     slug: article.slug,
     thumbnailUrl: article.thumbnailUrl,
     publishedAt: article.publishedAt,
+    authorName: article.author?.fullName,
   })
   const thumb = article.thumbnailUrl || '/images/hero-sports.png'
 
@@ -70,6 +169,10 @@ export default async function BlogDetailPage({
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbLd) }}
       />
 
       <div>
@@ -92,7 +195,7 @@ export default async function BlogDetailPage({
           ) : null}
         </div>
 
-        <h1 className="text-h2 font-bold text-primary md:text-h1">{article.title}</h1>
+        <h1 className="text-h2 font-bold text-primary sm:text-h1">{article.title}</h1>
 
         <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg bg-surface-muted">
           <Image
@@ -105,13 +208,13 @@ export default async function BlogDetailPage({
           />
         </div>
 
-        <div className="flex flex-col gap-3 break-words text-body leading-relaxed text-primary [&_img]:max-w-full [&_pre]:overflow-x-auto [&_table]:block [&_table]:overflow-x-auto">
-          <Markdown>{article.content}</Markdown>
+        <div className="flex flex-col gap-3">
+          <Markdown components={MARKDOWN_COMPONENTS}>{article.content}</Markdown>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4">
           <p className="text-body-bold font-bold text-booking">
-            Tìm sân trống & dụng cụ tại {article.targetDistrict}
+            Tìm sân trống &amp; dụng cụ tại {article.targetDistrict}
           </p>
           <div className="flex flex-wrap gap-2">
             <Link

@@ -1,6 +1,9 @@
 import sanitizeHtml from 'sanitize-html'
-import { ArticleStatus, Prisma, UserRole } from '@/generated/prisma/client'
-import { normalizeLocationName } from '@/common/constants/districts'
+import { ArticleStatus, Prisma, SportType, UserRole } from '@/generated/prisma/client'
+import {
+  normalizeLocationName,
+  resolveVietnamProvince,
+} from '@/common/constants/districts'
 import {
   BadRequestError,
   ConflictError,
@@ -11,6 +14,7 @@ import * as seoArticleRepo from './seo-article.repo'
 import type {
   CreateArticleBodyInput,
   ListArticlesQueryInput,
+  SeoLandingQueryInput,
   SeoMetadataInput,
   UpdateArticleBodyInput,
 } from './seo-article.schema'
@@ -42,14 +46,79 @@ export function sanitizeArticleHtml(rawHtml: string): string {
   return sanitizeHtml(rawHtml, SANITIZE_OPTIONS).trim()
 }
 
+const DANGEROUS_TAG_BLOCK =
+  /<\s*(script|style|iframe|object|embed|svg|math|form|input|textarea|button|meta|link|base)\b[\s\S]*?<\s*\/\s*\1\s*>/gi
+const DANGEROUS_TAG_OPEN =
+  /<\s*\/?\s*(script|style|iframe|object|embed|svg|math|form|input|textarea|button|meta|link|base)\b[^>]*\/?>/gi
+const DANGEROUS_TAG_UNCLOSED =
+  /<\s*(script|style|iframe|object|embed|svg|math)\b[\s\S]*$/gi
+const EVENT_HANDLER_IN_TAG =
+  /(<[^>]*?)[\s/]+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi
+const DANGEROUS_URI_SCHEME =
+  /(javascript|vbscript|data\s*:\s*text\/html)\s*:/gi
+const DANGEROUS_MARKDOWN_URI =
+  /(\[[^\]]*\]\(\s*)(?:javascript|vbscript|data\s*:\s*text\/html)\s*:[^)]*(\))/gi
+
+function decodeNumericEntities(input: string): string {
+  return input
+    .replace(/&#x([0-9a-f]+);?/gi, (match, hex: string) => {
+      const cp = parseInt(hex, 16)
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+    })
+    .replace(/&#(\d+);?/g, (match, dec: string) => {
+      const cp = parseInt(dec, 10)
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+    })
+}
+
+function stripWhitespaceAndControls(input: string): string {
+  let out = ''
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i)
+    if (code > 0x20 && code !== 0x7f) {
+      out += input[i]
+    }
+  }
+  return out
+}
+
+function restoreMarkdownBlockquotes(sanitized: string): string {
+  return sanitized.replace(/^([ \t]*(?:&gt;[ \t]*)+)/gm, (match) =>
+    match.replaceAll('&gt;', '>'),
+  )
+}
+
 export function sanitizeArticleMarkdown(rawContent: string): string {
-  // Loại bỏ hoàn toàn thẻ script/style/iframe/object/embed và event handler inline mà không làm hỏng cú pháp Markdown
-  return rawContent
-    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(script|style|iframe|object|embed)\b[^>]*\/?>/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript\s*:/gi, '')
-    .trim()
+  let cleaned = rawContent
+  let prev = ''
+  let iterations = 0
+
+  while (cleaned !== prev && iterations < 10) {
+    prev = cleaned
+    cleaned = cleaned
+      .replace(DANGEROUS_TAG_BLOCK, '')
+      .replace(DANGEROUS_TAG_OPEN, '')
+      .replace(DANGEROUS_TAG_UNCLOSED, '')
+      .replace(EVENT_HANDLER_IN_TAG, '$1')
+      .replace(DANGEROUS_MARKDOWN_URI, '$1#$2')
+      .replace(
+        /(\b(?:href|src|action|formaction)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+        (_m, attr: string, dq?: string, sq?: string, uq?: string) => {
+          const rawVal = dq ?? sq ?? uq ?? ''
+          const decoded = stripWhitespaceAndControls(decodeNumericEntities(rawVal))
+          if (DANGEROUS_URI_SCHEME.test(decoded)) {
+            DANGEROUS_URI_SCHEME.lastIndex = 0
+            return `${attr}"#"`
+          }
+          DANGEROUS_URI_SCHEME.lastIndex = 0
+          return _m
+        },
+      )
+      .replace(DANGEROUS_URI_SCHEME, '')
+    iterations += 1
+  }
+
+  return restoreMarkdownBlockquotes(sanitizeArticleHtml(cleaned))
 }
 
 function stripHtmlToPlainText(html: string): string {
@@ -315,4 +384,154 @@ export async function deleteArticle(id: number) {
 
   await seoArticleRepo.deleteArticle(id)
   return { message: 'Xóa bài viết SEO thành công' }
+}
+
+const SPORT_LABELS_VI: Record<SportType, string> = {
+  FOOTBALL: 'Bóng đá',
+  BADMINTON: 'Cầu lông',
+  PICKLEBALL: 'Pickleball',
+  TENNIS: 'Tennis',
+  BASKETBALL: 'Bóng rổ',
+  VOLLEYBALL: 'Bóng chuyền',
+}
+
+export async function getFullSitemap() {
+  const { articles, venues, shops, products } =
+    await seoArticleRepo.findFullSitemapSources()
+
+  const landingMap = new Map<
+    string,
+    {
+      province: string
+      district: string
+      sportType: SportType
+      slug: string
+      venueCount: number
+    }
+  >()
+
+  for (const venue of venues) {
+    const uniqueSports = new Set(venue.courts.map((c) => c.sportType))
+    for (const sportType of uniqueSports) {
+      const key = `${venue.district.toLowerCase()}|${sportType}`
+      const existing = landingMap.get(key)
+      if (existing) {
+        existing.venueCount += 1
+      } else {
+        landingMap.set(key, {
+          province: venue.province,
+          district: venue.district,
+          sportType,
+          slug: `dat-san-${toSlug(SPORT_LABELS_VI[sportType])}-${toSlug(venue.district)}`,
+          venueCount: 1,
+        })
+      }
+    }
+  }
+
+  const landingPages = Array.from(landingMap.values()).sort(
+    (a, b) => b.venueCount - a.venueCount,
+  )
+
+  return {
+    articles,
+    venues: venues.map((v) => ({
+      slug: v.slug,
+      province: v.province,
+      district: v.district,
+      updatedAt: v.createdAt,
+    })),
+    shops: shops.map((s) => ({ slug: s.slug, updatedAt: s.createdAt })),
+    products: products.map((p) => ({ slug: p.slug, updatedAt: p.createdAt })),
+    landingPages,
+  }
+}
+
+export async function getDistrictSportLanding(
+  query: SeoLandingQueryInput,
+  now: Date = new Date(),
+) {
+  const province = query.province
+    ? (resolveVietnamProvince(query.province) ?? normalizeLocationName(query.province))
+    : undefined
+  const district = query.district ? normalizeLocationName(query.district) : undefined
+
+  const { totalVenues, venues, articles, offPeakVouchers } =
+    await seoArticleRepo.findLandingPageSources({
+      province,
+      district,
+      sportType: query.sportType,
+      now,
+      limit: query.limit,
+    })
+
+  const enrichedVenues = venues.map((venue) => {
+    const minPrice = venue.courts[0]?.basePricePerHour ?? null
+    return {
+      id: venue.id,
+      name: venue.name,
+      slug: venue.slug,
+      province: venue.province,
+      district: venue.district,
+      fullAddress: venue.fullAddress,
+      latitude: Number(venue.latitude),
+      longitude: Number(venue.longitude),
+      imageUrls: venue.imageUrls,
+      averageRating: Number(venue.averageRating),
+      reviewCount: venue.reviewCount,
+      courtCount: venue.courts.length,
+      minPricePerHour: minPrice !== null ? minPrice.toString() : null,
+      sportTypes: Array.from(new Set(venue.courts.map((c) => c.sportType))),
+    }
+  })
+
+  const lowestPricePerHour = venues.reduce<bigint | null>((acc, venue) => {
+    const minPrice = venue.courts[0]?.basePricePerHour ?? null
+    if (minPrice === null) return acc
+    return acc === null || minPrice < acc ? minPrice : acc
+  }, null)
+
+  const sportLabel = query.sportType ? SPORT_LABELS_VI[query.sportType] : 'Thể thao'
+  const areaLabel = district ?? province ?? 'Việt Nam'
+  const metaTitle = `Đặt sân ${sportLabel} ${areaLabel} giá tốt, giữ chỗ VietQR | DatSanVN`
+  const metaDescription =
+    lowestPricePerHour !== null
+      ? `Khám phá ${totalVenues} cụm sân ${sportLabel.toLowerCase()} tại ${areaLabel} chỉ từ ${lowestPricePerHour.toString()}đ/giờ. Đặt lịch online, ghép đội chia tiền QR và thuê dụng cụ ngay tại sân.`
+      : `Tổng hợp ${totalVenues} cụm sân ${sportLabel.toLowerCase()} uy tín tại ${areaLabel} trên DatSanVN.`
+
+  return {
+    filters: {
+      province: province ?? null,
+      district: district ?? null,
+      sportType: query.sportType ?? null,
+    },
+    seo: {
+      metaTitle,
+      metaDescription,
+      canonicalSlug: `dat-san-${toSlug(sportLabel)}-${toSlug(areaLabel)}`,
+      breadcrumbs: [
+        { name: 'Trang chủ', path: '/' },
+        {
+          name: `Sân ${sportLabel}`,
+          path: query.sportType ? `/san?sportType=${query.sportType}` : '/san',
+        },
+        ...(district
+          ? [
+              {
+                name: district,
+                path: `/san?district=${encodeURIComponent(district)}`,
+              },
+            ]
+          : []),
+      ],
+    },
+    summary: {
+      totalVenues,
+      lowestPricePerHour:
+        lowestPricePerHour !== null ? lowestPricePerHour.toString() : null,
+    },
+    venues: enrichedVenues,
+    articles,
+    offPeakVouchers,
+  }
 }

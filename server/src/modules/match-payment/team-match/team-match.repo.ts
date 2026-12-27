@@ -11,6 +11,7 @@ import {
   TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
@@ -87,9 +88,13 @@ export async function listPublicMatches(
     const skillClause = filter.skillLevel
       ? Prisma.sql`AND tm."skillLevel" = ${filter.skillLevel}::"SkillLevel"`
       : Prisma.empty
-    const provinceClause = filter.province
-      ? Prisma.sql`AND LOWER(tm."province") = LOWER(${filter.province})`
-      : Prisma.empty
+    const provinceAliases = filter.province
+      ? getProvinceQueryAliases(filter.province).map((p) => p.toLowerCase())
+      : []
+    const provinceClause =
+      provinceAliases.length > 0
+        ? Prisma.sql`AND LOWER(tm."province") IN (${Prisma.join(provinceAliases)})`
+        : Prisma.empty
     const districtClause = filter.district
       ? Prisma.sql`AND LOWER(tm."district") = LOWER(${filter.district})`
       : Prisma.empty
@@ -137,7 +142,12 @@ export async function listPublicMatches(
     ...(filter.sportType !== undefined ? { sportType: filter.sportType } : {}),
     ...(filter.skillLevel !== undefined ? { skillLevel: filter.skillLevel } : {}),
     ...(filter.province
-      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      ? {
+          province: {
+            in: getProvinceQueryAliases(filter.province),
+            mode: 'insensitive',
+          },
+        }
       : {}),
     ...(filter.district
       ? { district: { equals: filter.district, mode: 'insensitive' } }
@@ -536,4 +546,61 @@ export async function syncSplitBookingDiscountInTx(
     WHERE "id" = ${bookingId}
       AND "status" = 'PENDING_HOLD'
   `
+}
+
+export async function cancelPendingHoldBookingInTx(
+  bookingId: number,
+  cancelReason: string,
+  tx: Prisma.TransactionClient,
+  requireExpiredBefore?: Date,
+): Promise<number> {
+  const res = await tx.booking.updateMany({
+    where: {
+      id: bookingId,
+      status: BookingStatus.PENDING_HOLD,
+      ...(requireExpiredBefore
+        ? {
+            OR: [
+              { holdExpiresAt: null },
+              { holdExpiresAt: { lte: requireExpiredBefore } },
+            ],
+          }
+        : {}),
+    },
+    data: {
+      status: BookingStatus.CANCELLED,
+      cancelReason,
+      holdExpiresAt: null,
+    },
+  })
+  return res.count
+}
+
+export async function markSharesPaidBatchInTx(
+  shareIds: number[],
+  paidAt: Date,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  if (shareIds.length === 0) return 0
+  const res = await tx.splitPaymentShare.updateMany({
+    where: { id: { in: shareIds }, status: PaymentStatus.PENDING },
+    data: { status: PaymentStatus.PAID, paidAt },
+  })
+  return res.count
+}
+
+export async function findMatchesByBookingIds(
+  bookingIds: number[],
+  db: DbClient = prisma,
+) {
+  if (bookingIds.length === 0) return []
+  return db.teamMatch.findMany({
+    where: { bookingId: { in: bookingIds } },
+    select: {
+      id: true,
+      bookingId: true,
+      hostUserId: true,
+      members: { select: { userId: true } },
+    },
+  })
 }

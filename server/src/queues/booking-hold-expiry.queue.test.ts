@@ -42,8 +42,12 @@ vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
 }))
 
 vi.mock('@/modules/match-payment/team-match/team-match.repo', () => ({
-  findMatchByBookingId: vi.fn(),
+  findMatchesByBookingIds: vi.fn().mockResolvedValue([]),
   lockMatchForUpdate: vi.fn().mockResolvedValue(null),
+}))
+
+vi.mock('@/modules/marketplace/order/order.repo', () => ({
+  findAttachedPendingOrdersByBooking: vi.fn().mockResolvedValue([]),
 }))
 
 vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
@@ -58,7 +62,7 @@ import { prisma } from '@/database/prisma'
 import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { findExpiredHolds } from '@/modules/booking-o2o/booking/booking.repo'
 import { expireBookingHoldInTx } from '@/modules/booking-o2o/booking/booking.service'
-import { findMatchByBookingId } from '@/modules/match-payment/team-match/team-match.repo'
+import { findMatchesByBookingIds } from '@/modules/match-payment/team-match/team-match.repo'
 import { releaseMatchBookingInTx } from '@/modules/match-payment/team-match/team-match.service'
 import {
   runBookingHoldExpiryJob,
@@ -127,11 +131,14 @@ describe('booking-hold-expiry.queue', () => {
       },
     ])
 
-    vi.mocked(findMatchByBookingId).mockResolvedValueOnce({
-      id: 99,
-      hostUserId: 20,
-      members: [{ userId: 21 }],
-    } as never)
+    vi.mocked(findMatchesByBookingIds).mockResolvedValueOnce([
+      {
+        id: 99,
+        bookingId: 2,
+        hostUserId: 20,
+        members: [{ userId: 21 }],
+      },
+    ])
 
     vi.mocked(prisma.$transaction)
       .mockImplementationOnce(async (cb) => cb(fakeTx))

@@ -38,7 +38,7 @@ export default function HomePage() {
               </h1>
 
               <p className="max-w-2xl text-body text-surface-muted">
-                Tìm cụm sân gần bạn trong 63 tỉnh, thành, ghép kèo chia tiền tự động qua VietQR
+                Tìm cụm sân gần bạn trong 34 tỉnh, thành, ghép kèo chia tiền tự động qua VietQR
                 và chuẩn bị sẵn vợt, bóng, nước uống cho ca chơi.
               </p>
             </div>
@@ -47,7 +47,7 @@ export default function HomePage() {
 
             <div className="grid grid-cols-3 gap-4 pt-2">
               <div>
-                <p className="font-mono text-h2 font-bold tabular-nums text-on-brand">63</p>
+                <p className="font-mono text-h2 font-bold tabular-nums text-on-brand">34</p>
                 <p className="text-micro text-surface-muted">Tỉnh, thành phủ sóng</p>
               </div>
               <div>

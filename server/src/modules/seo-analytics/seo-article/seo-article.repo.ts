@@ -1,5 +1,16 @@
-import { ArticleStatus, Prisma, SportType } from '@/generated/prisma/client'
+import {
+  ArticleStatus,
+  CourtStatus,
+  Prisma,
+  ProductStatus,
+  ShopStatus,
+  SportType,
+  VenueStatus,
+  VoucherAppliesTo,
+  VoucherCategory,
+} from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 const authorSelect = {
   id: true,
@@ -143,4 +154,137 @@ export async function deleteArticle(id: number) {
   return prisma.seoArticle.delete({
     where: { id },
   })
+}
+
+export async function findFullSitemapSources() {
+  const [articles, venues, shops, products] = await Promise.all([
+    prisma.seoArticle.findMany({
+      where: { status: ArticleStatus.PUBLISHED },
+      select: { slug: true, targetDistrict: true, sportType: true, publishedAt: true },
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+    }),
+    prisma.venue.findMany({
+      where: { status: VenueStatus.ACTIVE },
+      select: {
+        slug: true,
+        province: true,
+        district: true,
+        createdAt: true,
+        courts: {
+          where: { status: CourtStatus.AVAILABLE },
+          select: { sportType: true },
+        },
+      },
+      orderBy: { id: 'desc' },
+    }),
+    prisma.shop.findMany({
+      where: { status: ShopStatus.ACTIVE },
+      select: { slug: true, createdAt: true },
+      orderBy: { id: 'desc' },
+    }),
+    prisma.product.findMany({
+      where: {
+        status: ProductStatus.ACTIVE,
+        isSellOnline: true,
+        shop: { status: ShopStatus.ACTIVE },
+      },
+      select: { slug: true, createdAt: true },
+      orderBy: { id: 'desc' },
+    }),
+  ])
+  return { articles, venues, shops, products }
+}
+
+export async function findLandingPageSources(params: {
+  province?: string
+  district?: string
+  sportType?: SportType
+  now: Date
+  limit: number
+}) {
+  const courtWhere: Prisma.CourtWhereInput = {
+    status: CourtStatus.AVAILABLE,
+    ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
+  }
+
+  const venueWhere: Prisma.VenueWhereInput = {
+    status: VenueStatus.ACTIVE,
+    ...(params.province
+      ? {
+          province: {
+            in: getProvinceQueryAliases(params.province),
+            mode: 'insensitive',
+          },
+        }
+      : {}),
+    ...(params.district ? { district: { equals: params.district, mode: 'insensitive' } } : {}),
+    courts: { some: courtWhere },
+  }
+
+  const [totalVenues, venues, articles, offPeakVouchers] = await Promise.all([
+    prisma.venue.count({ where: venueWhere }),
+    prisma.venue.findMany({
+      where: venueWhere,
+      take: params.limit,
+      orderBy: [{ averageRating: 'desc' }, { reviewCount: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        province: true,
+        district: true,
+        fullAddress: true,
+        latitude: true,
+        longitude: true,
+        imageUrls: true,
+        averageRating: true,
+        reviewCount: true,
+        seoMetadata: true,
+        courts: {
+          where: courtWhere,
+          select: { id: true, sportType: true, basePricePerHour: true },
+          orderBy: { basePricePerHour: 'asc' },
+        },
+      },
+    }),
+    prisma.seoArticle.findMany({
+      where: {
+        status: ArticleStatus.PUBLISHED,
+        ...(params.district
+          ? { targetDistrict: { equals: params.district, mode: 'insensitive' } }
+          : {}),
+        ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
+      },
+      take: 6,
+      orderBy: [{ viewCount: 'desc' }, { publishedAt: 'desc' }],
+      select: articleListSelect,
+    }),
+    prisma.voucher.findMany({
+      where: {
+        isActive: true,
+        ownerUserId: null,
+        startDate: { lte: params.now },
+        endDate: { gte: params.now },
+        usedCount: { lt: prisma.voucher.fields.totalUsageLimit },
+        appliesTo: { in: [VoucherAppliesTo.BOOKING, VoucherAppliesTo.BOTH] },
+        voucherCategory: { in: [VoucherCategory.OFF_PEAK, VoucherCategory.GENERAL] },
+      },
+      take: 5,
+      orderBy: [{ voucherCategory: 'asc' }, { discountValue: 'desc' }],
+      select: {
+        id: true,
+        code: true,
+        voucherCategory: true,
+        discountType: true,
+        discountValue: true,
+        minOrderValue: true,
+        maxDiscountAmt: true,
+        applicableStartTime: true,
+        applicableEndTime: true,
+        endDate: true,
+      },
+    }),
+  ])
+
+  return { totalVenues, venues, articles, offPeakVouchers }
 }

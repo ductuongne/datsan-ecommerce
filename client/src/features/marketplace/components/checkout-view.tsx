@@ -9,7 +9,7 @@ import { PortalRoleGuard } from '@/components/layout/portal-role-guard'
 import { Button, EmptyState, Input, Select, Skeleton, Textarea } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
-import { VIETNAM_PROVINCES } from '@/lib/geo'
+import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMyAddresses } from '@/features/identity/hooks/use-profile'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
@@ -32,13 +32,22 @@ export function CheckoutView() {
   const trackedCheckoutRef = useRef(false)
 
   const shopIdParam = Number(searchParams.get('shopId') || 0)
-  const cartQuery = useCart()
+  const cartQuery = useCart({ alwaysFetch: true })
   const addressesQuery = useMyAddresses()
 
+  const shopGroups = cartQuery.data?.shopGroups ?? []
   const group =
     shopIdParam > 0
-      ? (cartQuery.data?.shopGroups.find((g) => g.shopId === shopIdParam) ?? null)
-      : (cartQuery.data?.shopGroups[0] ?? null)
+      ? (shopGroups.find((g) => g.shopId === shopIdParam) ?? null)
+      : (shopGroups.find(
+          (g) =>
+            g.allowDelivery &&
+            g.items.some(
+              (item) => item.type === 'SALE' && !item.venueId && item.isValid,
+            ),
+        ) ??
+        shopGroups[0] ??
+        null)
 
   const savedAddresses = addressesQuery.data ?? []
   const defaultAddr =
@@ -85,7 +94,9 @@ export function CheckoutView() {
     if (!found) return
     setReceiverName(found.recipientName)
     setPhoneNumber(found.phoneNumber)
-    setProvince(found.province)
+    setProvince(
+      resolveVietnamProvinceName(found.province) ?? VIETNAM_PROVINCES[0].name,
+    )
     setDistrict(found.district)
     setFullAddress(formatFullStreet(found))
   }
@@ -113,12 +124,6 @@ export function CheckoutView() {
     mutationFn: createOrder,
     onSuccess: (order) => {
       void queryClient.invalidateQueries({ queryKey: ['cart'] })
-      void trackEvent({
-        eventType: 'PURCHASE',
-        pageUrl: '/shop/checkout',
-        targetEntityType: 'Order',
-        targetEntityId: order.id,
-      })
       setCreatedOrder(order)
       setPayOpen(true)
       showToast(`Đã tạo đơn hàng ${order.orderCode}`, 'success')
@@ -189,13 +194,12 @@ export function CheckoutView() {
     )
   }
 
-  if (!group) {
-    return null
-  }
-
   const resolvedReceiverName = receiverName ?? defaultAddr?.recipientName ?? ''
   const resolvedPhone = phoneNumber ?? defaultAddr?.phoneNumber ?? ''
-  const resolvedProvince = province ?? defaultAddr?.province ?? 'TP. Hồ Chí Minh'
+  const resolvedProvince =
+    province ??
+    (defaultAddr ? resolveVietnamProvinceName(defaultAddr.province) : null) ??
+    VIETNAM_PROVINCES[0].name
   const resolvedDistrict = district ?? defaultAddr?.district ?? ''
   const resolvedAddress = fullAddress ?? formatFullStreet(defaultAddr)
 

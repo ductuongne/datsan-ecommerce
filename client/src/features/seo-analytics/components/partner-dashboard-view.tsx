@@ -2,13 +2,15 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ShoppingBag, TrendingUp, Wallet } from 'lucide-react'
 import {
-  Badge,
   Button,
   EmptyState,
+  Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -18,11 +20,11 @@ import {
 } from '@/components/ui'
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import {
   getAnalyticsOverview,
   getBookingHeatmap,
   getRevenueBreakdown,
-  getUtmAttribution,
 } from '../services/analytics.service'
 import {
   createPresetDateRange,
@@ -30,63 +32,62 @@ import {
   resolveApiDateRange,
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
-import { BookingHeatmapGrid } from './dashboard-summary-charts'
-import type { VenueSummaryItem } from '@/types/booking'
+import { getSportLabelSafe } from './admin-bi-charts'
+import type { AnalyticsGranularity } from '@/types/analytics'
+import type { SportType, VenueSummaryItem } from '@/types/booking'
 import type { OrderDetailItem } from '@/types/shop'
 
 const RevenueBreakdownEChart = dynamic(
   () => import('./admin-bi-charts').then((m) => m.RevenueBreakdownEChart),
   { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
 )
-const UtmAttributionEChart = dynamic(
-  () => import('./admin-bi-charts').then((m) => m.UtmAttributionEChart),
+const BookingHeatmapEChart = dynamic(
+  () => import('./admin-bi-charts').then((m) => m.BookingHeatmapEChart),
   { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
 )
 
 export function PartnerDashboardView() {
   const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
-    createPresetDateRange(30),
+    createPresetDateRange(90),
   )
-  const [selectedVenueId, setSelectedVenueId] = useState<number>(0)
+  const [venueId, setVenueId] = useState<string>('')
+  const [sportType, setSportType] = useState<SportType | ''>('')
+
   const { from, to, cacheKey, label } = resolveApiDateRange(dateRange)
   const diffDays =
     (new Date(dateRange.toDate).getTime() - new Date(dateRange.fromDate).getTime()) /
     (24 * 60 * 60 * 1000)
   const granularity: 'day' | 'month' = diffDays > 35 ? 'month' : 'day'
-  const rangeParams = {
+
+  const filterParams = {
     from,
     to,
-    ...(selectedVenueId ? { venueId: selectedVenueId } : {}),
+    ...(venueId ? { venueId: Number(venueId) } : {}),
+    ...(sportType ? { sportType } : {}),
   }
+  const filterKey = `${cacheKey}:${venueId}:${sportType}`
 
   const overviewQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'overview', cacheKey, selectedVenueId],
-    queryFn: () => getAnalyticsOverview(rangeParams),
+    queryKey: ['partner', 'analytics', 'overview', filterKey],
+    queryFn: () => getAnalyticsOverview(filterParams),
   })
-
   const revenueQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'revenue', cacheKey, granularity, selectedVenueId],
-    queryFn: () => getRevenueBreakdown(rangeParams, granularity),
+    queryKey: ['partner', 'analytics', 'revenue', filterKey, granularity],
+    queryFn: () => getRevenueBreakdown(filterParams, granularity),
   })
-
   const heatmapQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'heatmap', cacheKey, selectedVenueId],
-    queryFn: () => getBookingHeatmap(rangeParams),
+    queryKey: ['partner', 'analytics', 'heatmap', filterKey],
+    queryFn: () => getBookingHeatmap(filterParams),
   })
-
-  const utmQuery = useQuery({
-    queryKey: ['partner', 'analytics', 'utm', cacheKey, selectedVenueId],
-    queryFn: () => getUtmAttribution(rangeParams),
-  })
-
   const venuesQuery = useQuery({
     queryKey: ['partner', 'venues', 'mine', 'dashboard'],
     queryFn: async () => {
-      const res = await apiFetch<VenueSummaryItem[]>('/booking-o2o/venues/mine?page=1&limit=50')
+      const res = await apiFetch<VenueSummaryItem[]>(
+        '/booking-o2o/venues/mine?page=1&limit=50',
+      )
       return res.data
     },
   })
-
   const ordersQuery = useQuery({
     queryKey: ['partner', 'orders', 'recent'],
     queryFn: async () => {
@@ -98,39 +99,59 @@ export function PartnerDashboardView() {
   })
 
   const kpis = overviewQuery.data?.kpis
+  const venues = venuesQuery.data ?? []
+
+  const handleDrillDownPeriod = (
+    periodIso: string,
+    activeGranularity: AnalyticsGranularity,
+  ) => {
+    if (activeGranularity === 'month' && /^\d{4}-\d{2}/.test(periodIso)) {
+      const year = Number(periodIso.slice(0, 4))
+      const month = Number(periodIso.slice(5, 7))
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+      const mm = String(month).padStart(2, '0')
+      setDateRange({
+        preset: 'custom',
+        fromDate: `${year}-${mm}-01`,
+        toDate: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+      })
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-h2 font-bold text-primary md:text-h1">
+            <h1 className="text-h2 font-bold text-primary">
               Tổng quan vận hành Đối tác
             </h1>
             <p className="mt-1 text-micro text-secondary">
-              Theo dõi doanh thu sân, đơn hàng phụ trợ tại sân và hiệu quả nguồn khách.
+              Theo dõi doanh thu sân, đơn phụ trợ tại sân và khung giờ cao điểm theo từng cụm sân.
             </p>
           </div>
           <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
         </div>
-
-        {(venuesQuery.data ?? []).length > 0 ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              aria-label="Lọc theo cụm sân"
-              value={selectedVenueId}
-              onChange={(e) => setSelectedVenueId(Number(e.target.value))}
-              className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-            >
-              <option value={0}>Tất cả cụm sân</option>
-              {(venuesQuery.data ?? []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-xl">
+          <Select
+            label="Lọc cụm sân"
+            value={venueId}
+            onChange={(e) => setVenueId(e.target.value)}
+            options={[
+              { value: '', label: 'Tất cả cụm sân của tôi' },
+              ...venues.map((v) => ({ value: String(v.id), label: v.name })),
+            ]}
+          />
+          <Select
+            label="Lọc bộ môn"
+            value={sportType}
+            onChange={(e) => setSportType(e.target.value as SportType | '')}
+            options={[
+              { value: '', label: 'Tất cả bộ môn' },
+              ...SPORT_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+            ]}
+          />
+        </div>
       </section>
 
       {overviewQuery.isLoading ? (
@@ -142,9 +163,7 @@ export function PartnerDashboardView() {
       ) : overviewQuery.isError ? (
         <EmptyState
           title="Không thể tải số liệu tổng quan"
-          description={
-            getApiErrorMessage(overviewQuery.error, 'Vui lòng thử lại sau.')
-          }
+          description={getApiErrorMessage(overviewQuery.error, 'Vui lòng thử lại sau.')}
           action={
             <Button variant="booking" onClick={() => void overviewQuery.refetch()}>
               Thử lại
@@ -153,92 +172,104 @@ export function PartnerDashboardView() {
         />
       ) : (
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg bg-surface p-4 sm:p-6">
-            <div className="flex items-center justify-between gap-2">
+          <div className="rounded-lg bg-surface p-6">
+            <div className="flex items-center justify-between">
               <p className="text-label font-bold text-secondary">Doanh thu đặt sân</p>
-              <Wallet className="h-5 w-5 shrink-0 text-booking" strokeWidth={1.75} />
+              <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-booking 2xl:text-h1">
+            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
               {formatVnd(kpis?.courtRevenue ?? '0')}
             </p>
             <p className="mt-1 text-micro text-secondary">{label}</p>
           </div>
-
-          <div className="rounded-lg bg-surface p-4 sm:p-6">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-label font-bold text-secondary">Doanh thu Shop & Thuê đồ</p>
-              <ShoppingBag className="h-5 w-5 shrink-0 text-shop" strokeWidth={1.75} />
+          <div className="rounded-lg bg-surface p-6">
+            <div className="flex items-center justify-between">
+              <p className="text-label font-bold text-secondary">
+                Doanh thu Shop & Thuê đồ
+              </p>
+              <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-shop 2xl:text-h1">
+            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-shop">
               {formatVnd(kpis?.orderRevenue ?? '0')}
             </p>
-            <p className="mt-1 text-micro text-secondary">Gồm đơn online và đơn tại sân</p>
+            <p className="mt-1 text-micro text-secondary">
+              Gồm đơn online và đơn tại sân
+            </p>
           </div>
-
-          <div className="rounded-lg bg-surface p-4 sm:p-6">
-            <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/partner/bookings"
+            className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
+          >
+            <div className="flex items-center justify-between">
               <p className="text-label font-bold text-secondary">Tổng lượt đặt sân</p>
-              <CalendarDays className="h-5 w-5 shrink-0 text-booking" strokeWidth={1.75} />
+              <CalendarDays className="h-5 w-5 text-booking" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-primary 2xl:text-h1">
+            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
               {kpis?.totalBookings ?? 0}
             </p>
-            <p className="mt-1 text-micro text-secondary">Đã thanh toán thành công</p>
-          </div>
-
-          <div className="rounded-lg bg-surface p-4 sm:p-6">
-            <div className="flex items-center justify-between gap-2">
+            <p className="mt-1 text-micro text-booking">Đã thanh toán thành công</p>
+          </Link>
+          <Link
+            href="/partner/orders"
+            className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
+          >
+            <div className="flex items-center justify-between">
               <p className="text-label font-bold text-secondary">Tổng đơn hàng</p>
-              <TrendingUp className="h-5 w-5 shrink-0 text-primary" strokeWidth={1.75} />
+              <TrendingUp className="h-5 w-5 text-primary" strokeWidth={1.75} />
             </div>
-            <p className="mt-2 break-words font-mono text-h2 font-bold tabular-nums text-primary 2xl:text-h1">
+            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
               {kpis?.totalOrders ?? 0}
             </p>
             <p className="mt-1 text-micro text-secondary">
               Tổng doanh thu: {formatVnd(kpis?.totalRevenue ?? '0')}
             </p>
-          </div>
+          </Link>
         </section>
       )}
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
-          <h2 className="text-h2 font-bold text-primary">Doanh thu Sân vs Phụ trợ</h2>
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+          <div>
+            <h2 className="text-h2 font-bold text-primary">
+              Doanh thu Sân vs Phụ trợ
+            </h2>
+            <p className="mt-1 text-micro text-secondary">
+              {granularity === 'month'
+                ? 'Bấm cột tháng để xem chi tiết từng ngày.'
+                : 'Số liệu doanh thu theo từng ngày trong kỳ lọc.'}
+            </p>
+          </div>
           {revenueQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
             <RevenueBreakdownEChart
               series={revenueQuery.data?.series ?? []}
               granularity={revenueQuery.data?.granularity ?? granularity}
+              onSelectPeriod={handleDrillDownPeriod}
             />
           )}
         </div>
-
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-6">
-          <h2 className="text-h2 font-bold text-primary">Mật độ lấp đầy khung giờ</h2>
+        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+          <h2 className="text-h2 font-bold text-primary">
+            Heatmap khung giờ lấp đầy
+          </h2>
           {heatmapQuery.isLoading ? (
-            <Skeleton className="h-56 w-full" rounded="lg" />
-          ) : (
-            <BookingHeatmapGrid cells={heatmapQuery.data?.cells ?? []} />
-          )}
-        </div>
-
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6 lg:col-span-2">
-          <h2 className="text-h2 font-bold text-primary">Nguồn khách hàng & Chiến dịch UTM</h2>
-          {utmQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
           ) : (
-            <UtmAttributionEChart sources={utmQuery.data?.sources ?? []} />
+            <BookingHeatmapEChart
+              cells={heatmapQuery.data?.cells ?? []}
+              sportLabel={getSportLabelSafe(sportType)}
+            />
           )}
         </div>
       </section>
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <div className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
+        <div className="flex flex-col gap-4 rounded-lg bg-surface p-6">
           <h2 className="text-h2 font-bold text-primary">Cụm sân của tôi</h2>
           {venuesQuery.isLoading ? (
             <Skeleton className="h-40 w-full" rounded="lg" />
-          ) : (venuesQuery.data ?? []).length === 0 ? (
+          ) : venues.length === 0 ? (
             <p className="text-micro text-secondary">Bạn chưa tạo cụm sân nào.</p>
           ) : (
             <Table>
@@ -251,7 +282,7 @@ export function PartnerDashboardView() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {(venuesQuery.data ?? []).map((venue) => (
+                {venues.slice(0, 5).map((venue) => (
                   <TableRow key={venue.id}>
                     <TableCell className="font-bold">{venue.name}</TableCell>
                     <TableCell>{venue.district}</TableCell>
@@ -259,9 +290,7 @@ export function PartnerDashboardView() {
                       {venue._count?.courts ?? 0}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={venue.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                        {venue.status}
-                      </Badge>
+                      <StatusBadge domain="venue" status={venue.status} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -269,8 +298,7 @@ export function PartnerDashboardView() {
             </Table>
           )}
         </div>
-
-        <div className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
+        <div className="flex flex-col gap-4 rounded-lg bg-surface p-6">
           <h2 className="text-h2 font-bold text-primary">Đơn hàng gần đây</h2>
           {ordersQuery.isLoading ? (
             <Skeleton className="h-40 w-full" rounded="lg" />
@@ -296,9 +324,7 @@ export function PartnerDashboardView() {
                       {formatVnd(order.finalTotal)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={order.status === 'COMPLETED' ? 'success' : 'shop'}>
-                        {order.status}
-                      </Badge>
+                      <StatusBadge domain="order" status={order.status} />
                     </TableCell>
                     <TableCell className="font-mono tabular-nums text-secondary">
                       {formatDateTimeVi(order.createdAt)}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -50,6 +50,7 @@ export function MapVenueDrawer({
   const [activeTab, setActiveTab] = useState<'booking' | 'products'>('booking')
   const [selectedCourt, setSelectedCourt] = useState<CourtAvailabilityItem | null>(null)
   const [selectedSlots, setSelectedSlots] = useState<AvailabilitySlot[]>([])
+  const trackedVenueIdRef = useRef<number | null>(null)
 
   // Escape để đóng drawer
   useEffect(() => {
@@ -80,12 +81,6 @@ export function MapVenueDrawer({
     mutationFn: createBooking,
     onSuccess: (booking) => {
       void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
-      void trackEvent({
-        eventType: 'BOOKING_CREATED',
-        pageUrl: '/san',
-        targetEntityType: 'Booking',
-        targetEntityId: booking.id,
-      })
       showToast('Đã giữ chỗ sân trong 10 phút. Đang chuyển tới thanh toán...', 'success')
       router.push(`/tai-khoan/bookings/${booking.bookingCode}`)
     },
@@ -98,11 +93,22 @@ export function MapVenueDrawer({
     },
   })
 
+  const detail = detailQuery.data
+
+  useEffect(() => {
+    if (!detail || trackedVenueIdRef.current === detail.id) return
+    trackedVenueIdRef.current = detail.id
+    void trackEvent({
+      eventType: 'VIEW_VENUE',
+      pageUrl: `/san/${detail.slug}`,
+      targetEntityType: 'Venue',
+      targetEntityId: detail.id,
+    })
+  }, [detail])
+
   if (venueId === null) {
     return null
   }
-
-  const detail = detailQuery.data
   const coverUrl = detail?.imageUrls[0] || '/images/hero-sports.png'
   const activeCourtFromQuery = availabilityQuery.data?.courts.find(
     (c) => c.courtId === selectedCourt?.courtId,
@@ -115,7 +121,7 @@ export function MapVenueDrawer({
     0,
   )
 
-  const handleConfirmQuickBooking = () => {
+  const handleConfirmQuickBooking = async () => {
     if (!me) {
       router.push(`/login?next=${encodeURIComponent('/san')}`)
       return
@@ -126,6 +132,12 @@ export function MapVenueDrawer({
       return
     }
     if (!selectedCourt || !startTime || !endTime) return
+    await trackEvent({
+      eventType: 'BEGIN_CHECKOUT',
+      pageUrl: '/san',
+      targetEntityType: 'Court',
+      targetEntityId: selectedCourt.courtId,
+    })
     const utm = getUtmAttribution()
     bookingMutation.mutate({
       courtId: selectedCourt.courtId,
@@ -149,10 +161,10 @@ export function MapVenueDrawer({
         onClick={(e) => e.stopPropagation()}
         className="flex h-full w-full max-w-xl flex-col bg-surface shadow-xl"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-surface-muted px-4 py-3.5 sm:px-5 sm:py-4">
+        <div className="flex items-center justify-between gap-2 bg-surface-subtle px-4 py-3 sm:px-5 sm:py-4">
           <div className="min-w-0">
             <p className="text-micro text-secondary">Chi tiết cụm sân</p>
-            <h2 className="truncate text-h2 font-bold text-primary">
+            <h2 className="truncate text-body-bold font-bold text-primary sm:text-h2">
               {detail?.name ?? 'Đang tải thông tin...'}
             </h2>
           </div>
@@ -160,14 +172,14 @@ export function MapVenueDrawer({
             type="button"
             variant="secondary"
             aria-label="Đóng chi tiết cụm sân"
-            className="w-11 shrink-0 px-0"
+            className="h-11 w-11 shrink-0 p-0"
             onClick={onClose}
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </Button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5">
           {detailQuery.isLoading ? (
             <div className="flex flex-col gap-4">
               <Skeleton className="h-44 w-full" rounded="lg" />
@@ -233,7 +245,7 @@ export function MapVenueDrawer({
                     rel="noreferrer"
                     className={getButtonClassName({
                       variant: 'secondary',
-                      className: 'h-11 px-3 text-micro sm:h-9',
+                      className: 'px-3 text-micro',
                     })}
                   >
                     <Navigation className="h-4 w-4" strokeWidth={1.75} />
@@ -243,7 +255,7 @@ export function MapVenueDrawer({
                     href={`/san/${detail.slug}`}
                     className={getButtonClassName({
                       variant: 'secondary',
-                      className: 'h-11 px-3 text-micro sm:h-9',
+                      className: 'px-3 text-micro',
                     })}
                   >
                     <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
@@ -266,7 +278,7 @@ export function MapVenueDrawer({
 
               {activeTab === 'booking' ? (
                 <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
                     <div className="w-full sm:w-48">
                       <Input
                         label="Chọn ngày đá"
@@ -296,9 +308,19 @@ export function MapVenueDrawer({
                       courts={availabilityQuery.data?.courts ?? []}
                       selectedCourtId={selectedCourt?.courtId ?? null}
                       selectedSlots={validSelectedSlots}
+                      compact
                       onSelectRange={(court, slots) => {
+                        const hadNoSelection = selectedSlots.length === 0
                         setSelectedCourt(court)
                         setSelectedSlots(slots)
+                        if (hadNoSelection && slots.length >= 1) {
+                          void trackEvent({
+                            eventType: 'ADD_TO_CART',
+                            pageUrl: '/san',
+                            targetEntityType: 'Court',
+                            targetEntityId: court.courtId,
+                          })
+                        }
                       }}
                     />
                   )}
@@ -353,21 +375,27 @@ export function MapVenueDrawer({
           )}
         </div>
 
-        {activeTab === 'booking' && selectedCourt && selectedSlots.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-surface-muted bg-surface-subtle px-4 py-3.5 sm:px-5 sm:py-4">
-            <div>
-              <p className="text-label font-bold text-primary">
+        {activeTab === 'booking' &&
+        selectedCourt &&
+        validSelectedSlots.length > 0 &&
+        startTime &&
+        endTime ? (
+          <div className="flex items-center justify-between gap-3 bg-surface-subtle px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4">
+            <div className="min-w-0">
+              <p className="truncate text-label font-bold text-primary">
                 {selectedCourt.name} ({startTime} - {endTime})
               </p>
-              <p className="font-mono text-body-bold font-bold text-booking">
+              <p className="font-mono text-body-bold font-bold tabular-nums text-booking">
                 {formatVnd(totalSelectedPrice.toString())}
               </p>
             </div>
             <Button
               type="button"
               variant="booking"
+              size="cta"
+              className="shrink-0"
               disabled={bookingMutation.isPending}
-              onClick={handleConfirmQuickBooking}
+              onClick={() => void handleConfirmQuickBooking()}
             >
               {bookingMutation.isPending ? 'Đang giữ chỗ...' : 'Đặt sân ngay'}
             </Button>

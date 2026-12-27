@@ -1,13 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'next/navigation'
+import { useQuery } from '@tanstack/react-query'
+import { Eye, RotateCcw } from 'lucide-react'
 import {
   Badge,
   Button,
   EmptyState,
+  Input,
   Modal,
   Pagination,
+  Select,
   Skeleton,
   Table,
   TableBody,
@@ -18,153 +22,198 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
-import { useToast } from '@/providers/toast-provider'
 import {
   BOOKING_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
   SPORT_LABELS,
   SPORT_OPTIONS,
 } from '../schemas/booking.schema'
-import { completeBooking, getBookingById, listAdminBookings } from '../services/booking.service'
-import type { BookingItem, BookingStatus, PaymentStatus, SportType } from '@/types/booking'
+import { listAdminBookings } from '../services/booking.service'
+import { ForceCancelBookingModal } from './force-cancel-booking-modal'
+import type {
+  BookingItem,
+  BookingStatus,
+  PaymentStatus,
+  SportType,
+} from '@/types/booking'
 
 export function AdminBookingsView() {
-  const queryClient = useQueryClient()
-  const { showToast } = useToast()
+  const searchParams = useSearchParams()
+  return <AdminBookingsViewInner key={searchParams.toString()} />
+}
 
-  const [search, setSearch] = useState('')
-  const [status, setStatus] = useState<BookingStatus | ''>('')
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | ''>('')
-  const [sportType, setSportType] = useState<SportType | ''>('')
-  const [date, setDate] = useState('')
+function AdminBookingsViewInner() {
+  const searchParams = useSearchParams()
+  const [status, setStatus] = useState<BookingStatus | ''>(
+    () => (searchParams.get('status') as BookingStatus | null) || '',
+  )
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | ''>(
+    () => (searchParams.get('paymentStatus') as PaymentStatus | null) || '',
+  )
+  const [sportType, setSportType] = useState<SportType | ''>(
+    () => (searchParams.get('sportType') as SportType | null) || '',
+  )
+  const [district, setDistrict] = useState(() => searchParams.get('district') || '')
+  const [utmSource, setUtmSource] = useState(() => searchParams.get('utmSource') || '')
+  const [search, setSearch] = useState(() => searchParams.get('search') || '')
+  const [from, setFrom] = useState(() => searchParams.get('from') || '')
+  const [to, setTo] = useState(() => searchParams.get('to') || '')
   const [page, setPage] = useState(1)
-  const [selectedBooking, setSelectedBooking] = useState<BookingItem | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailBooking, setDetailBooking] = useState<BookingItem | null>(null)
+  const [forceCancelTarget, setForceCancelTarget] = useState<BookingItem | null>(null)
 
   const bookingsQuery = useQuery({
-    queryKey: ['admin', 'bookings', search, status, paymentStatus, sportType, date, page],
+    queryKey: [
+      'admin',
+      'bookings',
+      status,
+      paymentStatus,
+      sportType,
+      district,
+      utmSource,
+      search,
+      from,
+      to,
+      page,
+    ],
     queryFn: () =>
       listAdminBookings({
         page,
-        limit: 20,
-        search: search.trim() || undefined,
+        limit: 15,
         status: status || undefined,
         paymentStatus: paymentStatus || undefined,
         sportType: sportType || undefined,
-        date: date || undefined,
+        district: district.trim() || undefined,
+        utmSource: utmSource.trim() || undefined,
+        search: search.trim() || undefined,
+        from: from || undefined,
+        to: to || undefined,
       }),
   })
-
-  const completeMutation = useMutation({
-    mutationFn: completeBooking,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'bookings'] })
-      setSelectedBooking(null)
-      showToast('Đã hoàn tất ca sân', 'success')
-    },
-    onError: (err) => {
-      showToast(getApiErrorMessage(err, 'Không thể hoàn tất ca sân'), 'error')
-    },
-  })
-
-  const openDetail = async (booking: BookingItem) => {
-    setSelectedBooking(booking)
-    setDetailLoading(true)
-    try {
-      const full = await getBookingById(booking.id)
-      setSelectedBooking(full)
-    } catch (err) {
-      showToast(getApiErrorMessage(err, 'Không thể tải chi tiết lịch đặt sân'), 'error')
-    } finally {
-      setDetailLoading(false)
-    }
-  }
 
   const bookings = bookingsQuery.data?.data ?? []
   const meta = bookingsQuery.data?.meta
 
+  const handleReset = () => {
+    setStatus('')
+    setPaymentStatus('')
+    setSportType('')
+    setDistrict('')
+    setUtmSource('')
+    setSearch('')
+    setFrom('')
+    setTo('')
+    setPage(1)
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
-        <div>
-          <h1 className="text-h2 font-bold text-primary md:text-h1">Giám sát lịch đặt sân</h1>
-          <p className="mt-1 text-micro text-secondary">
-            Theo dõi toàn bộ lịch đặt sân trên sàn, doanh thu tiền sân, hoa hồng và trạng thái check-in.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-h2 font-bold text-primary">
+              Giám sát lịch đặt sân toàn sàn
+            </h1>
+            <p className="mt-1 text-micro text-secondary">
+              Dữ liệu drill-down chi tiết từ Dashboard BI theo bộ môn, khu vực, UTM và ngày.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            onClick={handleReset}
+            leftIcon={<RotateCcw className="h-4 w-4" />}
+          >
+            Đặt lại bộ lọc
+          </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <input
-            type="text"
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Input
+            label="Tìm mã / khách hàng"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
               setPage(1)
             }}
-            placeholder="Mã đơn, khách hàng, SĐT, cụm sân..."
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+            placeholder="BK-..., tên hoặc email"
           />
-
-          <select
-            aria-label="Lọc trạng thái đặt sân"
+          <Select
+            label="Trạng thái lịch"
             value={status}
             onChange={(e) => {
               setStatus(e.target.value as BookingStatus | '')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả trạng thái</option>
-            {Object.entries(BOOKING_STATUS_LABELS).map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Lọc trạng thái thanh toán"
+            options={[
+              { value: '', label: 'Tất cả' },
+              ...Object.entries(BOOKING_STATUS_LABELS).map(([value, label]) => ({
+                value,
+                label,
+              })),
+            ]}
+          />
+          <Select
+            label="Thanh toán"
             value={paymentStatus}
             onChange={(e) => {
               setPaymentStatus(e.target.value as PaymentStatus | '')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả thanh toán</option>
-            {Object.entries(PAYMENT_STATUS_LABELS).map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Lọc bộ môn"
+            options={[
+              { value: '', label: 'Tất cả' },
+              ...Object.entries(PAYMENT_STATUS_LABELS).map(([value, label]) => ({
+                value,
+                label,
+              })),
+            ]}
+          />
+          <Select
+            label="Bộ môn"
             value={sportType}
             onChange={(e) => {
               setSportType(e.target.value as SportType | '')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả môn thể thao</option>
-            {SPORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="date"
-            aria-label="Lọc theo ngày đặt"
-            value={date}
+            options={[
+              { value: '', label: 'Tất cả môn' },
+              ...SPORT_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+            ]}
+          />
+          <Input
+            label="Quận / Khu vực"
+            value={district}
             onChange={(e) => {
-              setDate(e.target.value)
+              setDistrict(e.target.value)
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 font-mono text-body tabular-nums text-primary"
+            placeholder="VD: Quận Bình Thạnh"
+          />
+          <Input
+            label="Nguồn UTM"
+            value={utmSource}
+            onChange={(e) => {
+              setUtmSource(e.target.value)
+              setPage(1)
+            }}
+            placeholder="google / facebook / direct"
+          />
+          <Input
+            label="Từ ngày"
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value)
+              setPage(1)
+            }}
+          />
+          <Input
+            label="Đến ngày"
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value)
+              setPage(1)
+            }}
           />
         </div>
       </section>
@@ -173,7 +222,7 @@ export function AdminBookingsView() {
         <Skeleton className="h-64 w-full" rounded="lg" />
       ) : bookingsQuery.isError ? (
         <EmptyState
-          title="Không thể tải danh sách lịch đặt sân"
+          title="Không thể tải lịch đặt sân"
           description={getApiErrorMessage(bookingsQuery.error, 'Vui lòng thử lại sau.')}
           action={
             <Button variant="booking" onClick={() => void bookingsQuery.refetch()}>
@@ -183,79 +232,79 @@ export function AdminBookingsView() {
         />
       ) : bookings.length === 0 ? (
         <EmptyState
-          title="Không có lịch đặt sân nào"
-          description="Không có lịch đặt sân khớp bộ lọc hiện tại."
+          title="Chưa có lịch đặt sân nào"
+          description="Không có bản ghi khớp bộ lọc hiện tại."
         />
       ) : (
         <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
           <Table>
             <TableHead>
               <TableRow>
-                <TableHeaderCell>Mã đặt</TableHeaderCell>
+                <TableHeaderCell>Mã booking</TableHeaderCell>
                 <TableHeaderCell>Khách hàng</TableHeaderCell>
-                <TableHeaderCell>Cụm sân & Sân con</TableHeaderCell>
-                <TableHeaderCell>Ngày & Giờ</TableHeaderCell>
+                <TableHeaderCell>Cụm sân / Khu vực</TableHeaderCell>
+                <TableHeaderCell>Môn & Giờ chơi</TableHeaderCell>
                 <TableHeaderCell>Thanh toán</TableHeaderCell>
                 <TableHeaderCell>Trạng thái</TableHeaderCell>
-                <TableHeaderCell>Thao tác</TableHeaderCell>
+                <TableHeaderCell>Xem</TableHeaderCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {bookings.map((b) => (
                 <TableRow key={b.id}>
-                  <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-primary">
+                  <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums">
                     {b.bookingCode}
                   </TableCell>
+                  <TableCell>{b.user?.fullName ?? `#${b.userId}`}</TableCell>
                   <TableCell>
                     <p className="font-bold text-primary">
-                      {b.user?.fullName ?? `Khách #${b.userId}`}
+                      {b.court?.venue.name ?? 'Cụm sân'}
                     </p>
-                    <p className="font-mono text-micro tabular-nums text-secondary">
-                      {b.user?.phoneNumber ?? 'Chưa cập nhật SĐT'}
-                    </p>
+                    <p className="text-micro text-secondary">{b.district}</p>
                   </TableCell>
                   <TableCell>
-                    <p className="font-bold text-primary">
-                      {b.court?.venue.name ?? `Sân #${b.courtId}`}
-                    </p>
-                    <p className="text-micro text-secondary">
-                      {b.court?.name ?? `Sân con #${b.courtId}`} ({SPORT_LABELS[b.sportType]})
-                    </p>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono text-micro tabular-nums">
-                    <p className="font-bold text-primary">{formatDateVi(b.bookingDate)}</p>
-                    <p className="text-secondary">{formatTimeRange(b.startTime, b.endTime)}</p>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <p className="font-mono font-bold tabular-nums text-booking">
-                      {formatVnd(b.finalAmount)}
-                    </p>
+                    <p>{SPORT_LABELS[b.sportType]}</p>
                     <p className="font-mono text-micro tabular-nums text-secondary">
-                      HH: {formatVnd(b.platformCommission)}
+                      {formatDateVi(b.bookingDate)} |{' '}
+                      {formatTimeRange(b.startTime, b.endTime)}
                     </p>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
+                    {formatVnd(b.finalAmount)}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       <Badge variant={b.status === 'CANCELLED' ? 'error' : 'success'}>
                         {BOOKING_STATUS_LABELS[b.status]}
                       </Badge>
-                      <Badge variant={b.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
+                      <Badge
+                        variant={
+                          b.paymentStatus === 'PAID'
+                            ? 'success'
+                            : b.paymentStatus === 'FAILED'
+                              ? 'error'
+                              : 'neutral'
+                        }
+                      >
                         {PAYMENT_STATUS_LABELS[b.paymentStatus]}
                       </Badge>
                     </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
-                      <Button variant="secondary" onClick={() => void openDetail(b)}>
+                      <Button
+                        variant="secondary"
+                        onClick={() => setDetailBooking(b)}
+                        leftIcon={<Eye className="h-4 w-4" />}
+                      >
                         Chi tiết
                       </Button>
-                      {b.status === 'CHECKED_IN' ? (
+                      {b.status === 'PENDING_HOLD' || b.status === 'CONFIRMED' ? (
                         <Button
-                          variant="booking"
-                          disabled={completeMutation.isPending}
-                          onClick={() => completeMutation.mutate(b.id)}
+                          variant="danger"
+                          onClick={() => setForceCancelTarget(b)}
                         >
-                          Hoàn tất ca
+                          Hủy
                         </Button>
                       ) : null}
                     </div>
@@ -264,120 +313,57 @@ export function AdminBookingsView() {
               ))}
             </TableBody>
           </Table>
-
           {meta ? (
-            <Pagination page={meta.page} totalPages={meta.totalPages} onPageChange={setPage} />
+            <Pagination
+              page={meta.page}
+              totalPages={meta.totalPages}
+              onPageChange={setPage}
+            />
           ) : null}
         </section>
       )}
 
       <Modal
-        open={Boolean(selectedBooking)}
-        onClose={() => setSelectedBooking(null)}
-        title={selectedBooking ? `Chi tiết lịch đặt ${selectedBooking.bookingCode}` : 'Chi tiết lịch đặt'}
-        maxWidthClassName="max-w-2xl"
-        footer={
-          <Button variant="secondary" onClick={() => setSelectedBooking(null)}>
-            Đóng
-          </Button>
-        }
+        open={Boolean(detailBooking)}
+        onClose={() => setDetailBooking(null)}
+        title={`Chi tiết lịch đặt ${detailBooking?.bookingCode ?? ''}`}
       >
-        {selectedBooking ? (
-          <div className="flex flex-col gap-4 text-micro">
-            {detailLoading ? <Skeleton className="h-24 w-full" rounded="md" /> : null}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-subtle p-3">
-              <div>
-                <p className="font-bold text-primary">
-                  {selectedBooking.court?.venue.name ?? `Sân #${selectedBooking.courtId}`}
-                </p>
-                <p className="text-secondary">
-                  {selectedBooking.court?.name} ({SPORT_LABELS[selectedBooking.sportType]})
-                </p>
-                {selectedBooking.court?.venue.fullAddress ? (
-                  <p className="text-secondary">{selectedBooking.court.venue.fullAddress}</p>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant={selectedBooking.status === 'CANCELLED' ? 'error' : 'success'}>
-                  {BOOKING_STATUS_LABELS[selectedBooking.status]}
-                </Badge>
-                <Badge variant={selectedBooking.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
-                  {PAYMENT_STATUS_LABELS[selectedBooking.paymentStatus]}
-                </Badge>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg bg-surface-subtle p-3">
-                <p className="font-bold text-primary">Khách hàng</p>
-                <p className="mt-1 text-primary">
-                  {selectedBooking.user?.fullName ?? `Khách #${selectedBooking.userId}`}
-                </p>
-                <p className="font-mono tabular-nums text-secondary">
-                  {selectedBooking.user?.phoneNumber ?? 'Chưa cập nhật SĐT'}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-subtle p-3">
-                <p className="font-bold text-primary">Thời gian đặt</p>
-                <p className="mt-1 font-mono tabular-nums text-primary">
-                  {formatDateVi(selectedBooking.bookingDate)} |{' '}
-                  {formatTimeRange(selectedBooking.startTime, selectedBooking.endTime)}
-                </p>
-                <p className="text-secondary">
-                  Chế độ: {selectedBooking.paymentMode === 'SPLIT_MATCH' ? 'Chia tiền ghép đội' : 'Thanh toán đủ'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5 rounded-lg bg-surface-subtle p-3">
-              <div className="flex justify-between">
-                <span className="text-secondary">Giá sân gốc</span>
-                <span className="font-mono tabular-nums text-primary">
-                  {formatVnd(selectedBooking.courtPrice)}
-                </span>
-              </div>
-              {BigInt(selectedBooking.voucherDiscount || '0') > BigInt(0) ? (
-                <div className="flex justify-between text-shop">
-                  <span>Giảm giá voucher ({selectedBooking.voucherCode ?? 'N/A'})</span>
-                  <span className="font-mono tabular-nums">
-                    -{formatVnd(selectedBooking.voucherDiscount)}
-                  </span>
-                </div>
-              ) : null}
-              <div className="flex justify-between">
-                <span className="text-secondary">Hoa hồng sàn</span>
-                <span className="font-mono tabular-nums text-secondary">
-                  {formatVnd(selectedBooking.platformCommission)}
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-surface-muted pt-1.5">
-                <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
-                <span className="font-mono text-body-bold font-bold tabular-nums text-booking">
-                  {formatVnd(selectedBooking.finalAmount)}
-                </span>
-              </div>
-              <p className="mt-1 font-mono text-micro tabular-nums text-secondary">
-                Tạo lúc: {formatDateTimeVi(selectedBooking.createdAt)}
+        {detailBooking ? (
+          <div className="flex flex-col gap-2 text-micro">
+            <p>
+              <strong>Khách hàng:</strong> {detailBooking.user?.fullName} (
+              {detailBooking.user?.phoneNumber})
+            </p>
+            <p>
+              <strong>Cụm sân:</strong> {detailBooking.court?.venue.name} |{' '}
+              {detailBooking.court?.name} ({detailBooking.district})
+            </p>
+            <p>
+              <strong>Giờ sử dụng:</strong> {formatDateVi(detailBooking.bookingDate)} |{' '}
+              {formatTimeRange(detailBooking.startTime, detailBooking.endTime)}
+            </p>
+            <p>
+              <strong>Ngày tạo:</strong> {formatDateTimeVi(detailBooking.createdAt)}
+            </p>
+            <p>
+              <strong>Giá gốc / Giảm / Hoa hồng / Thực thu:</strong>{' '}
+              {formatVnd(detailBooking.courtPrice)} / -{formatVnd(detailBooking.voucherDiscount)}{' '}
+              / {formatVnd(detailBooking.platformCommission)} /{' '}
+              <strong className="text-booking">{formatVnd(detailBooking.finalAmount)}</strong>
+            </p>
+            {detailBooking.cancelReason ? (
+              <p className="text-error">
+                <strong>Lý do hủy:</strong> {detailBooking.cancelReason}
               </p>
-            </div>
-
-            {selectedBooking.customerNote ? (
-              <div className="rounded-lg bg-surface-subtle p-3">
-                <p className="font-bold text-primary">Ghi chú khách hàng</p>
-                <p className="mt-1 text-secondary">{selectedBooking.customerNote}</p>
-              </div>
-            ) : null}
-
-            {selectedBooking.cancelReason ? (
-              <div className="rounded-lg bg-error-soft p-3 text-error">
-                <p className="font-bold">Lý do hủy</p>
-                <p className="mt-1">{selectedBooking.cancelReason}</p>
-              </div>
             ) : null}
           </div>
         ) : null}
       </Modal>
+
+      <ForceCancelBookingModal
+        booking={forceCancelTarget}
+        onClose={() => setForceCancelTarget(null)}
+      />
     </div>
   )
 }

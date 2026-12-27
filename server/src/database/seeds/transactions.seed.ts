@@ -437,7 +437,7 @@ export async function seedTransactions(
       itemsSubTotal: 2_095_000n,
       shippingFee: 30_000n,
       voucherDiscount: 30_000n,
-      platformCommission: calculateCommission(2_095_000n, 8),
+      platformCommission: calculateCommission(2_095_000n - 30_000n, 8),
       finalTotal: 2_095_000n,
       paymentStatus: PaymentStatus.PAID,
       status: OrderStatus.COMPLETED,

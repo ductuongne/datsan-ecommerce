@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ArticleStatus, SportType } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
+import { resolveVietnamProvince } from '@/common/constants/districts'
 import { httpUrlSchema } from '@/common/schemas'
 
 const booleanQuerySchema = z
@@ -81,6 +82,24 @@ export const updateArticleStatusBodySchema = z.object({
   status: z.enum(ArticleStatus),
 })
 
+export const seoLandingQuerySchema = z
+  .object({
+    province: z.string().trim().max(100).optional(),
+    district: z.string().trim().min(2, 'Quận/Huyện tối thiểu 2 ký tự').max(100).optional(),
+    sportType: z.enum(SportType).optional(),
+    limit: z.coerce.number().int().min(1).max(30).default(12),
+  })
+  .superRefine((data, ctx) => {
+    if (data.province !== undefined && resolveVietnamProvince(data.province) === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['province'],
+        message: `Tỉnh/Thành phố "${data.province}" không hợp lệ`,
+      })
+    }
+  })
+
+export type SeoLandingQueryInput = z.infer<typeof seoLandingQuerySchema>
 export type SeoMetadataInput = z.infer<typeof seoMetadataSchema>
 export type ArticleIdParamsInput = z.infer<typeof articleIdParamsSchema>
 export type ArticleSlugParamsInput = z.infer<typeof articleSlugParamsSchema>

@@ -12,6 +12,7 @@ import { useMe } from '@/features/identity/hooks/use-auth'
 import { getChatMessages } from '@/features/engage-promo/services/chat.service'
 import { useToast } from '@/providers/toast-provider'
 import { askAiAssistant, getAiRecommendations, getAiSession } from '../services/ai.service'
+import { AiMessageCards } from './ai-message-cards'
 
 const QUICK_PROMPTS = [
   'Tìm sân bóng đá Quận 7 dưới 300k',
@@ -75,27 +76,27 @@ export function AiAssistantWidget() {
   }, [open, messages.length])
 
   return (
-    <div className="fixed right-3 bottom-3 z-[1150] sm:right-4 sm:bottom-4">
+    <div className="fixed right-3 bottom-6 z-[1150] sm:right-4 sm:bottom-4">
       {open ? (
         <section
           aria-label="Trợ lý AI DatSanVN"
-          className="flex h-[30rem] max-h-[calc(100dvh-2rem)] w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col justify-between rounded-lg bg-surface p-4 shadow-xl sm:max-w-[calc(100vw-2rem)]"
+          className="flex h-[min(30rem,calc(100dvh-5.5rem))] w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col justify-between rounded-lg bg-surface p-4 shadow-xl"
         >
-          <div className="flex items-center justify-between gap-2 pb-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-booking text-on-brand">
+          <div className="flex items-center justify-between pb-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-booking text-on-brand">
                 <Bot className="h-4 w-4" strokeWidth={1.75} />
               </span>
-              <div className="min-w-0">
-                <p className="truncate text-label font-bold text-primary">Trợ lý AI DatSanVN</p>
-                <p className="truncate text-micro text-secondary">Tư vấn sân, kèo & dụng cụ</p>
+              <div>
+                <p className="text-label font-bold text-primary">Trợ lý AI DatSanVN</p>
+                <p className="text-micro text-secondary">Tư vấn sân, kèo & dụng cụ</p>
               </div>
             </div>
             <button
               type="button"
               aria-label="Đóng trợ lý AI"
               onClick={() => setOpen(false)}
-              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -187,19 +188,28 @@ export function AiAssistantWidget() {
                     </div>
                   </div>
                 ) : (
-                  messages.map((m) => {
+                  messages.map((m, idx) => {
                     const isUser = m.senderType === 'CUSTOMER'
+                    const isLatest = idx === messages.length - 1
                     return (
                       <div
                         key={m.id}
                         className={cn(
-                          'max-w-[85%] whitespace-pre-line rounded-lg px-3 py-2 text-micro',
+                          'max-w-[90%] rounded-lg px-3 py-2 text-micro',
                           isUser
                             ? 'self-end bg-booking text-on-brand'
                             : 'self-start bg-surface-subtle text-primary',
                         )}
                       >
-                        {m.content}
+                        <p className="whitespace-pre-line">{m.content}</p>
+                        {!isUser ? (
+                          <AiMessageCards
+                            metadata={m.metadata}
+                            onNavigate={() => setOpen(false)}
+                            showQuickReplies={isLatest}
+                            onSelectQuickReply={handleAsk}
+                          />
+                        ) : null}
                       </div>
                     )
                   })
@@ -237,10 +247,12 @@ export function AiAssistantWidget() {
         <Button
           variant="booking"
           size="cta"
+          aria-label="Mở Trợ lý AI"
           onClick={() => setOpen(true)}
-          leftIcon={<Bot className="h-4 w-4" strokeWidth={1.75} />}
+          className="h-11 w-11 rounded-full p-0 shadow-lg sm:w-auto sm:rounded-md sm:px-4"
         >
-          Trợ lý AI
+          <Bot className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" strokeWidth={1.75} />
+          <span className="hidden sm:inline">Trợ lý AI</span>
         </Button>
       )}
     </div>

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { Request } from 'express'
 import {
   BookingStatus,
+  EventType,
   MatchStatus,
   PaymentMode,
   PaymentStatus,
@@ -33,10 +34,13 @@ import {
   createBookingInTx,
   extendBookingHoldInTx,
 } from '@/modules/booking-o2o/booking/booking.service'
+import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
+import { findAttachedPendingOrdersByBooking } from '@/modules/marketplace/order/order.repo'
 import {
   applyVoucherInTx,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import * as teamMatchRepo from './team-match.repo'
 import type {
   ApplyShareVoucherBodyInput,
@@ -229,7 +233,7 @@ export async function createTeamMatch(
     hostTeamName: input.hostTeamName,
     sportType: input.sportType,
     skillLevel: input.skillLevel,
-    province: normalizeLocationName(input.province),
+    province: resolveVietnamProvince(input.province) ?? normalizeLocationName(input.province),
     district: normalizeLocationName(input.district),
     matchDate: parseIsoDateToUtcMidnight(input.matchDate),
     preferredStartTime: parseTimeStringToUtcDate(input.preferredStartTime),
@@ -501,6 +505,10 @@ export async function attachBookingToMatch(
         startTime: input.startTime,
         endTime: input.endTime,
         paymentMode: PaymentMode.SPLIT_MATCH,
+        sessionId: input.sessionId,
+        utmSource: input.utmSource,
+        utmMedium: input.utmMedium,
+        utmCampaign: input.utmCampaign,
         now,
       },
       req,
@@ -607,6 +615,20 @@ export async function attachBookingToMatch(
     status: BookingStatus.PENDING_HOLD,
   })
 
+  void recordServerAnalyticsEvent({
+    eventType: EventType.BOOKING_CREATED,
+    userId: hostUserId,
+    sessionId: result.booking.sessionId ?? input.sessionId ?? null,
+    pageUrl: '/ghep-doi',
+    targetEntityType: 'Booking',
+    targetEntityId: result.booking.id,
+    utmSource: result.booking.utmSource ?? input.utmSource ?? null,
+    utmMedium: result.booking.utmMedium ?? input.utmMedium ?? null,
+    utmCampaign: result.booking.utmCampaign ?? input.utmCampaign ?? null,
+    searchDistrict: result.booking.district,
+    req,
+  })
+
   for (const uid of result.participantIds) {
     safeEmitToUser(uid, 'match_booking_attached', {
       matchId,
@@ -649,15 +671,12 @@ export async function detachMatchBookingByHost(
       throw new BadRequestError('Chỉ có thể hủy lịch đang giữ chỗ chưa xác nhận')
     }
 
-    const cancelled = await tx.booking.updateMany({
-      where: { id: match.bookingId, status: BookingStatus.PENDING_HOLD },
-      data: {
-        status: BookingStatus.CANCELLED,
-        cancelReason: 'Host hủy giữ sân của phòng ghép đội',
-        holdExpiresAt: null,
-      },
-    })
-    if (cancelled.count !== 1) {
+    const cancelledCount = await teamMatchRepo.cancelPendingHoldBookingInTx(
+      match.bookingId,
+      'Host hủy giữ sân của phòng ghép đội',
+      tx,
+    )
+    if (cancelledCount !== 1) {
       throw new ConflictError('Trạng thái lịch giữ sân vừa thay đổi, vui lòng thử lại')
     }
 
@@ -676,6 +695,15 @@ export async function detachMatchBookingByHost(
       'Host hủy giữ sân',
       auditMeta,
     )
+
+    const attachedPendingOrders = await findAttachedPendingOrdersByBooking(
+      match.bookingId,
+      tx,
+    )
+    const expiryCutoff = new Date(Date.now() + 60_000)
+    for (const attached of attachedPendingOrders) {
+      await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
+    }
 
     const updatedMatch = await teamMatchRepo.findMatchById(matchId, tx)
     return {
@@ -927,21 +955,21 @@ export async function markRemainingSharesPaidByHostInTx(
     throw new ConflictError('Không còn phần chia tiền nào cần thanh toán')
   }
 
-  let totalCoveredAmount = 0n
-  for (const s of pendingShares) {
-    const count = await teamMatchRepo.updateShareConditional(
-      s.id,
-      { status: PaymentStatus.PENDING },
-      { status: PaymentStatus.PAID, paidAt: now },
-      tx,
-    )
-    if (count !== 1) {
-      throw new ConflictError('Trạng thái phần chia tiền vừa thay đổi, vui lòng thử lại')
-    }
+  const pendingIds = pendingShares.map((s) => s.id)
+  const updatedCount = await teamMatchRepo.markSharesPaidBatchInTx(
+    pendingIds,
+    now,
+    tx,
+  )
+  if (updatedCount !== pendingIds.length) {
+    throw new ConflictError('Trạng thái phần chia tiền vừa thay đổi, vui lòng thử lại')
+  }
+
+  const totalCoveredAmount = pendingShares.reduce((sum, s) => {
     const net =
       s.shareAmount > s.discountAmount ? s.shareAmount - s.discountAmount : 0n
-    totalCoveredAmount += net
-  }
+    return sum + net
+  }, 0n)
 
   const totalShareDiscount = allShares.reduce(
     (sum, s) => sum + (s.discountAmount ?? 0n),
@@ -974,8 +1002,10 @@ export async function releaseMatchBookingInTx(
   reason = 'Hết thời gian giữ chỗ sân',
   auditMeta?: { ipAddress?: string; userAgent?: string },
 ) {
-  const match = await teamMatchRepo.findMatchByBookingId(bookingId, tx)
-  const shares = await teamMatchRepo.findSharesByBooking(bookingId, tx)
+  const [match, shares] = await Promise.all([
+    teamMatchRepo.findMatchByBookingId(bookingId, tx),
+    teamMatchRepo.findSharesByBooking(bookingId, tx),
+  ])
 
   for (const share of shares) {
     if (share.status === PaymentStatus.PENDING) {
@@ -1060,19 +1090,13 @@ export async function expireMatchInTx(
       return { expired: false, cancelledBooking: false }
     }
     if (lockedBooking && lockedBooking.status === BookingStatus.PENDING_HOLD) {
-      const cancelled = await tx.booking.updateMany({
-        where: {
-          id: lockedBooking.id,
-          status: BookingStatus.PENDING_HOLD,
-          OR: [{ holdExpiresAt: null }, { holdExpiresAt: { lte: now } }],
-        },
-        data: {
-          status: BookingStatus.CANCELLED,
-          cancelReason: 'Phòng ghép đội hết hạn tìm thành viên',
-          holdExpiresAt: null,
-        },
-      })
-      if (cancelled.count !== 1) {
+      const cancelledCount = await teamMatchRepo.cancelPendingHoldBookingInTx(
+        lockedBooking.id,
+        'Phòng ghép đội hết hạn tìm thành viên',
+        tx,
+        now,
+      )
+      if (cancelledCount !== 1) {
         return { expired: false, cancelledBooking: false }
       }
       await releaseMatchBookingInTx(

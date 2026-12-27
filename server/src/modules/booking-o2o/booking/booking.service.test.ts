@@ -44,6 +44,10 @@ vi.mock('@/common/helpers/qr.helper', () => ({
   verifyQrCheckinToken: vi.fn(),
 }))
 
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
@@ -64,7 +68,22 @@ vi.mock('@/modules/match-payment/payment/partner-payout.service', () => ({
   }),
 }))
 
+vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
+  notifyUser: vi.fn(),
+}))
+
+vi.mock('@/common/helpers/pdf.helper', () => ({
+  generateBookingTicketPdf: vi.fn().mockResolvedValue({
+    buffer: Buffer.from('%PDF-1.4'),
+    signature: 'a'.repeat(64),
+    issuedAt: '2026-12-25T00:00:00.000Z',
+    filename: 'ticket-BK-20261218-AABBCCDD.pdf',
+  }),
+}))
+
 vi.mock('./booking.repo')
+
+import { generateBookingTicketPdf } from '@/common/helpers/pdf.helper'
 
 import { prisma } from '@/database/prisma'
 import { verifyQrCheckinToken } from '@/common/helpers/qr.helper'
@@ -463,6 +482,7 @@ describe('booking.service - cancelBooking', () => {
       }),
     )
     vi.mocked(bookingRepo.findBookingPaidAt).mockResolvedValueOnce(paidAt)
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(0)
     vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
     vi.mocked(bookingRepo.refundBookingToWalletInTx).mockResolvedValueOnce(
       undefined,
@@ -814,54 +834,10 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
     })
     const adminList = await bookingService.listVenueBookings(
       1,
-      { page: 1, limit: 12, search: 'BK-2026' },
+      { page: 1, limit: 12 },
       { userId: 1, role: UserRole.ADMIN },
     )
     expect(adminList.items[0].ticketInfo).toEqual({ qrToken: 'secret-qr' })
-    expect(bookingRepo.listBookingsByVenue).toHaveBeenLastCalledWith(
-      1,
-      {
-        bookingDate: undefined,
-        status: undefined,
-        courtId: undefined,
-        search: 'BK-2026',
-      },
-      0,
-      12,
-    )
-  })
-
-  it('listAllBookings chuyển đúng filter, date, search và pagination cho Admin', async () => {
-    vi.mocked(bookingRepo.listAllBookings).mockResolvedValueOnce({
-      totalItems: 1,
-      items: [makeBookingDetail({ status: BookingStatus.CONFIRMED })],
-    })
-
-    const result = await bookingService.listAllBookings({
-      page: 2,
-      limit: 10,
-      status: BookingStatus.CONFIRMED,
-      paymentStatus: PaymentStatus.PAID,
-      sportType: SportType.BADMINTON,
-      venueId: 1,
-      date: '2026-12-18',
-      search: '0909',
-    })
-
-    expect(bookingRepo.listAllBookings).toHaveBeenCalledWith(
-      {
-        status: BookingStatus.CONFIRMED,
-        paymentStatus: PaymentStatus.PAID,
-        sportType: SportType.BADMINTON,
-        venueId: 1,
-        bookingDate: new Date('2026-12-18T00:00:00.000Z'),
-        search: '0909',
-      },
-      10,
-      10,
-    )
-    expect(result.pagination).toEqual({ page: 2, limit: 10, totalItems: 1 })
-    expect(result.items).toHaveLength(1)
   })
 })
 
@@ -921,5 +897,182 @@ describe('booking.service - exported contracts & verifyBookingForRental', () => 
       status: BookingStatus.CONFIRMED,
       durationSlots: 2,
     })
+  })
+})
+
+describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('chặn Partner không sở hữu cụm sân và ghi SecurityAuditLog ABAC_DENIED', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(makeBookingDetail())
+    await expect(
+      bookingService.forceCancelBooking(
+        50,
+        { userId: 99, role: UserRole.PARTNER },
+        { reason: 'Sân bảo trì đột xuất' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Booking',
+        targetId: 50,
+      }),
+    )
+  })
+
+  it('chặn hủy khi trạng thái là COMPLETED hoặc đang có đơn dịch vụ đi kèm chưa hủy', async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.COMPLETED }),
+    )
+    await expect(
+      bookingService.forceCancelBooking(
+        50,
+        { userId: 1, role: UserRole.ADMIN },
+        { reason: 'Hủy thử' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(BadRequestError)
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.CONFIRMED, paymentStatus: PaymentStatus.PAID }),
+    )
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(1)
+    await expect(
+      bookingService.forceCancelBooking(
+        50,
+        { userId: 10, role: UserRole.PARTNER },
+        { reason: 'Mưa lớn ngập sân' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(BadRequestError)
+  })
+
+  it('Partner hủy booking FULL_PAYMENT đã thanh toán: hoàn ví, nhả voucher, emit socket và báo khách', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        finalAmount: 250_000n,
+      }),
+    )
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(0)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+
+    const res = await bookingService.forceCancelBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      { reason: 'Mưa lớn mất điện' },
+      fakeReq,
+    )
+    expect(res.status).toBe(BookingStatus.CANCELLED)
+    expect(res.paymentStatus).toBe(PaymentStatus.REFUNDED)
+    expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { bookingId: 50 })
+    expect(bookingRepo.refundBookingToWalletInTx).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingId: 50, userId: 20, refundAmount: 250_000n }),
+      fakeTx,
+    )
+    expect(mockEmit).toHaveBeenCalledWith(
+      'court_slot_updated',
+      expect.objectContaining({ status: BookingStatus.CANCELLED }),
+    )
+  })
+
+  it('checkInBooking tách được qrToken từ chuỗi JSON in trên mã QR vé PDF', async () => {
+    vi.mocked(verifyQrCheckinToken).mockReturnValueOnce({
+      bookingCode: 'BK-20261218-AABBCCDD',
+      courtId: 101,
+      issuedAt: Date.now(),
+    })
+    vi.mocked(bookingRepo.findBookingByCode).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.CONFIRMED }),
+    )
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+
+    const pdfQrJson = JSON.stringify({
+      type: 'BOOKING_TICKET',
+      bookingCode: 'BK-20261218-AABBCCDD',
+      qrToken: 'extracted-pdf-qr-token',
+      sig: 'a'.repeat(64),
+    })
+    const res = await bookingService.checkInBooking(
+      { qrToken: pdfQrJson },
+      { userId: 10, role: UserRole.PARTNER },
+      fakeReq,
+      new Date('2026-12-18T05:00:00.000Z'),
+    )
+    expect(verifyQrCheckinToken).toHaveBeenCalledWith('extracted-pdf-qr-token')
+    expect(res.status).toBe(BookingStatus.CHECKED_IN)
+  })
+
+  it('getBookingTicketPdf chặn lịch chưa có qrToken và xuất PDF khi hợp lệ', async () => {
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.PENDING_HOLD, ticketInfo: null }),
+    )
+    await expect(
+      bookingService.getBookingTicketPdf(50, { userId: 20, role: UserRole.USER }, fakeReq),
+    ).rejects.toThrow(BadRequestError)
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.CONFIRMED, ticketInfo: { qrToken: 'valid-qr' } }),
+    )
+    const pdf = await bookingService.getBookingTicketPdf(
+      50,
+      { userId: 20, role: UserRole.USER },
+      fakeReq,
+    )
+    expect(generateBookingTicketPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingCode: 'BK-20261218-AABBCCDD', qrToken: 'valid-qr' }),
+    )
+    expect(pdf.filename).toBe('ticket-BK-20261218-AABBCCDD.pdf')
+  })
+
+  it('forceCancelBooking với SPLIT_MATCH: khóa TeamMatch trước Booking, tính refundAmount, nhả voucher và báo mọi thành viên', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.PENDING_HOLD,
+        paymentStatus: PaymentStatus.PENDING,
+      }),
+    )
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(0)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+    vi.mocked(bookingRepo.findMatchAndSharesByBookingInTx).mockResolvedValueOnce({
+      match: { id: 77 },
+      shares: [
+        { id: 501, userId: 20, shareAmount: 100_000n, discountAmount: 20_000n, status: PaymentStatus.PAID },
+        { id: 502, userId: 21, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PENDING },
+      ],
+    })
+
+    await bookingService.forceCancelBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      { reason: 'Sân gặp sự cố điện' },
+      fakeReq,
+    )
+
+    const lockMatchOrder = vi.mocked(bookingRepo.lockTeamMatchByBookingIdInTx).mock.invocationCallOrder[0]
+    const lockBookingOrder = vi.mocked(bookingRepo.lockBookingForUpdate).mock.invocationCallOrder[0]
+    expect(lockMatchOrder).toBeLessThan(lockBookingOrder)
+
+    expect(bookingRepo.applyMatchSharesReleaseInTx).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingId: 50,
+        matchId: 77,
+        pendingShareIds: [502],
+        paidRefunds: [{ shareId: 501, userId: 20, refundAmount: 80_000n }],
+      }),
+      fakeTx,
+    )
+    expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { splitShareId: 501 })
+    expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { splitShareId: 502 })
   })
 })

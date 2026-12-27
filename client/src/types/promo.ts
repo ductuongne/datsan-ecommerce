@@ -337,3 +337,111 @@ export interface AssistantAskResponse {
   userMessage: ChatMessageItem
   assistantMessage: ChatMessageItem
 }
+
+export interface AdminReferralOverviewData {
+  summary: {
+    totalLinks: number
+    totalClicks: number
+    totalRegistered: number
+    totalRewarded: number
+    conversionRatePercent: number
+  }
+  topReferrers: Array<{
+    linkId: number
+    code: string
+    user: { id: number; fullName: string; email: string }
+    clickCount: number
+    registeredCount: number
+    rewardedCount: number
+  }>
+}
+
+export interface AssistantVenueCard {
+  id: number
+  name: string
+  slug: string
+  district: string
+  fullAddress: string
+  averageRating: number
+  reviewCount: number
+  minPricePerHour: string | null
+}
+
+export interface AssistantProductCard {
+  id: number
+  name: string
+  slug: string
+  brandName: string
+  specs: string | null
+  salePrice: string
+  thumbnailUrl: string
+  averageRating: number
+  shopName: string
+}
+
+export interface AssistantVoucherCard {
+  id: number
+  code: string
+  voucherCategory: VoucherCategory
+  appliesTo: VoucherAppliesTo
+  discountType: DiscountType
+  discountValue: string
+  minOrderValue: string
+  maxDiscountAmt: string | null
+  endDate: string
+}
+
+export interface AssistantMatchCard {
+  id: number
+  hostTeamName: string
+  sportType: SportType
+  skillLevel: string
+  hostSlots: number
+  currentSlots: number
+  targetSlots: number
+  remainingSlots: number
+  inviteCode: string
+  province: string
+  district: string
+  matchDate: string
+  venueName: string | null
+  totalAmount: string | null
+}
+
+interface AssistantDetectedFilters {
+  sportType?: SportType
+  district?: string
+  maxPrice?: string
+}
+
+export type AssistantMessageMetadata =
+  | {
+      intent: 'FIND_VENUE'
+      detectedFilters?: AssistantDetectedFilters
+      cards?: AssistantVenueCard[]
+      quickReplies?: string[]
+    }
+  | {
+      intent: 'FIND_PRODUCT'
+      detectedFilters?: AssistantDetectedFilters
+      cards?: AssistantProductCard[]
+      quickReplies?: string[]
+    }
+  | {
+      intent: 'FIND_VOUCHER'
+      detectedFilters?: AssistantDetectedFilters
+      cards?: AssistantVoucherCard[]
+      quickReplies?: string[]
+    }
+  | {
+      intent: 'FIND_MATCH'
+      detectedFilters?: AssistantDetectedFilters
+      cards?: AssistantMatchCard[]
+      quickReplies?: string[]
+    }
+  | {
+      intent?: 'GENERAL_HELP'
+      detectedFilters?: AssistantDetectedFilters
+      cards?: never[]
+      quickReplies?: string[]
+    }

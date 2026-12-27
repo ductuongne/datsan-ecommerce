@@ -2,13 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Request } from 'express'
 import {
   BookingStatus,
+  EventType,
   OrderStatus,
   PaymentMode,
-  PaymentProvider,
   PaymentStatus,
   Prisma,
   SecurityActionType,
-  TransactionType,
   UserRole,
 } from '@/generated/prisma/client'
 import {
@@ -40,6 +39,10 @@ vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
 
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
   confirmBookingPaidInTx: vi.fn().mockResolvedValue({ updated: true, booking: {} }),
 }))
@@ -66,9 +69,15 @@ vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
   }),
 }))
 
+vi.mock('@/common/helpers/pdf.helper', () => ({
+  verifyDocumentSignature: vi.fn(),
+}))
+
 vi.mock('./payment.repo')
 
 import { prisma } from '@/database/prisma'
+import { verifyDocumentSignature } from '@/common/helpers/pdf.helper'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
 import { processReferralRewardOnFirstPayment } from '@/modules/engage-promo/referral/referral.service'
@@ -122,6 +131,14 @@ describe('payment.service - parseTransferContent', () => {
       kind: 'WALLET_TOPUP',
       userId: 20,
     })
+    expect(paymentService.parseTransferContent('BK26SEED01')).toEqual({
+      kind: 'BOOKING',
+      bookingCode: 'BK26SEED01',
+    })
+    expect(paymentService.parseTransferContent('DH26SEED01')).toEqual({
+      kind: 'ORDER',
+      orderCode: 'DH26SEED01',
+    })
     expect(paymentService.parseTransferContent('Chuyen khoan cafe')).toBeNull()
   })
 })
@@ -136,12 +153,16 @@ describe('payment.service - payWithWallet', () => {
       bookingCode: 'BK-20261218-AABB1122',
       userId: 20,
       courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
       finalAmount: 100_000n,
       paymentMode: PaymentMode.FULL_PAYMENT,
       paymentStatus: PaymentStatus.PENDING,
       status: BookingStatus.PENDING_HOLD,
       holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      court: { venueId: 1 },
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
     })
     vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(1)
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
@@ -171,10 +192,18 @@ describe('payment.service - payWithWallet', () => {
       userId: 20,
       shopId: 5,
       bookingId: null,
+      shippingDistrict: 'Quận 1',
       finalTotal: 0n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
       booking: null,
+      items: [],
     })
     vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({
       id: 902,
@@ -190,10 +219,18 @@ describe('payment.service - payWithWallet', () => {
       userId: 99,
       shopId: 5,
       bookingId: null,
+      shippingDistrict: 'Quận 1',
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      user: { email: 'user99@test.com', fullName: 'User 99' },
+      venue: null,
       booking: null,
+      items: [],
     })
     await expect(
       paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now),
@@ -207,12 +244,16 @@ describe('payment.service - payWithWallet', () => {
       bookingCode: 'BK-20261218-AABB1122',
       userId: 20,
       courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
       finalAmount: 100_000n,
       paymentMode: PaymentMode.SPLIT_MATCH,
       paymentStatus: PaymentStatus.PENDING,
       status: BookingStatus.PENDING_HOLD,
       holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      court: { venueId: 1 },
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
     })
     await expect(
       paymentService.payWithWallet(20, { bookingId: 50 }, fakeReq, now),
@@ -224,10 +265,18 @@ describe('payment.service - payWithWallet', () => {
       userId: 20,
       shopId: 5,
       bookingId: null,
+      shippingDistrict: 'Quận 1',
       finalTotal: 50_000n,
       paymentStatus: PaymentStatus.PENDING,
       status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
       booking: null,
+      items: [],
     })
     vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)
     vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(0)
@@ -337,12 +386,16 @@ describe('payment.service - VietQR & handleSepayWebhook', () => {
       bookingCode: 'BK-20261218-AABB1122',
       userId: 20,
       courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
       finalAmount: 100_000n,
       paymentMode: PaymentMode.FULL_PAYMENT,
       paymentStatus: PaymentStatus.PENDING,
       status: BookingStatus.PENDING_HOLD,
       holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
-      court: { venueId: 1 },
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
     })
 
     const underpaid = await paymentService.handleSepayWebhook(
@@ -392,56 +445,92 @@ describe('payment.service - VietQR & handleSepayWebhook', () => {
   })
 })
 
-describe('payment.service - listMyTransactions', () => {
-  it('cho phép ADMIN dùng scope=all với bộ lọc và chặn user thường', async () => {
-    vi.mocked(paymentRepo.listTransactionsByUser).mockResolvedValueOnce({
-      totalItems: 1,
-      items: [{ id: 1 } as never],
+describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM tracking', () => {
+  it('payWithWallet cho Order truyền đầy đủ sessionId, UTM và searchDistrict sang recordServerAnalyticsEvent', async () => {
+    const now = new Date('2026-12-18T08:00:00.000Z')
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(paymentRepo.findOrderForPayment).mockResolvedValueOnce({
+      id: 88,
+      orderCode: 'ORD-20261218-CCDD3344',
+      userId: 20,
+      shopId: 5,
+      bookingId: null,
+      shippingDistrict: 'Quận 7',
+      finalTotal: 100_000n,
+      paymentStatus: PaymentStatus.PENDING,
+      status: OrderStatus.PENDING,
+      sessionId: 'sess-utm-123',
+      utmSource: 'facebook',
+      utmMedium: 'cpc',
+      utmCampaign: 'winter-sale',
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
+      booking: null,
+      items: [],
     })
-    const mineRes = await paymentService.listMyTransactions(
-      { userId: 20, role: UserRole.USER },
-      { page: 1, limit: 20, scope: 'mine' },
+    vi.mocked(paymentRepo.markOrderPaymentPaid).mockResolvedValueOnce(1)
+    vi.mocked(paymentRepo.deductWalletAtomic).mockResolvedValueOnce(1)
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({ id: 910 } as never)
+
+    await paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, now)
+    expect(recordServerAnalyticsEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: EventType.PURCHASE,
+        sessionId: 'sess-utm-123',
+        utmSource: 'facebook',
+        utmMedium: 'cpc',
+        utmCampaign: 'winter-sale',
+        searchDistrict: 'Quận 7',
+      }),
     )
-    expect(mineRes.pagination).toEqual({ page: 1, limit: 20, totalItems: 1 })
-    expect(paymentRepo.listTransactionsByUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('simulateSandboxVietQrPayment chặn USER xác nhận hộ người khác (ghi ABAC_DENIED)', async () => {
+    vi.mocked(paymentRepo.findBookingByCode).mockResolvedValueOnce({
+      id: 50,
+      bookingCode: 'BK-20261218-AABB1122',
+      userId: 99,
+      courtId: 101,
+      bookingDate: new Date('2026-12-18T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T18:00:00.000Z'),
+      endTime: new Date('1970-01-01T19:00:00.000Z'),
+      finalAmount: 100_000n,
+      paymentMode: PaymentMode.FULL_PAYMENT,
+      paymentStatus: PaymentStatus.PENDING,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(Date.now() + 600_000),
+      user: { email: 'u99@test.com', fullName: 'U99' },
+      court: { venueId: 1, name: 'Sân 1', venue: { name: 'Cụm Sân A' } },
+    })
 
     await expect(
-      paymentService.listMyTransactions(
+      paymentService.simulateSandboxVietQrPayment(
         { userId: 20, role: UserRole.USER },
-        { page: 1, limit: 20, scope: 'all' },
+        { transferContent: 'BK-20261218-AABB1122', amount: 100_000n },
+        fakeReq,
       ),
     ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ actionType: SecurityActionType.ABAC_DENIED, targetEntity: 'Booking' }),
+    )
+  })
 
-    vi.mocked(paymentRepo.listAllTransactions).mockResolvedValueOnce({
-      totalItems: 2,
-      items: [{ id: 10 } as never, { id: 11 } as never],
+  it('verifySignedDocument trả về đúng kết quả xác thực HMAC-SHA256', () => {
+    vi.mocked(verifyDocumentSignature).mockReturnValueOnce(true).mockReturnValueOnce(false)
+    const input = {
+      docType: 'BOOKING_TICKET' as const,
+      code: 'BK-20261225-AABBCCDD',
+      amount: '250000',
+      paymentStatus: 'PAID',
+      issuedAt: '2026-12-25T00:00:00.000Z',
+      signature: 'a'.repeat(64),
+    }
+    expect(paymentService.verifySignedDocument(input)).toEqual({
+      valid: true,
+      docType: 'BOOKING_TICKET',
+      code: 'BK-20261225-AABBCCDD',
+      algorithm: 'HMAC-SHA256',
     })
-    const allRes = await paymentService.listMyTransactions(
-      { userId: 1, role: UserRole.ADMIN },
-      {
-        page: 1,
-        limit: 20,
-        scope: 'all',
-        provider: PaymentProvider.VIETQR,
-        transactionType: TransactionType.PAYMENT,
-        status: PaymentStatus.FAILED,
-        search: 'UNDERPAID',
-        from: '2026-12-01',
-        to: '2026-12-31',
-      },
-    )
-    expect(allRes.pagination).toEqual({ page: 1, limit: 20, totalItems: 2 })
-    expect(paymentRepo.listAllTransactions).toHaveBeenCalledWith(
-      expect.objectContaining({
-        provider: PaymentProvider.VIETQR,
-        transactionType: TransactionType.PAYMENT,
-        status: PaymentStatus.FAILED,
-        search: 'UNDERPAID',
-        from: expect.any(Date),
-        to: expect.any(Date),
-      }),
-      0,
-      20,
-    )
+    expect(paymentService.verifySignedDocument(input).valid).toBe(false)
   })
 })

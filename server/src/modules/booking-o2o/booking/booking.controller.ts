@@ -9,6 +9,7 @@ import type {
   CancelBookingBodyInput,
   CheckinBodyInput,
   CreateBookingBodyInput,
+  ForceCancelBookingBodyInput,
   ListAdminBookingsQueryInput,
   ListMyBookingsQueryInput,
   ListVenueBookingsQueryInput,
@@ -95,9 +96,40 @@ export async function listByVenue(req: Request, res: Response) {
   return sendPaginated(res, result.items, result.pagination)
 }
 
-export async function listAll(req: Request, res: Response) {
-  const result = await bookingService.listAllBookings(
+export async function downloadTicketPdf(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const { buffer, signature, filename, issuedAt } =
+    await bookingService.getBookingTicketPdf(
+      Number(req.params.id),
+      { userId: req.user.userId, role: req.user.role },
+      req,
+    )
+
+  res.setHeader('Content-Type', 'application/pdf')
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+  res.setHeader('X-Document-Signature', signature)
+  res.setHeader('X-Document-Issued-At', issuedAt)
+  return res.status(200).send(buffer)
+}
+
+export async function listAllForAdmin(req: Request, res: Response) {
+  const result = await bookingService.listAllBookingsForAdmin(
     req.query as unknown as ListAdminBookingsQueryInput,
   )
   return sendPaginated(res, result.items, result.pagination)
+}
+
+export async function forceCancel(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await bookingService.forceCancelBooking(
+    Number(req.params.id),
+    { userId: req.user.userId, role: req.user.role },
+    req.body as ForceCancelBookingBodyInput,
+    req,
+  )
+  return sendSuccess(res, data)
 }

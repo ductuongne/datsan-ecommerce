@@ -1,5 +1,6 @@
 import { Prisma, ProductStatus, ShopStatus } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
@@ -43,7 +44,12 @@ export async function findShops(
 ) {
   const where: Prisma.ShopWhereInput = {
     ...(filter.province
-      ? { province: { equals: filter.province, mode: 'insensitive' } }
+      ? {
+          province: {
+            in: getProvinceQueryAliases(filter.province),
+            mode: 'insensitive',
+          },
+        }
       : {}),
     ...(filter.district
       ? { district: { equals: filter.district, mode: 'insensitive' } }

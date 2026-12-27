@@ -3,6 +3,8 @@ import {
   PaymentProvider,
   PaymentStatus,
   Prisma,
+  SecurityActionType,
+  SeverityLevel,
   TransactionType,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -69,12 +71,22 @@ export async function findBookingForPayment(bookingId: number, db: DbClient = pr
       bookingCode: true,
       userId: true,
       courtId: true,
+      bookingDate: true,
+      startTime: true,
+      endTime: true,
       finalAmount: true,
       paymentMode: true,
       paymentStatus: true,
       status: true,
       holdExpiresAt: true,
-      court: { select: { venueId: true } },
+      user: { select: { email: true, fullName: true } },
+      court: {
+        select: {
+          venueId: true,
+          name: true,
+          venue: { select: { name: true } },
+        },
+      },
     },
   })
 }
@@ -87,48 +99,52 @@ export async function findBookingByCode(bookingCode: string, db: DbClient = pris
       bookingCode: true,
       userId: true,
       courtId: true,
+      bookingDate: true,
+      startTime: true,
+      endTime: true,
       finalAmount: true,
       paymentMode: true,
       paymentStatus: true,
       status: true,
       holdExpiresAt: true,
-      court: { select: { venueId: true } },
+      user: { select: { email: true, fullName: true } },
+      court: {
+        select: {
+          venueId: true,
+          name: true,
+          venue: { select: { name: true } },
+        },
+      },
     },
   })
 }
 
+const orderForPaymentSelect = {
+  id: true,
+  orderCode: true,
+  userId: true,
+  shopId: true,
+  bookingId: true,
+  shippingDistrict: true,
+  finalTotal: true,
+  paymentStatus: true,
+  status: true,
+  sessionId: true,
+  utmSource: true,
+  utmMedium: true,
+  utmCampaign: true,
+  user: { select: { email: true, fullName: true } },
+  venue: { select: { district: true } },
+  booking: { select: { id: true, status: true, holdExpiresAt: true } },
+  items: { select: { itemType: true } },
+} as const satisfies Prisma.OrderSelect
+
 export async function findOrderForPayment(orderId: number, db: DbClient = prisma) {
-  return db.order.findUnique({
-    where: { id: orderId },
-    select: {
-      id: true,
-      orderCode: true,
-      userId: true,
-      shopId: true,
-      bookingId: true,
-      finalTotal: true,
-      paymentStatus: true,
-      status: true,
-      booking: { select: { id: true, status: true, holdExpiresAt: true } },
-    },
-  })
+  return db.order.findUnique({ where: { id: orderId }, select: orderForPaymentSelect })
 }
 
 export async function findOrderByCode(orderCode: string, db: DbClient = prisma) {
-  return db.order.findUnique({
-    where: { orderCode },
-    select: {
-      id: true,
-      orderCode: true,
-      userId: true,
-      shopId: true,
-      bookingId: true,
-      finalTotal: true,
-      paymentStatus: true,
-      status: true,
-      booking: { select: { id: true, status: true, holdExpiresAt: true } },
-    },
-  })
+  return db.order.findUnique({ where: { orderCode }, select: orderForPaymentSelect })
 }
 
 export async function findShareForPayment(shareId: number, db: DbClient = prisma) {
@@ -288,42 +304,78 @@ export async function listTransactionsByUser(
   return { totalItems, items }
 }
 
-export async function listAllTransactions(
-  filter: {
-    userId?: number
-    transactionType?: TransactionType
-    status?: PaymentStatus
-    provider?: PaymentProvider
-    search?: string
-    from?: Date
-    to?: Date
-  },
+export async function getWalletBalance(userId: number, db: DbClient = prisma) {
+  return db.user.findUnique({
+    where: { id: userId },
+    select: { id: true, walletBalance: true },
+  })
+}
+
+export interface ListAdminTransactionsFilter {
+  transactionType?: TransactionType
+  provider?: PaymentProvider
+  status?: PaymentStatus
+  errorCode?: string
+  search?: string
+  from?: Date
+  to?: Date
+}
+
+export async function listTransactionsForAdmin(
+  filter: ListAdminTransactionsFilter,
   skip: number,
   take: number,
 ) {
-  const search = filter.search?.trim()
-  const createdAtFilter: Prisma.DateTimeFilter = {
-    ...(filter.from ? { gte: filter.from } : {}),
-    ...(filter.to ? { lte: filter.to } : {}),
-  }
+  // Khớp logic findOperationalSafetyStats: status=REFUNDED gồm cả WALLET_REFUND có status=PAID
+  const statusWhere: Prisma.PaymentTransactionWhereInput =
+    filter.status === PaymentStatus.REFUNDED
+      ? {
+          OR: [
+            { status: PaymentStatus.REFUNDED },
+            {
+              status: PaymentStatus.PAID,
+              transactionType: TransactionType.WALLET_REFUND,
+            },
+          ],
+        }
+      : filter.status === PaymentStatus.PAID
+        ? {
+            status: PaymentStatus.PAID,
+            ...(filter.transactionType
+              ? {}
+              : { transactionType: { not: TransactionType.WALLET_REFUND } }),
+          }
+        : filter.status !== undefined
+          ? { status: filter.status }
+          : {}
+
   const where: Prisma.PaymentTransactionWhereInput = {
-    ...(filter.userId !== undefined ? { userId: filter.userId } : {}),
     ...(filter.transactionType !== undefined
       ? { transactionType: filter.transactionType }
       : {}),
-    ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.provider !== undefined ? { provider: filter.provider } : {}),
-    ...(filter.from || filter.to ? { createdAt: createdAtFilter } : {}),
-    ...(search
+    ...(filter.errorCode
+      ? { errorCode: { equals: filter.errorCode, mode: 'insensitive' } }
+      : {}),
+    ...(filter.from !== undefined || filter.to !== undefined
+      ? {
+          createdAt: {
+            ...(filter.from !== undefined ? { gte: filter.from } : {}),
+            ...(filter.to !== undefined ? { lte: filter.to } : {}),
+          },
+        }
+      : {}),
+    ...(filter.search
       ? {
           OR: [
-            { providerTransId: { contains: search, mode: 'insensitive' } },
-            { errorCode: { contains: search, mode: 'insensitive' } },
-            { user: { fullName: { contains: search, mode: 'insensitive' } } },
-            { user: { email: { contains: search, mode: 'insensitive' } } },
+            { providerTransId: { contains: filter.search, mode: 'insensitive' } },
+            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+            { booking: { bookingCode: { contains: filter.search, mode: 'insensitive' } } },
+            { order: { orderCode: { contains: filter.search, mode: 'insensitive' } } },
           ],
         }
       : {}),
+    ...statusWhere,
   }
 
   const [totalItems, items] = await Promise.all([
@@ -332,27 +384,74 @@ export async function listAllTransactions(
       where,
       skip,
       take,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: {
-          select: { id: true, fullName: true, email: true, phoneNumber: true },
-        },
-        booking: {
-          select: { id: true, bookingCode: true },
-        },
-        order: {
-          select: { id: true, orderCode: true },
-        },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        userId: true,
+        bookingId: true,
+        orderId: true,
+        splitShareId: true,
+        transactionType: true,
+        provider: true,
+        providerTransId: true,
+        amount: true,
+        errorCode: true,
+        status: true,
+        createdAt: true,
+        user: { select: { id: true, fullName: true, email: true } },
+        booking: { select: { bookingCode: true } },
+        order: { select: { orderCode: true } },
       },
     }),
   ])
-
   return { totalItems, items }
 }
 
-export async function getWalletBalance(userId: number, db: DbClient = prisma) {
-  return db.user.findUnique({
-    where: { id: userId },
-    select: { id: true, walletBalance: true },
+export async function recordPartnerPayoutInTx(
+  params: {
+    partnerUserId: number
+    bookingId: number | null
+    orderId: number | null
+    providerTransId: string
+    amount: bigint
+    rawWebhookPayload: string
+    targetEntity: 'Booking' | 'Order'
+    targetId: number
+    auditDetails: string
+    ipAddress: string
+    userAgent: string
+  },
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.user.update({
+    where: { id: params.partnerUserId },
+    data: { walletBalance: { increment: params.amount } },
+  })
+  await tx.paymentTransaction.create({
+    data: {
+      userId: params.partnerUserId,
+      bookingId: params.bookingId,
+      orderId: params.orderId,
+      splitShareId: null,
+      transactionType: TransactionType.WALLET_TOPUP,
+      provider: PaymentProvider.INTERNAL_WALLET,
+      providerTransId: params.providerTransId,
+      amount: params.amount,
+      checksumSignature: 'system-partner-payout',
+      rawWebhookPayload: params.rawWebhookPayload,
+      status: PaymentStatus.PAID,
+    },
+  })
+  await tx.securityAuditLog.create({
+    data: {
+      userId: params.partnerUserId,
+      actionType: SecurityActionType.WALLET_TOPUP,
+      ipAddress: params.ipAddress,
+      userAgent: params.userAgent,
+      targetEntity: params.targetEntity,
+      targetId: params.targetId,
+      details: params.auditDetails,
+      severity: SeverityLevel.INFO,
+    },
   })
 }

@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
-  Badge,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -14,6 +13,7 @@ import {
   Pagination,
   Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -257,9 +257,7 @@ export function AdminBlogView() {
                   <TableCell>{a.targetDistrict}</TableCell>
                   <TableCell className="font-mono tabular-nums">{a.viewCount}</TableCell>
                   <TableCell>
-                    <Badge variant={a.status === 'PUBLISHED' ? 'success' : 'neutral'}>
-                      {a.status}
-                    </Badge>
+                    <StatusBadge domain="article" status={a.status} />
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">

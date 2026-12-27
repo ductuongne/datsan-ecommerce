@@ -97,3 +97,18 @@ export const analyticsEventLimiter = rateLimit({
     },
   },
 })
+
+export const webhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  store: createRedisStore('rl:webhook:'),
+  message: {
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Quá nhiều yêu cầu webhook trong thời gian ngắn.',
+    },
+  },
+})

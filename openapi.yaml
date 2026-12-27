@@ -56,6 +56,35 @@ tags:
     description: 'Authenticated base64 media upload endpoint (15MB JSON body limit)'
 
 paths:
+  /api/v1/identity/auth/csrf-token:
+    get:
+      tags:
+        - Auth
+      summary: Issue CSRF double-submit token
+      description: Sets the readable `csrf_token` cookie (`SameSite=Lax`) and returns `{ csrfToken }` to be sent back in the `X-CSRF-Token` header on state-changing cookie-authenticated requests.
+      responses:
+        '200':
+          description: CSRF token issued successfully
+          headers:
+            Set-Cookie:
+              description: Readable csrf_token cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      csrfToken:
+                        type: string
+                    required:
+                      - csrfToken
+                required:
+                  - data
+
   /api/v1/identity/auth/register:
     post:
       tags:
@@ -1351,6 +1380,76 @@ paths:
           $ref: '#/components/responses/ValidationError'
 
   /api/v1/booking-o2o/bookings:
+    get:
+      tags:
+        - Bookings
+      summary: List all bookings for Admin reconciliation & drill-down
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING_HOLD, CONFIRMED, CHECKED_IN, COMPLETED, CANCELLED]
+        - name: paymentStatus
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, PAID, FAILED, REFUNDED]
+        - name: sportType
+          in: query
+          schema:
+            type: string
+            enum: [FOOTBALL, BADMINTON, PICKLEBALL, TENNIS, BASKETBALL, VOLLEYBALL]
+        - name: district
+          in: query
+          schema:
+            type: string
+        - name: venueId
+          in: query
+          schema:
+            type: integer
+        - name: utmSource
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: Start date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: End date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
+      responses:
+        '200':
+          description: Paginated list of bookings across all venues
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       tags:
         - Bookings
@@ -1380,64 +1479,6 @@ paths:
           $ref: '#/components/responses/ConflictError'
         '422':
           $ref: '#/components/responses/ValidationError'
-
-  /api/v1/booking-o2o/bookings:
-    get:
-      tags:
-        - Bookings
-      summary: List all bookings across platform (Admin only)
-      security:
-        - cookieAuth: []
-      parameters:
-        - name: page
-          in: query
-          schema:
-            type: integer
-            default: 1
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            default: 20
-        - name: status
-          in: query
-          schema:
-            $ref: '#/components/schemas/BookingStatus'
-        - name: paymentStatus
-          in: query
-          schema:
-            type: string
-            enum: [PENDING, PAID, FAILED, REFUNDED]
-        - name: sportType
-          in: query
-          schema:
-            $ref: '#/components/schemas/SportType'
-        - name: venueId
-          in: query
-          schema:
-            type: integer
-        - name: date
-          in: query
-          schema:
-            type: string
-            format: date
-        - name: search
-          in: query
-          description: Filter by bookingCode, user fullName/phoneNumber, or venue name
-          schema:
-            type: string
-            maxLength: 100
-      responses:
-        '200':
-          description: Paginated list of platform bookings
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BookingListResponse'
-        '401':
-          $ref: '#/components/responses/UnauthorizedError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
 
   /api/v1/booking-o2o/bookings/mine:
     get:
@@ -1499,6 +1540,47 @@ paths:
                 $ref: '#/components/schemas/BookingResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/booking-o2o/bookings/{id}/ticket/pdf:
+    get:
+      tags:
+        - Bookings
+      summary: Download HMAC-SHA256 signed QR booking ticket PDF
+      description: Generates and streams a PDF ticket containing check-in QR metadata and HMAC-SHA256 signature. Requires booking owner, venue owner, or ADMIN.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: PDF booking ticket stream
+          headers:
+            X-Document-Signature:
+              description: HMAC-SHA256 hex signature of the ticket payload
+              schema:
+                type: string
+            X-Document-Issued-At:
+              description: ISO 8601 timestamp when the PDF was generated
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Booking has no issued QR token yet (not paid)
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -1575,6 +1657,51 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictError'
 
+  /api/v1/booking-o2o/bookings/{id}/force-cancel:
+    patch:
+      tags:
+        - Bookings
+      summary: Force cancel a booking with refund and notification (Partner/Admin)
+      description: >-
+        Allows the venue owner (PARTNER) or ADMIN to cancel a PENDING_HOLD or
+        CONFIRMED booking (both FULL_PAYMENT and SPLIT_MATCH) with a mandatory
+        reason. Rejects if active attached service/rental orders exist. Refunds
+        paid amounts to wallet(s), releases vouchers/match booking, emits
+        court_slot_updated, and notifies affected users.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForceCancelBookingRequest'
+      responses:
+        '200':
+          description: Booking force-cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
   /api/v1/booking-o2o/bookings/{id}/complete:
     patch:
       tags:
@@ -1640,12 +1767,6 @@ paths:
           in: query
           schema:
             type: integer
-        - name: search
-          in: query
-          description: Filter by bookingCode, user fullName, or phoneNumber
-          schema:
-            type: string
-            maxLength: 100
       responses:
         '200':
           description: Paginated list of venue bookings
@@ -1991,7 +2112,23 @@ paths:
     get:
       tags:
         - Payments
-      summary: List payment transactions (current user or all for Admin with scope=all)
+      summary: List current user payment transactions
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Paginated list of payment transactions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentTransactionListResponse'
+
+  /api/v1/match-payment/payments/admin/transactions:
+    get:
+      tags:
+        - Payments
+      summary: List all payment transactions for Admin reconciliation & drill-down
+      description: Returns paginated payment transactions including partner payouts (`providerTransId` starting with `PAYOUT-`). Matches operational safety dashboard logic (`status=REFUNDED` includes `WALLET_REFUND` records with `status=PAID`).
       security:
         - cookieAuth: []
       parameters:
@@ -1999,59 +2136,61 @@ paths:
           in: query
           schema:
             type: integer
+            minimum: 1
             default: 1
         - name: limit
           in: query
           schema:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 20
-        - name: scope
-          in: query
-          schema:
-            type: string
-            enum: [mine, all]
-            default: mine
-        - name: userId
-          in: query
-          schema:
-            type: integer
-        - name: provider
-          in: query
-          schema:
-            type: string
-            enum: [VIETQR, INTERNAL_WALLET]
         - name: transactionType
           in: query
           schema:
             type: string
             enum: [PAYMENT, WALLET_TOPUP, WALLET_REFUND]
+        - name: provider
+          in: query
+          schema:
+            type: string
+            enum: [VIETQR, INTERNAL_WALLET]
         - name: status
           in: query
           schema:
             type: string
             enum: [PENDING, PAID, FAILED, REFUNDED]
+        - name: errorCode
+          in: query
+          schema:
+            type: string
         - name: search
           in: query
           schema:
             type: string
-            maxLength: 100
         - name: from
           in: query
           schema:
             type: string
+          description: Start date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
         - name: to
           in: query
           schema:
             type: string
+          description: End date (YYYY-MM-DD in Asia/Ho_Chi_Minh or ISO 8601)
       responses:
         '200':
-          description: Paginated list of payment transactions (includes user/booking/order summaries when scope=all)
+          description: Paginated list of payment transactions for Admin
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentTransactionListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /api/v1/match-payment/payments/webhook:
     post:
@@ -2061,6 +2200,76 @@ paths:
       responses:
         '200':
           description: Webhook acknowledged
+
+  /api/v1/match-payment/payments/vietqr/sandbox-confirm:
+    post:
+      tags:
+        - Payments
+      summary: Simulate VietQR inbound transfer (non-production or ADMIN)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - transferContent
+                - amount
+              properties:
+                transferContent:
+                  type: string
+                  minLength: 4
+                  maxLength: 150
+                amount:
+                  type: string
+                  pattern: '^\d+$'
+                  example: '150000'
+      responses:
+        '200':
+          description: Sandbox webhook processed
+        '403':
+          description: Forbidden in production for non-admin users
+
+  /api/v1/match-payment/payments/documents/verify:
+    post:
+      tags:
+        - Payments
+      summary: Verify HMAC-SHA256 signature of PDF booking ticket or order invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - docType
+                - code
+                - amount
+                - paymentStatus
+                - issuedAt
+                - signature
+              properties:
+                docType:
+                  type: string
+                  enum: [BOOKING_TICKET, ORDER_INVOICE]
+                code:
+                  type: string
+                amount:
+                  type: string
+                  pattern: '^\d+$'
+                paymentStatus:
+                  type: string
+                issuedAt:
+                  type: string
+                  format: date-time
+                signature:
+                  type: string
+                  pattern: '^[0-9a-fA-F]{64}$'
+      responses:
+        '200':
+          description: Signature verification result
   /api/v1/marketplace/categories:
     get:
       tags:
@@ -3438,6 +3647,45 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/orders/{orderId}/invoice/pdf:
+    get:
+      tags:
+        - 'Marketplace - Orders'
+      summary: Download HMAC-SHA256 signed order invoice PDF
+      description: Generates and streams a PDF electronic invoice containing order line items, totals, QR verification payload, and HMAC-SHA256 signature. Requires order owner, shop owner, or ADMIN.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: PDF electronic invoice stream
+          headers:
+            X-Document-Signature:
+              description: HMAC-SHA256 hex signature of the invoice payload
+              schema:
+                type: string
+            X-Document-Issued-At:
+              description: ISO 8601 timestamp when the PDF was generated
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
   /api/v1/marketplace/orders/{orderId}:
     get:
       tags:
@@ -3609,6 +3857,30 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/referrals/admin/overview:
+    get:
+      tags:
+        - 'Engage - Referrals'
+      summary: Platform-wide referral overview (Admin)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Referral overview summary and top referrers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
   /api/v1/engage-promo/referrals/{code}/click:
     post:
       tags:
@@ -4635,6 +4907,44 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/GenericData'
+  /api/v1/seo-analytics/articles/sitemap/full:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: Get full sitemap sources (articles, venues, shops, products, landing pages)
+      responses:
+        '200':
+          description: Success
+  /api/v1/seo-analytics/articles/landing:
+    get:
+      tags:
+        - 'SEO - Articles'
+      summary: Get SEO landing page data by province/district and sportType
+      parameters:
+        - name: province
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sportType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+      responses:
+        '200':
+          description: Success
   /api/v1/seo-analytics/articles:
     get:
       tags:
@@ -5161,7 +5471,7 @@ paths:
     get:
       tags:
         - 'Analytics - BI'
-      summary: 'Get district and province revenue & order density (Partner/Admin)'
+      summary: 'Get district revenue & order density (Partner/Admin)'
       security:
         - cookieAuth: []
       parameters:
@@ -5371,6 +5681,27 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/GenericData'
+  /api/v1/seo-analytics/analytics/seo-performance:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get SEO article traffic and booking attribution performance (Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -6629,6 +6960,16 @@ components:
         reason:
           type: string
 
+    ForceCancelBookingRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
     CheckinBookingRequest:
       type: object
       required:
@@ -7844,11 +8185,23 @@ components:
         - SEARCH_VENUE
         - VIEW_VENUE
         - VIEW_PRODUCT
+        - CLICK_REFERRAL
         - ADD_TO_CART
         - BEGIN_CHECKOUT
         - BOOKING_CREATED
         - JOIN_MATCH
         - PURCHASE
+    ClientTrackableEventType:
+      type: string
+      description: Events allowed to be submitted directly from client browsers (server records BOOKING_CREATED/PURCHASE)
+      enum:
+        - PAGE_VIEW
+        - SEARCH_VENUE
+        - VIEW_VENUE
+        - VIEW_PRODUCT
+        - CLICK_REFERRAL
+        - ADD_TO_CART
+        - BEGIN_CHECKOUT
     TrackEventRequest:
       type: object
       required:
@@ -7861,7 +8214,7 @@ components:
           minLength: 4
           maxLength: 120
         eventType:
-          $ref: '#/components/schemas/EventType'
+          $ref: '#/components/schemas/ClientTrackableEventType'
         pageUrl:
           type: string
           maxLength: 500

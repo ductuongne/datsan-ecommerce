@@ -47,6 +47,10 @@ vi.mock('@/modules/engage-promo/voucher/voucher.service', () => ({
   releaseVoucherInTx: vi.fn().mockResolvedValue(null),
 }))
 
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('./team-match.repo')
 
 import { prisma } from '@/database/prisma'
@@ -508,9 +512,10 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
         discountAmount: 0n,
       } as never,
     ])
-    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValueOnce(1)
+    vi.mocked(teamMatchRepo.markSharesPaidBatchInTx).mockResolvedValueOnce(1)
 
     const res = await teamMatchService.markRemainingSharesPaidByHostInTx(fakeTx, 10, 1, now)
+    expect(teamMatchRepo.markSharesPaidBatchInTx).toHaveBeenCalledWith([502], now, fakeTx)
     expect(res).toEqual({
       bookingId: 50,
       paidShareCount: 1,

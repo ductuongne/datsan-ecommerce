@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import cron, { ScheduledTask } from 'node-cron'
-import {
-  BookingStatus,
-  OrderStatus,
-  PaymentMode,
-  PaymentStatus,
-} from '@/generated/prisma/client'
+import { BookingStatus, PaymentMode } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import { createLogger } from '@/common/logger'
@@ -13,8 +8,9 @@ import { getIO } from '@/common/websocket'
 import { findExpiredHolds } from '@/modules/booking-o2o/booking/booking.repo'
 import { expireBookingHoldInTx } from '@/modules/booking-o2o/booking/booking.service'
 import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
+import { findAttachedPendingOrdersByBooking } from '@/modules/marketplace/order/order.repo'
 import {
-  findMatchByBookingId,
+  findMatchesByBookingIds,
   lockMatchForUpdate,
 } from '@/modules/match-payment/team-match/team-match.repo'
 import { releaseMatchBookingInTx } from '@/modules/match-payment/team-match/team-match.service'
@@ -68,11 +64,21 @@ export async function runBookingHoldExpiryJob(
     const expiredHolds = await findExpiredHolds(now, BATCH_LIMIT)
     const scannedCount = expiredHolds.length
 
+    const splitBookingIds = expiredHolds
+      .filter((h) => h.paymentMode === PaymentMode.SPLIT_MATCH)
+      .map((h) => h.id)
+    const matches = await findMatchesByBookingIds(splitBookingIds)
+    const matchByBookingId = new Map(
+      matches
+        .filter((m): m is typeof m & { bookingId: number } => m.bookingId !== null)
+        .map((m) => [m.bookingId, m]),
+    )
+
     for (const hold of expiredHolds) {
       try {
         const matchInfo =
           hold.paymentMode === PaymentMode.SPLIT_MATCH
-            ? await findMatchByBookingId(hold.id)
+            ? (matchByBookingId.get(hold.id) ?? null)
             : null
 
         const didExpire = await prisma.$transaction(async (tx) => {
@@ -90,14 +96,10 @@ export async function runBookingHoldExpiryJob(
               'Hết thời gian giữ chỗ thanh toán',
             )
           }
-          const attachedPendingOrders = await tx.order.findMany({
-            where: {
-              bookingId: hold.id,
-              status: OrderStatus.PENDING,
-              paymentStatus: PaymentStatus.PENDING,
-            },
-            select: { id: true },
-          })
+          const attachedPendingOrders = await findAttachedPendingOrdersByBooking(
+            hold.id,
+            tx,
+          )
           const expiryCutoff = new Date(now.getTime() + 60_000)
           for (const attached of attachedPendingOrders) {
             await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)

@@ -15,6 +15,7 @@ const logger = createLogger('CartAbandonedCron')
 const CRON_EXPRESSION = '*/15 * * * *' // Mỗi 15 phút
 const LOCK_KEY = 'cron:lock:cart-abandoned'
 const LOCK_TTL_SECONDS = 14 * 60
+const BATCH_CONCURRENCY = 5
 
 export interface CartAbandonedJobSummary {
   skipped: boolean
@@ -51,35 +52,48 @@ export async function runCartAbandonedJob(
     )
     const scannedCount = abandonedCarts.length
 
-    for (const cart of abandonedCarts) {
-      const claimedAt = new Date()
-      try {
-        const claimed = await claimAbandonedCartReminder(
-          cart.cartId,
-          cutoffDate,
-          claimedAt,
-        )
-        if (!claimed) {
-          continue
-        }
-        const res = await sendAbandonedCartNotification({
-          userId: cart.userId,
-          email: cart.email,
-          fullName: cart.fullName,
-          itemCount: cart.itemCount,
-        })
-        if (res.emailSent) {
+    for (let i = 0; i < abandonedCarts.length; i += BATCH_CONCURRENCY) {
+      const batch = abandonedCarts.slice(i, i + BATCH_CONCURRENCY)
+      const results = await Promise.allSettled(
+        batch.map(async (cart) => {
+          const claimedAt = new Date()
+          const claimed = await claimAbandonedCartReminder(
+            cart.cartId,
+            cutoffDate,
+            claimedAt,
+          )
+          if (!claimed) {
+            return 'skipped' as const
+          }
+          try {
+            const res = await sendAbandonedCartNotification({
+              userId: cart.userId,
+              email: cart.email,
+              fullName: cart.fullName,
+              itemCount: cart.itemCount,
+            })
+            if (!res.emailSent) {
+              await revertAbandonedCartReminder(cart.cartId, claimedAt).catch(() => {})
+              return 'skipped' as const
+            }
+            return 'sent' as const
+          } catch (err) {
+            await revertAbandonedCartReminder(cart.cartId, claimedAt).catch(() => {})
+            logger.error(
+              { err, cartId: cart.cartId, userId: cart.userId },
+              'Gửi nhắc nhở giỏ hàng bỏ quên thất bại',
+            )
+            throw err
+          }
+        }),
+      )
+
+      for (const outcome of results) {
+        if (outcome.status === 'fulfilled' && outcome.value === 'sent') {
           sentCount += 1
-        } else {
-          await revertAbandonedCartReminder(cart.cartId, claimedAt).catch(() => {})
+        } else if (outcome.status === 'rejected') {
+          failedCount += 1
         }
-      } catch (err) {
-        await revertAbandonedCartReminder(cart.cartId, claimedAt).catch(() => {})
-        failedCount += 1
-        logger.error(
-          { err, cartId: cart.cartId, userId: cart.userId },
-          'Gửi nhắc nhở giỏ hàng bỏ quên thất bại',
-        )
       }
     }
 

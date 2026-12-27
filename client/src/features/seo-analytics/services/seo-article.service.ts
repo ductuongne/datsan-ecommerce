@@ -5,8 +5,11 @@ import type {
   CreateArticleRequest,
   ListArticlesQuery,
   SeoArticleItem,
+  SeoLandingResponse,
+  SitemapFullResponse,
   UpdateArticleRequest,
 } from '@/types/analytics'
+import type { SportType } from '@/types/booking'
 
 export async function listArticles(
   query: ListArticlesQuery = {},
@@ -67,4 +70,27 @@ export async function updateArticleStatus(
 
 export async function deleteArticle(id: number): Promise<void> {
   await apiFetch(`/seo-analytics/articles/${id}`, { method: 'DELETE' })
+}
+
+export async function getFullSitemap(): Promise<SitemapFullResponse> {
+  const res = await apiFetch<SitemapFullResponse>('/seo-analytics/articles/sitemap/full')
+  return res.data
+}
+
+export async function getSeoLanding(query: {
+  province?: string
+  district?: string
+  sportType?: SportType
+  limit?: number
+}): Promise<SeoLandingResponse> {
+  const qs = new URLSearchParams()
+  if (query.province) qs.set('province', query.province)
+  if (query.district) qs.set('district', query.district)
+  if (query.sportType) qs.set('sportType', query.sportType)
+  if (query.limit) qs.set('limit', String(query.limit))
+  const str = qs.toString()
+  const res = await apiFetch<SeoLandingResponse>(
+    `/seo-analytics/articles/landing${str ? `?${str}` : ''}`,
+  )
+  return res.data
 }

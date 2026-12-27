@@ -1,7 +1,7 @@
 [
   {
     "osmId": "way/675570982",
-    "name": "sân bóng đá",
+    "name": "Sân Bóng Đá - Phường Đông Hòa",
     "sportType": "FOOTBALL",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Đông Hòa",
@@ -19,7 +19,7 @@
   },
   {
     "osmId": "node/12824943501",
-    "name": "Sân bóng đá",
+    "name": "Sân Bóng Đá - Xã Nhà Bè",
     "sportType": "FOOTBALL",
     "province": "TP. Hồ Chí Minh",
     "district": "Xã Nhà Bè",
@@ -37,7 +37,7 @@
   },
   {
     "osmId": "way/1070976310",
-    "name": "Sân bóng đá",
+    "name": "Sân Bóng Đá - Xã Gia Lâm",
     "sportType": "FOOTBALL",
     "province": "TP. Hà Nội",
     "district": "Xã Gia Lâm",
@@ -55,7 +55,7 @@
   },
   {
     "osmId": "way/1070976296",
-    "name": "Sân bóng đá",
+    "name": "Sân Bóng Đá - Xã Gia Lâm #2",
     "sportType": "FOOTBALL",
     "province": "TP. Hà Nội",
     "district": "Xã Gia Lâm",
@@ -73,7 +73,7 @@
   },
   {
     "osmId": "way/1308852112",
-    "name": "Sân bóng đá",
+    "name": "Sân Bóng Đá - Xã Thư Lâm",
     "sportType": "FOOTBALL",
     "province": "TP. Hà Nội",
     "district": "Xã Thư Lâm",
@@ -163,7 +163,7 @@
   },
   {
     "osmId": "way/241457642",
-    "name": "sân bóng đá mini",
+    "name": "Sân Bóng Đá Mini - Phường Hồng Bàng",
     "sportType": "FOOTBALL",
     "province": "TP. Hải Phòng",
     "district": "Phường Hồng Bàng",
@@ -181,7 +181,7 @@
   },
   {
     "osmId": "way/543851734",
-    "name": "Sân bóng đá",
+    "name": "Sân Bóng Đá - Phường Bình Thủy",
     "sportType": "FOOTBALL",
     "province": "TP. Cần Thơ",
     "district": "Phường Bình Thủy",
@@ -199,7 +199,7 @@
   },
   {
     "osmId": "way/543851735",
-    "name": "Sân bóng đá",
+    "name": "Sân Bóng Đá - Phường Bình Thủy #2",
     "sportType": "FOOTBALL",
     "province": "TP. Cần Thơ",
     "district": "Phường Bình Thủy",
@@ -219,7 +219,7 @@
     "osmId": "way/1221371352",
     "name": "Sân Bóng đá mini Nguyễn Tri Phương",
     "sportType": "FOOTBALL",
-    "province": "Đồng Nai",
+    "province": "TP. Hồ Chí Minh",
     "district": "Phường Hòa Hưng",
     "fullAddress": "Sân Bóng đá mini Nguyễn Tri Phương, Đồng Nai, Cư xá Bắc Hải, Phường Hòa Hưng, Thành phố Hồ Chí Minh, 72523, Việt Nam",
     "latitude": 10.7817587,
@@ -505,7 +505,7 @@
   },
   {
     "osmId": "way/1331546372",
-    "name": "Sân cầu lông",
+    "name": "Sân Cầu Lông - Phường Bình Trưng",
     "sportType": "BADMINTON",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Bình Trưng",
@@ -955,7 +955,7 @@
   },
   {
     "osmId": "way/112337549",
-    "name": "Sân Tennis",
+    "name": "Sân Tennis - Phường Bình Trưng",
     "sportType": "TENNIS",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Bình Trưng",
@@ -973,7 +973,7 @@
   },
   {
     "osmId": "way/1156525358",
-    "name": "Sân tennis",
+    "name": "Sân Tennis - Phường Tân Mỹ",
     "sportType": "TENNIS",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Tân Mỹ",
@@ -991,7 +991,7 @@
   },
   {
     "osmId": "way/994918130",
-    "name": "Sân tennis",
+    "name": "Sân Tennis - Phường Tân Hưng",
     "sportType": "TENNIS",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Tân Hưng",
@@ -1009,7 +1009,7 @@
   },
   {
     "osmId": "way/1365437937",
-    "name": "Sân Tennis",
+    "name": "Sân Tennis - Xã Ô Diên",
     "sportType": "TENNIS",
     "province": "TP. Hà Nội",
     "district": "Xã Ô Diên",
@@ -1263,7 +1263,7 @@
     "osmId": "way/1590339597",
     "name": "Sân Cầu lông - Pickleball Đoan Đông",
     "sportType": "PICKLEBALL",
-    "province": "Bà Rịa - Vũng Tàu",
+    "province": "TP. Hồ Chí Minh",
     "district": "Xã Hồ Tràm",
     "fullAddress": "Sân Cầu lông - Pickleball Đoan Đông, Trần Hưng Đạo, Phước Tiến, Xã Hồ Tràm, Thành phố Hồ Chí Minh, 78500, Việt Nam",
     "latitude": 10.5360037,
@@ -1281,7 +1281,7 @@
     "osmId": "way/1590339599",
     "name": "72 Pickleball",
     "sportType": "PICKLEBALL",
-    "province": "Bà Rịa - Vũng Tàu",
+    "province": "TP. Hồ Chí Minh",
     "district": "Xã Hồ Tràm",
     "fullAddress": "72 Pickleball, Điện Biên Phủ, Phước Tiến, Xã Hồ Tràm, Thành phố Hồ Chí Minh, 78500, Việt Nam",
     "latitude": 10.5332763,
@@ -1981,7 +1981,7 @@
   },
   {
     "osmId": "way/1156525356",
-    "name": "Sân bóng rổ",
+    "name": "Sân Bóng Rổ - Phường Tân Mỹ",
     "sportType": "BASKETBALL",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Tân Mỹ",
@@ -1999,7 +1999,7 @@
   },
   {
     "osmId": "way/1154279486",
-    "name": "Sân bóng rổ",
+    "name": "Sân Bóng Rổ - Phường Tân Hưng",
     "sportType": "BASKETBALL",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Tân Hưng",
@@ -2017,7 +2017,7 @@
   },
   {
     "osmId": "way/1222751823",
-    "name": "Sân bóng rổ",
+    "name": "Sân Bóng Rổ - Phường Long Bình",
     "sportType": "BASKETBALL",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Long Bình",
@@ -2035,7 +2035,7 @@
   },
   {
     "osmId": "way/1331547426",
-    "name": "Sân bóng rổ",
+    "name": "Sân Bóng Rổ - Phường Bình Trưng",
     "sportType": "BASKETBALL",
     "province": "TP. Hồ Chí Minh",
     "district": "Phường Bình Trưng",
@@ -2053,7 +2053,7 @@
   },
   {
     "osmId": "way/1308852111",
-    "name": "Sân bóng rổ",
+    "name": "Sân Bóng Rổ - Xã Thư Lâm",
     "sportType": "BASKETBALL",
     "province": "TP. Hà Nội",
     "district": "Xã Thư Lâm",
@@ -2071,7 +2071,7 @@
   },
   {
     "osmId": "way/1350647803",
-    "name": "Sân Bóng Rổ",
+    "name": "Sân Bóng Rổ - Phường Yên Hòa",
     "sportType": "BASKETBALL",
     "province": "TP. Hà Nội",
     "district": "Phường Yên Hòa",
@@ -2089,7 +2089,7 @@
   },
   {
     "osmId": "node/11655877369",
-    "name": "Sân Bóng rổ",
+    "name": "Sân Bóng Rổ - Phường Bạch Mai",
     "sportType": "BASKETBALL",
     "province": "TP. Hà Nội",
     "district": "Phường Bạch Mai",
@@ -2179,7 +2179,7 @@
   },
   {
     "osmId": "way/1359824053",
-    "name": "Sân bóng chuyền",
+    "name": "Sân Bóng Chuyền - Phường Láng",
     "sportType": "VOLLEYBALL",
     "province": "TP. Hà Nội",
     "district": "Phường Láng",
@@ -2197,7 +2197,7 @@
   },
   {
     "osmId": "node/11655877370",
-    "name": "Sân Bóng chuyền",
+    "name": "Sân Bóng Chuyền - Phường Bạch Mai",
     "sportType": "VOLLEYBALL",
     "province": "TP. Hà Nội",
     "district": "Phường Bạch Mai",
@@ -2215,7 +2215,7 @@
   },
   {
     "osmId": "way/840060475",
-    "name": "Sân Bóng Chuyền",
+    "name": "Sân Bóng Chuyền - Phường Chương Mỹ",
     "sportType": "VOLLEYBALL",
     "province": "TP. Hà Nội",
     "district": "Phường Chương Mỹ",

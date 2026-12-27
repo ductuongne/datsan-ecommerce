@@ -8,7 +8,7 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
-import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
+import { getAnalyticsSessionId, getUtmAttribution } from '@/lib/tracking'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import { getBookingById, listMyBookings } from '@/features/booking-o2o/services/booking.service'
 import { useMe } from '@/features/identity/hooks/use-auth'
@@ -123,12 +123,6 @@ export function BookingServicesView({ code }: { code: string }) {
         !isHoldExpired
       setPayCombined(Boolean(canCombine))
       setPayOpen(true)
-      void trackEvent({
-        eventType: 'PURCHASE',
-        pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
-        targetEntityType: 'Order',
-        targetEntityId: order.id,
-      })
       showToast(`Đã tạo đơn tại sân ${order.orderCode}`, 'success')
     },
     onError: (err) => {
@@ -269,7 +263,7 @@ export function BookingServicesView({ code }: { code: string }) {
         </Link>
       </div>
 
-      <section className="rounded-lg bg-surface p-4 sm:p-6">
+      <section className="rounded-lg bg-surface p-6">
         <h1 className="text-h2 font-bold text-primary">
           Mua nước & Thuê đồ tại {booking.court?.venue.name}
         </h1>
@@ -351,7 +345,7 @@ export function BookingServicesView({ code }: { code: string }) {
           )}
         </section>
 
-        <aside className="flex h-fit flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6 lg:col-span-5">
+        <aside className="flex h-fit flex-col gap-4 rounded-lg bg-surface p-6 lg:col-span-5">
           <h2 className="text-h2 font-bold text-primary">Đơn tại sân của bạn</h2>
 
           {lines.length === 0 ? (
@@ -377,7 +371,7 @@ export function BookingServicesView({ code }: { code: string }) {
                       type="button"
                       aria-label="Xóa món"
                       onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
-                      className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-error-soft hover:text-error sm:h-9 sm:w-9"
+                      className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-error-soft hover:text-error"
                     >
                       <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                     </button>
@@ -389,7 +383,7 @@ export function BookingServicesView({ code }: { code: string }) {
                         type="button"
                         aria-label="Giảm số lượng"
                         onClick={() => updateLineQuantity(index, -1)}
-                        className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted sm:h-9 sm:w-9"
+                        className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
                       >
                         <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
@@ -400,7 +394,7 @@ export function BookingServicesView({ code }: { code: string }) {
                         type="button"
                         aria-label="Tăng số lượng"
                         onClick={() => updateLineQuantity(index, 1)}
-                        className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted sm:h-9 sm:w-9"
+                        className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-outline bg-surface text-primary hover:bg-surface-muted"
                       >
                         <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
@@ -415,7 +409,7 @@ export function BookingServicesView({ code }: { code: string }) {
                           onChange={(e) =>
                             updateLineRentalSlots(index, Number(e.target.value))
                           }
-                          className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-body font-bold text-primary sm:h-9 sm:text-micro"
+                          className="h-11 rounded-md border border-outline bg-surface px-2 font-mono text-micro font-bold text-primary"
                         >
                           {Array.from({ length: maxRentalSlots }, (_, i) => i + 1).map(
                             (slot) => (

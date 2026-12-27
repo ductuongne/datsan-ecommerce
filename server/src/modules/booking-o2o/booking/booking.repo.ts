@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  OrderStatus,
   PaymentMode,
   PaymentProvider,
   PaymentStatus,
@@ -120,25 +121,15 @@ export async function listBookingsByUser(
 
 export async function listBookingsByVenue(
   venueId: number,
-  filter: { bookingDate?: Date; status?: BookingStatus; courtId?: number; search?: string },
+  filter: { bookingDate?: Date; status?: BookingStatus; courtId?: number },
   skip: number,
   take: number,
 ) {
-  const search = filter.search?.trim()
   const where: Prisma.BookingWhereInput = {
     court: { venueId },
     ...(filter.bookingDate !== undefined ? { bookingDate: filter.bookingDate } : {}),
     ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.courtId !== undefined ? { courtId: filter.courtId } : {}),
-    ...(search
-      ? {
-          OR: [
-            { bookingCode: { contains: search, mode: 'insensitive' } },
-            { user: { fullName: { contains: search, mode: 'insensitive' } } },
-            { user: { phoneNumber: { contains: search, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -149,51 +140,6 @@ export async function listBookingsByVenue(
       take,
       include: bookingDetailInclude,
       orderBy: [{ bookingDate: 'desc' }, { startTime: 'asc' }],
-    }),
-  ])
-
-  return { totalItems, items }
-}
-
-export async function listAllBookings(
-  filter: {
-    status?: BookingStatus
-    paymentStatus?: PaymentStatus
-    sportType?: SportType
-    venueId?: number
-    bookingDate?: Date
-    search?: string
-  },
-  skip: number,
-  take: number,
-) {
-  const search = filter.search?.trim()
-  const where: Prisma.BookingWhereInput = {
-    ...(filter.status !== undefined ? { status: filter.status } : {}),
-    ...(filter.paymentStatus !== undefined ? { paymentStatus: filter.paymentStatus } : {}),
-    ...(filter.sportType !== undefined ? { sportType: filter.sportType } : {}),
-    ...(filter.venueId !== undefined ? { court: { venueId: filter.venueId } } : {}),
-    ...(filter.bookingDate !== undefined ? { bookingDate: filter.bookingDate } : {}),
-    ...(search
-      ? {
-          OR: [
-            { bookingCode: { contains: search, mode: 'insensitive' } },
-            { user: { fullName: { contains: search, mode: 'insensitive' } } },
-            { user: { phoneNumber: { contains: search, mode: 'insensitive' } } },
-            { court: { venue: { name: { contains: search, mode: 'insensitive' } } } },
-          ],
-        }
-      : {}),
-  }
-
-  const [totalItems, items] = await Promise.all([
-    prisma.booking.count({ where }),
-    prisma.booking.findMany({
-      where,
-      skip,
-      take,
-      include: bookingDetailInclude,
-      orderBy: { createdAt: 'desc' },
     }),
   ])
 
@@ -304,6 +250,88 @@ export async function lockBookingForUpdate(
   return rows.length > 0
 }
 
+export async function lockTeamMatchByBookingIdInTx(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+): Promise<number | null> {
+  const rows = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT "id" FROM "TeamMatch" WHERE "bookingId" = ${bookingId} FOR NO KEY UPDATE
+  `
+  return rows[0]?.id ?? null
+}
+
+export interface ListAllBookingsFilter {
+  status?: BookingStatus
+  paymentStatus?: PaymentStatus
+  sportType?: SportType
+  district?: string
+  venueId?: number
+  utmSource?: string
+  search?: string
+  from?: Date
+  to?: Date
+}
+
+export async function listAllBookings(
+  filter: ListAllBookingsFilter,
+  skip: number,
+  take: number,
+) {
+  const utmWhere: Prisma.BookingWhereInput = filter.utmSource
+    ? filter.utmSource.trim().toLowerCase() === 'direct'
+      ? {
+          OR: [
+            { utmSource: null },
+            { utmSource: '' },
+            { utmSource: { equals: 'direct', mode: 'insensitive' } },
+          ],
+        }
+      : { utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' } }
+    : {}
+
+  const where: Prisma.BookingWhereInput = {
+    ...(filter.status !== undefined ? { status: filter.status } : {}),
+    ...(filter.paymentStatus !== undefined
+      ? { paymentStatus: filter.paymentStatus }
+      : {}),
+    ...(filter.sportType !== undefined ? { sportType: filter.sportType } : {}),
+    ...(filter.district
+      ? { district: { equals: filter.district, mode: 'insensitive' } }
+      : {}),
+    ...(filter.venueId !== undefined ? { court: { venueId: filter.venueId } } : {}),
+    ...(filter.from !== undefined || filter.to !== undefined
+      ? {
+          createdAt: {
+            ...(filter.from !== undefined ? { gte: filter.from } : {}),
+            ...(filter.to !== undefined ? { lte: filter.to } : {}),
+          },
+        }
+      : {}),
+    ...utmWhere,
+    ...(filter.search
+      ? {
+          OR: [
+            { bookingCode: { contains: filter.search, mode: 'insensitive' } },
+            { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  }
+
+  const [totalItems, items] = await Promise.all([
+    prisma.booking.count({ where }),
+    prisma.booking.findMany({
+      where,
+      skip,
+      take,
+      include: bookingDetailInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    }),
+  ])
+  return { totalItems, items }
+}
+
 export async function findBookingPaidAt(
   bookingId: number,
   db: DbClient = prisma,
@@ -367,4 +395,123 @@ export async function refundBookingToWalletInTx(
       severity: SeverityLevel.INFO,
     },
   })
+}
+
+export async function countActiveAttachedOrders(
+  bookingId: number,
+  db: DbClient = prisma,
+): Promise<number> {
+  return db.order.count({
+    where: {
+      bookingId,
+      status: { not: OrderStatus.CANCELLED },
+    },
+  })
+}
+
+export async function findMatchAndSharesByBookingInTx(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+) {
+  const [match, shares] = await Promise.all([
+    tx.teamMatch.findUnique({
+      where: { bookingId },
+      select: { id: true },
+    }),
+    tx.splitPaymentShare.findMany({
+      where: { bookingId },
+      orderBy: [{ teamSide: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        userId: true,
+        shareAmount: true,
+        discountAmount: true,
+        status: true,
+      },
+    }),
+  ])
+  return { match, shares }
+}
+
+export async function applyMatchSharesReleaseInTx(
+  params: {
+    bookingId: number
+    matchId: number | null
+    pendingShareIds: number[]
+    paidRefunds: Array<{ shareId: number; userId: number; refundAmount: bigint }>
+    reason: string
+    ipAddress?: string
+    userAgent?: string
+  },
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  if (params.pendingShareIds.length > 0) {
+    await tx.splitPaymentShare.updateMany({
+      where: { id: { in: params.pendingShareIds }, status: PaymentStatus.PENDING },
+      data: { status: PaymentStatus.FAILED },
+    })
+  }
+
+  if (params.paidRefunds.length > 0) {
+    const paidShareIds = params.paidRefunds.map((r) => r.shareId)
+    await tx.splitPaymentShare.updateMany({
+      where: { id: { in: paidShareIds }, status: PaymentStatus.PAID },
+      data: { status: PaymentStatus.REFUNDED },
+    })
+
+    const positiveRefunds = [...params.paidRefunds]
+      .filter((r) => r.refundAmount > 0n)
+      .sort((a, b) => a.userId - b.userId)
+
+    for (const item of positiveRefunds) {
+      await tx.user.update({
+        where: { id: item.userId },
+        data: { walletBalance: { increment: item.refundAmount } },
+      })
+    }
+
+    if (positiveRefunds.length > 0) {
+      const ipAddress = params.ipAddress ?? '127.0.0.1'
+      const userAgent = params.userAgent ?? 'system-booking-force-cancel'
+
+      await tx.paymentTransaction.createMany({
+        data: positiveRefunds.map((item) => ({
+          userId: item.userId,
+          bookingId: params.bookingId,
+          splitShareId: item.shareId,
+          transactionType: TransactionType.WALLET_REFUND,
+          provider: PaymentProvider.INTERNAL_WALLET,
+          providerTransId: `REFUND-SPS-${item.shareId}`,
+          amount: item.refundAmount,
+          checksumSignature: 'system-internal-refund',
+          rawWebhookPayload: JSON.stringify({
+            reason: params.reason,
+            shareId: item.shareId,
+            bookingId: params.bookingId,
+          }),
+          status: PaymentStatus.PAID,
+        })),
+      })
+
+      await tx.securityAuditLog.createMany({
+        data: positiveRefunds.map((item) => ({
+          userId: item.userId,
+          actionType: SecurityActionType.WALLET_REFUND,
+          ipAddress,
+          userAgent,
+          targetEntity: 'SplitPaymentShare',
+          targetId: item.shareId,
+          details: `Refunded ${item.refundAmount.toString()}đ to User #${item.userId} wallet (${params.reason})`,
+          severity: SeverityLevel.INFO,
+        })),
+      })
+    }
+  }
+
+  if (params.matchId !== null) {
+    await tx.teamMatch.updateMany({
+      where: { id: params.matchId, bookingId: params.bookingId },
+      data: { bookingId: null },
+    })
+  }
 }

@@ -239,3 +239,10 @@ export async function closeChat(chatId: number, endedAt: Date) {
     include: chatDetailInclude,
   })
 }
+
+export async function acquireChatOpenLockInTx(
+  lockKey: string,
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+}

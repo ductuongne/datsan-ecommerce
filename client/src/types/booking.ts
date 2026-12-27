@@ -262,6 +262,10 @@ export interface CancelBookingRequest {
   reason?: string
 }
 
+export interface ForceCancelBookingRequest {
+  reason: string
+}
+
 export interface CheckinBookingRequest {
   qrToken: string
 }
@@ -291,6 +295,20 @@ export interface ListAdminBookingsQuery {
   venueId?: number
   date?: string
   search?: string
+}
+
+export interface ListAdminBookingsQuery {
+  page?: number
+  limit?: number
+  status?: BookingStatus
+  paymentStatus?: PaymentStatus
+  sportType?: SportType
+  district?: string
+  venueId?: number
+  utmSource?: string
+  search?: string
+  from?: string
+  to?: string
 }
 
 export type MapPinSortBy = 'most_courts' | 'distance' | 'rating' | 'price_asc'

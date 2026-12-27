@@ -1,5 +1,34 @@
 import http from 'node:http'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { NextFunction, Request, Response } from 'express'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+const { passThrough } = vi.hoisted(() => ({
+  passThrough: (_req: Request, _res: Response, next: NextFunction) => next(),
+}))
+
+vi.mock('@/middlewares/rate-limit.middleware', () => ({
+  strictAuthLimiter: passThrough,
+  refreshLimiter: passThrough,
+  otpLimiter: passThrough,
+  generalApiLimiter: passThrough,
+  uploadLimiter: passThrough,
+  analyticsEventLimiter: passThrough,
+  webhookLimiter: passThrough,
+}))
+
+vi.mock('@/database/redis', () => ({
+  redisClient: { quit: vi.fn(), disconnect: vi.fn() },
+  incrWithTtl: vi.fn().mockResolvedValue(1),
+  setNxWithTtl: vi.fn().mockResolvedValue(true),
+  setJsonWithTtl: vi.fn().mockResolvedValue(undefined),
+  getJson: vi.fn().mockResolvedValue(null),
+  consumeJson: vi.fn().mockResolvedValue(null),
+  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  setWithTtl: vi.fn().mockResolvedValue(undefined),
+  existsKey: vi.fn().mockResolvedValue(false),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
+}))
+
 import { createApp } from './app'
 
 describe('createApp JSON parser middleware ordering', () => {

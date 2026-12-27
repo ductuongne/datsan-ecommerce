@@ -30,7 +30,7 @@ import type {
 } from './shop.schema'
 
 const DEFAULT_COMMISSION_PERCENT = BOOKING_CONSTANTS.DEFAULT_COMMISSION_RATE * 100
-const DEFAULT_SHOP_LOGO_URL = 'https://cdn.datsanvn.local/defaults/shop-logo.png'
+const DEFAULT_SHOP_LOGO_URL = '/images/product-racket.png'
 
 export interface ShopActor {
   userId: number
@@ -226,17 +226,18 @@ export async function getShopBySlug(slug: string, actor?: ShopActor) {
 }
 
 export async function createShop(input: CreateShopBodyInput, actor: ShopActor) {
-  const existingOwned = await shopRepo.findShopByOwnerId(actor.userId)
-  if (existingOwned) {
-    throw new ConflictError('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
-  }
-
   const slug = input.slug ? input.slug : toSlug(input.name)
   if (!slug) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên cửa hàng')
   }
 
-  const duplicatedSlug = await shopRepo.findShopSlugOwner(slug)
+  const [existingOwned, duplicatedSlug] = await Promise.all([
+    shopRepo.findShopByOwnerId(actor.userId),
+    shopRepo.findShopSlugOwner(slug),
+  ])
+  if (existingOwned) {
+    throw new ConflictError('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
+  }
   if (duplicatedSlug) {
     throw new ConflictError(`Slug "${slug}" đã tồn tại`)
   }
@@ -385,13 +386,32 @@ export async function updateShopStatus(
   return updated
 }
 
-export async function updateShopCommission(id: number, commissionRate: number) {
+export async function updateShopCommission(
+  id: number,
+  commissionRate: number,
+  adminId?: number,
+  req?: Request,
+) {
   const existing = await shopRepo.findShopById(id)
   if (!existing) {
     throw new NotFoundError('Cửa hàng không tồn tại')
   }
 
-  return shopRepo.updateShop(id, { commissionRate })
+  const updated = await shopRepo.updateShop(id, { commissionRate })
+
+  if (req && adminId !== undefined) {
+    await recordSecurityAuditLog({
+      req,
+      actionType: SecurityActionType.UPDATE_COMMISSION,
+      targetEntity: 'Shop',
+      targetId: id,
+      details: `[ADMIN_UPDATE_COMMISSION] Admin #${adminId} updated Shop #${id} commissionRate: ${existing.commissionRate.toString()}% -> ${commissionRate}%`,
+      severity: SeverityLevel.WARNING,
+      userId: adminId,
+    })
+  }
+
+  return updated
 }
 
 /**

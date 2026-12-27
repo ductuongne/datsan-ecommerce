@@ -165,6 +165,17 @@ export interface CreateProductRequest {
 
 export type UpdateProductRequest = Partial<Omit<CreateProductRequest, 'shopId'>>
 
+export type ProductSortBy = 'newest' | 'price_asc' | 'price_desc' | 'rating_desc'
+
+export interface NearbyShopsQuery {
+  lat: number
+  lng: number
+  radiusMeters?: number
+  allowDelivery?: boolean
+  page?: number
+  limit?: number
+}
+
 export interface ListProductsQuery {
   page?: number
   limit?: number
@@ -172,8 +183,10 @@ export interface ListProductsQuery {
   categoryId?: number
   sportType?: SportType
   businessType?: ProductBusinessType
+  brandName?: string
   minPrice?: string
   maxPrice?: string
+  sortBy?: ProductSortBy
   status?: ProductStatus
   includeAll?: boolean
   search?: string
@@ -389,5 +402,11 @@ export interface ListOrdersQuery {
   status?: OrderStatus
   paymentStatus?: PaymentStatus
   channel?: OrderChannel
+  fulfillmentType?: FulfillmentType
+  district?: string
+  utmSource?: string
+  sportType?: SportType
+  from?: string
+  to?: string
   search?: string
 }

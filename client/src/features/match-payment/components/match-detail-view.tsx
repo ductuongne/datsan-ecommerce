@@ -62,6 +62,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
     () => {
       void queryClient.invalidateQueries({ queryKey: ['team-match', inviteCode] })
     },
+    booking?.id ? { bookingId: booking.id } : undefined,
   )
 
   const invalidateMatch = () => {

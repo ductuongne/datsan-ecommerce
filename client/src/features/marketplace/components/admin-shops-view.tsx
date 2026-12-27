@@ -3,13 +3,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge,
   Button,
   EmptyState,
   Input,
   Modal,
   Pagination,
+  Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -19,6 +20,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
+import { useDebounce } from '@/hooks/use-debounce'
 import { useToast } from '@/providers/toast-provider'
 import { listShops, updateShopCommission, updateShopStatus } from '../services/shop.service'
 import type { ShopItem, ShopStatus } from '@/types/shop'
@@ -27,6 +29,7 @@ export function AdminShopsView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [allowDelivery, setAllowDelivery] = useState<'' | 'true' | 'false'>('')
   const [statusFilter, setStatusFilter] = useState<ShopStatus | ''>('')
   const [page, setPage] = useState(1)
@@ -36,12 +39,12 @@ export function AdminShopsView() {
   const [suspendReason, setSuspendReason] = useState('')
 
   const shopsQuery = useQuery({
-    queryKey: ['admin', 'shops', search, allowDelivery, statusFilter, page],
+    queryKey: ['admin', 'shops', debouncedSearch, allowDelivery, statusFilter, page],
     queryFn: () =>
       listShops({
         includeAll: true,
-        search: search.trim() || undefined,
-        allowDelivery: allowDelivery === '' ? undefined : allowDelivery === 'true',
+        search: debouncedSearch || undefined,
+        ...(allowDelivery !== '' ? { allowDelivery: allowDelivery === 'true' } : {}),
         status: statusFilter || undefined,
         page,
         limit: 15,
@@ -90,52 +93,51 @@ export function AdminShopsView() {
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
         <div>
-          <h1 className="text-h2 font-bold text-primary md:text-h1">Quản lý cửa hàng</h1>
+          <h1 className="text-h2 font-bold text-primary">Quản lý cửa hàng</h1>
           <p className="mt-1 text-micro text-secondary">
-            Kiểm duyệt gian hàng và cấu hình tỷ lệ hoa hồng sàn.
+            Tìm kiếm, kiểm duyệt gian hàng và cấu hình tỷ lệ hoa hồng sàn.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <input
             type="text"
+            aria-label="Tìm cửa hàng"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
               setPage(1)
             }}
-            placeholder="Tìm tên cửa hàng, SĐT..."
+            placeholder="Tìm tên cửa hàng, khu vực..."
             className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
           />
-
-          <select
-            aria-label="Lọc hỗ trợ giao hàng"
+          <Select
+            aria-label="Lọc hình thức bán hàng"
             value={allowDelivery}
             onChange={(e) => {
               setAllowDelivery(e.target.value as '' | 'true' | 'false')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả hình thức bán</option>
-            <option value="true">Có giao hàng tận nơi</option>
-            <option value="false">Chỉ bán/thuê tại sân</option>
-          </select>
-
-          <select
+            options={[
+              { value: '', label: 'Tất cả hình thức' },
+              { value: 'true', label: 'Có giao hàng online' },
+              { value: 'false', label: 'Chỉ quầy dịch vụ tại sân' },
+            ]}
+          />
+          <Select
             aria-label="Lọc trạng thái cửa hàng"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value as ShopStatus | '')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="PENDING">PENDING</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="SUSPENDED">SUSPENDED</option>
-          </select>
+            options={[
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'PENDING', label: 'Chờ duyệt' },
+              { value: 'ACTIVE', label: 'Đang hoạt động' },
+              { value: 'SUSPENDED', label: 'Tạm ngưng' },
+            ]}
+          />
         </div>
       </section>
 
@@ -149,9 +151,7 @@ export function AdminShopsView() {
             <TableHead>
               <TableRow>
                 <TableHeaderCell>Cửa hàng</TableHeaderCell>
-                <TableHeaderCell>Chủ shop & SĐT</TableHeaderCell>
                 <TableHeaderCell>Khu vực</TableHeaderCell>
-                <TableHeaderCell>Sản phẩm / Giao hàng</TableHeaderCell>
                 <TableHeaderCell>Hoa hồng</TableHeaderCell>
                 <TableHeaderCell>Trạng thái</TableHeaderCell>
                 <TableHeaderCell>Thao tác</TableHeaderCell>
@@ -162,29 +162,13 @@ export function AdminShopsView() {
                 <TableRow key={s.id}>
                   <TableCell className="font-bold text-primary">{s.name}</TableCell>
                   <TableCell>
-                    <p className="text-primary">{s.owner?.fullName ?? `User #${s.ownerId}`}</p>
-                    <p className="font-mono text-micro tabular-nums text-secondary">
-                      {s.phoneNumber}
-                    </p>
-                  </TableCell>
-                  <TableCell>
                     {s.district}, {s.province}
-                  </TableCell>
-                  <TableCell>
-                    <p className="font-mono text-micro font-bold tabular-nums text-primary">
-                      {s._count?.products ?? 0} sản phẩm
-                    </p>
-                    <Badge variant={s.allowDelivery ? 'shop' : 'neutral'}>
-                      {s.allowDelivery ? 'Giao tận nơi' : 'Tại sân'}
-                    </Badge>
                   </TableCell>
                   <TableCell className="font-mono font-bold tabular-nums text-shop">
                     {s.commissionRate}%
                   </TableCell>
                   <TableCell>
-                    <Badge variant={s.status === 'ACTIVE' ? 'success' : s.status === 'SUSPENDED' ? 'error' : 'neutral'}>
-                      {s.status}
-                    </Badge>
+                    <StatusBadge domain="shop" status={s.status} />
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
@@ -284,11 +268,12 @@ export function AdminShopsView() {
           className="flex flex-col gap-4"
         >
           <Textarea
-            label="Lý do tạm ngưng (lưu nhật ký kiểm duyệt)"
-            rows={3}
+            label="Lý do tạm ngưng (lưu vào nhật ký kiểm toán, tùy chọn)"
             value={suspendReason}
             onChange={(e) => setSuspendReason(e.target.value)}
-            placeholder="Nhập lý do tạm ngưng gian hàng..."
+            maxLength={300}
+            rows={3}
+            placeholder="Ví dụ: Vi phạm chính sách sản phẩm hoặc khiếu nại từ khách hàng..."
           />
           <div className="flex justify-end gap-2">
             <Button
@@ -302,7 +287,7 @@ export function AdminShopsView() {
               Hủy
             </Button>
             <Button type="submit" variant="danger" disabled={statusMutation.isPending}>
-              {statusMutation.isPending ? 'Đang xử lý...' : 'Xác nhận tạm ngưng'}
+              {statusMutation.isPending ? 'Đang xử lý...' : 'Xác nhận'}
             </Button>
           </div>
         </form>

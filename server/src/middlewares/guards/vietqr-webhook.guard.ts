@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from 'express'
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { SecurityActionType, SeverityLevel } from '@/generated/prisma/client'
 import { envConfig } from '@/config/env.config'
 import { UnauthorizedError, BadRequestError } from '@/common/errors'
+import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 
 function safeCompare(a: string, b: string): boolean {
   const bufA = Buffer.from(a)
@@ -10,7 +12,23 @@ function safeCompare(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB)
 }
 
-export const vietQrWebhookGuard = (req: Request, _res: Response, next: NextFunction) => {
+async function logWebhookAuthFailure(req: Request, reason: string): Promise<void> {
+  await recordSecurityAuditLog({
+    req,
+    userId: null,
+    actionType: SecurityActionType.ABAC_DENIED,
+    targetEntity: 'PaymentWebhook',
+    targetId: null,
+    details: `[WEBHOOK_AUTH_FAILED] ${reason}`,
+    severity: SeverityLevel.CRITICAL,
+  })
+}
+
+export const vietQrWebhookGuard = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) => {
   const secret = envConfig.SEPAY_WEBHOOK_SECRET
   if (!secret) {
     throw new UnauthorizedError('SEPAY_WEBHOOK_SECRET chưa được cấu hình')
@@ -33,6 +51,7 @@ export const vietQrWebhookGuard = (req: Request, _res: Response, next: NextFunct
     if (safeCompare(providedKey, secret)) {
       return next()
     }
+    await logWebhookAuthFailure(req, 'Invalid SePay Apikey header')
     throw new UnauthorizedError('Webhook API key không hợp lệ')
   }
 
@@ -43,8 +62,10 @@ export const vietQrWebhookGuard = (req: Request, _res: Response, next: NextFunct
     if (safeCompare(signature.trim(), expected)) {
       return next()
     }
+    await logWebhookAuthFailure(req, 'Invalid x-sepay-signature HMAC-SHA256')
     throw new UnauthorizedError('Chữ ký Webhook HMAC không hợp lệ')
   }
 
+  await logWebhookAuthFailure(req, 'Missing webhook authorization header or signature')
   throw new UnauthorizedError('Thiếu thông tin xác thực Webhook thanh toán')
 }

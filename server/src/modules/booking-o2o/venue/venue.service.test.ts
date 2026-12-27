@@ -361,6 +361,17 @@ describe('venue.service - createVenue', () => {
     )
     expect(res).toEqual(created)
   })
+
+  it('ADMIN tạo cụm sân tự động đặt trạng thái VenueStatus.ACTIVE', async () => {
+    vi.mocked(venueRepo.findSlugOwner).mockResolvedValueOnce(null)
+    vi.mocked(venueRepo.createVenue).mockResolvedValueOnce(
+      makeVenueDetail({ status: VenueStatus.ACTIVE }),
+    )
+    await venueService.createVenue(validInput, { userId: 1, role: UserRole.ADMIN })
+    expect(venueRepo.createVenue).toHaveBeenCalledWith(
+      expect.objectContaining({ status: VenueStatus.ACTIVE }),
+    )
+  })
 })
 
 describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
@@ -485,7 +496,9 @@ describe('venue.service - map endpoints (100% Prisma)', () => {
       totalNationwide: 15,
       totalInSelectedProvince: 10,
       provinceRows: [
-        { province: 'TP. Hồ Chí Minh', count: 10 },
+        { province: 'TP. Hồ Chí Minh', count: 7 },
+        { province: 'Bình Dương', count: 2 },
+        { province: 'Bà Rịa - Vũng Tàu', count: 1 },
         { province: 'TP. Hà Nội', count: 5 },
       ],
       sportRows: [

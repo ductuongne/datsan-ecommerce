@@ -21,6 +21,14 @@ vi.mock('@/database/prisma', () => ({
   },
 }))
 
+vi.mock('@/database/redis', () => ({
+  setNxWithTtl: vi.fn().mockResolvedValue(true),
+}))
+
+vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
+  recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))
@@ -382,6 +390,42 @@ describe('referral.service', () => {
         }),
       )
       expect(result).toEqual(voucher)
+    })
+  })
+
+  describe('getAdminReferralOverview', () => {
+    it('tổng hợp tổng link, click, đăng ký, thưởng và ghép rewardedCount theo groupBy', async () => {
+      vi.mocked(referralRepo.findAdminReferralOverviewData).mockResolvedValueOnce({
+        linkAgg: { _count: { _all: 5 }, _sum: { clickCount: 100 } },
+        recordStatusGroups: [
+          { status: ReferralStatus.REGISTERED, _count: { _all: 6 } },
+          { status: ReferralStatus.REWARDED, _count: { _all: 4 } },
+        ] as never,
+        topLinks: [
+          {
+            id: 1,
+            code: 'REF10ABC',
+            clickCount: 40,
+            createdAt: new Date('2026-12-01T00:00:00.000Z'),
+            user: { id: 10, fullName: 'Nguyễn A', email: 'a@test.com' },
+            _count: { records: 5 },
+          },
+        ],
+        rewardedByLink: [{ referralLinkId: 1, _count: { _all: 3 } }] as never,
+      })
+      const res = await referralService.getAdminReferralOverview()
+      expect(res.summary).toEqual({
+        totalLinks: 5,
+        totalClicks: 100,
+        totalRegistered: 10,
+        totalRewarded: 4,
+        conversionRatePercent: 10,
+      })
+      expect(res.topReferrers[0]).toMatchObject({
+        code: 'REF10ABC',
+        registeredCount: 5,
+        rewardedCount: 3,
+      })
     })
   })
 })

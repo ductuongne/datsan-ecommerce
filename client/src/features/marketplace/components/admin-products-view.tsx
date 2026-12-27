@@ -4,12 +4,13 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import {
-  Badge,
   Button,
   ConfirmDialog,
   EmptyState,
   Pagination,
+  Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -19,8 +20,8 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { useToast } from '@/providers/toast-provider'
-import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
 import { deleteProduct, listProducts, updateProduct } from '../services/product.service'
 import type { ProductBusinessType, ProductItem, ProductStatus } from '@/types/shop'
 
@@ -28,17 +29,18 @@ export function AdminProductsView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [statusFilter, setStatusFilter] = useState<ProductStatus | ''>('')
   const [businessTypeFilter, setBusinessTypeFilter] = useState<ProductBusinessType | ''>('')
-  const [page, setPage] = useState(1)
   const [deleteTarget, setDeleteTarget] = useState<ProductItem | null>(null)
+  const [page, setPage] = useState(1)
 
   const productsQuery = useQuery({
-    queryKey: ['admin', 'products', search, statusFilter, businessTypeFilter, page],
+    queryKey: ['admin', 'products', debouncedSearch, statusFilter, businessTypeFilter, page],
     queryFn: () =>
       listProducts({
         includeAll: true,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter || undefined,
         businessType: businessTypeFilter || undefined,
         page,
@@ -60,14 +62,15 @@ export function AdminProductsView() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: deleteProduct,
+    mutationFn: (id: number) => deleteProduct(id),
     onSuccess: () => {
       setDeleteTarget(null)
       void queryClient.invalidateQueries({ queryKey: ['admin', 'products'] })
       showToast('Đã xóa sản phẩm', 'success')
     },
     onError: (err) => {
-      showToast(getApiErrorMessage(err, 'Không thể xóa sản phẩm'), 'error')
+      const msg = getApiErrorMessage(err, 'Không thể xóa sản phẩm')
+      showToast(msg, 'error')
     },
   })
 
@@ -78,15 +81,16 @@ export function AdminProductsView() {
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
         <div>
-          <h1 className="text-h2 font-bold text-primary md:text-h1">Kiểm duyệt sản phẩm toàn sàn</h1>
+          <h1 className="text-h2 font-bold text-primary">Kiểm duyệt sản phẩm toàn sàn</h1>
           <p className="mt-1 text-micro text-secondary">
-            Theo dõi, ẩn/hiện hoặc xóa các sản phẩm vi phạm quy chuẩn.
+            Tìm kiếm, lọc và ẩn/hiện hoặc xóa các sản phẩm vi phạm quy chuẩn.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <input
             type="text"
+            aria-label="Tìm sản phẩm"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -95,36 +99,34 @@ export function AdminProductsView() {
             placeholder="Tìm tên sản phẩm..."
             className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
           />
-
-          <select
+          <Select
             aria-label="Lọc trạng thái sản phẩm"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value as ProductStatus | '')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="OUT_OF_STOCK">OUT_OF_STOCK</option>
-            <option value="HIDDEN">HIDDEN</option>
-          </select>
-
-          <select
-            aria-label="Lọc loại hình kinh doanh"
+            options={[
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'ACTIVE', label: 'Đang bán' },
+              { value: 'OUT_OF_STOCK', label: 'Hết hàng' },
+              { value: 'HIDDEN', label: 'Đang ẩn' },
+            ]}
+          />
+          <Select
+            aria-label="Lọc hình thức kinh doanh"
             value={businessTypeFilter}
             onChange={(e) => {
               setBusinessTypeFilter(e.target.value as ProductBusinessType | '')
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả loại hình</option>
-            <option value="BOTH">Bán & Cho thuê</option>
-            <option value="SALE_ONLY">Chỉ bán</option>
-            <option value="RENTAL_ONLY">Chỉ cho thuê</option>
-          </select>
+            options={[
+              { value: '', label: 'Tất cả hình thức' },
+              { value: 'SALE_ONLY', label: 'Chỉ bán' },
+              { value: 'RENTAL_ONLY', label: 'Chỉ cho thuê' },
+              { value: 'BOTH', label: 'Bán & Cho thuê' },
+            ]}
+          />
         </div>
       </section>
 
@@ -138,9 +140,8 @@ export function AdminProductsView() {
             <TableHead>
               <TableRow>
                 <TableHeaderCell>Sản phẩm</TableHeaderCell>
-                <TableHeaderCell>Shop & Danh mục</TableHeaderCell>
-                <TableHeaderCell>Loại hình</TableHeaderCell>
-                <TableHeaderCell>Giá bán / Tồn</TableHeaderCell>
+                <TableHeaderCell>Shop</TableHeaderCell>
+                <TableHeaderCell>Giá bán</TableHeaderCell>
                 <TableHeaderCell>Trạng thái</TableHeaderCell>
                 <TableHeaderCell>Thao tác</TableHeaderCell>
               </TableRow>
@@ -148,27 +149,13 @@ export function AdminProductsView() {
             <TableBody>
               {products.map((p) => (
                 <TableRow key={p.id}>
-                  <TableCell>
-                    <p className="font-bold text-primary">{p.name}</p>
-                    <p className="text-micro text-secondary">{p.brandName}</p>
+                  <TableCell className="font-bold text-primary">{p.name}</TableCell>
+                  <TableCell>{p.shop?.name ?? `Shop #${p.shopId}`}</TableCell>
+                  <TableCell className="font-mono font-bold tabular-nums text-shop">
+                    {formatVnd(p.salePrice)}
                   </TableCell>
                   <TableCell>
-                    <p className="text-primary">{p.shop?.name ?? `Shop #${p.shopId}`}</p>
-                    <p className="text-micro text-secondary">
-                      {p.category?.name ?? `DM #${p.categoryId}`}
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="neutral">{BUSINESS_TYPE_LABELS[p.businessType]}</Badge>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono tabular-nums">
-                    <p className="font-bold text-shop">{formatVnd(p.salePrice)}</p>
-                    <p className="text-micro text-secondary">Tồn: {p.onlineStockQty}</p>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={p.status === 'ACTIVE' ? 'success' : p.status === 'HIDDEN' ? 'error' : 'neutral'}>
-                      {p.status}
-                    </Badge>
+                    <StatusBadge domain="product" status={p.status} />
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-2">
@@ -211,7 +198,7 @@ export function AdminProductsView() {
           if (deleteTarget) deleteMutation.mutate(deleteTarget.id)
         }}
         title="Xóa sản phẩm"
-        message={`Xác nhận xóa vĩnh viễn sản phẩm "${deleteTarget?.name ?? ''}"?`}
+        message={`Xác nhận xóa sản phẩm "${deleteTarget?.name ?? ''}"?`}
         confirmText="Xóa"
         confirmVariant="danger"
         isSubmitting={deleteMutation.isPending}

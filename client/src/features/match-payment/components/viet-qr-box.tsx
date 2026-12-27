@@ -31,8 +31,8 @@ export function VietQrBox({
   }
 
   return (
-    <div className="flex flex-col items-center gap-4 rounded-lg bg-surface-subtle p-5 text-center">
-      <div className="flex h-52 w-52 items-center justify-center overflow-hidden rounded-lg bg-surface p-2">
+    <div className="flex flex-col items-center gap-4 rounded-lg bg-surface-subtle p-4 text-center sm:p-5">
+      <div className="flex h-48 w-48 items-center justify-center overflow-hidden rounded-lg bg-surface p-2 sm:h-52 sm:w-52">
         {qrCodeUrl ? (
           <Image
             src={qrCodeUrl}
@@ -56,14 +56,15 @@ export function VietQrBox({
 
       <div className="flex w-full flex-col gap-2 rounded-md bg-surface p-3">
         <p className="text-micro text-secondary">Nội dung chuyển khoản bắt buộc</p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="min-w-0 break-all text-left font-mono text-body-bold font-bold tabular-nums text-primary">
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span className="break-all text-center font-mono text-body-bold font-bold tabular-nums text-primary sm:text-left">
             {transferContent}
           </span>
           <Button
             variant="secondary"
             onClick={handleCopyContent}
             leftIcon={<Copy className="h-4 w-4" strokeWidth={1.75} />}
+            className="shrink-0"
           >
             Sao chép
           </Button>

@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
+import { requireAdmin } from '@/middlewares/guards/role.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
 import * as referralController from './referral.controller'
@@ -15,6 +16,14 @@ referralRouter.get(
   requireAuth,
   validateRequest({ query: getMyReferralsQuerySchema }),
   referralController.getMyReferral,
+)
+
+// Admin: Thống kê Referral toàn sàn (đặt TRƯỚC /:code/click)
+referralRouter.get(
+  '/admin/overview',
+  requireAuth,
+  requireAdmin,
+  referralController.getAdminOverview,
 )
 
 // Public: Đếm lượt click link giới thiệu (?ref=...)

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { getVietnamTodayIso } from '@/lib/format'
 
-export type DateRangePreset = 7 | 30 | 90 | 'custom'
+export type DateRangePreset = 7 | 30 | 90 | 180 | 'custom'
 
 export interface DashboardDateRangeValue {
   preset: DateRangePreset
@@ -20,7 +20,7 @@ function formatYmdToVi(ymd: string): string {
   return `${day}/${month}/${year}`
 }
 
-export function createPresetDateRange(days: 7 | 30 | 90): DashboardDateRangeValue {
+export function createPresetDateRange(days: 7 | 30 | 90 | 180): DashboardDateRangeValue {
   const todayIso = getVietnamTodayIso()
   const fromIso = getVietnamTodayIso(new Date(Date.now() - days * 24 * 60 * 60 * 1000))
   return {
@@ -42,7 +42,9 @@ export function resolveApiDateRange(value: DashboardDateRangeValue): {
   const label =
     value.preset === 'custom'
       ? `Từ ${formatYmdToVi(value.fromDate)} đến ${formatYmdToVi(value.toDate)}`
-      : `${value.preset} ngày gần nhất`
+      : value.preset === 180
+        ? '6 tháng gần nhất'
+        : `${value.preset} ngày gần nhất`
 
   return { from, to, cacheKey, label }
 }
@@ -91,7 +93,7 @@ export function DashboardDateRangePicker({
     }
   }, [open])
 
-  const handleSelectPreset = (days: 7 | 30 | 90) => {
+  const handleSelectPreset = (days: 7 | 30 | 90 | 180) => {
     const next = createPresetDateRange(days)
     setOpen(false)
     setDraftFrom(next.fromDate)
@@ -136,7 +138,7 @@ export function DashboardDateRangePicker({
 
   return (
     <div ref={containerRef} className="relative flex flex-wrap gap-2">
-      {([7, 30, 90] as const).map((d) => (
+      {([7, 30, 90, 180] as const).map((d) => (
         <button
           key={d}
           type="button"
@@ -148,7 +150,7 @@ export function DashboardDateRangePicker({
               : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
           )}
         >
-          {d} ngày
+          {d === 180 ? '6 tháng' : `${d} ngày`}
         </button>
       ))}
 
@@ -174,15 +176,15 @@ export function DashboardDateRangePicker({
         <div
           role="dialog"
           aria-label="Chọn khoảng ngày tùy chỉnh"
-          className="absolute left-0 top-full z-30 mt-2 w-[min(21rem,calc(100vw-3rem))] rounded-lg bg-surface p-4 shadow-xl sm:left-auto sm:right-0"
+          className="absolute left-0 top-full z-30 mt-2 w-[21rem] max-w-[calc(100vw-2rem)] rounded-lg bg-surface p-4 shadow-xl sm:left-auto sm:right-0"
         >
-          <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="mb-3 flex items-center justify-between">
             <span className="text-body-bold font-bold text-primary">Chọn khoảng ngày</span>
             <button
               type="button"
               aria-label="Đóng chọn ngày"
               onClick={() => setOpen(false)}
-              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-surface-subtle hover:text-primary"
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>

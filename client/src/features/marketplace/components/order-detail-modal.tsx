@@ -1,6 +1,6 @@
 'use client'
 
-import { Badge, Button, Modal } from '@/components/ui'
+import { Badge, Button, Modal, StatusBadge } from '@/components/ui'
 import { formatDateTimeVi, formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
@@ -85,13 +85,15 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
           ) : null}
 
           {order.booking ? (
-            <div className="rounded-lg bg-booking-soft p-3 text-booking">
-              <p className="font-bold">Gắn với lịch đặt sân {order.booking.bookingCode}</p>
-              <p className="font-mono tabular-nums">
-                {formatDateVi(order.booking.bookingDate)} |{' '}
-                {formatTimeRange(order.booking.startTime, order.booking.endTime)} (
-                {order.booking.status})
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-booking-soft p-3 text-booking">
+              <div>
+                <p className="font-bold">Gắn với lịch đặt sân {order.booking.bookingCode}</p>
+                <p className="font-mono tabular-nums">
+                  {formatDateVi(order.booking.bookingDate)} |{' '}
+                  {formatTimeRange(order.booking.startTime, order.booking.endTime)}
+                </p>
+              </div>
+              <StatusBadge domain="booking" status={order.booking.status} />
             </div>
           ) : null}
 
@@ -100,25 +102,32 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
             {(order.items ?? []).length === 0 ? (
               <p className="text-secondary">Không có dữ liệu chi tiết sản phẩm.</p>
             ) : (
-              (order.items ?? []).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-primary">{item.productName}</p>
-                    <p className="text-secondary">
-                      {item.itemType === 'RENTAL'
-                        ? `Thuê (${item.rentalSlots} ca)`
-                        : 'Mua'}{' '}
-                      × {item.quantity}
-                    </p>
+              (order.items ?? []).map((item) => {
+                const lineTotal =
+                  BigInt(item.unitPrice || '0') *
+                  BigInt(item.quantity) *
+                  BigInt(item.itemType === 'RENTAL' ? item.rentalSlots : 1)
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-primary">{item.productName}</p>
+                      <p className="text-secondary">
+                        {item.itemType === 'RENTAL'
+                          ? `Thuê (${item.rentalSlots} ca)`
+                          : 'Mua'}{' '}
+                        × {item.quantity} ·{' '}
+                        <span className="font-mono tabular-nums">{formatVnd(item.unitPrice)}</span>
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold tabular-nums text-primary">
+                      {formatVnd(lineTotal)}
+                    </span>
                   </div>
-                  <span className="shrink-0 font-mono font-bold tabular-nums text-primary">
-                    {formatVnd(item.unitPrice)}
-                  </span>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
 
@@ -149,7 +158,7 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
                 {formatVnd(order.platformCommission)}
               </span>
             </div>
-            <div className="flex justify-between border-t border-surface-muted pt-1.5">
+            <div className="mt-1 flex justify-between rounded-md bg-surface px-3 py-2">
               <span className="text-body-bold font-bold text-primary">Tổng thanh toán</span>
               <span className="font-mono text-body-bold font-bold tabular-nums text-shop">
                 {formatVnd(order.finalTotal)}

@@ -108,6 +108,10 @@ export interface AttachMatchBookingRequest {
   startTime: string
   endTime: string
   hostVoucherCode?: string
+  sessionId?: string
+  utmSource?: string
+  utmMedium?: string
+  utmCampaign?: string
 }
 
 export interface ApplyShareVoucherRequest {
@@ -156,31 +160,61 @@ export interface PaymentTransactionItem {
   errorCode: string | null
   status: PaymentStatus
   createdAt: string
-  user?: {
-    id: number
-    fullName: string
-    email: string
-    phoneNumber: string | null
-  }
-  booking?: {
-    id: number
-    bookingCode: string
-  } | null
-  order?: {
-    id: number
-    orderCode: string
-  } | null
 }
 
 export interface ListMyTransactionsQuery {
   page?: number
   limit?: number
-  scope?: 'mine' | 'all'
-  userId?: number
-  provider?: PaymentProvider
   transactionType?: TransactionType
   status?: PaymentStatus
+}
+
+export interface AdminPaymentTransactionItem extends PaymentTransactionItem {
+  user?: { id: number; fullName: string; email: string }
+  booking?: { bookingCode: string } | null
+  order?: { orderCode: string } | null
+}
+
+export interface ListAdminTransactionsQuery {
+  page?: number
+  limit?: number
+  transactionType?: TransactionType
+  provider?: PaymentProvider
+  status?: PaymentStatus
+  errorCode?: string
   search?: string
   from?: string
   to?: string
+}
+
+export interface SandboxVietQrRequest {
+  transferContent: string
+  amount: string
+}
+
+export interface SandboxVietQrResponse {
+  processed?: boolean
+  ignored?: boolean
+  reason?: string
+  status?: PaymentStatus
+  transactionId?: number
+  errorCode?: string
+}
+
+export type SignedDocumentType = 'BOOKING_TICKET' | 'ORDER_INVOICE'
+
+export interface VerifyDocumentRequest {
+  docType: SignedDocumentType
+  code: string
+  amount: string
+  paymentStatus: string
+  issuedAt: string
+  signature: string
+}
+
+export interface VerifyDocumentResponse {
+  valid: boolean
+  docType: SignedDocumentType
+  code: string
+  algorithm: string
 }

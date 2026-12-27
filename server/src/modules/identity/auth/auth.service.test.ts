@@ -13,6 +13,9 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from '@/common/errors'
+vi.mock('@/common/websocket', () => ({ disconnectUserSockets: vi.fn() }))
+
+import { disconnectUserSockets } from '@/common/websocket'
 import { sendVerificationEmail } from '@/common/service/mail.service'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as authRepo from './auth.repo'
@@ -404,6 +407,7 @@ describe('auth.service', () => {
       })
       await logout('tok')
       expect(revokeSession).toHaveBeenCalledWith('sid-1', 9999999999)
+      expect(disconnectUserSockets).toHaveBeenCalledWith(1)
 
       vi.mocked(verifyRefreshJwt).mockReturnValue({
         userId: 1,

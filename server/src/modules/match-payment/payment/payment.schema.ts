@@ -57,11 +57,14 @@ export const sepayWebhookBodySchema = z
     transferAmount: z
       .union([
         z.number().nonnegative(),
-        z.string().trim().regex(/^\d+$/),
+        z.string().trim().regex(/^\d+(?:\.0+)?$/),
       ])
-      .transform((val) =>
-        typeof val === 'string' ? BigInt(val) : BigInt(Math.round(val)),
-      ),
+      .transform((val) => {
+        if (typeof val === 'string') {
+          return BigInt(val.split('.')[0])
+        }
+        return BigInt(Math.round(val))
+      }),
     content: z.string().optional().default(''),
     description: z.string().optional(),
     referenceCode: z.string().optional(),
@@ -78,17 +81,107 @@ export const listMyTransactionsQuerySchema = z.object({
     .positive()
     .max(PAGINATION_DEFAULT.MAX_LIMIT)
     .default(PAGINATION_DEFAULT.LIMIT),
-  scope: z.enum(['mine', 'all']).optional().default('mine'),
-  userId: positiveIdSchema.optional(),
-  provider: z.enum(PaymentProvider).optional(),
   transactionType: z.enum(TransactionType).optional(),
   status: z.enum(PaymentStatus).optional(),
-  search: z.string().trim().max(100).optional(),
-  from: z.string().trim().min(1).max(40).optional(),
-  to: z.string().trim().min(1).max(40).optional(),
 })
 
 export type PaymentTargetInput = z.infer<typeof paymentTargetSchema>
 export type WalletTopupBodyInput = z.infer<typeof walletTopupBodySchema>
 export type SepayWebhookBodyInput = z.infer<typeof sepayWebhookBodySchema>
 export type ListMyTransactionsQueryInput = z.infer<typeof listMyTransactionsQuerySchema>
+
+const emptyToUndefined = (val: unknown): unknown =>
+  typeof val === 'string' && val.trim() === '' ? undefined : val
+
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+const createVnDateQuerySchema = (boundary: 'start' | 'end') =>
+  z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .transform((raw, ctx): Date => {
+        if (DATE_ONLY_REGEX.test(raw)) {
+          const check = new Date(`${raw}T00:00:00.000Z`)
+          if (Number.isNaN(check.getTime()) || !check.toISOString().startsWith(raw)) {
+            ctx.addIssue({ code: 'custom', message: 'Ngày không hợp lệ' })
+            return z.NEVER
+          }
+          const suffix =
+            boundary === 'start' ? 'T00:00:00.000+07:00' : 'T23:59:59.999+07:00'
+          return new Date(`${raw}${suffix}`)
+        }
+        const parsed = new Date(raw)
+        if (!Number.isNaN(parsed.getTime())) return parsed
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Định dạng thời gian không hợp lệ (YYYY-MM-DD hoặc ISO 8601)',
+        })
+        return z.NEVER
+      })
+      .optional(),
+  )
+
+export const listAdminTransactionsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
+    limit: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(PAGINATION_DEFAULT.MAX_LIMIT)
+      .default(20),
+    transactionType: z.preprocess(
+      emptyToUndefined,
+      z.enum(TransactionType).optional(),
+    ),
+    provider: z.preprocess(emptyToUndefined, z.enum(PaymentProvider).optional()),
+    status: z.preprocess(emptyToUndefined, z.enum(PaymentStatus).optional()),
+    errorCode: z.preprocess(emptyToUndefined, z.string().trim().max(50).optional()),
+    search: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
+    from: createVnDateQuerySchema('start'),
+    to: createVnDateQuerySchema('end'),
+  })
+  .refine((data) => !(data.from && data.to && data.from > data.to), {
+    message: 'Ngày bắt đầu (from) phải nhỏ hơn hoặc bằng ngày kết thúc (to)',
+    path: ['from'],
+  })
+
+export const sandboxVietQrBodySchema = z.object({
+  transferContent: z
+    .string()
+    .trim()
+    .min(4, 'Nội dung chuyển khoản không hợp lệ')
+    .max(150),
+  amount: z
+    .union([
+      z.bigint(),
+      z.number().int('Số tiền phải là số nguyên'),
+      z.string().trim().regex(/^\d+$/, 'Số tiền phải là số nguyên dương'),
+    ])
+    .transform((val) => BigInt(val))
+    .refine((val) => val > 0n, 'Số tiền phải lớn hơn 0'),
+})
+
+export const verifyDocumentBodySchema = z.object({
+  docType: z.enum(['BOOKING_TICKET', 'ORDER_INVOICE']),
+  code: z.string().trim().min(3).max(80),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, 'amount phải là chuỗi số nguyên không âm'),
+  paymentStatus: z.string().trim().min(2).max(30),
+  issuedAt: z.iso.datetime('issuedAt phải có định dạng ISO 8601'),
+  signature: z
+    .string()
+    .trim()
+    .regex(/^[0-9a-f]{64}$/i, 'Chữ ký HMAC-SHA256 phải gồm 64 ký tự hex'),
+})
+
+export type SandboxVietQrBodyInput = z.infer<typeof sandboxVietQrBodySchema>
+export type VerifyDocumentBodyInput = z.infer<typeof verifyDocumentBodySchema>
+
+export type ListAdminTransactionsQueryInput = z.infer<
+  typeof listAdminTransactionsQuerySchema
+>

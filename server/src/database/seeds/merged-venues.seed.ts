@@ -2,11 +2,19 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
   CourtStatus,
+  Prisma,
   SportType,
   TimeSlotCategory,
   VenueStatus,
 } from '@/generated/prisma/client'
-import { buildImageUrl, timeOfDay, type SeedDbClient } from './helpers'
+import { resolveVietnamProvince } from '@/common/constants/districts'
+import {
+  buildImageUrl,
+  normalizeSeedDistrict,
+  runInBatches,
+  timeOfDay,
+  type SeedDbClient,
+} from './helpers'
 import type { SeedUsersResult } from './users.seed'
 
 interface MergedCourtRecord {
@@ -68,6 +76,34 @@ function buildPricingRules(offPeak: bigint, standard: bigint, peak: bigint) {
   ]
 }
 
+const KNOWN_BROKEN_IMAGE_PATTERNS = [
+  'photo-1558618666-fcd25c85f82e',
+  'photo-1613918431703-aa50889e3be4',
+  'media.sanbong.vn',
+  'crlf2697.example',
+]
+
+function resolveMergedVenueImageUrl(
+  rawUrl: string | null,
+  primarySport?: SportType,
+): string {
+  const fallbackFile =
+    primarySport === SportType.FOOTBALL
+      ? 'venue-football.png'
+      : primarySport === SportType.BADMINTON
+        ? 'venue-badminton.png'
+        : primarySport === SportType.PICKLEBALL
+          ? 'venue-pickleball.png'
+          : 'hero-sports.png'
+  if (!rawUrl || /[\r\n\t]/.test(rawUrl)) {
+    return buildImageUrl(fallbackFile)
+  }
+  if (KNOWN_BROKEN_IMAGE_PATTERNS.some((pat) => rawUrl.includes(pat))) {
+    return buildImageUrl(fallbackFile)
+  }
+  return rawUrl
+}
+
 function parseTimeOfDay(timeStr: string, fallbackHour: number, fallbackMin: number): Date {
   const match = /^(\d{1,2}):(\d{2})/.exec(timeStr.trim())
   if (!match) return timeOfDay(fallbackHour, fallbackMin)
@@ -96,7 +132,7 @@ export async function seedMergedVenues(
   const existingSlugs = new Set(existingVenues.map((v) => v.slug))
 
   const owners = [users.partner1.id, users.partner2.id]
-  let created = 0
+  const venuesToCreate: Prisma.VenueUncheckedCreateInput[] = []
   let skippedExisting = 0
 
   for (let i = 0; i < records.length; i++) {
@@ -105,6 +141,7 @@ export async function seedMergedVenues(
       skippedExisting += 1
       continue
     }
+    existingSlugs.add(rec.slug)
 
     const openTime = parseTimeOfDay(rec.openTime, 6, 0)
     let closeTime = parseTimeOfDay(rec.closeTime, 22, 30)
@@ -114,7 +151,7 @@ export async function seedMergedVenues(
 
     const rating = (4.2 + ((i * 7) % 8) * 0.1).toFixed(2)
     const reviewCount = 3 + ((i * 5) % 35)
-    const imageUrl = rec.imageUrl ?? buildImageUrl('hero-sports.png')
+    const imageUrl = resolveMergedVenueImageUrl(rec.imageUrl, rec.courts[0]?.sportType)
 
     const courtsData = rec.courts.map((c, cIdx) => {
       const cfg = SPORT_PRICING_CONFIG[c.sportType] ?? SPORT_PRICING_CONFIG.FOOTBALL
@@ -134,40 +171,44 @@ export async function seedMergedVenues(
       }
     })
 
-    await prisma.venue.create({
-      data: {
-        ownerId: owners[i % owners.length],
-        name: rec.name,
-        slug: rec.slug,
-        description: `${rec.name} tại ${rec.district}, ${rec.province}.`,
-        phoneNumber: rec.phoneNumber,
-        province: rec.province,
-        district: rec.district,
-        fullAddress: rec.fullAddress,
-        latitude: rec.latitude,
-        longitude: rec.longitude,
-        openTime,
-        closeTime,
-        amenities: rec.amenities,
-        imageUrls: [imageUrl],
-        commissionRate: 10.0,
-        averageRating: rating,
-        reviewCount,
-        seoMetadata: {
-          metaTitle: `${rec.name} - Đặt sân ${rec.province}`,
-          metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${rec.district}, ${rec.province}.`,
-        },
-        status: VenueStatus.ACTIVE,
-        courts: {
-          create: courtsData,
-        },
+    const normalizedProvince = resolveVietnamProvince(rec.province) ?? rec.province
+    const normalizedDistrict = normalizeSeedDistrict(
+      rec.district,
+      rec.fullAddress,
+      normalizedProvince,
+    )
+
+    venuesToCreate.push({
+      ownerId: owners[i % owners.length],
+      name: rec.name,
+      slug: rec.slug,
+      description: `${rec.name} tại ${normalizedDistrict}, ${normalizedProvince}.`,
+      phoneNumber: rec.phoneNumber,
+      province: normalizedProvince,
+      district: normalizedDistrict,
+      fullAddress: rec.fullAddress,
+      latitude: rec.latitude,
+      longitude: rec.longitude,
+      openTime,
+      closeTime,
+      amenities: rec.amenities,
+      imageUrls: [imageUrl],
+      commissionRate: 10.0,
+      averageRating: rating,
+      reviewCount,
+      seoMetadata: {
+        metaTitle: `${rec.name} - Đặt sân ${normalizedProvince}`,
+        metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${normalizedProvince}.`,
+      },
+      status: VenueStatus.ACTIVE,
+      courts: {
+        create: courtsData,
       },
     })
-    existingSlugs.add(rec.slug)
-    created += 1
   }
 
-  return { created, skippedExisting, totalInFile: records.length }
+  await runInBatches(venuesToCreate, 10, (data) => prisma.venue.create({ data }))
+  return { created: venuesToCreate.length, skippedExisting, totalInFile: records.length }
 }
 
 if (require.main === module) {

@@ -1,4 +1,4 @@
-import type { SportType } from './booking'
+import type { SportType, TimeSlotCategory } from './booking'
 import type { SecurityActionType, SeverityLevel } from './auth'
 import type { SeoMetadata } from './shop'
 
@@ -79,7 +79,7 @@ export interface TrackEventRequest {
   searchDistrict?: string
 }
 
-export type AnalyticsGranularity = 'day' | 'week' | 'month'
+export type AnalyticsGranularity = 'day' | 'month'
 
 export interface DashboardFilterQuery {
   from?: string
@@ -99,6 +99,7 @@ export interface FunnelQuery {
   to?: string
   utmSource?: string
   deviceType?: DeviceType
+  district?: string
 }
 
 export interface SafetyFilterQuery {
@@ -129,6 +130,8 @@ export interface RevenueSeriesPoint {
   period: string
   courtRevenue: string
   auxRevenue: string
+  auxRentalRevenue?: string
+  auxSaleRevenue?: string
   marketplaceRevenue: string
   totalRevenue: string
   bookingCount: number
@@ -148,6 +151,7 @@ export interface BookingHeatmapCell {
   sportType: SportType
   dayOfWeek: number
   hour: number
+  slotCategory?: TimeSlotCategory
   bookings: number
   revenue: string
 }
@@ -157,15 +161,28 @@ export interface BookingHeatmapData {
     from: string
     to: string
   }
+  dateField?: 'bookingDate' | 'createdAt'
+  totalAvailableCourts?: number
+  courtsBySport?: Array<{ sportType: SportType; courtCount: number }>
   cells: BookingHeatmapCell[]
 }
 
 export interface DistrictDensityItem {
   district: string
+  province?: string
   bookingCount: number
   courtRevenue: string
   orderCount: number
   orderRevenue: string
+  totalRevenue: string
+  avgLat?: number | null
+  avgLng?: number | null
+}
+
+export interface ProvinceDensityItem {
+  province: string
+  bookingCount: number
+  orderCount: number
   totalRevenue: string
 }
 
@@ -224,6 +241,25 @@ export interface UtmAttributionData {
   sources: UtmAttributionItem[]
 }
 
+export interface TopCancellingUserItem {
+  userId: number
+  fullName: string
+  email: string
+  cancelledBookings: number
+  cancelledOrders: number
+  totalCancelled: number
+  isAbnormal: boolean
+}
+
+export interface SafetyDailyTrendPoint {
+  date: string
+  failedPayments: number
+  securityIncidents: number
+  cancelledBookings: number
+  cancelledOrders: number
+  suspiciousClicks: number
+}
+
 export interface OperationalSafetyData {
   period: {
     from: string
@@ -250,6 +286,7 @@ export interface OperationalSafetyData {
     totalOrders: number
     cancelledOrders: number
     orderCancelRatePercent: number
+    topCancellingUsers?: TopCancellingUserItem[]
   }
   clickFraudMonitoring: {
     totalEvents: number
@@ -257,4 +294,105 @@ export interface OperationalSafetyData {
     fraudRatePercent: number
     topFraudIps: Array<{ ipAddress: string; suspiciousCount: number }>
   }
+  dailyTrend?: SafetyDailyTrendPoint[]
+}
+
+export interface SitemapFullResponse {
+  articles: Array<{
+    slug: string
+    targetDistrict: string
+    sportType: SportType | null
+    publishedAt: string | null
+  }>
+  venues: Array<{
+    slug: string
+    province: string
+    district: string
+    updatedAt: string
+  }>
+  shops: Array<{ slug: string; updatedAt: string }>
+  products: Array<{ slug: string; updatedAt: string }>
+  landingPages: Array<{
+    province: string
+    district: string
+    sportType: SportType
+    slug: string
+    venueCount: number
+  }>
+}
+
+export interface SeoLandingResponse {
+  filters: {
+    province: string | null
+    district: string | null
+    sportType: SportType | null
+  }
+  seo: {
+    metaTitle: string
+    metaDescription: string
+    canonicalSlug: string
+    breadcrumbs: Array<{ name: string; path: string }>
+  }
+  summary: {
+    totalVenues: number
+    lowestPricePerHour: string | null
+  }
+  venues: Array<{
+    id: number
+    name: string
+    slug: string
+    province: string
+    district: string
+    fullAddress: string
+    latitude: number
+    longitude: number
+    imageUrls: string[]
+    averageRating: number
+    reviewCount: number
+    courtCount: number
+    minPricePerHour: string | null
+    sportTypes: SportType[]
+  }>
+  articles: Array<{
+    id: number
+    title: string
+    slug: string
+    targetDistrict: string
+    sportType: SportType | null
+    thumbnailUrl: string
+    viewCount: number
+    publishedAt: string | null
+  }>
+  offPeakVouchers: Array<{
+    id: number
+    code: string
+    voucherCategory: string
+    discountType: string
+    discountValue: string
+    minOrderValue: string
+    maxDiscountAmt: string | null
+    applicableStartTime: string | null
+    applicableEndTime: string | null
+    endDate: string
+  }>
+}
+
+export interface SeoPerformanceResponse {
+  period: { from: string; to: string }
+  totalArticles: number
+  totalViews: number
+  articles: Array<{
+    id: number
+    title: string
+    slug: string
+    targetDistrict: string
+    sportType: SportType | null
+    viewCount: number
+    publishedAt: string | null
+    trackedSessions: number
+    attributedBookings: number
+    attributedRevenue: string
+    areaBookings: number
+    areaRevenue: string
+  }>
 }

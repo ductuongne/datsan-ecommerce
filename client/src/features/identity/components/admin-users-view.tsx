@@ -3,13 +3,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge,
   Button,
   ConfirmDialog,
   EmptyState,
   Modal,
   Pagination,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
@@ -19,7 +19,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { formatDateTimeVi } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { useMe } from '../hooks/use-auth'
 import {
@@ -156,8 +156,8 @@ export function AdminUsersView() {
             className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="BANNED">BANNED</option>
+            <option value="ACTIVE">Hoạt động</option>
+            <option value="BANNED">Đã khóa</option>
           </select>
         </div>
       </section>
@@ -182,8 +182,7 @@ export function AdminUsersView() {
             <TableHead>
               <TableRow>
                 <TableHeaderCell>ID</TableHeaderCell>
-                <TableHeaderCell>Họ tên, Email & SĐT</TableHeaderCell>
-                <TableHeaderCell>Số dư ví</TableHeaderCell>
+                <TableHeaderCell>Họ tên & Email</TableHeaderCell>
                 <TableHeaderCell>Vai trò</TableHeaderCell>
                 <TableHeaderCell>Trạng thái</TableHeaderCell>
                 <TableHeaderCell>Ngày tạo</TableHeaderCell>
@@ -193,22 +192,12 @@ export function AdminUsersView() {
             <TableBody>
               {users.map((u) => {
                 const isSelf = me?.id === u.id
-                const isTempLocked = Boolean(
-                  u.lockedUntil &&
-                    new Date(u.lockedUntil).getTime() > usersQuery.dataUpdatedAt,
-                )
                 return (
                   <TableRow key={u.id}>
                     <TableCell className="font-mono font-bold tabular-nums">#{u.id}</TableCell>
                     <TableCell>
                       <p className="font-bold text-primary">{u.fullName}</p>
                       <p className="text-micro text-secondary">{u.email}</p>
-                      <p className="font-mono text-micro tabular-nums text-secondary">
-                        {u.phoneNumber || 'Chưa cập nhật SĐT'}
-                      </p>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
-                      {formatVnd(u.walletBalance)}
                     </TableCell>
                     <TableCell>
                       <select
@@ -221,7 +210,7 @@ export function AdminUsersView() {
                             setRoleTarget({ user: u, nextRole })
                           }
                         }}
-                        className="h-9 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
+                        className="h-11 rounded-md border border-outline bg-surface px-2 text-micro font-bold text-primary disabled:opacity-50"
                       >
                         <option value="USER">USER</option>
                         <option value="PARTNER">PARTNER</option>
@@ -229,18 +218,7 @@ export function AdminUsersView() {
                       </select>
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-col gap-1">
-                        <Badge variant={u.status === 'ACTIVE' ? 'success' : 'error'}>
-                          {u.status}
-                        </Badge>
-                        {isTempLocked ? (
-                          <Badge variant="error">Khóa tạm</Badge>
-                        ) : u.failedLoginCount > 0 ? (
-                          <span className="font-mono text-micro tabular-nums text-shop">
-                            Sai MK: {u.failedLoginCount} lần
-                          </span>
-                        ) : null}
-                      </div>
+                      <StatusBadge domain="user" status={u.status} />
                     </TableCell>
                     <TableCell className="font-mono tabular-nums text-secondary">
                       {formatDateTimeVi(u.createdAt)}
@@ -261,10 +239,7 @@ export function AdminUsersView() {
                         <Button
                           variant={u.status === 'ACTIVE' ? 'danger' : 'booking'}
                           disabled={isSelf || statusMutation.isPending}
-                          onClick={() => {
-                            setBanTarget(u)
-                            setBanReason('')
-                          }}
+                          onClick={() => setBanTarget(u)}
                         >
                           {u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
                         </Button>
@@ -318,16 +293,21 @@ export function AdminUsersView() {
           }}
           className="flex flex-col gap-4"
         >
-          <p className="text-micro text-secondary">
+          <p className="text-body text-secondary">
             Xác nhận thay đổi trạng thái tài khoản{' '}
             <strong className="text-primary">{banTarget?.email ?? ''}</strong>?
           </p>
           <Textarea
-            label="Lý do (lưu nhật ký kiểm duyệt)"
-            rows={3}
+            label="Lý do (lưu vào nhật ký kiểm toán, tùy chọn)"
             value={banReason}
             onChange={(e) => setBanReason(e.target.value)}
-            placeholder="Nhập lý do khóa hoặc mở khóa tài khoản..."
+            maxLength={300}
+            rows={3}
+            placeholder={
+              banTarget?.status === 'ACTIVE'
+                ? 'Ví dụ: Hành vi spam hoặc gian lận đặt sân...'
+                : 'Ví dụ: Đã xác minh và mở lại tài khoản...'
+            }
           />
           <div className="flex justify-end gap-2">
             <Button

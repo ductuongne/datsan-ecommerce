@@ -5,6 +5,7 @@ import {
   OrderItemType,
   OrderStatus,
   PaymentStatus,
+  SportType,
 } from '@/generated/prisma/client'
 import { CART_CONSTANTS, PAGINATION_DEFAULT } from '@/common/constants'
 
@@ -152,23 +153,68 @@ export const createOrderBodySchema = z
     }
   })
 
-export const listOrdersQuerySchema = z.object({
-  page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
-  limit: z.coerce
-    .number()
-    .int()
-    .positive()
-    .max(PAGINATION_DEFAULT.MAX_LIMIT)
-    .default(PAGINATION_DEFAULT.LIMIT),
-  scope: z.enum(['my', 'shop', 'all']).optional().default('my'),
-  shopId: z.coerce.number().int().positive().optional(),
-  status: z.enum(OrderStatus).optional(),
-  paymentStatus: z.enum(PaymentStatus).optional(),
-  channel: z.enum(OrderChannel).optional(),
-  fulfillmentType: z.enum(FulfillmentType).optional(),
-  venueId: z.coerce.number().int().positive().optional(),
-  search: z.string().trim().max(50).optional(),
-})
+const emptyToUndefined = (val: unknown): unknown =>
+  typeof val === 'string' && val.trim() === '' ? undefined : val
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+const createVnDateQuerySchema = (boundary: 'start' | 'end') =>
+  z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .transform((raw, ctx): Date => {
+        if (DATE_ONLY_REGEX.test(raw)) {
+          const check = new Date(`${raw}T00:00:00.000Z`)
+          if (Number.isNaN(check.getTime()) || !check.toISOString().startsWith(raw)) {
+            ctx.addIssue({ code: 'custom', message: 'Ngày không hợp lệ' })
+            return z.NEVER
+          }
+          const suffix =
+            boundary === 'start' ? 'T00:00:00.000+07:00' : 'T23:59:59.999+07:00'
+          return new Date(`${raw}${suffix}`)
+        }
+        const parsed = new Date(raw)
+        if (!Number.isNaN(parsed.getTime())) return parsed
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Định dạng thời gian không hợp lệ (YYYY-MM-DD hoặc ISO 8601)',
+        })
+        return z.NEVER
+      })
+      .optional(),
+  )
+
+export const listOrdersQuerySchema = z
+  .object({
+    page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
+    limit: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(PAGINATION_DEFAULT.MAX_LIMIT)
+      .default(PAGINATION_DEFAULT.LIMIT),
+    scope: z.enum(['my', 'shop', 'all']).optional().default('my'),
+    shopId: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
+    status: z.preprocess(emptyToUndefined, z.enum(OrderStatus).optional()),
+    paymentStatus: z.preprocess(emptyToUndefined, z.enum(PaymentStatus).optional()),
+    channel: z.preprocess(emptyToUndefined, z.enum(OrderChannel).optional()),
+    fulfillmentType: z.preprocess(
+      emptyToUndefined,
+      z.enum(FulfillmentType).optional(),
+    ),
+    venueId: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
+    district: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    sportType: z.preprocess(emptyToUndefined, z.enum(SportType).optional()),
+    from: createVnDateQuerySchema('start'),
+    to: createVnDateQuerySchema('end'),
+    search: z.preprocess(emptyToUndefined, z.string().trim().max(50).optional()),
+  })
+  .refine((data) => !(data.from && data.to && data.from > data.to), {
+    message: 'Ngày bắt đầu (from) phải nhỏ hơn hoặc bằng ngày kết thúc (to)',
+    path: ['from'],
+  })
 
 export const cancelOrderBodySchema = z.object({
   cancelReason: z.string().trim().min(3, 'Lý do hủy tối thiểu 3 ký tự').max(500).optional(),

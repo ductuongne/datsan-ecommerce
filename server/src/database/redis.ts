@@ -1,5 +1,4 @@
 import Redis from 'ioredis'
-import Redlock from 'redlock'
 import { envConfig } from '@/config/env.config'
 import { parseJson } from '@/common/helpers'
 
@@ -17,14 +16,6 @@ redisClient.on('connect', () => {
 
 redisClient.on('error', (err) => {
   console.error('❌ Lỗi kết nối Redis:', err.message)
-})
-
-export const redlock = new Redlock([redisClient], {
-  driftFactor: 0.01,
-  retryCount: 3,
-  retryDelay: 200,
-  retryJitter: 200,
-  automaticExtensionThreshold: 500,
 })
 
 // INCR + EXPIRE atomic.

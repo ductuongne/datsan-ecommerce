@@ -10,7 +10,6 @@ import {
   FileText,
   FolderTree,
   Gift,
-  Home,
   LayoutDashboard,
   MapPin,
   Menu,
@@ -28,6 +27,8 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { getUnreadSummary } from '@/features/engage-promo/services/chat.service'
 import { cn } from '@/lib/cn'
 
 export type SidebarRole = 'USER' | 'PARTNER' | 'ADMIN'
@@ -97,8 +98,8 @@ const ADMIN_GROUPS: readonly SidebarGroup[] = [
       { href: '/admin/categories', label: 'Danh mục', icon: <FolderTree className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/products', label: 'Sản phẩm', icon: <Package className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/bookings', label: 'Lịch đặt sân', icon: <CalendarDays className="h-4 w-4" strokeWidth={1.75} /> },
+      { href: '/admin/payments', label: 'Giao dịch & Đối soát', icon: <CreditCard className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/orders', label: 'Đơn hàng', icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
-      { href: '/admin/transactions', label: 'Giao dịch', icon: <CreditCard className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/vouchers', label: 'Khuyến mãi', icon: <Ticket className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/reviews', label: 'Đánh giá', icon: <Star className="h-4 w-4" strokeWidth={1.75} /> },
       { href: '/admin/blog', label: 'Bài viết SEO', icon: <FileText className="h-4 w-4" strokeWidth={1.75} /> },
@@ -118,18 +119,45 @@ function getGroupsByRole(role: SidebarRole): readonly SidebarGroup[] {
   return USER_GROUPS
 }
 
+export interface RoleSidebarProps {
+  role: SidebarRole
+  mobileOpen?: boolean
+  onMobileOpenChange?: (open: boolean) => void
+  hideMobileTrigger?: boolean
+}
+
 export function RoleSidebar({
   role,
-  portalTitle,
-  portalBadgeLabel,
-}: {
-  role: SidebarRole
-  portalTitle?: string
-  portalBadgeLabel?: string
-}) {
+  mobileOpen: controlledMobileOpen,
+  onMobileOpenChange,
+  hideMobileTrigger = false,
+}: RoleSidebarProps) {
   const pathname = usePathname()
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [internalMobileOpen, setInternalMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+
+  const isControlled = controlledMobileOpen !== undefined
+  const mobileOpen = isControlled ? controlledMobileOpen : internalMobileOpen
+  const setMobileOpen = (next: boolean) => {
+    if (!isControlled) setInternalMobileOpen(next)
+    onMobileOpenChange?.(next)
+  }
+
+  const unreadQuery = useQuery({
+    queryKey: ['chats', 'unread'],
+    queryFn: getUnreadSummary,
+    enabled: role === 'USER' || role === 'PARTNER',
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const unreadCount =
+    role === 'USER'
+      ? (unreadQuery.data?.customerUnread ?? 0)
+      : role === 'PARTNER'
+        ? (unreadQuery.data?.partnerUnread ?? 0)
+        : 0
+
   const groups = getGroupsByRole(role)
   const rootHref = groups[0]?.items[0]?.href ?? '/'
   const isPortal = role === 'PARTNER' || role === 'ADMIN'
@@ -179,6 +207,10 @@ export function RoleSidebar({
           <nav aria-label={group.title} className="flex flex-col gap-1">
             {group.items.map((item) => {
               const active = isActive(item.href)
+              const showUnreadBadge =
+                (item.href === '/tai-khoan/messages' ||
+                  item.href === '/partner/messages') &&
+                unreadCount > 0
               return (
                 <Link
                   key={item.href}
@@ -198,7 +230,19 @@ export function RoleSidebar({
                     <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-booking" />
                   ) : null}
                   <span className="shrink-0">{item.icon}</span>
-                  {!isCollapsed ? <span>{item.label}</span> : null}
+                  {!isCollapsed ? (
+                    <span className="flex-1 truncate">{item.label}</span>
+                  ) : null}
+                  {showUnreadBadge ? (
+                    <span
+                      className={cn(
+                        'inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-shop px-1.5 font-mono text-[11px] font-bold tabular-nums text-on-brand',
+                        isCollapsed ? 'absolute top-1 right-1' : 'shrink-0',
+                      )}
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  ) : null}
                 </Link>
               )
             })}
@@ -210,44 +254,7 @@ export function RoleSidebar({
 
   return (
     <>
-      {isPortal ? (
-        <div className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 bg-surface px-3 py-2 shadow-xs lg:hidden">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              aria-label="Mở menu quản trị"
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen(true)}
-              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-muted text-primary hover:bg-surface-muted-hover"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.75} />
-            </button>
-            <p className="truncate text-body-bold font-bold text-primary">
-              {portalTitle ?? ROLE_TITLES[role]}
-            </p>
-            {portalBadgeLabel ? (
-              <span
-                className={cn(
-                  'hidden shrink-0 rounded-md px-2 py-1 text-label font-bold sm:inline-flex',
-                  role === 'PARTNER'
-                    ? 'bg-booking-soft text-booking'
-                    : 'bg-surface-muted text-primary',
-                )}
-              >
-                {portalBadgeLabel}
-              </span>
-            ) : null}
-          </div>
-          <Link
-            href="/"
-            aria-label="Trang chủ"
-            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-micro font-bold text-secondary hover:bg-surface-subtle hover:text-primary"
-          >
-            <Home className="h-4 w-4" strokeWidth={1.75} />
-            <span className="hidden sm:inline">Trang chủ</span>
-          </Link>
-        </div>
-      ) : (
+      {!hideMobileTrigger ? (
         <div className="flex items-center justify-between rounded-lg bg-surface p-3 lg:hidden">
           <span className="text-body-bold font-bold text-primary">{ROLE_TITLES[role]}</span>
           <button
@@ -260,7 +267,7 @@ export function RoleSidebar({
             <Menu className="h-5 w-5" strokeWidth={1.75} />
           </button>
         </div>
-      )}
+      ) : null}
 
       <aside
         className={cn(
@@ -276,7 +283,7 @@ export function RoleSidebar({
 
       {mobileOpen ? (
         <div
-          className="fixed inset-0 z-50 flex bg-primary/40 lg:hidden"
+          className="fixed inset-0 z-[1220] flex bg-primary/40 lg:hidden"
           onClick={() => setMobileOpen(false)}
         >
           <aside

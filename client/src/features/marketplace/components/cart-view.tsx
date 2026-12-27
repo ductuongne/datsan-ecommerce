@@ -13,7 +13,7 @@ import { useCart, useRemoveCartItem, useUpdateCartItem } from '../hooks/use-cart
 export function CartView() {
   const router = useRouter()
   const { data: me } = useMe()
-  const cartQuery = useCart()
+  const cartQuery = useCart({ alwaysFetch: true })
   const updateMutation = useUpdateCartItem()
   const removeMutation = useRemoveCartItem()
 

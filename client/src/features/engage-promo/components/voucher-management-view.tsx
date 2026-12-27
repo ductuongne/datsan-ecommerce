@@ -11,7 +11,6 @@ import {
   EmptyState,
   Input,
   Modal,
-  Pagination,
   Select,
   Skeleton,
   Table,
@@ -22,7 +21,12 @@ import {
   TableRow,
 } from '@/components/ui'
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
-import { formatDateVi, formatVnd, getVietnamTodayIso } from '@/lib/format'
+import {
+  formatDateVi,
+  formatTimeShort,
+  formatVnd,
+  getVietnamTodayIso,
+} from '@/lib/format'
 import { getMyShop } from '@/features/marketplace/services/shop.service'
 import { useToast } from '@/providers/toast-provider'
 import {
@@ -38,29 +42,23 @@ import type {
   VoucherItem,
 } from '@/types/promo'
 
-interface VoucherManagementViewProps {
-  mode: 'admin' | 'partner'
-}
-
-const VOUCHER_CATEGORY_LABELS: Record<VoucherCategory, string> = {
-  GENERAL: 'Chung',
-  NEW_USER: 'Người dùng mới',
-  MATCH_INVITE: 'Mời ghép đội',
-  OFF_PEAK: 'Khung giờ thấp điểm',
+const CATEGORY_LABELS: Record<VoucherCategory, string> = {
+  GENERAL: 'Toàn sàn',
+  OFF_PEAK: 'Giờ thấp điểm',
+  NEW_USER: 'Thành viên mới',
+  MATCH_INVITE: 'Chia kèo',
   REFERRAL_REWARD: 'Thưởng giới thiệu',
   SHOP_ONLY: 'Riêng Shop',
 }
 
-function toVnDateInput(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return getVietnamTodayIso()
-  return getVietnamTodayIso(date)
+const APPLIES_TO_LABELS: Record<VoucherAppliesTo, string> = {
+  BOOKING: 'Đặt sân',
+  ORDER: 'Đơn hàng',
+  BOTH: 'Đặt sân & Đơn hàng',
 }
 
-function toTimeInput(raw: string | null): string {
-  if (!raw) return ''
-  const match = raw.match(/(\d{2}:\d{2})/)
-  return match ? match[1] : ''
+interface VoucherManagementViewProps {
+  mode: 'admin' | 'partner'
 }
 
 export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
@@ -68,74 +66,34 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
-  const [search, setSearch] = useState('')
-  const [activeFilter, setActiveFilter] = useState<'' | 'true' | 'false'>('')
-  const [page, setPage] = useState(1)
-
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<VoucherItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<VoucherItem | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
 
   const [code, setCode] = useState('')
   const [voucherCategory, setVoucherCategory] = useState<VoucherCategory>(
-    isAdmin ? 'GENERAL' : 'SHOP_ONLY',
+    isAdmin ? 'OFF_PEAK' : 'SHOP_ONLY',
   )
-  const [appliesTo, setAppliesTo] = useState<VoucherAppliesTo>(isAdmin ? 'BOTH' : 'ORDER')
-  const [discountType, setDiscountType] = useState<DiscountType>('FIXED_AMOUNT')
-  const [discountValue, setDiscountValue] = useState(isAdmin ? '30000' : '20000')
-  const [maxDiscountAmt, setMaxDiscountAmt] = useState('')
+  const [appliesTo, setAppliesTo] = useState<VoucherAppliesTo>(
+    isAdmin ? 'BOOKING' : 'ORDER',
+  )
+  const [discountType, setDiscountType] = useState<DiscountType>('PERCENTAGE')
+  const [discountValue, setDiscountValue] = useState(isAdmin ? '20' : '20000')
+  const [maxDiscountAmt, setMaxDiscountAmt] = useState('50000')
   const [minOrderValue, setMinOrderValue] = useState('100000')
-  const [applicableStartTime, setApplicableStartTime] = useState('')
-  const [applicableEndTime, setApplicableEndTime] = useState('')
+  const [applicableStartTime, setApplicableStartTime] = useState(
+    isAdmin ? '06:00' : '',
+  )
+  const [applicableEndTime, setApplicableEndTime] = useState(
+    isAdmin ? '11:00' : '',
+  )
   const [totalUsageLimit, setTotalUsageLimit] = useState(isAdmin ? '200' : '50')
   const [userUsageLimit, setUserUsageLimit] = useState('1')
   const [startDate, setStartDate] = useState(() => getVietnamTodayIso())
   const [endDate, setEndDate] = useState(() =>
     getVietnamTodayIso(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
   )
-  const [isActive, setIsActive] = useState(true)
-
-  const resetForm = () => {
-    setEditing(null)
-    setCode('')
-    setVoucherCategory(isAdmin ? 'GENERAL' : 'SHOP_ONLY')
-    setAppliesTo(isAdmin ? 'BOTH' : 'ORDER')
-    setDiscountType('FIXED_AMOUNT')
-    setDiscountValue(isAdmin ? '30000' : '20000')
-    setMaxDiscountAmt('')
-    setMinOrderValue('100000')
-    setApplicableStartTime('')
-    setApplicableEndTime('')
-    setTotalUsageLimit(isAdmin ? '200' : '50')
-    setUserUsageLimit('1')
-    setStartDate(getVietnamTodayIso())
-    setEndDate(getVietnamTodayIso(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)))
-    setIsActive(true)
-  }
-
-  const openCreate = () => {
-    resetForm()
-    setModalOpen(true)
-  }
-
-  const openEdit = (v: VoucherItem) => {
-    setEditing(v)
-    setCode(v.code)
-    setVoucherCategory(v.voucherCategory)
-    setAppliesTo(v.appliesTo)
-    setDiscountType(v.discountType)
-    setDiscountValue(v.discountValue)
-    setMaxDiscountAmt(v.maxDiscountAmt ?? '')
-    setMinOrderValue(v.minOrderValue)
-    setApplicableStartTime(toTimeInput(v.applicableStartTime))
-    setApplicableEndTime(toTimeInput(v.applicableEndTime))
-    setTotalUsageLimit(String(v.totalUsageLimit))
-    setUserUsageLimit(String(v.userUsageLimit))
-    setStartDate(toVnDateInput(v.startDate))
-    setEndDate(toVnDateInput(v.endDate))
-    setIsActive(v.isActive)
-    setModalOpen(true)
-  }
 
   const shopQuery = useQuery({
     queryKey: ['partner', 'shop', 'me'],
@@ -149,11 +107,10 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
     },
     enabled: !isAdmin,
   })
-
   const shop = shopQuery.data
   const queryKey = isAdmin
-    ? (['admin', 'vouchers', search, activeFilter, page] as const)
-    : (['partner', 'vouchers', shop?.id, search, activeFilter, page] as const)
+    ? (['admin', 'vouchers'] as const)
+    : (['partner', 'vouchers', shop?.id] as const)
 
   const vouchersQuery = useQuery({
     queryKey,
@@ -161,19 +118,78 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
       listPublicVouchers({
         ...(isAdmin ? {} : { shopId: shop!.id }),
         includeAll: true,
-        search: search.trim() || undefined,
-        isActive: activeFilter === '' ? undefined : activeFilter === 'true',
-        page,
-        limit: 20,
+        limit: 50,
       }),
     enabled: isAdmin || Boolean(shop?.id),
   })
 
-  const saveMutation = useMutation({
+  const resetForm = () => {
+    setEditing(null)
+    setCode('')
+    setFormError(null)
+    setVoucherCategory(isAdmin ? 'OFF_PEAK' : 'SHOP_ONLY')
+    setAppliesTo(isAdmin ? 'BOOKING' : 'ORDER')
+    setDiscountType(isAdmin ? 'PERCENTAGE' : 'FIXED_AMOUNT')
+    setDiscountValue(isAdmin ? '20' : '20000')
+    setMaxDiscountAmt('50000')
+    setMinOrderValue('100000')
+    setApplicableStartTime(isAdmin ? '06:00' : '')
+    setApplicableEndTime(isAdmin ? '11:00' : '')
+    setTotalUsageLimit(isAdmin ? '200' : '50')
+    setUserUsageLimit('1')
+    setStartDate(getVietnamTodayIso())
+    setEndDate(getVietnamTodayIso(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)))
+  }
+
+  const openEdit = (v: VoucherItem) => {
+    setEditing(v)
+    setFormError(null)
+    setCode(v.code)
+    setVoucherCategory(v.voucherCategory)
+    setAppliesTo(v.appliesTo)
+    setDiscountType(v.discountType)
+    setDiscountValue(v.discountValue)
+    setMaxDiscountAmt(v.maxDiscountAmt ?? '')
+    setMinOrderValue(v.minOrderValue)
+    setApplicableStartTime(v.applicableStartTime ? formatTimeShort(v.applicableStartTime) : '')
+    setApplicableEndTime(v.applicableEndTime ? formatTimeShort(v.applicableEndTime) : '')
+    setTotalUsageLimit(String(v.totalUsageLimit))
+    setUserUsageLimit(String(v.userUsageLimit))
+    setStartDate(v.startDate.slice(0, 10))
+    setEndDate(v.endDate.slice(0, 10))
+    setModalOpen(true)
+  }
+
+  const createMutation = useMutation({
     mutationFn: () => {
+      const hasStart = Boolean(applicableStartTime)
+      const hasEnd = Boolean(applicableEndTime)
+      if (isAdmin && voucherCategory === 'OFF_PEAK' && (!hasStart || !hasEnd)) {
+        throw new Error(
+          'Voucher giờ thấp điểm (OFF_PEAK) bắt buộc nhập khung giờ bắt đầu và kết thúc.',
+        )
+      }
+      if (hasStart !== hasEnd) {
+        throw new Error(
+          'Phải nhập đồng thời cả giờ bắt đầu và giờ kết thúc áp dụng (hoặc để trống cả hai).',
+        )
+      }
+      if (hasStart && hasEnd && applicableEndTime <= applicableStartTime) {
+        throw new Error('Giờ kết thúc áp dụng phải sau giờ bắt đầu.')
+      }
+      if (
+        isAdmin &&
+        voucherCategory === 'MATCH_INVITE' &&
+        appliesTo === 'ORDER'
+      ) {
+        throw new Error(
+          'Voucher chia kèo (MATCH_INVITE) chỉ áp dụng cho đặt sân hoặc cả hai.',
+        )
+      }
+
       const commonPayload = {
-        voucherCategory: isAdmin ? voucherCategory : ('SHOP_ONLY' as const),
-        appliesTo: isAdmin ? appliesTo : ('ORDER' as const),
+        voucherCategory: isAdmin ? voucherCategory : 'SHOP_ONLY' as const,
+        appliesTo: isAdmin ? appliesTo : 'ORDER' as const,
         discountType,
         discountValue: discountValue.trim(),
         maxDiscountAmt:
@@ -181,19 +197,12 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
             ? maxDiscountAmt.trim()
             : null,
         minOrderValue: minOrderValue.trim() || '0',
-        applicableStartTime:
-          voucherCategory === 'OFF_PEAK' && applicableStartTime.trim()
-            ? applicableStartTime.trim()
-            : null,
-        applicableEndTime:
-          voucherCategory === 'OFF_PEAK' && applicableEndTime.trim()
-            ? applicableEndTime.trim()
-            : null,
+        applicableStartTime: hasStart ? applicableStartTime : null,
+        applicableEndTime: hasEnd ? applicableEndTime : null,
         totalUsageLimit: Number(totalUsageLimit) || (isAdmin ? 200 : 50),
         userUsageLimit: Math.max(1, Number(userUsageLimit) || 1),
         startDate: new Date(`${startDate}T00:00:00+07:00`).toISOString(),
         endDate: new Date(`${endDate}T23:59:59+07:00`).toISOString(),
-        isActive,
       }
       if (editing) {
         return updateVoucher(editing.id, commonPayload)
@@ -202,10 +211,13 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
         ...(isAdmin ? {} : { shopId: shop!.id }),
         code: code.trim().toUpperCase(),
         ...commonPayload,
+        isActive: true,
       })
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: [isAdmin ? 'admin' : 'partner', 'vouchers'] })
+      void queryClient.invalidateQueries({
+        queryKey: [isAdmin ? 'admin' : 'partner', 'vouchers'],
+      })
       setModalOpen(false)
       resetForm()
       showToast(
@@ -218,18 +230,24 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
       )
     },
     onError: (err) => {
-      showToast(
-        getApiErrorMessage(err, editing ? 'Không thể cập nhật voucher' : 'Không thể tạo voucher'),
-        'error',
-      )
+      const msg =
+        err instanceof Error && !(err instanceof ApiClientError)
+          ? err.message
+          : getApiErrorMessage(
+              err,
+              editing ? 'Không thể cập nhật voucher' : 'Không thể tạo voucher',
+            )
+      setFormError(msg)
     },
   })
 
   const toggleActiveMutation = useMutation({
-    mutationFn: ({ id, isActive: nextActive }: { id: number; isActive: boolean }) =>
-      updateVoucher(id, { isActive: nextActive }),
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
+      updateVoucher(id, { isActive }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: [isAdmin ? 'admin' : 'partner', 'vouchers'] })
+      void queryClient.invalidateQueries({
+        queryKey: [isAdmin ? 'admin' : 'partner', 'vouchers'],
+      })
       showToast('Đã cập nhật trạng thái voucher', 'success')
     },
     onError: (err) => {
@@ -241,7 +259,9 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
     mutationFn: (id: number) => deleteVoucher(id),
     onSuccess: () => {
       setDeleteTarget(null)
-      void queryClient.invalidateQueries({ queryKey: [isAdmin ? 'admin' : 'partner', 'vouchers'] })
+      void queryClient.invalidateQueries({
+        queryKey: [isAdmin ? 'admin' : 'partner', 'vouchers'],
+      })
       showToast('Đã xóa voucher', 'success')
     },
     onError: (err) => {
@@ -252,7 +272,6 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   if (!isAdmin && shopQuery.isLoading) {
     return <Skeleton className="h-64 w-full" rounded="lg" />
   }
-
   if (!isAdmin && !shop) {
     return (
       <EmptyState
@@ -268,57 +287,33 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   }
 
   const vouchers = vouchersQuery.data?.data ?? []
-  const meta = vouchersQuery.data?.meta
   const accentVariant = isAdmin ? 'booking' : 'shop'
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-h2 font-bold text-primary md:text-h1">
-              {isAdmin ? 'Quản lý Voucher toàn sàn' : `Mã giảm giá Shop (${shop?.name ?? ''})`}
-            </h1>
-            <p className="mt-1 text-micro text-secondary">
-              {isAdmin
-                ? 'Phát hành và quản lý chương trình khuyến mãi áp dụng toàn hệ thống.'
-                : 'Tạo mã giảm giá dành riêng cho đơn hàng mua/thuê tại cửa hàng của bạn.'}
-            </p>
-          </div>
-          <Button
-            variant={accentVariant}
-            onClick={openCreate}
-            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-          >
-            {isAdmin ? 'Tạo voucher toàn sàn' : 'Tạo mã khuyến mãi'}
-          </Button>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
+        <div>
+          <h1 className="text-h2 font-bold text-primary">
+            {isAdmin
+              ? 'Quản lý Voucher toàn sàn & Giờ thấp điểm'
+              : `Mã giảm giá Shop (${shop?.name ?? ''})`}
+          </h1>
+          <p className="mt-1 text-micro text-secondary">
+            {isAdmin
+              ? 'Phát hành ưu đãi giờ vàng thấp điểm, thành viên mới, chia kèo và toàn sàn.'
+              : 'Tạo mã giảm giá (hoặc Flash Sale theo khung giờ) cho cửa hàng của bạn.'}
+          </p>
         </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-lg">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(1)
-            }}
-            placeholder="Tìm theo mã voucher..."
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
-          />
-          <select
-            aria-label="Lọc trạng thái voucher"
-            value={activeFilter}
-            onChange={(e) => {
-              setActiveFilter(e.target.value as '' | 'true' | 'false')
-              setPage(1)
-            }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="true">Đang hoạt động</option>
-            <option value="false">Tạm ngưng</option>
-          </select>
-        </div>
+        <Button
+          variant={accentVariant}
+          onClick={() => {
+            resetForm()
+            setModalOpen(true)
+          }}
+          leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+        >
+          {isAdmin ? 'Tạo voucher toàn sàn' : 'Tạo mã khuyến mãi'}
+        </Button>
       </section>
 
       {vouchersQuery.isLoading ? (
@@ -336,23 +331,24 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
       ) : vouchers.length === 0 ? (
         <EmptyState
           title="Chưa có voucher nào"
-          description="Không có mã giảm giá khớp bộ lọc hiện tại."
+          description="Hãy tạo mã giảm giá đầu tiên để thu hút khách hàng."
           action={
-            <Button variant={accentVariant} onClick={openCreate}>
+            <Button variant={accentVariant} onClick={() => setModalOpen(true)}>
               Tạo voucher
             </Button>
           }
         />
       ) : (
-        <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <section className="rounded-lg bg-surface p-6">
           <Table>
             <TableHead>
               <TableRow>
-                <TableHeaderCell>Mã & Loại</TableHeaderCell>
+                <TableHeaderCell>Mã</TableHeaderCell>
+                <TableHeaderCell>Loại / Khung giờ</TableHeaderCell>
                 {isAdmin ? <TableHeaderCell>Phạm vi</TableHeaderCell> : null}
                 <TableHeaderCell>Mức giảm</TableHeaderCell>
                 <TableHeaderCell>Đơn tối thiểu</TableHeaderCell>
-                <TableHeaderCell>Lượt dùng</TableHeaderCell>
+                <TableHeaderCell>Đã dùng</TableHeaderCell>
                 <TableHeaderCell>Hiệu lực</TableHeaderCell>
                 <TableHeaderCell>Trạng thái</TableHeaderCell>
                 <TableHeaderCell>Thao tác</TableHeaderCell>
@@ -361,43 +357,40 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
             <TableBody>
               {vouchers.map((v) => (
                 <TableRow key={v.id}>
+                  <TableCell className="font-mono font-bold text-primary">
+                    {v.code}
+                  </TableCell>
                   <TableCell>
-                    <p className="font-mono font-bold text-primary">{v.code}</p>
-                    <p className="text-micro text-secondary">
-                      {VOUCHER_CATEGORY_LABELS[v.voucherCategory]}
-                    </p>
+                    <div className="flex flex-col gap-1">
+                      <Badge
+                        variant={
+                          v.voucherCategory === 'OFF_PEAK' ? 'success' : 'neutral'
+                        }
+                      >
+                        {CATEGORY_LABELS[v.voucherCategory]}
+                      </Badge>
+                      {v.applicableStartTime && v.applicableEndTime ? (
+                        <span className="font-mono text-micro tabular-nums text-secondary">
+                          {formatTimeShort(v.applicableStartTime)}–
+                          {formatTimeShort(v.applicableEndTime)}
+                        </span>
+                      ) : null}
+                    </div>
                   </TableCell>
-                  {isAdmin ? <TableCell>{v.appliesTo}</TableCell> : null}
-                  <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-shop">
-                    <p>
-                      {v.discountType === 'PERCENTAGE'
-                        ? `${v.discountValue}%`
-                        : formatVnd(v.discountValue)}
-                    </p>
-                    {v.maxDiscountAmt ? (
-                      <p className="text-micro font-normal text-secondary">
-                        Tối đa {formatVnd(v.maxDiscountAmt)}
-                      </p>
-                    ) : null}
+                  {isAdmin ? <TableCell>{APPLIES_TO_LABELS[v.appliesTo]}</TableCell> : null}
+                  <TableCell className="font-mono font-bold tabular-nums text-shop">
+                    {v.discountType === 'PERCENTAGE'
+                      ? `${v.discountValue}%`
+                      : formatVnd(v.discountValue)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                  <TableCell className="font-mono tabular-nums">
                     {formatVnd(v.minOrderValue)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono tabular-nums">
-                    <p>
-                      {v.usedCount}/{v.totalUsageLimit}
-                    </p>
-                    <p className="text-micro text-secondary">{v.userUsageLimit}/người</p>
+                  <TableCell className="font-mono tabular-nums">
+                    {v.usedCount}/{v.totalUsageLimit}
                   </TableCell>
                   <TableCell className="font-mono text-micro tabular-nums text-secondary">
-                    <p>
-                      {formatDateVi(v.startDate)} - {formatDateVi(v.endDate)}
-                    </p>
-                    {v.applicableStartTime && v.applicableEndTime ? (
-                      <p>
-                        {toTimeInput(v.applicableStartTime)} - {toTimeInput(v.applicableEndTime)}
-                      </p>
-                    ) : null}
+                    {formatDateVi(v.startDate)}–{formatDateVi(v.endDate)}
                   </TableCell>
                   <TableCell>
                     <Badge variant={v.isActive ? 'success' : 'neutral'}>
@@ -417,7 +410,10 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                         variant="secondary"
                         disabled={toggleActiveMutation.isPending}
                         onClick={() =>
-                          toggleActiveMutation.mutate({ id: v.id, isActive: !v.isActive })
+                          toggleActiveMutation.mutate({
+                            id: v.id,
+                            isActive: !v.isActive,
+                          })
                         }
                       >
                         {v.isActive ? 'Tạm ngưng' : 'Kích hoạt'}
@@ -437,10 +433,6 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
               ))}
             </TableBody>
           </Table>
-
-          {meta ? (
-            <Pagination page={meta.page} totalPages={meta.totalPages} onPageChange={setPage} />
-          ) : null}
         </section>
       )}
 
@@ -462,7 +454,8 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            saveMutation.mutate()
+            setFormError(null)
+            createMutation.mutate()
           }}
           className="flex flex-col gap-4"
         >
@@ -471,52 +464,44 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
             value={code}
             disabled={Boolean(editing)}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="Ví dụ: DATSAN30K"
+            placeholder="Ví dụ: GIOVANG25"
             required
           />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {isAdmin ? (
+          {isAdmin ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Select
-                label="Nhóm voucher"
+                label="Nhóm khuyến mãi"
                 value={voucherCategory}
-                onChange={(e) => setVoucherCategory(e.target.value as VoucherCategory)}
+                onChange={(e) => {
+                  const next = e.target.value as VoucherCategory
+                  setVoucherCategory(next)
+                  if (next === 'OFF_PEAK') {
+                    setAppliesTo('BOOKING')
+                    if (!applicableStartTime) setApplicableStartTime('06:00')
+                    if (!applicableEndTime) setApplicableEndTime('11:00')
+                  } else if (next === 'MATCH_INVITE' && appliesTo === 'ORDER') {
+                    setAppliesTo('BOOKING')
+                  }
+                }}
                 options={[
-                  { value: 'GENERAL', label: 'Chung' },
-                  { value: 'NEW_USER', label: 'Người dùng mới' },
-                  { value: 'MATCH_INVITE', label: 'Mời ghép đội' },
-                  { value: 'OFF_PEAK', label: 'Khung giờ thấp điểm' },
-                  { value: 'REFERRAL_REWARD', label: 'Thưởng giới thiệu' },
+                  { value: 'OFF_PEAK', label: 'Ưu đãi giờ thấp điểm (OFF_PEAK)' },
+                  { value: 'GENERAL', label: 'Toàn sàn (GENERAL)' },
+                  { value: 'NEW_USER', label: 'Thành viên mới (NEW_USER)' },
+                  { value: 'MATCH_INVITE', label: 'Ghép đội chia tiền (MATCH_INVITE)' },
                 ]}
               />
-            ) : null}
-            {isAdmin ? (
               <Select
                 label="Phạm vi áp dụng"
                 value={appliesTo}
                 onChange={(e) => setAppliesTo(e.target.value as VoucherAppliesTo)}
                 options={[
-                  { value: 'BOTH', label: 'Đặt sân & Đơn hàng' },
                   { value: 'BOOKING', label: 'Chỉ đặt sân' },
-                  { value: 'ORDER', label: 'Chỉ đơn hàng' },
+                  { value: 'BOTH', label: 'Đặt sân & Đơn hàng' },
+                  ...(voucherCategory === 'MATCH_INVITE'
+                    ? []
+                    : [{ value: 'ORDER', label: 'Chỉ đơn hàng' }]),
                 ]}
-              />
-            ) : null}
-          </div>
-
-          {voucherCategory === 'OFF_PEAK' ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Input
-                label="Giờ áp dụng từ"
-                type="time"
-                value={applicableStartTime}
-                onChange={(e) => setApplicableStartTime(e.target.value)}
-              />
-              <Input
-                label="Giờ áp dụng đến"
-                type="time"
-                value={applicableEndTime}
-                onChange={(e) => setApplicableEndTime(e.target.value)}
               />
             </div>
           ) : null}
@@ -527,12 +512,16 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
               value={discountType}
               onChange={(e) => setDiscountType(e.target.value as DiscountType)}
               options={[
-                { value: 'FIXED_AMOUNT', label: 'Giảm số tiền cố định (VND)' },
                 { value: 'PERCENTAGE', label: 'Giảm theo phần trăm (%)' },
+                { value: 'FIXED_AMOUNT', label: 'Giảm số tiền cố định (VND)' },
               ]}
             />
             <Input
-              label={discountType === 'PERCENTAGE' ? 'Phần trăm giảm (%)' : 'Số tiền giảm (VND)'}
+              label={
+                discountType === 'PERCENTAGE'
+                  ? 'Phần trăm giảm (%)'
+                  : 'Số tiền giảm (VND)'
+              }
               type="number"
               min={1}
               max={discountType === 'PERCENTAGE' ? 100 : undefined}
@@ -542,7 +531,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {discountType === 'PERCENTAGE' ? (
               <Input
                 label="Giảm tối đa (VND)"
@@ -559,11 +548,8 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
               value={minOrderValue}
               onChange={(e) => setMinOrderValue(e.target.value)}
             />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
-              label="Tổng lượt sử dụng"
+              label="Tổng lượt dùng"
               type="number"
               min={1}
               value={totalUsageLimit}
@@ -571,12 +557,37 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
               required
             />
             <Input
-              label="Giới hạn mỗi người"
+              label="Lượt / người"
               type="number"
               min={1}
               value={userUsageLimit}
               onChange={(e) => setUserUsageLimit(e.target.value)}
               required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label={
+                isAdmin && voucherCategory === 'OFF_PEAK'
+                  ? 'Giờ bắt đầu (bắt buộc)'
+                  : 'Giờ bắt đầu Flash Sale (tùy chọn)'
+              }
+              type="time"
+              value={applicableStartTime}
+              onChange={(e) => setApplicableStartTime(e.target.value)}
+              required={isAdmin && voucherCategory === 'OFF_PEAK'}
+            />
+            <Input
+              label={
+                isAdmin && voucherCategory === 'OFF_PEAK'
+                  ? 'Giờ kết thúc (bắt buộc)'
+                  : 'Giờ kết thúc Flash Sale (tùy chọn)'
+              }
+              type="time"
+              value={applicableEndTime}
+              onChange={(e) => setApplicableEndTime(e.target.value)}
+              required={isAdmin && voucherCategory === 'OFF_PEAK'}
             />
           </div>
 
@@ -598,29 +609,24 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
             />
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-micro text-primary">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="h-4 w-4"
-            />
-            <span>Kích hoạt mã ngay</span>
-          </label>
+          {formError ? (
+            <p className="text-micro font-bold text-error">{formError}</p>
+          ) : null}
 
           <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setModalOpen(false)
-                resetForm()
-              }}
+              onClick={() => setModalOpen(false)}
             >
               Hủy
             </Button>
-            <Button type="submit" variant={accentVariant} disabled={saveMutation.isPending}>
-              {saveMutation.isPending
+            <Button
+              type="submit"
+              variant={accentVariant}
+              disabled={createMutation.isPending}
+            >
+              {createMutation.isPending
                 ? 'Đang lưu...'
                 : editing
                   ? 'Lưu thay đổi'
