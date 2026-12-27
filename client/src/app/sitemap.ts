@@ -35,10 +35,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const full = await fetchFullSitemap()
 
+  const qualifiedLandingPages = (full?.landingPages ?? []).filter(
+    (lp) => lp.venueCount >= 2 || Boolean(lp.hasArticle),
+  )
+
   const localSeoEntries: MetadataRoute.Sitemap =
-    full && full.landingPages.length > 0
-      ? full.landingPages.map((lp) => ({
-          url: `${SITE_URL}/san/khu-vuc/${toVietnameseSlug(lp.district)}/${lp.sportType.toLowerCase()}`,
+    full !== null
+      ? qualifiedLandingPages.map((lp) => ({
+          url: `${SITE_URL}${lp.canonicalPath || `/san/khu-vuc/${toVietnameseSlug(lp.district)}/${lp.sportType.toLowerCase()}`}`,
           lastModified: now,
           changeFrequency: 'weekly',
           priority: 0.75,

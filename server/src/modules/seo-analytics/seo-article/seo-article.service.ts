@@ -407,14 +407,24 @@ export async function getFullSitemap() {
   const { articles, venues, shops, products } =
     await seoArticleRepo.findFullSitemapSources()
 
+  const articlePairSet = new Set(
+    articles
+      .filter((a) => a.sportType !== null)
+      .map((a) => `${a.targetDistrict.toLowerCase()}|${a.sportType}`),
+  )
+  const articleDistrictSet = new Set(
+    articles.map((a) => a.targetDistrict.toLowerCase()),
+  )
+
   const landingMap = new Map<
     string,
     {
       province: string
       district: string
       sportType: SportType
-      slug: string
+      canonicalPath: string
       venueCount: number
+      hasArticle: boolean
     }
   >()
 
@@ -430,8 +440,11 @@ export async function getFullSitemap() {
           province: venue.province,
           district: venue.district,
           sportType,
-          slug: `dat-san-${toSlug(SPORT_LABELS_VI[sportType])}-${toSlug(venue.district)}`,
+          canonicalPath: `/san/khu-vuc/${toSlug(venue.district)}/${sportType.toLowerCase()}`,
           venueCount: 1,
+          hasArticle:
+            articlePairSet.has(key) ||
+            articleDistrictSet.has(venue.district.toLowerCase()),
         })
       }
     }
@@ -507,6 +520,16 @@ export async function getDistrictSportLanding(
       ? `Khám phá ${totalVenues} cụm sân ${sportLabel.toLowerCase()} tại ${areaLabel} chỉ từ ${lowestPricePerHour.toString()}đ/giờ. Đặt lịch online, ghép đội chia tiền QR và thuê dụng cụ ngay tại sân.`
       : `Tổng hợp ${totalVenues} cụm sân ${sportLabel.toLowerCase()} uy tín tại ${areaLabel} trên DatSanVN.`
 
+  const areaSlug = toSlug(areaLabel)
+  const canonicalPath =
+    query.sportType && (district || province)
+      ? `/san/khu-vuc/${areaSlug}/${query.sportType.toLowerCase()}`
+      : district
+        ? `/san?district=${encodeURIComponent(district)}`
+        : province
+          ? `/san?province=${encodeURIComponent(province)}`
+          : '/san'
+
   return {
     filters: {
       province: province ?? null,
@@ -516,7 +539,7 @@ export async function getDistrictSportLanding(
     seo: {
       metaTitle,
       metaDescription,
-      canonicalSlug: `dat-san-${toSlug(sportLabel)}-${toSlug(areaLabel)}`,
+      canonicalPath,
       breadcrumbs: [
         { name: 'Trang chủ', path: '/' },
         {

@@ -103,19 +103,28 @@ export async function generateMetadata({
   const { district, sport } = await params
   const location = await resolveLocationSegment(district)
   const sportKey = sport.toUpperCase() as SportType
+  const isValidSport = Boolean(SPORT_LABELS[sportKey])
   const sportLabel = SPORT_LABELS[sportKey] || sport
-  const landing = await fetchSeoLanding(district, sport)
+  const landing = isValidSport ? await fetchSeoLanding(district, sport) : null
+  const venueCount = landing?.venues.length ?? 0
+  const shouldIndex = isValidSport && venueCount > 0
 
   const title =
     landing?.seo.metaTitle || `Đặt sân ${sportLabel} tại ${location.label}`
   const description =
     landing?.seo.metaDescription ||
     `Tìm và đặt sân ${sportLabel} tại ${location.label}, xem lịch trống realtime và giữ chỗ 10 phút qua VietQR.`
-  const canonical = `${SITE_URL}/san/khu-vuc/${district}/${sport}`
+  const normalizedCanonicalPath =
+    landing?.seo.canonicalPath ||
+    `/san/khu-vuc/${toVietnameseSlug(location.label)}/${sport.toLowerCase()}`
+  const canonical = `${SITE_URL}${normalizedCanonicalPath}`
 
   return {
     title,
     description,
+    robots: shouldIndex
+      ? { index: true, follow: true }
+      : { index: false, follow: true },
     alternates: { canonical },
     openGraph: {
       type: 'website',
@@ -149,12 +158,15 @@ export default async function LocalSeoVenuePage({
     ? `/san?province=${encodeURIComponent(location.province)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
     : `/san?search=${encodeURIComponent(districtName)}${SPORT_LABELS[sportKey] ? `&sportType=${sportKey}` : ''}`
 
+  const canonicalPath =
+    landing?.seo.canonicalPath ||
+    `/san/khu-vuc/${toVietnameseSlug(districtName)}/${sport.toLowerCase()}`
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: 'Trang chủ', path: '/' },
     { name: 'Tìm sân', path: '/san' },
     {
       name: `${sportLabel} tại ${districtName}`,
-      path: `/san/khu-vuc/${district}/${sport}`,
+      path: canonicalPath,
     },
   ])
 

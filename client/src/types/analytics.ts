@@ -307,8 +307,9 @@ export interface SitemapFullResponse {
     province: string
     district: string
     sportType: SportType
-    slug: string
+    canonicalPath: string
     venueCount: number
+    hasArticle?: boolean
   }>
 }
 
@@ -321,7 +322,7 @@ export interface SeoLandingResponse {
   seo: {
     metaTitle: string
     metaDescription: string
-    canonicalSlug: string
+    canonicalPath: string
     breadcrumbs: Array<{ name: string; path: string }>
   }
   summary: {
