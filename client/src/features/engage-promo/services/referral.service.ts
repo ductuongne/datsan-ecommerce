@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import { getAnalyticsSessionId } from '@/lib/tracking'
 import type { AdminReferralOverviewData, ReferralOverviewData } from '@/types/promo'
 
 export async function getMyReferralOverview(
@@ -14,6 +15,7 @@ export async function getMyReferralOverview(
 export async function trackReferralClick(code: string): Promise<void> {
   await apiFetch(`/engage-promo/referrals/${encodeURIComponent(code)}/click`, {
     method: 'POST',
+    headers: { 'x-session-id': getAnalyticsSessionId() },
   })
 }
 

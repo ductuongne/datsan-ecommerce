@@ -165,10 +165,18 @@ export async function trackReferralClick(code: string, req?: Request) {
     throw new NotFoundError('Mã giới thiệu không tồn tại')
   }
 
+  const rawSessionId = req?.headers['x-session-id']
+  const sessionId =
+    typeof rawSessionId === 'string' && rawSessionId.trim().length > 0
+      ? rawSessionId.trim().slice(0, 120)
+      : null
+
   void recordServerAnalyticsEvent({
     eventType: EventType.CLICK_REFERRAL,
+    sessionId,
     pageUrl: `/register?ref=${normalizedCode}`,
     utmSource: 'referral',
+    utmMedium: 'referral',
     utmCampaign: normalizedCode,
     req,
   })
