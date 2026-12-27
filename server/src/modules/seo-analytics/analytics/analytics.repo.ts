@@ -431,6 +431,23 @@ export async function findDistrictDensityAggregates(
   return { bookingRows, orderRows, venueFallbackRows }
 }
 
+const nonSystemAuditExclude: Prisma.SecurityAuditLogWhereInput = {
+  actionType: {
+    notIn: [
+      SecurityActionType.APPROVE_VENUE,
+      SecurityActionType.SUSPEND_VENUE,
+      SecurityActionType.APPROVE_SHOP,
+      SecurityActionType.SUSPEND_SHOP,
+      SecurityActionType.UPDATE_COMMISSION,
+      SecurityActionType.HIDE_REVIEW,
+    ],
+  },
+  NOT: [
+    { details: { startsWith: '[ADMIN_' } },
+    { details: { startsWith: '[PARTNER_PAYOUT]' } },
+  ],
+}
+
 export async function findSafetyIncidentTimestamps(from: Date, to: Date) {
   const range = { gte: from, lte: to }
   const [failedPayments, securityIncidents, cancelledBookings, cancelledOrders, suspiciousClicks] =
@@ -442,7 +459,7 @@ export async function findSafetyIncidentTimestamps(from: Date, to: Date) {
       prisma.securityAuditLog.findMany({
         where: {
           severity: { in: [SeverityLevel.WARNING, SeverityLevel.CRITICAL] },
-          NOT: { details: { startsWith: '[ADMIN_' } },
+          ...nonSystemAuditExclude,
           createdAt: range,
         },
         select: { createdAt: true },
@@ -668,13 +685,6 @@ export async function findUtmOrderAttribution(
   `
 }
 
-const nonSystemAuditExclude: Prisma.SecurityAuditLogWhereInput = {
-  NOT: [
-    { details: { startsWith: '[ADMIN_' } },
-    { details: { startsWith: '[PARTNER_PAYOUT]' } },
-  ],
-}
-
 export async function findOperationalSafetyStats(from: Date, to: Date) {
   const range = { gte: from, lte: to }
   const [
@@ -810,8 +820,15 @@ export async function findSequentialFunnelCounts(params: {
   const deviceClause = params.deviceType
     ? Prisma.sql`AND "deviceType" = ${params.deviceType}`
     : Prisma.empty
-  const districtClause = params.district
-    ? Prisma.sql`AND LOWER(TRIM("searchDistrict")) = LOWER(${params.district})`
+  const districtSessionClause = params.district
+    ? Prisma.sql`AND "sessionId" IN (
+        SELECT DISTINCT "sessionId"
+        FROM "TrafficEventLog"
+        WHERE "isSuspiciousClick" = false
+          AND "createdAt" >= ${params.from}
+          AND "createdAt" <= ${params.to}
+          AND LOWER(TRIM("searchDistrict")) = LOWER(${params.district})
+      )`
     : Prisma.empty
 
   const rows = await prisma.$queryRaw<SequentialFunnelRow[]>`
@@ -823,7 +840,7 @@ export async function findSequentialFunnelCounts(params: {
         AND "createdAt" <= ${params.to}
         ${utmClause}
         ${deviceClause}
-        ${districtClause}
+        ${districtSessionClause}
     ),
     s1 AS (
       SELECT "sessionId", MIN("createdAt") AS ts
@@ -834,7 +851,7 @@ export async function findSequentialFunnelCounts(params: {
     s2 AS (
       SELECT sc."sessionId", MIN(sc."createdAt") AS ts
       FROM scoped sc JOIN s1 ON s1."sessionId" = sc."sessionId"
-      WHERE sc."eventType" IN ('VIEW_VENUE', 'VIEW_PRODUCT') AND sc."createdAt" >= s1.ts
+      WHERE sc."eventType" IN ('VIEW_VENUE', 'VIEW_PRODUCT', 'ADD_TO_CART') AND sc."createdAt" >= s1.ts
       GROUP BY sc."sessionId"
     ),
     s3 AS (

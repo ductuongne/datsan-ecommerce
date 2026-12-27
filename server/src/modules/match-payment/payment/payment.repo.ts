@@ -327,6 +327,7 @@ export interface ListAdminTransactionsFilter {
   provider?: PaymentProvider
   status?: PaymentStatus
   errorCode?: string
+  excludePayouts?: boolean
   search?: string
   from?: Date
   to?: Date
@@ -367,6 +368,9 @@ export async function listTransactionsForAdmin(
     ...(filter.provider !== undefined ? { provider: filter.provider } : {}),
     ...(filter.errorCode
       ? { errorCode: { equals: filter.errorCode, mode: 'insensitive' } }
+      : {}),
+    ...(filter.excludePayouts
+      ? { NOT: { providerTransId: { startsWith: 'PAYOUT-' } } }
       : {}),
     ...(filter.from !== undefined || filter.to !== undefined
       ? {
@@ -463,6 +467,23 @@ export async function recordPartnerPayoutInTx(
       targetId: params.targetId,
       details: params.auditDetails,
       severity: SeverityLevel.INFO,
+    },
+  })
+}
+
+export async function findBookingAnalyticsMeta(bookingId: number) {
+  return prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: {
+      id: true,
+      userId: true,
+      bookingCode: true,
+      district: true,
+      paymentMode: true,
+      sessionId: true,
+      utmSource: true,
+      utmMedium: true,
+      utmCampaign: true,
     },
   })
 }

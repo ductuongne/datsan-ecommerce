@@ -71,6 +71,9 @@ export async function listAdminTransactions(
   if (query.provider) params.set('provider', query.provider)
   if (query.status) params.set('status', query.status)
   if (query.errorCode) params.set('errorCode', query.errorCode)
+  if (query.excludePayouts !== undefined) {
+    params.set('excludePayouts', String(query.excludePayouts))
+  }
   if (query.search) params.set('search', query.search)
   if (query.from) params.set('from', query.from)
   if (query.to) params.set('to', query.to)

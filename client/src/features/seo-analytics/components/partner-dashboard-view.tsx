@@ -275,6 +275,8 @@ export function PartnerDashboardView() {
             <BookingHeatmapEChart
               cells={heatmapQuery.data?.cells ?? []}
               sportLabel={getSportLabelSafe(sportType)}
+              totalAvailableCourts={heatmapQuery.data?.totalAvailableCourts}
+              periodDays={Math.max(1, Math.round(diffDays) + 1)}
             />
           )}
         </div>

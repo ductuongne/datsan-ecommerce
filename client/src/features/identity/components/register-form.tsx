@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, Input } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
+import { setReferralUtmAttribution } from '@/lib/tracking'
 import { trackReferralClick } from '@/features/engage-promo/services/referral.service'
 import { useToast } from '@/providers/toast-provider'
 import { registerSchema, verifyOtpSchema } from '../schemas/auth.schema'
@@ -52,6 +53,7 @@ export function RegisterForm() {
       window.sessionStorage.setItem(REF_STORAGE_KEY, refParam)
       if (!window.sessionStorage.getItem(trackedKey)) {
         window.sessionStorage.setItem(trackedKey, '1')
+        setReferralUtmAttribution(refParam)
         void trackReferralClick(refParam).catch(() => undefined)
       }
     } catch {

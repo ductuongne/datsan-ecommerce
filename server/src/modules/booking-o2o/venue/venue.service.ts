@@ -422,7 +422,7 @@ export async function updateVenueStatusByAdmin(
     actionType,
     targetEntity: 'Venue',
     targetId: venueId,
-    details: `Admin #${adminId} changed Venue #${venueId} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
+    details: `[ADMIN_VENUE_STATUS] Admin #${adminId} changed Venue #${venueId} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
     severity:
       input.status === VenueStatus.ACTIVE
         ? SeverityLevel.INFO
@@ -435,7 +435,7 @@ export async function updateVenueStatusByAdmin(
       actionType: SecurityActionType.APPROVE_SHOP,
       targetEntity: 'Shop',
       targetId: autoApprovedShopId,
-      details: `Auto-approved counter Shop #${autoApprovedShopId} alongside Venue #${venueId}`,
+      details: `[ADMIN_AUTO_APPROVE_SHOP] Auto-approved counter Shop #${autoApprovedShopId} alongside Venue #${venueId}`,
       severity: SeverityLevel.INFO,
       userId: adminId,
     })

@@ -185,6 +185,7 @@ export interface ListAdminTransactionsQuery {
   provider?: PaymentProvider
   status?: PaymentStatus
   errorCode?: string
+  excludePayouts?: boolean
   search?: string
   from?: string
   to?: string

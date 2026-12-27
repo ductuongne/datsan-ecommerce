@@ -132,6 +132,29 @@ function formatTimeUtc(d: Date): string {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
 }
 
+async function recordPaidBookingAnalyticsEvent(
+  bookingId: number,
+  req?: Request,
+  isWebhook = false,
+): Promise<void> {
+  const b = await paymentRepo.findBookingAnalyticsMeta(bookingId)
+  if (!b) return
+  void recordServerAnalyticsEvent({
+    eventType: EventType.BOOKING_CREATED,
+    userId: b.userId,
+    sessionId: b.sessionId,
+    pageUrl: b.paymentMode === PaymentMode.SPLIT_MATCH ? '/keo' : '/san',
+    targetEntityType: 'Booking',
+    targetEntityId: b.id,
+    utmSource: b.utmSource,
+    utmMedium: b.utmMedium,
+    utmCampaign: b.utmCampaign,
+    searchDistrict: b.district,
+    skipUserAgentDeviceFallback: isWebhook,
+    req,
+  })
+}
+
 async function notifyPaymentConfirmationEmails(params: {
   bookingId?: number | null
   orderId?: number | null
@@ -642,6 +665,7 @@ export async function payWithWallet(
         bookingId: result.target.bookingId,
       })
     }
+    void recordPaidBookingAnalyticsEvent(result.target.bookingId, req, false)
   }
   if (result.target.orderId !== undefined && result.target.shopId !== undefined) {
     safeEmitToRoom(`shop:${result.target.shopId}`, 'order_paid', {
@@ -1184,6 +1208,9 @@ export async function handleSepayWebhook(
   if (txResult.bookingConfirmed && bookingId !== null && venueId !== undefined) {
     safeEmitToRoom(`venue:${venueId}`, 'booking_paid', { bookingId })
   }
+  if (txResult.bookingConfirmed && bookingId !== null) {
+    void recordPaidBookingAnalyticsEvent(bookingId, req, true)
+  }
   if (orderId !== null && shopId !== undefined) {
     safeEmitToRoom(`shop:${shopId}`, 'order_paid', { orderId })
   }
@@ -1280,6 +1307,7 @@ export async function listTransactionsForAdmin(
       provider: query.provider,
       status: query.status,
       errorCode: query.errorCode,
+      excludePayouts: query.excludePayouts,
       search: query.search,
       from: query.from,
       to: query.to,

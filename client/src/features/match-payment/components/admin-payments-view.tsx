@@ -40,6 +40,9 @@ function AdminPaymentsViewInner() {
   )
   const [provider, setProvider] = useState<PaymentProvider | ''>('')
   const [errorCode, setErrorCode] = useState(() => searchParams.get('errorCode') || '')
+  const [excludePayouts, setExcludePayouts] = useState(
+    () => searchParams.get('excludePayouts') === 'true',
+  )
   const [search, setSearch] = useState(() => searchParams.get('search') || '')
   const [from, setFrom] = useState(() => searchParams.get('from') || '')
   const [to, setTo] = useState(() => searchParams.get('to') || '')
@@ -53,6 +56,7 @@ function AdminPaymentsViewInner() {
       transactionType,
       provider,
       errorCode,
+      excludePayouts,
       search,
       from,
       to,
@@ -66,6 +70,7 @@ function AdminPaymentsViewInner() {
         transactionType: transactionType || undefined,
         provider: provider || undefined,
         errorCode: errorCode.trim() || undefined,
+        excludePayouts: excludePayouts ? true : undefined,
         search: search.trim() || undefined,
         from: from || undefined,
         to: to || undefined,
@@ -80,6 +85,7 @@ function AdminPaymentsViewInner() {
     setTransactionType('')
     setProvider('')
     setErrorCode('')
+    setExcludePayouts(false)
     setSearch('')
     setFrom('')
     setTo('')

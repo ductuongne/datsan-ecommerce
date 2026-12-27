@@ -375,7 +375,7 @@ export async function updateShopStatus(
     actionType,
     targetEntity: 'Shop',
     targetId: id,
-    details: `Admin #${adminId} changed Shop #${id} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
+    details: `[ADMIN_SHOP_STATUS] Admin #${adminId} changed Shop #${id} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
     severity:
       input.status === ShopStatus.SUSPENDED
         ? SeverityLevel.WARNING

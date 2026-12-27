@@ -2193,6 +2193,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: excludePayouts
+          in: query
+          description: Exclude partner payout entries (`providerTransId` starting with `PAYOUT-`) when true
+          schema:
+            type: boolean
         - name: search
           in: query
           schema:

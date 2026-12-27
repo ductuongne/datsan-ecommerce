@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import * as echarts from 'echarts'
-import { formatVnd } from '@/lib/format'
+import { formatSlotCategory, formatVnd } from '@/lib/format'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import type {
   AnalyticsGranularity,
@@ -15,7 +15,7 @@ import type {
   SeoPerformanceResponse,
   UtmAttributionItem,
 } from '@/types/analytics'
-import type { SportType } from '@/types/booking'
+import type { SportType, TimeSlotCategory } from '@/types/booking'
 
 interface EChartClickParams {
   name?: string
@@ -211,33 +211,59 @@ const HEATMAP_DAY_ORDER = [
 export function BookingHeatmapEChart({
   cells,
   sportLabel,
+  totalAvailableCourts,
+  periodDays,
 }: {
   cells: BookingHeatmapCell[]
   sportLabel?: string
+  totalAvailableCourts?: number
+  periodDays?: number
 }) {
   const hours = Array.from({ length: 18 }, (_, i) => i + 5) // 5h -> 22h
-  const agg = new Map<string, { bookings: number; revenue: bigint }>()
+  const agg = new Map<
+    string,
+    {
+      bookings: number
+      revenue: bigint
+      categoryCounts: Partial<Record<TimeSlotCategory, number>>
+    }
+  >()
 
   for (const c of cells) {
     const key = `${c.hour}:${c.dayOfWeek}`
-    const prev = agg.get(key) ?? { bookings: 0, revenue: BigInt(0) }
-    agg.set(key, {
-      bookings: prev.bookings + c.bookings,
-      revenue: prev.revenue + BigInt(c.revenue || '0'),
-    })
+    const prev = agg.get(key) ?? {
+      bookings: 0,
+      revenue: BigInt(0),
+      categoryCounts: {},
+    }
+    const cat = c.slotCategory ?? 'STANDARD'
+    prev.bookings += c.bookings
+    prev.revenue += BigInt(c.revenue || '0')
+    prev.categoryCounts[cat] = (prev.categoryCounts[cat] ?? 0) + c.bookings
+    agg.set(key, prev)
   }
 
-  const data: Array<[number, number, number, string]> = []
+  const data: Array<[number, number, number, string, TimeSlotCategory]> = []
   let maxVal = 1
   for (const [key, stat] of agg.entries()) {
     const [hourStr, dowStr] = key.split(':')
     const hIdx = hours.indexOf(Number(hourStr))
     const dIdx = HEATMAP_DAY_ORDER.findIndex((d) => d.dow === Number(dowStr))
     if (hIdx >= 0 && dIdx >= 0) {
-      data.push([hIdx, dIdx, stat.bookings, stat.revenue.toString()])
+      let dominant: TimeSlotCategory = 'STANDARD'
+      let maxCatCount = -1
+      for (const cat of ['PEAK_HOUR', 'STANDARD', 'OFF_PEAK'] as const) {
+        const cnt = stat.categoryCounts[cat] ?? 0
+        if (cnt > maxCatCount) {
+          maxCatCount = cnt
+          dominant = cat
+        }
+      }
+      data.push([hIdx, dIdx, stat.bookings, stat.revenue.toString(), dominant])
       if (stat.bookings > maxVal) maxVal = stat.bookings
     }
   }
+  const weeksInPeriod = periodDays ? Math.max(1, Math.round(periodDays / 7)) : 0
 
   const option: echarts.EChartsCoreOption = {
     animation: false,
@@ -252,14 +278,26 @@ export function BookingHeatmapEChart({
         const revenue = String(tuple[3] ?? '0')
         const hour = hours[hIdx]
         const day = HEATMAP_DAY_ORDER[dIdx]?.label ?? ''
-        const isPeak = hour >= 17 && hour <= 21
+        const slotCategory = (tuple[4] as TimeSlotCategory | undefined) ?? 'STANDARD'
+        const capacity =
+          totalAvailableCourts && totalAvailableCourts > 0 && weeksInPeriod > 0
+            ? totalAvailableCourts * weeksInPeriod
+            : 0
+        const occupancyPct =
+          capacity > 0 ? Math.min(100, Math.round((bookings / capacity) * 1000) / 10) : null
+
         return [
           `<strong>${escapeHtml(day)} · ${hour}:00-${hour + 1}:00</strong>`,
           sportLabel ? `Môn: ${escapeHtml(sportLabel)}` : 'Môn: Tất cả loại sân',
-          `Phân loại: ${isPeak ? 'Cao điểm' : hour < 11 ? 'Thấp điểm' : 'Tiêu chuẩn'}`,
+          `Phân loại: ${formatSlotCategory(slotCategory)}`,
           `Số lượt đặt: <strong>${bookings}</strong>`,
+          occupancyPct !== null
+            ? `Tỷ lệ lấp đầy ước tính: <strong>${occupancyPct}%</strong> (${bookings}/${capacity} lượt-sân)`
+            : '',
           `Doanh thu: <strong style="color:#047857">${formatVnd(revenue)}</strong>`,
-        ].join('<br/>')
+        ]
+          .filter(Boolean)
+          .join('<br/>')
       },
     },
     grid: { top: 15, left: 40, right: 20, bottom: 48 },

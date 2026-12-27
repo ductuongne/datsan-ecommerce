@@ -8,7 +8,7 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Ticket, Trash2 } from 'lucide-reac
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
-import { getAnalyticsSessionId, getUtmAttribution } from '@/lib/tracking'
+import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import { getBookingById, listMyBookings } from '@/features/booking-o2o/services/booking.service'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
@@ -96,6 +96,19 @@ export function BookingServicesView({ code }: { code: string }) {
     if (activeShopId && activeShopId !== productShopId) {
       showToast('Mỗi đơn tại sân chỉ gồm sản phẩm của cùng 1 Shop', 'error')
       return
+    }
+    if (lines.length === 0) {
+      const maxStock =
+        itemType === 'RENTAL' ? vp.rentalStockQty : vp.venueStockQty
+      if (maxStock > 0) {
+        void trackEvent({
+          eventType: 'ADD_TO_CART',
+          pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
+          targetEntityType: 'Product',
+          targetEntityId: vp.productId,
+          searchDistrict: booking?.district,
+        })
+      }
     }
     setLines((prev) => {
       const maxStock =
@@ -271,6 +284,13 @@ export function BookingServicesView({ code }: { code: string }) {
       return
     }
 
+    void trackEvent({
+      eventType: 'BEGIN_CHECKOUT',
+      pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
+      targetEntityType: 'Booking',
+      targetEntityId: booking.id,
+      searchDistrict: booking.district,
+    })
     const utm = getUtmAttribution()
     createOrderMutation.mutate({
       shopId: activeShopId,

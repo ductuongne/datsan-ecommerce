@@ -266,6 +266,7 @@ export function AdminDashboardView() {
       const qs = new URLSearchParams({ from: ymd, to: ymd })
       if (sportType) qs.set('sportType', sportType)
       if (district) qs.set('district', district)
+      if (utmSource) qs.set('utmSource', utmSource)
       router.push(`/admin/bookings?${qs.toString()}`)
     }
   }
@@ -751,6 +752,8 @@ export function AdminDashboardView() {
             <BookingHeatmapEChart
               cells={heatmapQuery.data?.cells ?? []}
               sportLabel={getSportLabelSafe(sportType)}
+              totalAvailableCourts={heatmapQuery.data?.totalAvailableCourts}
+              periodDays={Math.max(1, Math.round(diffDays) + 1)}
             />
           )}
         </div>
@@ -837,7 +840,7 @@ export function AdminDashboardView() {
                   safety={safety}
                   onSelectPaymentStatus={(status) =>
                     router.push(
-                      `/admin/payments?status=${status}&from=${dateRange.fromDate}&to=${dateRange.toDate}`,
+                      `/admin/payments?status=${status}&from=${dateRange.fromDate}&to=${dateRange.toDate}${status === 'PAID' ? '&excludePayouts=true' : ''}`,
                     )
                   }
                 />

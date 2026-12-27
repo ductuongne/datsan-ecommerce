@@ -143,6 +143,10 @@ export const listAdminTransactionsQuerySchema = z
     provider: z.preprocess(emptyToUndefined, z.enum(PaymentProvider).optional()),
     status: z.preprocess(emptyToUndefined, z.enum(PaymentStatus).optional()),
     errorCode: z.preprocess(emptyToUndefined, z.string().trim().max(50).optional()),
+    excludePayouts: z.preprocess(
+      emptyToUndefined,
+      z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+    ),
     search: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
     from: createVnDateQuerySchema('start'),
     to: createVnDateQuerySchema('end'),
