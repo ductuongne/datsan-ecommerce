@@ -680,6 +680,14 @@ export async function updateVoucher(
       'Voucher MATCH_INVITE chỉ áp dụng cho đặt sân hoặc chia tiền kèo',
     )
   }
+  if (
+    effectiveCategory === VoucherCategory.OFF_PEAK &&
+    (!effectiveStartTime || !effectiveEndTime)
+  ) {
+    throw new BadRequestError(
+      'Voucher giờ thấp điểm (OFF_PEAK) bắt buộc nhập khung giờ bắt đầu và kết thúc',
+    )
+  }
 
   return voucherRepo.updateVoucher(id, {
     ...(!isPartner && input.voucherCategory !== undefined

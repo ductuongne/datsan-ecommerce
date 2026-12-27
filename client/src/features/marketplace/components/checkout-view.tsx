@@ -347,9 +347,10 @@ export function CheckoutView() {
             ))}
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
+              aria-label="Mã giảm giá của Shop"
               value={voucherCode}
               onChange={(e) => {
                 setVoucherCode(e.target.value.toUpperCase())

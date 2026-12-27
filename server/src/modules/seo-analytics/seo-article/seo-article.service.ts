@@ -413,7 +413,9 @@ export async function getFullSitemap() {
       .map((a) => `${a.targetDistrict.toLowerCase()}|${a.sportType}`),
   )
   const articleDistrictSet = new Set(
-    articles.map((a) => a.targetDistrict.toLowerCase()),
+    articles
+      .filter((a) => a.sportType === null)
+      .map((a) => a.targetDistrict.toLowerCase()),
   )
 
   const landingMap = new Map<

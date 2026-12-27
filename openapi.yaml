@@ -4325,6 +4325,15 @@ paths:
             enum:
               - 'true'
               - 'false'
+        - name: unrepliedOnly
+          in: query
+          required: false
+          description: Filter reviews that have not received a partner reply yet (`partnerReply IS NULL`)
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
       responses:
         '200':
           description: Paginated list

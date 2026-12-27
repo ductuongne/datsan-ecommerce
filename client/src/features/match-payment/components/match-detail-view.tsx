@@ -472,6 +472,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
+                        aria-label="Mã voucher cho suất ghép kèo"
                         value={shareVoucherCode}
                         onChange={(e) => setShareVoucherCode(e.target.value.toUpperCase())}
                         placeholder="Nhập mã voucher cho suất của bạn"

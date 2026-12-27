@@ -950,6 +950,24 @@ describe('voucher.service', () => {
       await expect(
         voucherService.deleteVoucher(13, { userId: 20, role: UserRole.PARTNER }, fakeReq),
       ).rejects.toThrow(ForbiddenError)
+
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(
+        makeVoucher({
+          id: 14,
+          voucherCategory: VoucherCategory.OFF_PEAK,
+          appliesTo: VoucherAppliesTo.BOOKING,
+          applicableStartTime: new Date('1970-01-01T06:00:00.000Z'),
+          applicableEndTime: new Date('1970-01-01T11:00:00.000Z'),
+        }),
+      )
+      await expect(
+        voucherService.updateVoucher(
+          14,
+          { applicableStartTime: null, applicableEndTime: null },
+          { userId: 1, role: UserRole.ADMIN },
+          fakeReq,
+        ),
+      ).rejects.toThrow(BadRequestError)
     })
   })
 })

@@ -23,6 +23,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
+import { useDebounce } from '@/hooks/use-debounce'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
 import {
@@ -42,6 +43,7 @@ export function AdminBlogView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [statusFilter, setStatusFilter] = useState<ArticleStatus | ''>('')
   const [page, setPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
@@ -106,11 +108,11 @@ export function AdminBlogView() {
   }
 
   const articlesQuery = useQuery({
-    queryKey: ['admin', 'articles', search, statusFilter, page],
+    queryKey: ['admin', 'articles', debouncedSearch, statusFilter, page],
     queryFn: () =>
       listArticles({
         includeAll: true,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter || undefined,
         page,
         limit: 15,
@@ -208,6 +210,7 @@ export function AdminBlogView() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-lg">
           <input
             type="text"
+            aria-label="Tìm bài viết theo tiêu đề hoặc khu vực"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)

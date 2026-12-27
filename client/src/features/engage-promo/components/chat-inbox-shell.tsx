@@ -356,6 +356,7 @@ export function ChatInboxShell({
                 <form onSubmit={handleSend} className="flex gap-2">
                   <input
                     type="text"
+                    aria-label="Nhập nội dung tin nhắn"
                     value={messageText}
                     onChange={(e) => setMessageText(e.target.value)}
                     disabled={activeChat.status === 'CLOSED'}

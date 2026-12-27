@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { SPORT_LABELS, SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { listArticles } from '../services/seo-article.service'
 import type { SportType } from '@/types/booking'
@@ -14,15 +15,16 @@ import type { SportType } from '@/types/booking'
 export function BlogListView() {
   const [sportType, setSportType] = useState<SportType | ''>('')
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [page, setPage] = useState(1)
 
   const articlesQuery = useQuery({
-    queryKey: ['blog', 'articles', sportType, search, page],
+    queryKey: ['blog', 'articles', sportType, debouncedSearch, page],
     queryFn: () =>
       listArticles({
         status: 'PUBLISHED',
         sportType: sportType || undefined,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         page,
         limit: 9,
       }),
@@ -44,6 +46,7 @@ export function BlogListView() {
         <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <input
             type="text"
+            aria-label="Tìm bài viết cẩm nang"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)

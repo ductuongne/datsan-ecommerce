@@ -97,39 +97,33 @@ export function BookingServicesView({ code }: { code: string }) {
       showToast('Mỗi đơn tại sân chỉ gồm sản phẩm của cùng 1 Shop', 'error')
       return
     }
-    if (lines.length === 0) {
-      const maxStock =
-        itemType === 'RENTAL' ? vp.rentalStockQty : vp.venueStockQty
-      if (maxStock > 0) {
-        void trackEvent({
-          eventType: 'ADD_TO_CART',
-          pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
-          targetEntityType: 'Product',
-          targetEntityId: vp.productId,
-          searchDistrict: booking?.district,
-        })
-      }
+    const maxStock =
+      itemType === 'RENTAL' ? vp.rentalStockQty : vp.venueStockQty
+    const idx = lines.findIndex(
+      (l) => l.venueProduct.id === vp.id && l.itemType === itemType,
+    )
+    const currentQty = idx >= 0 ? lines[idx].quantity : 0
+    if (currentQty + 1 > maxStock) {
+      showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
+      return
     }
-    setLines((prev) => {
-      const maxStock =
-        itemType === 'RENTAL' ? vp.rentalStockQty : vp.venueStockQty
-      const idx = prev.findIndex(
-        (l) => l.venueProduct.id === vp.id && l.itemType === itemType,
-      )
-      const currentQty = idx >= 0 ? prev[idx].quantity : 0
-      if (currentQty + 1 > maxStock) {
-        showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
-        return prev
-      }
-      if (idx >= 0) {
-        const next = [...prev]
-        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 }
-        setVoucherPreview(null)
-        return next
-      }
-      setVoucherPreview(null)
-      return [...prev, { venueProduct: vp, itemType, quantity: 1, rentalSlots: 1 }]
-    })
+    if (lines.length === 0) {
+      void trackEvent({
+        eventType: 'ADD_TO_CART',
+        pageUrl: `/tai-khoan/bookings/${code}/dich-vu`,
+        targetEntityType: 'Product',
+        targetEntityId: vp.productId,
+        searchDistrict: booking?.district,
+      })
+    }
+    setVoucherPreview(null)
+    if (idx >= 0) {
+      const next = [...lines]
+      next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 }
+      setLines(next)
+      return
+    }
+    setLines([...lines, { venueProduct: vp, itemType, quantity: 1, rentalSlots: 1 }])
   }
 
   const createOrderMutation = useMutation({
@@ -223,39 +217,36 @@ export function BookingServicesView({ code }: { code: string }) {
   const maxRentalSlots = calculateMaxRentalSlots(booking.startTime, booking.endTime)
 
   const updateLineQuantity = (index: number, delta: number) => {
-    setLines((prev) => {
-      const target = prev[index]
-      if (!target) return prev
-      const maxStock =
-        target.itemType === 'RENTAL'
-          ? target.venueProduct.rentalStockQty
-          : target.venueProduct.venueStockQty
-      const nextQty = target.quantity + delta
-      if (nextQty <= 0) {
-        setVoucherPreview(null)
-        return prev.filter((_, i) => i !== index)
-      }
-      if (nextQty > maxStock) {
-        showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
-        return prev
-      }
+    const target = lines[index]
+    if (!target) return
+    const maxStock =
+      target.itemType === 'RENTAL'
+        ? target.venueProduct.rentalStockQty
+        : target.venueProduct.venueStockQty
+    const nextQty = target.quantity + delta
+    if (nextQty <= 0) {
       setVoucherPreview(null)
-      const next = [...prev]
-      next[index] = { ...target, quantity: nextQty }
-      return next
-    })
+      setLines(lines.filter((_, i) => i !== index))
+      return
+    }
+    if (nextQty > maxStock) {
+      showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
+      return
+    }
+    setVoucherPreview(null)
+    const next = [...lines]
+    next[index] = { ...target, quantity: nextQty }
+    setLines(next)
   }
 
   const updateLineRentalSlots = (index: number, slots: number) => {
+    const target = lines[index]
+    if (!target) return
     const clamped = Math.min(Math.max(1, slots), maxRentalSlots)
-    setLines((prev) => {
-      const target = prev[index]
-      if (!target) return prev
-      setVoucherPreview(null)
-      const next = [...prev]
-      next[index] = { ...target, rentalSlots: clamped }
-      return next
-    })
+    setVoucherPreview(null)
+    const next = [...lines]
+    next[index] = { ...target, rentalSlots: clamped }
+    setLines(next)
   }
 
   const estimatedOrderTotal = lines.reduce((sum, l) => {
@@ -511,9 +502,10 @@ export function BookingServicesView({ code }: { code: string }) {
           />
 
           <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 type="text"
+                aria-label="Mã giảm giá dịch vụ tại sân"
                 value={voucherCode}
                 onChange={(e) => {
                   setVoucherCode(e.target.value.toUpperCase())

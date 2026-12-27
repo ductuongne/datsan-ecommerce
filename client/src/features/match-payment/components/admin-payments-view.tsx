@@ -21,6 +21,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { listAdminTransactions } from '../services/payment.service'
 import type { PaymentStatus } from '@/types/booking'
 import type { PaymentProvider, TransactionType } from '@/types/match'
@@ -44,6 +45,8 @@ function AdminPaymentsViewInner() {
     () => searchParams.get('excludePayouts') === 'true',
   )
   const [search, setSearch] = useState(() => searchParams.get('search') || '')
+  const debouncedErrorCode = useDebounce(errorCode.trim(), 300)
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [from, setFrom] = useState(() => searchParams.get('from') || '')
   const [to, setTo] = useState(() => searchParams.get('to') || '')
   const [page, setPage] = useState(1)
@@ -55,9 +58,9 @@ function AdminPaymentsViewInner() {
       status,
       transactionType,
       provider,
-      errorCode,
+      debouncedErrorCode,
       excludePayouts,
-      search,
+      debouncedSearch,
       from,
       to,
       page,
@@ -69,9 +72,9 @@ function AdminPaymentsViewInner() {
         status: status || undefined,
         transactionType: transactionType || undefined,
         provider: provider || undefined,
-        errorCode: errorCode.trim() || undefined,
+        errorCode: debouncedErrorCode || undefined,
         excludePayouts: excludePayouts ? true : undefined,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         from: from || undefined,
         to: to || undefined,
       }),

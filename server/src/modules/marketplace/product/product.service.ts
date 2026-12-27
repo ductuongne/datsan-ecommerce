@@ -68,7 +68,7 @@ async function resolveProductSlug(
   if (!existing || existing.id === excludeProductId) {
     return baseSlug
   }
-  return `${baseSlug.slice(0, 265)}-${randomBytes(2).toString('hex')}`
+  return `${baseSlug.slice(0, 265).replace(/-+$/, '')}-${randomBytes(2).toString('hex')}`
 }
 
 export async function listProducts(

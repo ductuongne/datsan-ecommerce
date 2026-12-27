@@ -477,10 +477,11 @@ function SanBaseViewInner() {
                 />
                 <input
                   type="text"
+                  aria-label="Tìm cụm sân theo tên, quận hoặc đường phố"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   placeholder="Tìm theo tên sân, quận, đường phố..."
-                  className="h-9 w-full rounded-xl bg-transparent pr-8 pl-9 text-micro text-primary outline-none placeholder:text-secondary"
+                  className="h-11 w-full rounded-xl bg-transparent pr-8 pl-9 text-body text-primary outline-none placeholder:text-secondary"
                 />
                 {keyword ? (
                   <button

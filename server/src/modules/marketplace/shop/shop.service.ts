@@ -242,7 +242,7 @@ export async function createShop(input: CreateShopBodyInput, actor: ShopActor) {
     throw new ConflictError(`Slug "${baseSlug}" đã tồn tại`)
   }
   const slug = duplicatedSlug
-    ? `${baseSlug.slice(0, 215)}-${randomBytes(2).toString('hex')}`
+    ? `${baseSlug.slice(0, 215).replace(/-+$/, '')}-${randomBytes(2).toString('hex')}`
     : baseSlug
 
   const province = assertValidProvince(input.province)

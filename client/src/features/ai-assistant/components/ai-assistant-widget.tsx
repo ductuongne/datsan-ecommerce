@@ -226,6 +226,7 @@ export function AiAssistantWidget() {
               >
                 <input
                   type="text"
+                  aria-label="Nhập câu hỏi cho Trợ lý AI"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Hỏi tìm sân, kèo, vợt..."

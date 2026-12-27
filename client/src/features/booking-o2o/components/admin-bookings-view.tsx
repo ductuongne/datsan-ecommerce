@@ -22,6 +22,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import {
   BOOKING_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -56,6 +57,9 @@ function AdminBookingsViewInner() {
   const [district, setDistrict] = useState(() => searchParams.get('district') || '')
   const [utmSource, setUtmSource] = useState(() => searchParams.get('utmSource') || '')
   const [search, setSearch] = useState(() => searchParams.get('search') || '')
+  const debouncedDistrict = useDebounce(district.trim(), 300)
+  const debouncedUtmSource = useDebounce(utmSource.trim(), 300)
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [from, setFrom] = useState(() => searchParams.get('from') || '')
   const [to, setTo] = useState(() => searchParams.get('to') || '')
   const [page, setPage] = useState(1)
@@ -69,9 +73,9 @@ function AdminBookingsViewInner() {
       status,
       paymentStatus,
       sportType,
-      district,
-      utmSource,
-      search,
+      debouncedDistrict,
+      debouncedUtmSource,
+      debouncedSearch,
       from,
       to,
       page,
@@ -83,9 +87,9 @@ function AdminBookingsViewInner() {
         status: status || undefined,
         paymentStatus: paymentStatus || undefined,
         sportType: sportType || undefined,
-        district: district.trim() || undefined,
-        utmSource: utmSource.trim() || undefined,
-        search: search.trim() || undefined,
+        district: debouncedDistrict || undefined,
+        utmSource: debouncedUtmSource || undefined,
+        search: debouncedSearch || undefined,
         from: from || undefined,
         to: to || undefined,
       }),

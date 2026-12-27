@@ -37,9 +37,6 @@ export async function generateMetadata({
   const { slug } = await params
   const shop = await fetchShop(slug)
   if (!shop) {
-    notFound()
-  }
-  if (!shop) {
     return {
       title: 'Không tìm thấy gian hàng',
       robots: { index: false, follow: false },

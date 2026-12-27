@@ -23,6 +23,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import {
   PAYMENT_STATUS_LABELS,
   SPORT_OPTIONS,
@@ -69,6 +70,9 @@ function AdminOrdersViewInner() {
     () => searchParams.get('utmSource') || '',
   )
   const [search, setSearch] = useState(() => searchParams.get('search') || '')
+  const debouncedDistrict = useDebounce(district.trim(), 300)
+  const debouncedUtmSource = useDebounce(utmSource.trim(), 300)
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [from, setFrom] = useState(() => searchParams.get('from') || '')
   const [to, setTo] = useState(() => searchParams.get('to') || '')
   const [page, setPage] = useState(1)
@@ -83,9 +87,9 @@ function AdminOrdersViewInner() {
       channel,
       fulfillmentType,
       sportType,
-      district,
-      utmSource,
-      search,
+      debouncedDistrict,
+      debouncedUtmSource,
+      debouncedSearch,
       from,
       to,
       page,
@@ -100,9 +104,9 @@ function AdminOrdersViewInner() {
         channel: channel || undefined,
         fulfillmentType: fulfillmentType || undefined,
         sportType: sportType || undefined,
-        district: district.trim() || undefined,
-        utmSource: utmSource.trim() || undefined,
-        search: search.trim() || undefined,
+        district: debouncedDistrict || undefined,
+        utmSource: debouncedUtmSource || undefined,
+        search: debouncedSearch || undefined,
         from: from || undefined,
         to: to || undefined,
       }),
