@@ -448,4 +448,13 @@ describe('seo-article.service', () => {
     expect(cleaned).toContain('> Trích dẫn')
     expect(cleaned).not.toMatch(/javascript:/i)
   })
+
+  it('giữ nguyên ký tự & trong code block Markdown và vẫn chặn XSS', () => {
+    const cleaned = seoArticleService.sanitizeArticleMarkdown(
+      'Dùng `a && b` trong code\n```ts\nif (x && y) {}\n```<script>alert(1)</script>',
+    )
+    expect(cleaned).toContain('`a && b`')
+    expect(cleaned).toContain('if (x && y) {}')
+    expect(cleaned).not.toMatch(/<script/i)
+  })
 })

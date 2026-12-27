@@ -88,6 +88,12 @@ function restoreMarkdownBlockquotes(sanitized: string): string {
   )
 }
 
+function restoreMarkdownCodeAmpersands(sanitized: string): string {
+  return sanitized
+    .replace(/```[\s\S]*?```/g, (block) => block.replaceAll('&amp;', '&'))
+    .replace(/`[^`\n]+`/g, (inline) => inline.replaceAll('&amp;', '&'))
+}
+
 export function sanitizeArticleMarkdown(rawContent: string): string {
   let cleaned = rawContent
   let prev = ''
@@ -118,7 +124,9 @@ export function sanitizeArticleMarkdown(rawContent: string): string {
     iterations += 1
   }
 
-  return restoreMarkdownBlockquotes(sanitizeArticleHtml(cleaned))
+  return restoreMarkdownCodeAmpersands(
+    restoreMarkdownBlockquotes(sanitizeArticleHtml(cleaned)),
+  )
 }
 
 function stripHtmlToPlainText(html: string): string {
