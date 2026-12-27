@@ -882,6 +882,11 @@ describe('booking.service - exported contracts & verifyBookingForRental', () => 
     const exp = await bookingService.expireBookingHoldInTx(fakeTx, 50)
     expect(exp.expired).toBe(true)
     expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { bookingId: 50 })
+    expect(expireAttachedPendingOrdersInTx).toHaveBeenCalledWith(
+      fakeTx,
+      50,
+      expect.any(Date),
+    )
   })
 
   it('verifyBookingForRental kiểm tra đủ tồn tại, chủ sở hữu, venueId, trạng thái và trả durationSlots', async () => {

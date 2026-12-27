@@ -34,8 +34,7 @@ import {
   createBookingInTx,
   extendBookingHoldInTx,
 } from '@/modules/booking-o2o/booking/booking.service'
-import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
-import { findAttachedPendingOrdersByBooking } from '@/modules/marketplace/order/order.repo'
+import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
 import {
   applyVoucherInTx,
   releaseVoucherInTx,
@@ -696,14 +695,7 @@ export async function detachMatchBookingByHost(
       auditMeta,
     )
 
-    const attachedPendingOrders = await findAttachedPendingOrdersByBooking(
-      match.bookingId,
-      tx,
-    )
-    const expiryCutoff = new Date(Date.now() + 60_000)
-    for (const attached of attachedPendingOrders) {
-      await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
-    }
+    await expireAttachedPendingOrdersInTx(tx, match.bookingId)
 
     const updatedMatch = await teamMatchRepo.findMatchById(matchId, tx)
     return {

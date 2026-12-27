@@ -966,6 +966,7 @@ export async function expireBookingHoldInTx(
   }
 
   await releaseVoucherInTx(tx, { bookingId })
+  await expireAttachedPendingOrdersInTx(tx, bookingId, now)
   return { expired: true }
 }
 
