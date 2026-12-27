@@ -377,6 +377,26 @@ describe('product.service', () => {
       )
     })
 
+    it('chặn PARTNER sửa hoặc xóa sản phẩm khi shop đang bị SUSPENDED', async () => {
+      vi.mocked(productRepo.findProductById).mockResolvedValueOnce(
+        makeProduct({ shop: { ...makeProduct().shop, status: ShopStatus.SUSPENDED } }),
+      )
+      await expect(
+        productService.updateProduct(
+          1,
+          { name: 'New Name' },
+          { userId: 20, role: UserRole.PARTNER },
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      vi.mocked(productRepo.findProductById).mockResolvedValueOnce(
+        makeProduct({ shop: { ...makeProduct().shop, status: ShopStatus.SUSPENDED } }),
+      )
+      await expect(
+        productService.deleteProduct(1, { userId: 20, role: UserRole.PARTNER }),
+      ).rejects.toThrow(ForbiddenError)
+    })
+
     it('chặn xóa sản phẩm đã phát sinh đơn hàng', async () => {
       vi.mocked(productRepo.findProductById).mockResolvedValue(
         makeProduct({ _count: { orderItems: 2, venueProducts: 0 } }),

@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import { ProductDetailView } from '@/features/marketplace/components/product-detail-view'
 import { getServerApiBaseUrl } from '@/lib/api'
 import {
@@ -50,7 +51,10 @@ export async function generateMetadata({
   const { slug } = await params
   const product = await fetchProduct(slug)
   if (!product) {
-    return { title: 'Chi tiết sản phẩm' }
+    return {
+      title: 'Không tìm thấy sản phẩm',
+      robots: { index: false, follow: false },
+    }
   }
   const title =
     product.seoMetadata?.metaTitle || `${product.name} (${product.brandName})`
@@ -91,7 +95,10 @@ export default async function ProductDetailPage({
 }) {
   const { slug } = await params
   const product = await fetchProduct(slug)
-  const reviews = product ? await fetchProductReviews(product.id) : []
+  if (!product) {
+    notFound()
+  }
+  const reviews = await fetchProductReviews(product.id)
 
   const jsonLdScripts = product
     ? [

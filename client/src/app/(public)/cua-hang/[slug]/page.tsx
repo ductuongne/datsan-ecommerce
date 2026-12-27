@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import { ShopStorefrontView } from '@/features/marketplace/components/shop-storefront-view'
 import { getServerApiBaseUrl } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
@@ -35,7 +36,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params
   const shop = await fetchShop(slug)
-  if (!shop) return { title: 'Gian hàng thể thao' }
+  if (!shop) {
+    notFound()
+  }
+  if (!shop) {
+    return {
+      title: 'Không tìm thấy gian hàng',
+      robots: { index: false, follow: false },
+    }
+  }
 
   const title = shop.seoMetadata?.metaTitle || `${shop.name} - Dụng cụ thể thao tại ${shop.district}`
   const description =
@@ -67,6 +76,9 @@ export default async function ShopStorefrontPage({
 }) {
   const { slug } = await params
   const shop = await fetchShop(slug)
+  if (!shop) {
+    notFound()
+  }
 
   const jsonLdScripts = shop
     ? [

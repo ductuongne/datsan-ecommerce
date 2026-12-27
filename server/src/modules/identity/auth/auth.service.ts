@@ -205,6 +205,17 @@ export async function login(input: LoginInput, req: Request): Promise<LoginResul
 
   if (!isPasswordValid) {
     if (isBanned || isLocked) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.LOGIN_FAILED,
+        targetEntity: 'User',
+        targetId: user.id,
+        details: isBanned
+          ? 'Failed login attempt on BANNED account'
+          : 'Failed login attempt on temporarily LOCKED account',
+        severity: SeverityLevel.WARNING,
+        userId: user.id,
+      })
       throw new UnauthorizedError('Email hoặc mật khẩu không chính xác')
     }
 

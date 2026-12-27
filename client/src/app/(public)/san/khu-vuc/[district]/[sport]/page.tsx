@@ -2,6 +2,7 @@ import { cache } from 'react'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { MapPin, Star, Ticket } from 'lucide-react'
 import {
   Badge,
@@ -146,7 +147,10 @@ export default async function LocalSeoVenuePage({
   const location = await resolveLocationSegment(district)
   const districtName = location.label
   const sportKey = sport.toUpperCase() as SportType
-  const sportLabel = SPORT_LABELS[sportKey] || sport
+  if (!SPORT_LABELS[sportKey]) {
+    notFound()
+  }
+  const sportLabel = SPORT_LABELS[sportKey]
 
   const landing = await fetchSeoLanding(district, sport)
   const venues = landing?.venues ?? []

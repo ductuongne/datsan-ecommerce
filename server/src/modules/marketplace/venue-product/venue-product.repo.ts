@@ -18,6 +18,7 @@ const venueProductDetailInclude = {
       name: true,
       slug: true,
       district: true,
+      status: true,
     },
   },
   product: {
@@ -33,7 +34,7 @@ const venueProductDetailInclude = {
       thumbnailUrl: true,
       status: true,
       shop: {
-        select: { id: true, ownerId: true, name: true },
+        select: { id: true, ownerId: true, name: true, status: true },
       },
       category: {
         select: { id: true, name: true, slug: true },
@@ -67,7 +68,7 @@ export async function findProductWithShopById(productId: number, db: DbClient = 
       salePrice: true,
       status: true,
       shop: {
-        select: { id: true, ownerId: true },
+        select: { id: true, ownerId: true, status: true },
       },
     },
   })

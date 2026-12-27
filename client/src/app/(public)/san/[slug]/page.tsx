@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import { VenueDetailView } from '@/features/booking-o2o/components/venue-detail-view'
 import { getServerApiBaseUrl } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
@@ -51,7 +52,10 @@ export async function generateMetadata({
   const { slug } = await params
   const venue = await fetchVenue(slug)
   if (!venue) {
-    return { title: 'Chi tiết cụm sân' }
+    return {
+      title: 'Không tìm thấy cụm sân',
+      robots: { index: false, follow: false },
+    }
   }
   const title =
     venue.seoMetadata?.metaTitle ||
@@ -91,7 +95,10 @@ export default async function VenueDetailPage({
 }) {
   const { slug } = await params
   const venue = await fetchVenue(slug)
-  const reviews = venue ? await fetchVenueReviews(venue.id) : []
+  if (!venue) {
+    notFound()
+  }
+  const reviews = await fetchVenueReviews(venue.id)
 
   const jsonLdScripts = venue
     ? [

@@ -260,10 +260,22 @@ export async function createProduct(
   })
 }
 
-export async function updateProduct(id: number, input: UpdateProductBodyInput) {
+export async function updateProduct(
+  id: number,
+  input: UpdateProductBodyInput,
+  actor?: ProductActor,
+) {
   const existing = await productRepo.findProductById(id)
   if (!existing) {
     throw new NotFoundError('Sản phẩm không tồn tại')
+  }
+  if (
+    actor?.role === UserRole.PARTNER &&
+    existing.shop.status === ShopStatus.SUSPENDED
+  ) {
+    throw new ForbiddenError(
+      'Cửa hàng của bạn đang bị tạm ngưng nên không thể chỉnh sửa sản phẩm',
+    )
   }
 
   const nextSlug =
@@ -354,10 +366,18 @@ export async function updateProduct(id: number, input: UpdateProductBodyInput) {
   })
 }
 
-export async function deleteProduct(id: number) {
+export async function deleteProduct(id: number, actor?: ProductActor) {
   const existing = await productRepo.findProductById(id)
   if (!existing) {
     throw new NotFoundError('Sản phẩm không tồn tại')
+  }
+  if (
+    actor?.role === UserRole.PARTNER &&
+    existing.shop.status === ShopStatus.SUSPENDED
+  ) {
+    throw new ForbiddenError(
+      'Cửa hàng của bạn đang bị tạm ngưng nên không thể xóa sản phẩm',
+    )
   }
 
   if (existing._count.orderItems > 0) {

@@ -4,6 +4,7 @@ import {
   ProductBusinessType,
   SecurityActionType,
   SeverityLevel,
+  ShopStatus,
   UserRole,
   VenueStatus,
 } from '@/generated/prisma/client'
@@ -166,6 +167,22 @@ export async function assignProductToVenue(
     throw new ForbiddenError('Bạn không sở hữu cụm sân này nên không thể phân bổ sản phẩm')
   }
 
+  if (actor.role === UserRole.PARTNER) {
+    if (
+      venue.status === VenueStatus.SUSPENDED ||
+      venue.status === VenueStatus.REJECTED
+    ) {
+      throw new ForbiddenError(
+        'Cụm sân đang bị tạm ngưng hoặc từ chối nên không thể phân bổ sản phẩm',
+      )
+    }
+    if (product.shop.status === ShopStatus.SUSPENDED) {
+      throw new ForbiddenError(
+        'Cửa hàng của bạn đang bị tạm ngưng nên không thể phân bổ sản phẩm',
+      )
+    }
+  }
+
   const existing = await venueProductRepo.findVenueProductByKey(
     input.venueId,
     input.productId,
@@ -214,6 +231,22 @@ export async function updateVenueProduct(
       details: `User #${actor.userId} attempted unauthorized update on VenueProduct #${id} owned by User #${existing.venue.ownerId}`,
     })
     throw new ForbiddenError('Bạn không có quyền chỉnh sửa sản phẩm tại cụm sân này')
+  }
+
+  if (actor.role === UserRole.PARTNER) {
+    if (
+      existing.venue.status === VenueStatus.SUSPENDED ||
+      existing.venue.status === VenueStatus.REJECTED
+    ) {
+      throw new ForbiddenError(
+        'Cụm sân đang bị tạm ngưng hoặc từ chối nên không thể thao tác sản phẩm tại sân',
+      )
+    }
+    if (existing.product.shop.status === ShopStatus.SUSPENDED) {
+      throw new ForbiddenError(
+        'Cửa hàng của bạn đang bị tạm ngưng nên không thể thao tác sản phẩm tại sân',
+      )
+    }
   }
 
   const effectiveVenueStockQty = input.venueStockQty ?? existing.venueStockQty
@@ -265,6 +298,22 @@ export async function removeVenueProduct(
       details: `User #${actor.userId} attempted unauthorized delete on VenueProduct #${id} owned by User #${existing.venue.ownerId}`,
     })
     throw new ForbiddenError('Bạn không có quyền xóa sản phẩm tại cụm sân này')
+  }
+
+  if (actor.role === UserRole.PARTNER) {
+    if (
+      existing.venue.status === VenueStatus.SUSPENDED ||
+      existing.venue.status === VenueStatus.REJECTED
+    ) {
+      throw new ForbiddenError(
+        'Cụm sân đang bị tạm ngưng hoặc từ chối nên không thể thao tác sản phẩm tại sân',
+      )
+    }
+    if (existing.product.shop.status === ShopStatus.SUSPENDED) {
+      throw new ForbiddenError(
+        'Cửa hàng của bạn đang bị tạm ngưng nên không thể thao tác sản phẩm tại sân',
+      )
+    }
   }
 
   const activeOrderCount = await venueProductRepo.countActiveVenueOrdersForProduct(
