@@ -107,8 +107,9 @@ export async function generateMetadata({
   const isValidSport = Boolean(SPORT_LABELS[sportKey])
   const sportLabel = SPORT_LABELS[sportKey] || sport
   const landing = isValidSport ? await fetchSeoLanding(district, sport) : null
-  const venueCount = landing?.venues.length ?? 0
-  const shouldIndex = isValidSport && venueCount > 0
+  const venueCount = landing?.summary.totalVenues ?? landing?.venues.length ?? 0
+  const hasArticle = (landing?.articles.length ?? 0) > 0
+  const shouldIndex = isValidSport && (venueCount >= 2 || hasArticle)
 
   const title =
     landing?.seo.metaTitle || `Đặt sân ${sportLabel} tại ${location.label}`

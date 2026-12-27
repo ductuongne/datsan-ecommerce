@@ -263,7 +263,7 @@ export function BookingHeatmapEChart({
       if (stat.bookings > maxVal) maxVal = stat.bookings
     }
   }
-  const weeksInPeriod = periodDays ? Math.max(1, Math.round(periodDays / 7)) : 0
+  const weeksInPeriod = periodDays && periodDays > 0 ? Math.max(1, periodDays / 7) : 0
 
   const option: echarts.EChartsCoreOption = {
     animation: false,
@@ -281,7 +281,7 @@ export function BookingHeatmapEChart({
         const slotCategory = (tuple[4] as TimeSlotCategory | undefined) ?? 'STANDARD'
         const capacity =
           totalAvailableCourts && totalAvailableCourts > 0 && weeksInPeriod > 0
-            ? totalAvailableCourts * weeksInPeriod
+            ? Math.round(totalAvailableCourts * weeksInPeriod)
             : 0
         const occupancyPct =
           capacity > 0 ? Math.min(100, Math.round((bookings / capacity) * 1000) / 10) : null
