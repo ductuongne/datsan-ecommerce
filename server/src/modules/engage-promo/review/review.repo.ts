@@ -28,6 +28,7 @@ export interface FindReviewsFilter {
   productId?: number
   rating?: number
   isHidden?: boolean
+  unrepliedOnly?: boolean
 }
 
 export async function findReviews(
@@ -40,6 +41,7 @@ export async function findReviews(
     ...(filter.productId !== undefined ? { productId: filter.productId } : {}),
     ...(filter.rating !== undefined ? { rating: filter.rating } : {}),
     ...(filter.isHidden !== undefined ? { isHidden: filter.isHidden } : {}),
+    ...(filter.unrepliedOnly ? { partnerReply: null } : {}),
   }
 
   const [totalItems, items] = await Promise.all([

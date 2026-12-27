@@ -201,6 +201,7 @@ export interface ListReviewsQuery {
   rating?: number
   isHidden?: boolean
   includeHidden?: boolean
+  unrepliedOnly?: boolean
 }
 
 export type ChatType = 'VENUE_SUPPORT' | 'SHOP_SUPPORT' | 'AI_ASSISTANT'

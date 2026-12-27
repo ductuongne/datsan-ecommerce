@@ -65,6 +65,8 @@ export function UserBookingDetailView({ code }: { code: string }) {
       booking.paymentStatus === 'PAID'
       ? (booking.cancelWindowExpiresAt ?? null)
       : null,
+    undefined,
+    { listenSocket: false },
   )
 
   const cancelMutation = useMutation({

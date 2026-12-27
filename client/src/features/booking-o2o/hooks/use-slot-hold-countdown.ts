@@ -19,6 +19,7 @@ function formatCountdown(totalSeconds: number): string {
 export interface SlotHoldCountdownFilter {
   bookingId?: number
   splitShareId?: number
+  listenSocket?: boolean
 }
 
 export function useSlotHoldCountdown(
@@ -57,13 +58,26 @@ export function useSlotHoldCountdown(
     const immediateTimer = window.setTimeout(tick, 0)
     const timer = window.setInterval(tick, 1000)
 
+    if (filterRef.current?.listenSocket === false) {
+      return () => {
+        window.clearTimeout(immediateTimer)
+        window.clearInterval(timer)
+      }
+    }
+
     const socket = getSocket()
     const handleBookingExpired = (payload?: { bookingId?: number }) => {
       const activeFilter = filterRef.current
+      if (activeFilter?.listenSocket === false) return
       if (
-        activeFilter?.bookingId &&
-        payload?.bookingId &&
-        payload.bookingId !== activeFilter.bookingId
+        activeFilter?.bookingId !== undefined &&
+        payload?.bookingId !== activeFilter.bookingId
+      ) {
+        return
+      }
+      if (
+        activeFilter?.splitShareId !== undefined &&
+        activeFilter?.bookingId === undefined
       ) {
         return
       }
@@ -78,17 +92,16 @@ export function useSlotHoldCountdown(
       bookingId?: number
     }) => {
       const activeFilter = filterRef.current
+      if (activeFilter?.listenSocket === false) return
       if (
-        activeFilter?.splitShareId &&
-        payload?.splitShareId &&
-        payload.splitShareId !== activeFilter.splitShareId
+        activeFilter?.splitShareId !== undefined &&
+        payload?.splitShareId !== activeFilter.splitShareId
       ) {
         return
       }
       if (
-        activeFilter?.bookingId &&
-        payload?.bookingId &&
-        payload.bookingId !== activeFilter.bookingId
+        activeFilter?.bookingId !== undefined &&
+        payload?.bookingId !== activeFilter.bookingId
       ) {
         return
       }

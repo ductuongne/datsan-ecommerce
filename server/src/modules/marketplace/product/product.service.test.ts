@@ -248,6 +248,42 @@ describe('product.service', () => {
       expect(result).toEqual(created)
     })
 
+    it('tự nối suffix hex khi auto-slug trùng và ném ConflictError khi slug truyền tay bị trùng', async () => {
+      vi.mocked(productRepo.findShopByOwnerId).mockResolvedValue({
+        id: 5,
+        ownerId: 20,
+        status: ShopStatus.ACTIVE,
+      })
+      vi.mocked(productRepo.findCategoryById).mockResolvedValue({ id: 2, isVisible: true })
+      vi.mocked(productRepo.findProductSlugOwner).mockResolvedValueOnce({
+        id: 99,
+        slug: 'vot-yonex-nanoflare-700',
+      })
+      vi.mocked(productRepo.createProduct).mockResolvedValueOnce(makeProduct())
+
+      await productService.createProduct(baseInput, {
+        userId: 20,
+        role: UserRole.PARTNER,
+      })
+
+      expect(productRepo.createProduct).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          slug: expect.stringMatching(/^vot-yonex-nanoflare-700-[a-f0-9]{4}$/),
+        }),
+      )
+
+      vi.mocked(productRepo.findProductSlugOwner).mockResolvedValueOnce({
+        id: 99,
+        slug: 'custom-dup-slug',
+      })
+      await expect(
+        productService.createProduct(
+          { ...baseInput, slug: 'custom-dup-slug' },
+          { userId: 20, role: UserRole.PARTNER },
+        ),
+      ).rejects.toThrow(ConflictError)
+    })
+
     it('chặn tạo sản phẩm bán online nếu salePrice = 0n', async () => {
       vi.mocked(productRepo.findShopByOwnerId).mockResolvedValue({
         id: 5,

@@ -363,14 +363,20 @@ export async function joinMatch(
     )
   })
 
-  safeEmitToUser(updated.hostUserId, 'match_joined', {
-    matchId: updated.id,
-    userId,
-    slots: input.slots,
-    currentSlots: updated.currentSlots,
-    targetSlots: updated.targetSlots,
-    status: updated.status,
-  })
+  const recipients = new Set<number>([
+    updated.hostUserId,
+    ...updated.members.map((m) => m.userId),
+  ])
+  for (const uid of recipients) {
+    safeEmitToUser(uid, 'match_joined', {
+      matchId: updated.id,
+      userId,
+      slots: input.slots,
+      currentSlots: updated.currentSlots,
+      targetSlots: updated.targetSlots,
+      status: updated.status,
+    })
+  }
 
   return updated
 }
@@ -380,7 +386,7 @@ export async function leaveMatch(
   userId: number,
   now: Date = new Date(),
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
     if (!locked) {
       throw new NotFoundError('Phòng ghép đội không tồn tại')
@@ -410,6 +416,13 @@ export async function leaveMatch(
       throw new NotFoundError('Bạn không phải thành viên của phòng này')
     }
 
+    const existingDetail = await teamMatchRepo.findMatchById(matchId, tx)
+    const participantIds = new Set<number>([
+      locked.hostUserId,
+      userId,
+      ...(existingDetail?.members.map((m) => m.userId) ?? []),
+    ])
+
     await teamMatchRepo.removeMatchMember(matchId, userId, tx)
 
     const nextSlots = Math.max(locked.hostSlots, locked.currentSlots - member.slots)
@@ -418,16 +431,28 @@ export async function leaveMatch(
         ? MatchStatus.WAITING_OPPONENT
         : locked.status
 
-    return teamMatchRepo.updateMatchSlotsAndStatus(
+    const updated = await teamMatchRepo.updateMatchSlotsAndStatus(
       matchId,
       { currentSlots: nextSlots, status: nextStatus },
       tx,
     )
+    return { updated, participantIds }
   })
+
+  for (const uid of result.participantIds) {
+    safeEmitToUser(uid, 'match_left', {
+      matchId: result.updated.id,
+      userId,
+      currentSlots: result.updated.currentSlots,
+      status: result.updated.status,
+    })
+  }
+
+  return result.updated
 }
 
 export async function cancelMatch(matchId: number, hostUserId: number) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
     if (!locked) {
       throw new NotFoundError('Phòng ghép đội không tồn tại')
@@ -448,12 +473,23 @@ export async function cancelMatch(matchId: number, hostUserId: number) {
       throw new BadRequestError('Phòng ghép đội đã đóng')
     }
 
-    return teamMatchRepo.updateMatchSlotsAndStatus(
+    const updated = await teamMatchRepo.updateMatchSlotsAndStatus(
       matchId,
       { status: MatchStatus.CANCELLED },
       tx,
     )
+    const participantIds = new Set<number>([
+      updated.hostUserId,
+      ...updated.members.map((m) => m.userId),
+    ])
+    return { updated, participantIds }
   })
+
+  for (const uid of result.participantIds) {
+    safeEmitToUser(uid, 'match_cancelled', { matchId: result.updated.id })
+  }
+
+  return result.updated
 }
 
 export async function attachBookingToMatch(
@@ -1093,6 +1129,7 @@ export async function expireMatchInTx(
         lockedBooking.id,
         'Phòng ghép đội hết hạn',
       )
+      await expireAttachedPendingOrdersInTx(tx, lockedBooking.id, now)
       cancelledBooking = true
     }
   }

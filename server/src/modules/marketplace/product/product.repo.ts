@@ -112,11 +112,22 @@ export async function findProducts(
     ...(salePriceFilter ? { salePrice: salePriceFilter } : {}),
     ...(filter.onlyMarketplaceEligible
       ? {
-          ...(filter.businessType === ProductBusinessType.RENTAL_ONLY
-            ? {}
-            : { isSellOnline: true }),
           status: ProductStatus.ACTIVE,
           shop: { status: ShopStatus.ACTIVE },
+          ...(filter.businessType === ProductBusinessType.RENTAL_ONLY
+            ? {}
+            : filter.businessType === undefined
+              ? {
+                  AND: [
+                    {
+                      OR: [
+                        { isSellOnline: true },
+                        { businessType: ProductBusinessType.RENTAL_ONLY },
+                      ],
+                    },
+                  ],
+                }
+              : { isSellOnline: true }),
         }
       : {}),
     ...(filter.search

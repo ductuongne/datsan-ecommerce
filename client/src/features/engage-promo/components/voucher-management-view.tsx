@@ -155,8 +155,8 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
     setApplicableEndTime(v.applicableEndTime ? formatTimeShort(v.applicableEndTime) : '')
     setTotalUsageLimit(String(v.totalUsageLimit))
     setUserUsageLimit(String(v.userUsageLimit))
-    setStartDate(v.startDate.slice(0, 10))
-    setEndDate(v.endDate.slice(0, 10))
+    setStartDate(getVietnamTodayIso(new Date(v.startDate)))
+    setEndDate(getVietnamTodayIso(new Date(v.endDate)))
     setModalOpen(true)
   }
 
@@ -390,7 +390,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                     {v.usedCount}/{v.totalUsageLimit}
                   </TableCell>
                   <TableCell className="font-mono text-micro tabular-nums text-secondary">
-                    {formatDateVi(v.startDate)}–{formatDateVi(v.endDate)}
+                    {formatDateVi(v.startDate)} - {formatDateVi(v.endDate)}
                   </TableCell>
                   <TableCell>
                     <Badge variant={v.isActive ? 'success' : 'neutral'}>

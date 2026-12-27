@@ -88,6 +88,7 @@ export async function listReviews(query: ListReviewsQueryInput, actor?: ReviewAc
       productId: query.productId,
       rating: query.rating,
       isHidden: effectiveIsHidden,
+      unrepliedOnly: query.unrepliedOnly,
     },
     skip,
     query.limit,

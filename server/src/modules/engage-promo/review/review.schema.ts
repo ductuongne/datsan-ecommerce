@@ -25,6 +25,7 @@ export const listReviewsQuerySchema = z
     rating: z.coerce.number().int().min(1).max(5).optional(),
     isHidden: booleanQuerySchema,
     includeHidden: booleanQuerySchema,
+    unrepliedOnly: booleanQuerySchema,
   })
   .superRefine((data, ctx) => {
     if (data.venueId !== undefined && data.productId !== undefined) {

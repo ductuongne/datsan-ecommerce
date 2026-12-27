@@ -47,7 +47,13 @@ export function VietQrPaymentModal({
   const { showToast } = useToast()
   const queryClient = useQueryClient()
 
-  const countdown = useSlotHoldCountdown(open ? expiresAt : null)
+  const countdown = useSlotHoldCountdown(open ? expiresAt : null, undefined, {
+    bookingId: target.bookingId,
+    splitShareId: target.splitShareId,
+    listenSocket: Boolean(
+      target.bookingId || target.splitShareId || target.coverRemainingMatchId,
+    ),
+  })
   const hasExpiry = Boolean(expiresAt)
   const isExpired = hasExpiry && countdown.isExpired
 
