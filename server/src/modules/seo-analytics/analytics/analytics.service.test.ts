@@ -584,4 +584,55 @@ describe('analytics.service', () => {
       })
     })
   })
+
+  describe('recordServerAnalyticsEvent', () => {
+    it('ưu tiên kế thừa deviceType từ sessionId thay vì User-Agent của webhook server', async () => {
+      vi.mocked(analyticsRepo.findLatestDeviceTypeBySessionId).mockResolvedValueOnce('mobile')
+      vi.mocked(analyticsRepo.createTrafficEventLog).mockResolvedValueOnce({} as never)
+
+      const webhookReq = {
+        headers: { 'user-agent': 'SePay-Webhook/1.0' },
+        ip: '103.1.2.3',
+      } as unknown as Request
+
+      await analyticsService.recordServerAnalyticsEvent({
+        eventType: EventType.PURCHASE,
+        userId: 20,
+        sessionId: 'sess-mobile-1',
+        pageUrl: '/shop/checkout',
+        targetEntityType: 'Order',
+        targetEntityId: 88,
+        skipUserAgentDeviceFallback: true,
+        req: webhookReq,
+      })
+
+      expect(analyticsRepo.findLatestDeviceTypeBySessionId).toHaveBeenCalledWith('sess-mobile-1')
+      expect(analyticsRepo.createTrafficEventLog).toHaveBeenCalledWith(
+        expect.objectContaining({ deviceType: 'mobile' }),
+      )
+    })
+
+    it('giữ deviceType = null khi skipUserAgentDeviceFallback = true và chưa có log session trước đó', async () => {
+      vi.mocked(analyticsRepo.findLatestDeviceTypeBySessionId).mockResolvedValueOnce(null)
+      vi.mocked(analyticsRepo.createTrafficEventLog).mockResolvedValueOnce({} as never)
+
+      const webhookReq = {
+        headers: { 'user-agent': 'SePay-Webhook/1.0' },
+        ip: '103.1.2.3',
+      } as unknown as Request
+
+      await analyticsService.recordServerAnalyticsEvent({
+        eventType: EventType.PURCHASE,
+        userId: 20,
+        sessionId: 'sess-unknown',
+        pageUrl: '/shop/checkout',
+        skipUserAgentDeviceFallback: true,
+        req: webhookReq,
+      })
+
+      expect(analyticsRepo.createTrafficEventLog).toHaveBeenCalledWith(
+        expect.objectContaining({ deviceType: null }),
+      )
+    })
+  })
 })

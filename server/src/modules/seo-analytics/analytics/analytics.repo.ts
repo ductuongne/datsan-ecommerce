@@ -58,6 +58,20 @@ export async function findVenueOwnerById(venueId: number) {
   })
 }
 
+export async function findLatestDeviceTypeBySessionId(
+  sessionId: string,
+): Promise<string | null> {
+  const row = await prisma.trafficEventLog.findFirst({
+    where: {
+      sessionId,
+      deviceType: { not: null },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { deviceType: true },
+  })
+  return row?.deviceType ?? null
+}
+
 export async function createTrafficEventLog(data: {
   userId: number | null
   sessionId: string

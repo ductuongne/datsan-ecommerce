@@ -579,25 +579,33 @@ export async function recordServerAnalyticsEvent(params: {
   utmCampaign?: string | null
   deviceType?: string | null
   searchDistrict?: string | null
+  skipUserAgentDeviceFallback?: boolean
   req?: Request
 }): Promise<void> {
   try {
     const ipAddress = params.req
       ? extractClientIp(params.req.headers['x-forwarded-for'], params.req.ip).slice(0, 45)
       : '127.0.0.1'
-    const resolvedDeviceType =
-      params.deviceType ??
-      (params.req
-        ? detectDeviceTypeFromUserAgent(
-            typeof params.req.headers['user-agent'] === 'string'
-              ? params.req.headers['user-agent']
-              : undefined,
-          )
-        : null)
+
+    let resolvedDeviceType: string | null = params.deviceType ?? null
+    const trimmedSessionId = params.sessionId?.trim() ?? ''
+    if (!resolvedDeviceType && trimmedSessionId.length > 0) {
+      resolvedDeviceType = await analyticsRepo.findLatestDeviceTypeBySessionId(
+        trimmedSessionId,
+      )
+    }
+    if (!resolvedDeviceType && !params.skipUserAgentDeviceFallback && params.req) {
+      resolvedDeviceType = detectDeviceTypeFromUserAgent(
+        typeof params.req.headers['user-agent'] === 'string'
+          ? params.req.headers['user-agent']
+          : undefined,
+      )
+    }
+
     await analyticsRepo.createTrafficEventLog({
       userId: params.userId ?? null,
       sessionId: (
-        params.sessionId ||
+        trimmedSessionId ||
         `srv-${params.targetEntityType ?? 'evt'}-${params.targetEntityId ?? Date.now()}`
       ).slice(0, 120),
       eventType: params.eventType,
