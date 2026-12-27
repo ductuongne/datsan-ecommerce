@@ -545,6 +545,9 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
         status: PaymentStatus.PENDING,
       } as never,
     ])
+    vi.mocked(teamMatchRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([
+      { userId: 1, splitShareId: 501 },
+    ])
     vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValue(1)
 
     await teamMatchService.releaseMatchBookingInTx(fakeTx, 50, 'Hết hạn giữ chỗ')
@@ -555,5 +558,50 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
     )
     expect(releaseVoucherInTx).toHaveBeenCalledTimes(2)
     expect(teamMatchRepo.detachBooking).toHaveBeenCalledWith(10, 50, fakeTx)
+  })
+
+  it('releaseMatchBookingInTx hoàn ví về người trả bù từ PaymentTransaction (splitShareId = null)', async () => {
+    vi.mocked(teamMatchRepo.findMatchByBookingId).mockResolvedValueOnce(
+      makeMatchDetail({ id: 10, bookingId: 50 }),
+    )
+    vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
+      { id: 501, userId: 2, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID } as never,
+      { id: 502, userId: 3, shareAmount: 100_000n, discountAmount: 10_000n, status: PaymentStatus.PAID } as never,
+    ])
+    vi.mocked(teamMatchRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([
+      { userId: 1, splitShareId: null },
+    ])
+    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValue(1)
+
+    await teamMatchService.releaseMatchBookingInTx(fakeTx, 50, 'Hết hạn giữ chỗ')
+
+    expect(teamMatchRepo.refundShareToWalletInTx).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ userId: 1, shareId: 501, refundAmount: 100_000n }),
+      fakeTx,
+    )
+    expect(teamMatchRepo.refundShareToWalletInTx).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ userId: 1, shareId: 502, refundAmount: 90_000n }),
+      fakeTx,
+    )
+  })
+
+  it('releaseMatchBookingInTx fallback về share.userId khi không tìm thấy giao dịch PaymentTransaction', async () => {
+    vi.mocked(teamMatchRepo.findMatchByBookingId).mockResolvedValueOnce(
+      makeMatchDetail({ id: 10, bookingId: 50 }),
+    )
+    vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
+      { id: 501, userId: 2, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID } as never,
+    ])
+    vi.mocked(teamMatchRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([])
+    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValue(1)
+
+    await teamMatchService.releaseMatchBookingInTx(fakeTx, 50, 'Hết hạn giữ chỗ')
+
+    expect(teamMatchRepo.refundShareToWalletInTx).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 2, shareId: 501, refundAmount: 100_000n }),
+      fakeTx,
+    )
   })
 })

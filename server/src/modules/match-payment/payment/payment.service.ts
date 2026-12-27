@@ -314,6 +314,7 @@ function validateBookingPayable(
 function validateOrderPayable(
   order: NonNullable<Awaited<ReturnType<typeof paymentRepo.findOrderForPayment>>>,
   now: Date = new Date(),
+  allowPendingHoldBooking = false,
 ): void {
   if (order.status === OrderStatus.CANCELLED) {
     throw new BadRequestError('Đơn hàng đã bị hủy')
@@ -331,6 +332,14 @@ function validateOrderPayable(
       order.booking.holdExpiresAt <= now
     ) {
       throw new BadRequestError('Lịch giữ chỗ sân gắn kèm đơn hàng đã hết hạn')
+    }
+    if (
+      !allowPendingHoldBooking &&
+      order.booking.status === BookingStatus.PENDING_HOLD
+    ) {
+      throw new BadRequestError(
+        'Lịch đặt sân gắn kèm chưa thanh toán. Vui lòng thanh toán gộp cả lịch sân và đơn dịch vụ',
+      )
     }
   }
 }
@@ -356,7 +365,7 @@ async function resolvePayableTarget(
       throw new BadRequestError('Đơn hàng không gắn với lịch đặt sân này')
     }
     validateBookingPayable(booking, now)
-    validateOrderPayable(order, now)
+    validateOrderPayable(order, now, true)
 
     return {
       userId: actorUserId,
@@ -811,9 +820,7 @@ export async function handleSepayWebhook(
       order.paymentStatus === PaymentStatus.PAID ||
       (order.booking &&
         (order.booking.status === BookingStatus.CANCELLED ||
-          (order.booking.status === BookingStatus.PENDING_HOLD &&
-            order.booking.holdExpiresAt &&
-            order.booking.holdExpiresAt <= now)))
+          order.booking.status === BookingStatus.PENDING_HOLD))
     ) {
       invalidReason = 'ORDER_NOT_PAYABLE'
     }
@@ -1183,6 +1190,7 @@ export async function handleSepayWebhook(
       utmMedium: orderMeta?.utmMedium ?? null,
       utmCampaign: orderMeta?.utmCampaign ?? null,
       searchDistrict: orderMeta?.searchDistrict ?? null,
+      skipUserAgentDeviceFallback: true,
       req,
     })
   }

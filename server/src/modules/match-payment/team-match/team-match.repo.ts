@@ -321,6 +321,25 @@ export async function createSplitShares(
   })
 }
 
+export async function findPaidBookingPaymentsInTx(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.paymentTransaction.findMany({
+    where: {
+      bookingId,
+      orderId: null,
+      transactionType: TransactionType.PAYMENT,
+      status: PaymentStatus.PAID,
+    },
+    orderBy: { id: 'asc' },
+    select: {
+      userId: true,
+      splitShareId: true,
+    },
+  })
+}
+
 export async function findSharesByBooking(
   bookingId: number,
   db: DbClient = prisma,

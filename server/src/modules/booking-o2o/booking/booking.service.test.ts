@@ -68,6 +68,10 @@ vi.mock('@/modules/match-payment/payment/partner-payout.service', () => ({
   }),
 }))
 
+vi.mock('@/modules/marketplace/order/order.service', () => ({
+  expireAttachedPendingOrdersInTx: vi.fn().mockResolvedValue(0),
+}))
+
 vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))
@@ -94,6 +98,8 @@ import {
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
 import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
+import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
+import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
 import * as bookingRepo from './booking.repo'
 import * as bookingService from './booking.service'
 
@@ -219,6 +225,7 @@ function makeRentalBooking(
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(bookingRepo.findExpiredFullPaymentHoldsForCourtDate).mockResolvedValue([])
+  vi.mocked(bookingRepo.countNonPendingActiveAttachedOrders).mockResolvedValue(0)
 })
 
 describe('booking.service - createBooking', () => {
@@ -558,7 +565,7 @@ describe('booking.service - cancelBooking', () => {
     ).rejects.toThrow(BadRequestError)
   })
 
-  it('hủy giữ chỗ thành công, nhả voucher và emit court_slot_updated sau commit', async () => {
+  it('hủy giữ chỗ thành công, nhả voucher, hủy đơn PENDING đi kèm và emit court_slot_updated sau commit', async () => {
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
     vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
       makeBookingDetail({ status: BookingStatus.PENDING_HOLD, paymentStatus: PaymentStatus.PENDING }),
@@ -573,11 +580,30 @@ describe('booking.service - cancelBooking', () => {
     )
 
     expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { bookingId: 50 })
+    expect(expireAttachedPendingOrdersInTx).toHaveBeenCalledWith(
+      fakeTx,
+      50,
+      expect.any(Date),
+    )
     expect(mockEmit).toHaveBeenCalledWith(
       'court_slot_updated',
       expect.objectContaining({ status: BookingStatus.CANCELLED }),
     )
     expect(res.status).toBe(BookingStatus.CANCELLED)
+  })
+
+  it('chặn hủy giữ chỗ PENDING_HOLD nếu có đơn dịch vụ đi kèm đã thanh toán hoặc đang xử lý', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({ status: BookingStatus.PENDING_HOLD, paymentStatus: PaymentStatus.PENDING }),
+    )
+    vi.mocked(bookingRepo.countNonPendingActiveAttachedOrders).mockResolvedValueOnce(1)
+
+    await expect(
+      bookingService.cancelBooking(50, 20, { reason: 'Đổi lịch' }, fakeReq),
+    ).rejects.toThrow(BadRequestError)
+    expect(bookingRepo.updateBookingStatusConditional).not.toHaveBeenCalled()
+    expect(expireAttachedPendingOrdersInTx).not.toHaveBeenCalled()
   })
 })
 
@@ -1051,6 +1077,9 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
         { id: 502, userId: 21, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PENDING },
       ],
     })
+    vi.mocked(bookingRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([
+      { userId: 20, splitShareId: 501 },
+    ])
 
     await bookingService.forceCancelBooking(
       50,
@@ -1074,5 +1103,83 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
     )
     expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { splitShareId: 501 })
     expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { splitShareId: 502 })
+    expect(notifyUser).toHaveBeenCalledWith(
+      20,
+      expect.objectContaining({
+        message: expect.stringContaining('Tiền đã được hoàn vào ví nội bộ của bạn'),
+      }),
+    )
+    expect(notifyUser).toHaveBeenCalledWith(
+      21,
+      expect.objectContaining({
+        message: expect.not.stringContaining('hoàn vào ví nội bộ'),
+      }),
+    )
+  })
+
+  it('forceCancelBooking với SPLIT_MATCH đã trả bù: hoàn tiền về ví người trả bù qua PaymentTransaction và không báo nhầm hoàn tiền cho thành viên chưa đóng', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        userId: 20,
+      }),
+    )
+    vi.mocked(bookingRepo.countActiveAttachedOrders).mockResolvedValueOnce(0)
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+    vi.mocked(bookingRepo.findMatchAndSharesByBookingInTx).mockResolvedValueOnce({
+      match: { id: 77 },
+      shares: [
+        { id: 501, userId: 20, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID },
+        { id: 502, userId: 21, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID },
+        { id: 503, userId: 22, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID },
+      ],
+    })
+    vi.mocked(bookingRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([
+      { userId: 20, splitShareId: 501 },
+      { userId: 21, splitShareId: 502 },
+      { userId: 20, splitShareId: null },
+    ])
+
+    await bookingService.forceCancelBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      { reason: 'Mưa lớn ngập sân' },
+      fakeReq,
+    )
+
+    expect(bookingRepo.applyMatchSharesReleaseInTx).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingId: 50,
+        matchId: 77,
+        pendingShareIds: [],
+        paidRefunds: [
+          { shareId: 501, userId: 20, refundAmount: 100_000n },
+          { shareId: 502, userId: 21, refundAmount: 100_000n },
+          { shareId: 503, userId: 20, refundAmount: 100_000n },
+        ],
+      }),
+      fakeTx,
+    )
+    expect(notifyUser).toHaveBeenCalledWith(
+      20,
+      expect.objectContaining({
+        message: expect.stringContaining('Tiền đã được hoàn vào ví nội bộ của bạn'),
+      }),
+    )
+    expect(notifyUser).toHaveBeenCalledWith(
+      21,
+      expect.objectContaining({
+        message: expect.stringContaining('Tiền đã được hoàn vào ví nội bộ của bạn'),
+      }),
+    )
+    expect(notifyUser).toHaveBeenCalledWith(
+      22,
+      expect.objectContaining({
+        message: expect.not.stringContaining('hoàn vào ví nội bộ'),
+      }),
+    )
   })
 })

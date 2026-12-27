@@ -35,6 +35,7 @@ import {
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
 import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
+import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
 import { calculateCourtPrice } from '@/modules/booking-o2o/court/court.service'
 import { timeStringToMinutes } from '@/modules/booking-o2o/court/court.schema'
@@ -593,6 +594,15 @@ export async function cancelBooking(
     }
 
     if (isPendingUnpaid) {
+      const lockedAttachedOrders = await bookingRepo.countNonPendingActiveAttachedOrders(
+        bookingId,
+        tx,
+      )
+      if (lockedAttachedOrders > 0) {
+        throw new BadRequestError(
+          'Lịch đặt sân đang có đơn dịch vụ đã thanh toán hoặc đang xử lý đi kèm. Vui lòng xử lý đơn dịch vụ trước',
+        )
+      }
       const cancelReason = input.reason ?? 'Người dùng tự hủy giữ chỗ'
       const updatedCount = await bookingRepo.updateBookingStatusConditional(
         bookingId,
@@ -613,6 +623,7 @@ export async function cancelBooking(
       }
 
       await releaseVoucherInTx(tx, { bookingId })
+      await expireAttachedPendingOrdersInTx(tx, bookingId, now)
 
       return {
         booking: {
@@ -1081,12 +1092,23 @@ export async function forceCancelBooking(
     }
 
     let notifyUserIds: number[] = [booking.userId]
+    const refundedUserIds = new Set<number>()
 
     if (booking.paymentMode === PaymentMode.SPLIT_MATCH) {
-      const { match, shares } = await bookingRepo.findMatchAndSharesByBookingInTx(
-        bookingId,
-        tx,
-      )
+      const [{ match, shares }, paidBookingTxs] = await Promise.all([
+        bookingRepo.findMatchAndSharesByBookingInTx(bookingId, tx),
+        bookingRepo.findPaidBookingPaymentsInTx(bookingId, tx),
+      ])
+      const payerByShareId = new Map<number, number>()
+      let coverPayerUserId: number | null = null
+      for (const ptx of paidBookingTxs) {
+        if (ptx.splitShareId !== null) {
+          payerByShareId.set(ptx.splitShareId, ptx.userId)
+        } else if (coverPayerUserId === null) {
+          coverPayerUserId = ptx.userId
+        }
+      }
+
       const pendingShareIds: number[] = []
       const paidRefunds: Array<{
         shareId: number
@@ -1104,11 +1126,16 @@ export async function forceCancelBooking(
             share.shareAmount > share.discountAmount
               ? share.shareAmount - share.discountAmount
               : 0n
+          const refundUserId =
+            payerByShareId.get(share.id) ?? coverPayerUserId ?? share.userId
           paidRefunds.push({
             shareId: share.id,
-            userId: share.userId,
+            userId: refundUserId,
             refundAmount,
           })
+          if (refundAmount > 0n) {
+            refundedUserIds.add(refundUserId)
+          }
           releasedShareIds.push(share.id)
         }
       }
@@ -1126,7 +1153,7 @@ export async function forceCancelBooking(
       )
 
       notifyUserIds = Array.from(
-        new Set([booking.userId, ...shares.map((s) => s.userId)]),
+        new Set([booking.userId, ...shares.map((s) => s.userId), ...refundedUserIds]),
       )
       for (const shareId of releasedShareIds) {
         await releaseVoucherInTx(tx, { splitShareId: shareId })
@@ -1144,6 +1171,9 @@ export async function forceCancelBooking(
           },
           tx,
         )
+        if (booking.finalAmount > 0n) {
+          refundedUserIds.add(booking.userId)
+        }
       }
     }
 
@@ -1158,6 +1188,7 @@ export async function forceCancelBooking(
       venueId: booking.court.venue.id,
       wasPaid,
       notifyUserIds,
+      refundedUserIds,
     }
   })
 
@@ -1191,11 +1222,12 @@ export async function forceCancelBooking(
   })
 
   for (const uid of result.notifyUserIds) {
+    const hasRefund = result.refundedUserIds.has(uid)
     try {
       notifyUser(uid, {
         type: 'SYSTEM_ALERT',
         title: 'Lịch đặt sân đã bị hủy bởi cụm sân/hệ thống',
-        message: result.wasPaid
+        message: hasRefund
           ? `Lịch ${result.booking.bookingCode} đã bị hủy (${input.reason}). Tiền đã được hoàn vào ví nội bộ của bạn.`
           : `Lịch ${result.booking.bookingCode} đã bị hủy (${input.reason}).`,
         data: {

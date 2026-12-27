@@ -515,6 +515,52 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
     )
   })
 
+  it('chặn thanh toán lẻ đơn PICKUP_AT_VENUE qua ví và webhook khi booking đi kèm vẫn là PENDING_HOLD', async () => {
+    const futureHold = new Date(Date.now() + 10 * 60_000)
+    const pendingOrder = {
+      id: 88,
+      orderCode: 'ORD-20261218-CCDD3344',
+      userId: 20,
+      shopId: 5,
+      bookingId: 50,
+      shippingDistrict: 'Quận 7',
+      finalTotal: 100_000n,
+      paymentStatus: PaymentStatus.PENDING,
+      status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
+      booking: {
+        id: 50,
+        status: BookingStatus.PENDING_HOLD,
+        holdExpiresAt: futureHold,
+      },
+      items: [],
+    }
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(paymentRepo.findOrderForPayment).mockResolvedValueOnce(pendingOrder as never)
+    await expect(
+      paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, new Date()),
+    ).rejects.toThrow(BadRequestError)
+
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    vi.mocked(paymentRepo.findOrderByCode).mockResolvedValueOnce(pendingOrder as never)
+    const webhookRes = await paymentService.handleSepayWebhook(
+      { id: 'wh-ord-hold', transferType: 'in', transferAmount: 100_000n, content: 'ORD-20261218-CCDD3344' },
+      fakeReq,
+      new Date(),
+    )
+    expect(webhookRes).toEqual({
+      processed: false,
+      status: PaymentStatus.FAILED,
+      errorCode: 'ORDER_NOT_PAYABLE',
+    })
+  })
+
   it('verifySignedDocument trả về đúng kết quả xác thực HMAC-SHA256', () => {
     vi.mocked(verifyDocumentSignature).mockReturnValueOnce(true).mockReturnValueOnce(false)
     const input = {

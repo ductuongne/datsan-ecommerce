@@ -1002,10 +1002,21 @@ export async function releaseMatchBookingInTx(
   reason = 'Hết thời gian giữ chỗ sân',
   auditMeta?: { ipAddress?: string; userAgent?: string },
 ) {
-  const [match, shares] = await Promise.all([
+  const [match, shares, paidBookingTxs] = await Promise.all([
     teamMatchRepo.findMatchByBookingId(bookingId, tx),
     teamMatchRepo.findSharesByBooking(bookingId, tx),
+    teamMatchRepo.findPaidBookingPaymentsInTx(bookingId, tx),
   ])
+
+  const payerByShareId = new Map<number, number>()
+  let coverPayerUserId: number | null = null
+  for (const ptx of paidBookingTxs) {
+    if (ptx.splitShareId !== null) {
+      payerByShareId.set(ptx.splitShareId, ptx.userId)
+    } else if (coverPayerUserId === null) {
+      coverPayerUserId = ptx.userId
+    }
+  }
 
   for (const share of shares) {
     if (share.status === PaymentStatus.PENDING) {
@@ -1030,9 +1041,11 @@ export async function releaseMatchBookingInTx(
           share.shareAmount > share.discountAmount
             ? share.shareAmount - share.discountAmount
             : 0n
+        const refundUserId =
+          payerByShareId.get(share.id) ?? coverPayerUserId ?? share.userId
         await teamMatchRepo.refundShareToWalletInTx(
           {
-            userId: share.userId,
+            userId: refundUserId,
             bookingId,
             shareId: share.id,
             refundAmount,

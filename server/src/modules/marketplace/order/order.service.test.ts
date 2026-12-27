@@ -1056,9 +1056,25 @@ describe('order.service', () => {
       )
     })
 
-    it('getOrderInvoicePdf tạo hóa đơn PDF chuẩn cho đơn PICKUP_AT_VENUE', async () => {
+    it('getOrderInvoicePdf chặn đơn chưa PAID hoặc đã CANCELLED và tạo hóa đơn PDF cho đơn PICKUP_AT_VENUE đã PAID', async () => {
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({ paymentStatus: PaymentStatus.PENDING, status: OrderStatus.PENDING }),
+      )
+      await expect(
+        orderService.getOrderInvoicePdf(1, { userId: 50, role: UserRole.USER }, fakeReq),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({ paymentStatus: PaymentStatus.PAID, status: OrderStatus.CANCELLED }),
+      )
+      await expect(
+        orderService.getOrderInvoicePdf(1, { userId: 50, role: UserRole.USER }, fakeReq),
+      ).rejects.toThrow(BadRequestError)
+
       vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
         makeOrder({
+          paymentStatus: PaymentStatus.PAID,
+          status: OrderStatus.CONFIRMED,
           fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
           venue: { id: 20, name: 'Sân Phú Mỹ', slug: 'san-phu-my', district: 'Quận 7' },
         }),
