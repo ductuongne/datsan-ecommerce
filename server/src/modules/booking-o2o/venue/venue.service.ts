@@ -252,6 +252,10 @@ export async function createVenue(input: CreateVenueBodyInput, actor: VenueActor
         openTime: venue.openTime,
         closeTime: venue.closeTime,
         logoUrl: input.imageUrls[0] ?? null,
+        initialStatus:
+          payload.status === VenueStatus.ACTIVE
+            ? ShopStatus.ACTIVE
+            : ShopStatus.PENDING,
       })
 
       return venue

@@ -321,34 +321,47 @@ describe('analytics.service', () => {
       vi.mocked(analyticsRepo.findAvailableCourtCountsBySport).mockResolvedValue([
         { sportType: 'FOOTBALL' as never, courtCount: 4 },
       ])
-      vi.mocked(analyticsRepo.findDistrictDensityRecords).mockResolvedValue({
-        bookings: [
+      vi.mocked(analyticsRepo.findDistrictDensityAggregates).mockResolvedValue({
+        bookingRows: [
           {
-            district: 'Quận 7',
-            finalAmount: 3_000_000n,
-            court: {
-              venue: {
-                province: 'TP. Hồ Chí Minh',
-                latitude: 10.734 as never,
-                longitude: 106.721 as never,
-              },
-            },
-          },
-        ],
-        orders: [
-          {
-            shippingDistrict: 'Quận 7',
-            deliveryInfo: { province: 'TP. Hồ Chí Minh' },
-            finalTotal: 1_200_000n,
-            venue: null,
-          },
-        ],
-        activeVenues: [
-          {
+            districtKey: 'quận 7',
             district: 'Quận 7',
             province: 'TP. Hồ Chí Minh',
-            latitude: 10.734 as never,
-            longitude: 106.721 as never,
+            bookingCount: 2,
+            courtRevenue: '3000000',
+            sumLat: 21.468,
+            sumLng: 213.442,
+            coordCount: 2,
+          },
+        ],
+        orderRows: [
+          {
+            districtKey: 'quận 7',
+            district: 'Quận 7',
+            province: 'TP. Hồ Chí Minh',
+            orderCount: 1,
+            orderRevenue: '1200000',
+            sumLat: 0,
+            sumLng: 0,
+            coordCount: 0,
+          },
+          {
+            districtKey: 'tp. thủ dầu một',
+            district: 'TP. Thủ Dầu Một',
+            province: 'Bình Dương',
+            orderCount: 1,
+            orderRevenue: '500000',
+            sumLat: 0,
+            sumLng: 0,
+            coordCount: 0,
+          },
+        ],
+        venueFallbackRows: [
+          {
+            districtKey: 'tp. thủ dầu một',
+            province: 'Bình Dương',
+            avgLat: 10.98,
+            avgLng: 106.65,
           },
         ],
       })
@@ -374,11 +387,21 @@ describe('analytics.service', () => {
       expect(densityRes.districts[0]).toMatchObject({
         district: 'Quận 7',
         province: 'TP. Hồ Chí Minh',
+        bookingCount: 2,
+        orderCount: 1,
         totalRevenue: '4200000',
+        avgLat: 10.734,
+        avgLng: 106.721,
+      })
+      expect(densityRes.districts[1]).toMatchObject({
+        district: 'TP. Thủ Dầu Một',
+        province: 'TP. Hồ Chí Minh',
+        avgLat: 10.98,
+        avgLng: 106.65,
       })
       expect(densityRes.provinces[0]).toMatchObject({
         province: 'TP. Hồ Chí Minh',
-        totalRevenue: '4200000',
+        totalRevenue: '4700000',
       })
     })
   })

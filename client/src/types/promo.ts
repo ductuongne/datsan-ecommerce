@@ -104,14 +104,17 @@ export interface ReferralRecordItem {
   referredUser: {
     id: number
     fullName: string
-    email: string
     avatarUrl: string | null
+    createdAt?: string
   }
   rewardVoucher: {
     id: number
     code: string
+    discountType?: DiscountType
     discountValue: string
     endDate: string
+    usedCount?: number
+    totalUsageLimit?: number
   } | null
 }
 

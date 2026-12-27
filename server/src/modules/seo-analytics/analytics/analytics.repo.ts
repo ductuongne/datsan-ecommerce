@@ -46,6 +46,35 @@ export interface UtmOrderRow {
   revenue: string
 }
 
+export interface DistrictBookingAggRow {
+  districtKey: string
+  district: string
+  province: string | null
+  bookingCount: number
+  courtRevenue: string
+  sumLat: number
+  sumLng: number
+  coordCount: number
+}
+
+export interface DistrictOrderAggRow {
+  districtKey: string
+  district: string
+  province: string | null
+  orderCount: number
+  orderRevenue: string
+  sumLat: number
+  sumLng: number
+  coordCount: number
+}
+
+export interface DistrictVenueFallbackRow {
+  districtKey: string
+  province: string | null
+  avgLat: number
+  avgLng: number
+}
+
 export interface SuspiciousIpRow {
   ipAddress: string
   eventCount: number
@@ -288,35 +317,118 @@ export async function findAvailableCourtCountsBySport(
   return rows.map((r) => ({ sportType: r.sportType, courtCount: r._count._all }))
 }
 
-export async function findDistrictDensityRecords(filter: AnalyticsScopeFilter) {
-  const [bookings, orders, activeVenues] = await Promise.all([
-    prisma.booking.findMany({
-      where: buildPaidBookingWhere(filter, 'createdAt'),
-      select: {
-        district: true,
-        finalAmount: true,
-        court: {
-          select: {
-            venue: { select: { province: true, latitude: true, longitude: true } },
-          },
-        },
-      },
-    }),
-    prisma.order.findMany({
-      where: buildPaidOrderWhere(filter),
-      select: {
-        shippingDistrict: true,
-        deliveryInfo: true,
-        finalTotal: true,
-        venue: { select: { district: true, province: true, latitude: true, longitude: true } },
-      },
-    }),
-    prisma.venue.findMany({
-      where: { status: 'ACTIVE' },
-      select: { district: true, province: true, latitude: true, longitude: true },
-    }),
+export async function findDistrictDensityAggregates(
+  filter: AnalyticsScopeFilter,
+): Promise<{
+  bookingRows: DistrictBookingAggRow[]
+  orderRows: DistrictOrderAggRow[]
+  venueFallbackRows: DistrictVenueFallbackRow[]
+}> {
+  const bookingOwnerClause = filter.ownerId
+    ? Prisma.sql`AND v."ownerId" = ${filter.ownerId}`
+    : Prisma.empty
+  const bookingVenueClause = filter.venueId
+    ? Prisma.sql`AND c."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const bookingDistrictClause = filter.district
+    ? Prisma.sql`AND LOWER(b."district") = LOWER(${filter.district})`
+    : Prisma.empty
+  const bookingSportClause = filter.sportType
+    ? Prisma.sql`AND b."sportType" = ${filter.sportType}::"SportType"`
+    : Prisma.empty
+  const bookingUtmClause = buildUtmSqlClause(
+    Prisma.sql`b."utmSource"`,
+    filter.utmSource,
+  )
+
+  const orderOwnerClause = filter.ownerId
+    ? Prisma.sql`AND s."ownerId" = ${filter.ownerId}`
+    : Prisma.empty
+  const orderVenueClause = filter.venueId
+    ? Prisma.sql`AND o."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const orderDistrictClause = filter.district
+    ? Prisma.sql`AND (LOWER(COALESCE(o."shippingDistrict", '')) = LOWER(${filter.district}) OR LOWER(COALESCE(ov."district", '')) = LOWER(${filter.district}))`
+    : Prisma.empty
+  const orderSportClause = filter.sportType
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderItem" oi JOIN "Product" p ON p."id" = oi."productId" WHERE oi."orderId" = o."id" AND p."sportType" = ${filter.sportType}::"SportType")`
+    : Prisma.empty
+  const orderUtmClause = buildUtmSqlClause(
+    Prisma.sql`o."utmSource"`,
+    filter.utmSource,
+  )
+
+  const [bookingRows, orderRows, venueFallbackRows] = await Promise.all([
+    prisma.$queryRaw<DistrictBookingAggRow[]>`
+      SELECT
+        LOWER(COALESCE(NULLIF(TRIM(b."district"), ''), 'Không xác định')) AS "districtKey",
+        MIN(COALESCE(NULLIF(TRIM(b."district"), ''), 'Không xác định')) AS "district",
+        MIN(NULLIF(TRIM(v."province"), '')) AS "province",
+        COUNT(*)::int AS "bookingCount",
+        COALESCE(SUM(b."finalAmount"), 0)::bigint::text AS "courtRevenue",
+        COALESCE(SUM(v."latitude"::float8), 0)::float8 AS "sumLat",
+        COALESCE(SUM(v."longitude"::float8), 0)::float8 AS "sumLng",
+        COUNT(v."id")::int AS "coordCount"
+      FROM "Booking" b
+      JOIN "Court" c ON c."id" = b."courtId"
+      JOIN "Venue" v ON v."id" = c."venueId"
+      WHERE b."paymentStatus" = 'PAID'
+        AND b."status" <> 'CANCELLED'
+        AND b."createdAt" >= ${filter.from}
+        AND b."createdAt" <= ${filter.to}
+        ${bookingOwnerClause}
+        ${bookingVenueClause}
+        ${bookingDistrictClause}
+        ${bookingSportClause}
+        ${bookingUtmClause}
+      GROUP BY 1
+    `,
+    prisma.$queryRaw<DistrictOrderAggRow[]>`
+      SELECT
+        LOWER(COALESCE(NULLIF(TRIM(o."shippingDistrict"), ''), NULLIF(TRIM(ov."district"), ''), 'Không xác định')) AS "districtKey",
+        MIN(COALESCE(NULLIF(TRIM(o."shippingDistrict"), ''), NULLIF(TRIM(ov."district"), ''), 'Không xác định')) AS "district",
+        MIN(
+          COALESCE(
+            CASE
+              WHEN jsonb_typeof(o."deliveryInfo") = 'object'
+                THEN NULLIF(TRIM(o."deliveryInfo"->>'province'), '')
+              ELSE NULL
+            END,
+            NULLIF(TRIM(ov."province"), '')
+          )
+        ) AS "province",
+        COUNT(*)::int AS "orderCount",
+        COALESCE(SUM(o."finalTotal"), 0)::bigint::text AS "orderRevenue",
+        COALESCE(SUM(ov."latitude"::float8), 0)::float8 AS "sumLat",
+        COALESCE(SUM(ov."longitude"::float8), 0)::float8 AS "sumLng",
+        COUNT(ov."id")::int AS "coordCount"
+      FROM "Order" o
+      JOIN "Shop" s ON s."id" = o."shopId"
+      LEFT JOIN "Venue" ov ON ov."id" = o."venueId"
+      WHERE o."paymentStatus" = 'PAID'
+        AND o."status" <> 'CANCELLED'
+        AND o."createdAt" >= ${filter.from}
+        AND o."createdAt" <= ${filter.to}
+        ${orderOwnerClause}
+        ${orderVenueClause}
+        ${orderDistrictClause}
+        ${orderSportClause}
+        ${orderUtmClause}
+      GROUP BY 1
+    `,
+    prisma.$queryRaw<DistrictVenueFallbackRow[]>`
+      SELECT
+        LOWER(TRIM(v."district")) AS "districtKey",
+        MIN(NULLIF(TRIM(v."province"), '')) AS "province",
+        AVG(v."latitude"::float8)::float8 AS "avgLat",
+        AVG(v."longitude"::float8)::float8 AS "avgLng"
+      FROM "Venue" v
+      WHERE v."status" = 'ACTIVE'
+      GROUP BY 1
+    `,
   ])
-  return { bookings, orders, activeVenues }
+
+  return { bookingRows, orderRows, venueFallbackRows }
 }
 
 export async function findSafetyIncidentTimestamps(from: Date, to: Date) {

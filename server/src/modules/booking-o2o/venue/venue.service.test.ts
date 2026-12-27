@@ -6,6 +6,7 @@ import {
   ProductBusinessType,
   SecurityActionType,
   SeverityLevel,
+  ShopStatus,
   SportType,
   UserRole,
   VenueStatus,
@@ -357,9 +358,30 @@ describe('venue.service - createVenue', () => {
         ownerId: 10,
         venueName: created.name,
         logoUrl: 'https://cdn.example.com/venue.jpg',
+        initialStatus: ShopStatus.PENDING,
       }),
     )
     expect(res).toEqual(created)
+  })
+
+  it('ADMIN tạo cụm sân kèm enableServiceCounter=true sẽ truyền initialStatus=ShopStatus.ACTIVE', async () => {
+    const created = makeVenueDetail({ id: 8, ownerId: 1, status: VenueStatus.ACTIVE })
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(venueRepo.findSlugOwner).mockResolvedValueOnce(null)
+    vi.mocked(venueRepo.createVenue).mockResolvedValueOnce(created)
+
+    await venueService.createVenue(
+      { ...validInput, enableServiceCounter: true },
+      { userId: 1, role: UserRole.ADMIN },
+    )
+
+    expect(ensurePartnerShopInTx).toHaveBeenCalledWith(
+      fakeTx,
+      expect.objectContaining({
+        ownerId: 1,
+        initialStatus: ShopStatus.ACTIVE,
+      }),
+    )
   })
 
   it('ADMIN tạo cụm sân tự động đặt trạng thái VenueStatus.ACTIVE', async () => {

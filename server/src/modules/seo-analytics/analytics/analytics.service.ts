@@ -363,25 +363,12 @@ export async function getDistrictDensity(
   req?: Request,
 ) {
   const filter = await buildScopeFilter(query, actor, req)
-  const { bookings, orders, activeVenues } = await analyticsRepo.findDistrictDensityRecords(filter)
+  const { bookingRows, orderRows, venueFallbackRows } =
+    await analyticsRepo.findDistrictDensityAggregates(filter)
 
-  const venueCoordFallback = new Map<
-    string,
-    { province: string; sumLat: number; sumLng: number; count: number }
-  >()
-  for (const v of activeVenues) {
-    const key = v.district.trim().toLowerCase()
-    const cur = venueCoordFallback.get(key) ?? {
-      province: v.province,
-      sumLat: 0,
-      sumLng: 0,
-      count: 0,
-    }
-    cur.sumLat += Number(v.latitude)
-    cur.sumLng += Number(v.longitude)
-    cur.count += 1
-    venueCoordFallback.set(key, cur)
-  }
+  const venueCoordFallback = new Map(
+    venueFallbackRows.map((row) => [row.districtKey, row]),
+  )
 
   const distMap = new Map<
     string,
@@ -398,13 +385,11 @@ export async function getDistrictDensity(
     }
   >()
 
-  const getEntry = (rawDistrict: string) => {
-    const label = rawDistrict.trim() || 'Không xác định'
-    const key = label.toLowerCase()
-    let entry = distMap.get(key)
+  const getEntry = (districtKey: string, label: string) => {
+    let entry = distMap.get(districtKey)
     if (!entry) {
       entry = {
-        district: label,
+        district: label || 'Không xác định',
         province: null,
         bookingCount: 0,
         courtRevenue: 0n,
@@ -414,44 +399,39 @@ export async function getDistrictDensity(
         sumLng: 0,
         coordCount: 0,
       }
-      distMap.set(key, entry)
+      distMap.set(districtKey, entry)
     }
     return entry
   }
 
-  for (const b of bookings) {
-    const entry = getEntry(b.district)
-    entry.bookingCount += 1
-    entry.courtRevenue += b.finalAmount
-    if (!entry.province) entry.province = b.court.venue.province
-    entry.sumLat += Number(b.court.venue.latitude)
-    entry.sumLng += Number(b.court.venue.longitude)
-    entry.coordCount += 1
+  for (const b of bookingRows) {
+    const entry = getEntry(b.districtKey, b.district)
+    entry.bookingCount += b.bookingCount
+    entry.courtRevenue += BigInt(b.courtRevenue || '0')
+    if (!entry.province && b.province) entry.province = b.province
+    entry.sumLat += b.sumLat
+    entry.sumLng += b.sumLng
+    entry.coordCount += b.coordCount
   }
 
-  for (const o of orders) {
-    const entry = getEntry(o.shippingDistrict ?? o.venue?.district ?? 'Không xác định')
-    entry.orderCount += 1
-    entry.orderRevenue += o.finalTotal
-    const deliveryObj =
-      o.deliveryInfo && typeof o.deliveryInfo === 'object' && !Array.isArray(o.deliveryInfo)
-        ? (o.deliveryInfo as Record<string, unknown>)
-        : null
-    const deliveryProvince =
-      typeof deliveryObj?.province === 'string' && deliveryObj.province.trim()
-        ? deliveryObj.province.trim()
-        : null
-    if (!entry.province) entry.province = deliveryProvince ?? o.venue?.province ?? null
-    if (o.venue) {
-      entry.sumLat += Number(o.venue.latitude)
-      entry.sumLng += Number(o.venue.longitude)
-      entry.coordCount += 1
-    }
+  for (const o of orderRows) {
+    const entry = getEntry(o.districtKey, o.district)
+    entry.orderCount += o.orderCount
+    entry.orderRevenue += BigInt(o.orderRevenue || '0')
+    if (!entry.province && o.province) entry.province = o.province
+    entry.sumLat += o.sumLat
+    entry.sumLng += o.sumLng
+    entry.coordCount += o.coordCount
   }
 
   const provinceMap = new Map<
     string,
-    { province: string; bookingCount: number; orderCount: number; totalRevenue: bigint }
+    {
+      province: string
+      bookingCount: number
+      orderCount: number
+      totalRevenue: bigint
+    }
   >()
 
   const districts = Array.from(distMap.entries())
@@ -459,10 +439,8 @@ export async function getDistrictDensity(
       const fb = venueCoordFallback.get(key)
       const rawProvince = e.province ?? fb?.province ?? 'Không xác định'
       const province = resolveVietnamProvince(rawProvince) ?? rawProvince
-      const avgLat =
-        e.coordCount > 0 ? e.sumLat / e.coordCount : fb ? fb.sumLat / fb.count : null
-      const avgLng =
-        e.coordCount > 0 ? e.sumLng / e.coordCount : fb ? fb.sumLng / fb.count : null
+      const avgLat = e.coordCount > 0 ? e.sumLat / e.coordCount : (fb?.avgLat ?? null)
+      const avgLng = e.coordCount > 0 ? e.sumLng / e.coordCount : (fb?.avgLng ?? null)
       const totalRevenue = e.courtRevenue + e.orderRevenue
 
       const pAgg = provinceMap.get(province) ?? {
@@ -494,7 +472,9 @@ export async function getDistrictDensity(
     })
 
   const provinces = Array.from(provinceMap.values())
-    .sort((a, b) => (b.totalRevenue > a.totalRevenue ? 1 : b.totalRevenue < a.totalRevenue ? -1 : 0))
+    .sort((a, b) =>
+      b.totalRevenue > a.totalRevenue ? 1 : b.totalRevenue < a.totalRevenue ? -1 : 0,
+    )
     .map((p) => ({ ...p, totalRevenue: p.totalRevenue.toString() }))
 
   return { period: { from: filter.from, to: filter.to }, districts, provinces }

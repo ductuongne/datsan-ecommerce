@@ -124,16 +124,70 @@ export async function findChats(
     ...(filter.status !== undefined ? { status: filter.status } : {}),
   }
 
-  const [totalItems, items] = await Promise.all([
+  const userClause =
+    filter.userId !== undefined
+      ? Prisma.sql`AND c."userId" = ${filter.userId}`
+      : Prisma.empty
+  const venueClause =
+    filter.venueId !== undefined
+      ? Prisma.sql`AND c."venueId" = ${filter.venueId}`
+      : Prisma.empty
+  const venueOwnerClause =
+    filter.venueOwnerId !== undefined
+      ? Prisma.sql`AND v."ownerId" = ${filter.venueOwnerId}`
+      : Prisma.empty
+  const shopOwnerClause =
+    filter.shopOwnerId !== undefined
+      ? Prisma.sql`AND s."ownerId" = ${filter.shopOwnerId}`
+      : Prisma.empty
+  const chatTypeClause =
+    filter.chatType !== undefined
+      ? Prisma.sql`AND c."chatType" = ${filter.chatType}::"ChatType"`
+      : Prisma.empty
+  const statusClause =
+    filter.status !== undefined
+      ? Prisma.sql`AND c."status" = ${filter.status}::"ChatStatus"`
+      : Prisma.empty
+
+  const [totalItems, idRows] = await Promise.all([
     prisma.chat.count({ where }),
-    prisma.chat.findMany({
-      where,
-      skip,
-      take,
-      include: chatDetailInclude,
-      orderBy: [{ status: 'asc' }, { startedAt: 'desc' }],
-    }),
+    prisma.$queryRaw<Array<{ id: number }>>`
+      SELECT c."id"
+      FROM "Chat" c
+      LEFT JOIN "Venue" v ON v."id" = c."venueId"
+      LEFT JOIN "Shop" s ON s."id" = c."shopId"
+      WHERE 1 = 1
+        ${userClause}
+        ${venueClause}
+        ${venueOwnerClause}
+        ${shopOwnerClause}
+        ${chatTypeClause}
+        ${statusClause}
+      ORDER BY
+        c."status" ASC,
+        COALESCE(
+          (SELECT MAX(m."sendDate") FROM "Message" m WHERE m."chatId" = c."id"),
+          c."startedAt"
+        ) DESC,
+        c."id" DESC
+      LIMIT ${take}
+      OFFSET ${skip}
+    `,
   ])
+
+  const pageIds = idRows.map((row) => row.id)
+  if (pageIds.length === 0) {
+    return { totalItems, items: [] }
+  }
+
+  const rows = await prisma.chat.findMany({
+    where: { id: { in: pageIds } },
+    include: chatDetailInclude,
+  })
+  const rowMap = new Map(rows.map((row) => [row.id, row]))
+  const items = pageIds
+    .map((id) => rowMap.get(id))
+    .filter((item): item is NonNullable<typeof item> => item !== undefined)
 
   return { totalItems, items }
 }
