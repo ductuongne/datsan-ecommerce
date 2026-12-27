@@ -90,8 +90,14 @@ export function UserOrderDetailView({ code }: { code: string }) {
     )
   }
 
-  const canPay = order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED'
+  const hasUnpaidAttachedBooking = order.booking?.status === 'PENDING_HOLD'
+  const canPay =
+    order.paymentStatus === 'PENDING' &&
+    order.status !== 'CANCELLED' &&
+    !hasUnpaidAttachedBooking
   const canCancel = order.status === 'PENDING' && order.paymentStatus !== 'PAID'
+  const canDownloadInvoicePdf =
+    order.status !== 'CANCELLED' && order.paymentStatus === 'PAID'
 
   return (
     <div className="flex flex-col gap-6">
@@ -222,6 +228,19 @@ export function UserOrderDetailView({ code }: { code: string }) {
         </div>
 
         <div className="flex flex-wrap gap-3">
+          {hasUnpaidAttachedBooking &&
+          order.paymentStatus === 'PENDING' &&
+          order.status !== 'CANCELLED' &&
+          order.booking ? (
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4 text-micro text-booking">
+              <span className="font-bold">
+                Đơn dịch vụ này gắn với lịch đặt sân {order.booking.bookingCode} đang giữ chỗ. Vui lòng thanh toán lịch sân trước hoặc thanh toán gộp.
+              </span>
+              <Link href={`/tai-khoan/bookings/${order.booking.bookingCode}`}>
+                <Button variant="booking">Đi tới lịch đặt sân</Button>
+              </Link>
+            </div>
+          ) : null}
           {canPay ? (
             <Button variant="shop" size="cta" onClick={() => setPayOpen(true)}>
               Thanh toán ngay
@@ -239,7 +258,7 @@ export function UserOrderDetailView({ code }: { code: string }) {
         </div>
       </section>
 
-      {order.status !== 'CANCELLED' ? (
+      {canDownloadInvoicePdf ? (
         <SignedDocumentCard
           docType="ORDER_INVOICE"
           code={order.orderCode}
@@ -247,7 +266,7 @@ export function UserOrderDetailView({ code }: { code: string }) {
           paymentStatus={order.paymentStatus}
           accent="shop"
           title="Hóa đơn điện tử PDF"
-          description="Tải hóa đơn mua sắm hoặc thuê dụng cụ có gắn mã QR và chữ ký số HMAC-SHA256."
+          description="Tải hóa đơn mua sắm hoặc thuê dụng cụ có gắn mã QR và chữ ký xác thực."
           buttonLabel="Tải hóa đơn PDF"
           onDownload={() =>
             downloadOrderInvoicePdf(order.id, order.orderCode)

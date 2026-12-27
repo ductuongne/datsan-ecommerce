@@ -4,19 +4,21 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, ShoppingBag, Ticket, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution } from '@/lib/tracking'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import { getBookingById, listMyBookings } from '@/features/booking-o2o/services/booking.service'
+import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { pickupInfoSchema } from '../schemas/shop.schema'
 import { createOrder } from '../services/order.service'
 import { listVenueProducts } from '../services/venue-product.service'
+import type { VoucherValidationData } from '@/types/promo'
 import type { OrderDetailItem, OrderItemType, VenueProductItem } from '@/types/shop'
 
 interface SelectedServiceLine {
@@ -59,6 +61,8 @@ export function BookingServicesView({ code }: { code: string }) {
   const [receiverName, setReceiverName] = useState<string | null>(null)
   const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
   const [pickupNote, setPickupNote] = useState('')
+  const [voucherCode, setVoucherCode] = useState('')
+  const [voucherPreview, setVoucherPreview] = useState<VoucherValidationData | null>(null)
   const [createdOrder, setCreatedOrder] = useState<OrderDetailItem | null>(null)
   const [payCombined, setPayCombined] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
@@ -107,8 +111,10 @@ export function BookingServicesView({ code }: { code: string }) {
       if (idx >= 0) {
         const next = [...prev]
         next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 }
+        setVoucherPreview(null)
         return next
       }
+      setVoucherPreview(null)
       return [...prev, { venueProduct: vp, itemType, quantity: 1, rentalSlots: 1 }]
     })
   }
@@ -127,6 +133,24 @@ export function BookingServicesView({ code }: { code: string }) {
     },
     onError: (err) => {
       showToast(getApiErrorMessage(err, 'Không thể tạo đơn tại sân'), 'error')
+    },
+  })
+
+  const validateVoucherMutation = useMutation({
+    mutationFn: (orderAmount: string) =>
+      validateVoucher({
+        code: voucherCode.trim().toUpperCase(),
+        targetType: 'ORDER',
+        orderAmount,
+        shopId: activeShopId!,
+      }),
+    onSuccess: (data) => {
+      setVoucherPreview(data)
+      showToast(`Áp dụng mã ${data.code} thành công`, 'success')
+    },
+    onError: (err) => {
+      setVoucherPreview(null)
+      showToast(getApiErrorMessage(err, 'Mã voucher không hợp lệ'), 'error')
     },
   })
 
@@ -188,12 +212,14 @@ export function BookingServicesView({ code }: { code: string }) {
           : target.venueProduct.venueStockQty
       const nextQty = target.quantity + delta
       if (nextQty <= 0) {
+        setVoucherPreview(null)
         return prev.filter((_, i) => i !== index)
       }
       if (nextQty > maxStock) {
         showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
         return prev
       }
+      setVoucherPreview(null)
       const next = [...prev]
       next[index] = { ...target, quantity: nextQty }
       return next
@@ -205,6 +231,7 @@ export function BookingServicesView({ code }: { code: string }) {
     setLines((prev) => {
       const target = prev[index]
       if (!target) return prev
+      setVoucherPreview(null)
       const next = [...prev]
       next[index] = { ...target, rentalSlots: clamped }
       return next
@@ -218,6 +245,12 @@ export function BookingServicesView({ code }: { code: string }) {
         : BigInt(l.venueProduct.venueSalePrice || l.venueProduct.product?.salePrice || '0')
     return sum + unit * BigInt(l.quantity)
   }, BigInt(0))
+
+  const voucherDiscount = BigInt(voucherPreview?.discountAmount || '0')
+  const estimatedFinalTotal =
+    estimatedOrderTotal > voucherDiscount
+      ? estimatedOrderTotal - voucherDiscount
+      : BigInt(0)
 
   const handleSubmitOrder = () => {
     if (lines.length === 0 || !activeShopId) return
@@ -244,6 +277,7 @@ export function BookingServicesView({ code }: { code: string }) {
         quantity: l.quantity,
         rentalSlots: l.itemType === 'RENTAL' ? l.rentalSlots : 1,
       })),
+      voucherCode: voucherPreview?.code || undefined,
       pickupInfo: parsed.data,
       sessionId: getAnalyticsSessionId(),
       ...utm,
@@ -370,7 +404,10 @@ export function BookingServicesView({ code }: { code: string }) {
                     <button
                       type="button"
                       aria-label="Xóa món"
-                      onClick={() => setLines((prev) => prev.filter((_, i) => i !== index))}
+                      onClick={() => {
+                        setVoucherPreview(null)
+                        setLines((prev) => prev.filter((_, i) => i !== index))
+                      }}
                       className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-secondary hover:bg-error-soft hover:text-error"
                     >
                       <Trash2 className="h-4 w-4" strokeWidth={1.75} />
@@ -446,11 +483,63 @@ export function BookingServicesView({ code }: { code: string }) {
             placeholder="Ví dụ: Giao trước giờ đá 10 phút"
           />
 
-          <div className="flex items-center justify-between rounded-md bg-surface-subtle p-3 text-micro">
-            <span className="text-secondary">Tạm tính dịch vụ</span>
-            <span className="font-mono text-h2 font-bold tabular-nums text-shop">
-              {formatVnd(estimatedOrderTotal)}
-            </span>
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={voucherCode}
+                onChange={(e) => {
+                  setVoucherCode(e.target.value.toUpperCase())
+                  if (voucherPreview) setVoucherPreview(null)
+                }}
+                placeholder="Mã giảm giá (VD: NUOCUONG10K)"
+                className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={
+                  !voucherCode.trim() ||
+                  !activeShopId ||
+                  estimatedOrderTotal <= BigInt(0) ||
+                  validateVoucherMutation.isPending
+                }
+                onClick={() =>
+                  validateVoucherMutation.mutate(estimatedOrderTotal.toString())
+                }
+                leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
+              >
+                Áp mã
+              </Button>
+            </div>
+            {voucherCode.trim() && !voucherPreview ? (
+              <p className="text-micro text-secondary">
+                Nhấn &quot;Áp mã&quot; để áp dụng mã giảm giá trước khi tạo đơn.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-md bg-surface-subtle p-3 text-micro">
+            <div className="flex items-center justify-between">
+              <span className="text-secondary">Tạm tính dịch vụ</span>
+              <span className="font-mono font-bold tabular-nums text-primary">
+                {formatVnd(estimatedOrderTotal)}
+              </span>
+            </div>
+            {voucherPreview ? (
+              <div className="flex items-center justify-between text-shop">
+                <span>Giảm giá ({voucherPreview.code})</span>
+                <span className="font-mono font-bold tabular-nums">
+                  -{formatVnd(voucherPreview.discountAmount)}
+                </span>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between pt-1">
+              <span className="font-bold text-primary">Thanh toán dịch vụ</span>
+              <span className="font-mono text-h2 font-bold tabular-nums text-shop">
+                {formatVnd(estimatedFinalTotal)}
+              </span>
+            </div>
           </div>
 
           {createdOrder ? (

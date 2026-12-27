@@ -186,15 +186,6 @@ export interface ProvinceDensityItem {
   totalRevenue: string
 }
 
-export interface ProvinceDensityItem {
-  province: string
-  bookingCount: number
-  courtRevenue: string
-  orderCount: number
-  orderRevenue: string
-  totalRevenue: string
-}
-
 export interface DistrictDensityData {
   period: {
     from: string

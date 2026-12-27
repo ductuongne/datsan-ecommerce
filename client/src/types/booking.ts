@@ -292,17 +292,6 @@ export interface ListAdminBookingsQuery {
   status?: BookingStatus
   paymentStatus?: PaymentStatus
   sportType?: SportType
-  venueId?: number
-  date?: string
-  search?: string
-}
-
-export interface ListAdminBookingsQuery {
-  page?: number
-  limit?: number
-  status?: BookingStatus
-  paymentStatus?: PaymentStatus
-  sportType?: SportType
   district?: string
   venueId?: number
   utmSource?: string
