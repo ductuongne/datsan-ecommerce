@@ -2,6 +2,7 @@ import type { Request } from 'express'
 import {
   Prisma,
   ProductBusinessType,
+  ProductStatus,
   SecurityActionType,
   SeverityLevel,
   ShopStatus,
@@ -181,6 +182,10 @@ export async function assignProductToVenue(
         'Cửa hàng của bạn đang bị tạm ngưng nên không thể phân bổ sản phẩm',
       )
     }
+  }
+
+  if (product.status === ProductStatus.HIDDEN) {
+    throw new BadRequestError('Không thể phân bổ sản phẩm đang ẩn xuống cụm sân')
   }
 
   const existing = await venueProductRepo.findVenueProductByKey(

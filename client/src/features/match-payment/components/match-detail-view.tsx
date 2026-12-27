@@ -17,6 +17,7 @@ import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatDateTimeVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { QrTicket } from '@/features/booking-o2o/components/qr-ticket'
+import { downloadBookingTicketPdf } from '@/features/booking-o2o/services/booking.service'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import {
   BOOKING_STATUS_LABELS,
@@ -36,6 +37,7 @@ import {
   leaveTeamMatch,
 } from '../services/match.service'
 import { AttachMatchBookingModal } from './attach-match-booking-modal'
+import { SignedDocumentCard } from './signed-document-card'
 import { VietQrPaymentModal } from './viet-qr-payment-modal'
 
 export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
@@ -532,6 +534,20 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                   bookingDate={booking.bookingDate}
                   startTime={booking.startTime}
                   endTime={booking.endTime}
+                />
+              ) : null}
+
+              {booking.status !== 'CANCELLED' && booking.ticketInfo?.qrToken ? (
+                <SignedDocumentCard
+                  docType="BOOKING_TICKET"
+                  code={booking.bookingCode}
+                  amount={booking.finalAmount}
+                  paymentStatus={booking.paymentStatus}
+                  accent="booking"
+                  title="Vé điện tử PDF có chữ ký số"
+                  description="Xuất vé đặt sân định dạng A4 kèm mã QR check-in và chữ ký xác thực HMAC-SHA256."
+                  buttonLabel="Tải vé PDF"
+                  onDownload={() => downloadBookingTicketPdf(booking.id, booking.bookingCode)}
                 />
               ) : null}
             </div>

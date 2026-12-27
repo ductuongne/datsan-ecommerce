@@ -1187,4 +1187,81 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
       }),
     )
   })
+
+  it('cho phép thành viên phòng ghép kèo SPLIT_MATCH xem ticketInfo và tải vé PDF, chặn người ngoài phòng', async () => {
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        userId: 20,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        ticketInfo: { qrToken: 'match-qr-token' },
+      }),
+    )
+    vi.mocked(bookingRepo.findMatchParticipantSummaryByBookingId).mockResolvedValueOnce({
+      id: 77,
+      inviteCode: 'KEO-TEST77',
+      hostUserId: 20,
+      members: [{ userId: 20 }, { userId: 35 }],
+    })
+
+    const detail = await bookingService.getBookingDetail(
+      50,
+      { userId: 35, role: UserRole.USER },
+      fakeReq,
+    )
+    expect(detail.ticketInfo).toEqual({ qrToken: 'match-qr-token' })
+    expect(detail.matchInviteCode).toBe('KEO-TEST77')
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        userId: 20,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        ticketInfo: { qrToken: 'match-qr-token' },
+      }),
+    )
+    vi.mocked(bookingRepo.findMatchParticipantSummaryByBookingId).mockResolvedValueOnce({
+      id: 77,
+      inviteCode: 'KEO-TEST77',
+      hostUserId: 20,
+      members: [{ userId: 20 }, { userId: 35 }],
+    })
+
+    const pdf = await bookingService.getBookingTicketPdf(
+      50,
+      { userId: 35, role: UserRole.USER },
+      fakeReq,
+    )
+    expect(pdf.filename).toBe('ticket-BK-20261218-AABBCCDD.pdf')
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        userId: 20,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        ticketInfo: { qrToken: 'match-qr-token' },
+      }),
+    )
+    vi.mocked(bookingRepo.findMatchParticipantSummaryByBookingId).mockResolvedValueOnce({
+      id: 77,
+      inviteCode: 'KEO-TEST77',
+      hostUserId: 20,
+      members: [{ userId: 20 }, { userId: 35 }],
+    })
+
+    await expect(
+      bookingService.getBookingDetail(50, { userId: 999, role: UserRole.USER }, fakeReq),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Booking',
+        targetId: 50,
+        userId: 999,
+      }),
+    )
+  })
 })

@@ -11,6 +11,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  Pagination,
   Select,
   Skeleton,
   Table,
@@ -20,6 +21,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '@/components/ui'
+import { useDebounce } from '@/hooks/use-debounce'
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import {
   formatDateVi,
@@ -66,6 +68,10 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
+  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
+  const [categoryFilter, setCategoryFilter] = useState<VoucherCategory | ''>('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<VoucherItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<VoucherItem | null>(null)
@@ -109,16 +115,22 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   })
   const shop = shopQuery.data
   const queryKey = isAdmin
-    ? (['admin', 'vouchers'] as const)
-    : (['partner', 'vouchers', shop?.id] as const)
+    ? (['admin', 'vouchers', page, debouncedSearch, categoryFilter] as const)
+    : (['partner', 'vouchers', shop?.id, page] as const)
 
   const vouchersQuery = useQuery({
     queryKey,
     queryFn: () =>
       listPublicVouchers({
-        ...(isAdmin ? {} : { shopId: shop!.id }),
+        page,
+        limit: 15,
+        ...(isAdmin
+          ? {
+              search: debouncedSearch || undefined,
+              voucherCategory: categoryFilter || undefined,
+            }
+          : { shopId: shop!.id }),
         includeAll: true,
-        limit: 50,
       }),
     enabled: isAdmin || Boolean(shop?.id),
   })
@@ -287,8 +299,10 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
   }
 
   const vouchers = vouchersQuery.data?.data ?? []
+  const meta = vouchersQuery.data?.meta
   const accentVariant = isAdmin ? 'booking' : 'shop'
   const isShopSuspended = !isAdmin && shop?.status === 'SUSPENDED'
+  const isEditingShopVoucher = Boolean(editing && editing.shopId !== null)
 
   return (
     <div className="flex flex-col gap-6">
@@ -298,30 +312,64 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
         </div>
       ) : null}
 
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-6">
-        <div>
-          <h1 className="text-h2 font-bold text-primary">
-            {isAdmin
-              ? 'Quản lý Voucher toàn sàn & Giờ thấp điểm'
-              : `Mã giảm giá Shop (${shop?.name ?? ''})`}
-          </h1>
-          <p className="mt-1 text-micro text-secondary">
-            {isAdmin
-              ? 'Phát hành ưu đãi giờ vàng thấp điểm, thành viên mới, chia kèo và toàn sàn.'
-              : 'Tạo mã giảm giá (hoặc Flash Sale theo khung giờ) cho cửa hàng của bạn.'}
-          </p>
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-h2 font-bold text-primary">
+              {isAdmin
+                ? 'Quản lý Voucher toàn sàn & Giờ thấp điểm'
+                : `Mã giảm giá Shop (${shop?.name ?? ''})`}
+            </h1>
+            <p className="mt-1 text-micro text-secondary">
+              {isAdmin
+                ? 'Phát hành ưu đãi giờ vàng thấp điểm, thành viên mới, chia kèo và toàn sàn.'
+                : 'Tạo mã giảm giá (hoặc Flash Sale theo khung giờ) cho cửa hàng của bạn.'}
+            </p>
+          </div>
+          <Button
+            variant={accentVariant}
+            disabled={isShopSuspended}
+            onClick={() => {
+              resetForm()
+              setModalOpen(true)
+            }}
+            leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
+          >
+            {isAdmin ? 'Tạo voucher toàn sàn' : 'Tạo mã khuyến mãi'}
+          </Button>
         </div>
-        <Button
-          variant={accentVariant}
-          disabled={isShopSuspended}
-          onClick={() => {
-            resetForm()
-            setModalOpen(true)
-          }}
-          leftIcon={<Plus className="h-4 w-4" strokeWidth={1.75} />}
-        >
-          {isAdmin ? 'Tạo voucher toàn sàn' : 'Tạo mã khuyến mãi'}
-        </Button>
+
+        {isAdmin ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-xl">
+            <input
+              type="text"
+              aria-label="Tìm theo mã voucher"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+              placeholder="Tìm theo mã voucher..."
+              className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+            />
+            <select
+              aria-label="Lọc theo nhóm khuyến mãi"
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value as VoucherCategory | '')
+                setPage(1)
+              }}
+              className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+            >
+              <option value="">Tất cả nhóm khuyến mãi</option>
+              {(Object.keys(CATEGORY_LABELS) as VoucherCategory[]).map((cat) => (
+                <option key={cat} value={cat}>
+                  {CATEGORY_LABELS[cat]}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
       </section>
 
       {vouchersQuery.isLoading ? (
@@ -381,9 +429,14 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                       >
                         {CATEGORY_LABELS[v.voucherCategory]}
                       </Badge>
+                      {isAdmin && v.shop ? (
+                        <span className="text-micro text-secondary">
+                          {v.shop.name}
+                        </span>
+                      ) : null}
                       {v.applicableStartTime && v.applicableEndTime ? (
                         <span className="font-mono text-micro tabular-nums text-secondary">
-                          {formatTimeShort(v.applicableStartTime)}–
+                          {formatTimeShort(v.applicableStartTime)} -{' '}
                           {formatTimeShort(v.applicableEndTime)}
                         </span>
                       ) : null}
@@ -447,6 +500,16 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
               ))}
             </TableBody>
           </Table>
+
+          {meta ? (
+            <div className="mt-4">
+              <Pagination
+                page={meta.page}
+                totalPages={meta.totalPages}
+                onPageChange={setPage}
+              />
+            </div>
+          ) : null}
         </section>
       )}
 
@@ -483,40 +546,52 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
           />
 
           {isAdmin ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Select
-                label="Nhóm khuyến mãi"
-                value={voucherCategory}
-                onChange={(e) => {
-                  const next = e.target.value as VoucherCategory
-                  setVoucherCategory(next)
-                  if (next === 'OFF_PEAK') {
-                    setAppliesTo('BOOKING')
-                    if (!applicableStartTime) setApplicableStartTime('06:00')
-                    if (!applicableEndTime) setApplicableEndTime('11:00')
-                  } else if (next === 'MATCH_INVITE' && appliesTo === 'ORDER') {
-                    setAppliesTo('BOOKING')
-                  }
-                }}
-                options={[
-                  { value: 'OFF_PEAK', label: 'Ưu đãi giờ thấp điểm (OFF_PEAK)' },
-                  { value: 'GENERAL', label: 'Toàn sàn (GENERAL)' },
-                  { value: 'NEW_USER', label: 'Thành viên mới (NEW_USER)' },
-                  { value: 'MATCH_INVITE', label: 'Ghép đội chia tiền (MATCH_INVITE)' },
-                ]}
-              />
-              <Select
-                label="Phạm vi áp dụng"
-                value={appliesTo}
-                onChange={(e) => setAppliesTo(e.target.value as VoucherAppliesTo)}
-                options={[
-                  { value: 'BOOKING', label: 'Chỉ đặt sân' },
-                  { value: 'BOTH', label: 'Đặt sân & Đơn hàng' },
-                  ...(voucherCategory === 'MATCH_INVITE'
-                    ? []
-                    : [{ value: 'ORDER', label: 'Chỉ đơn hàng' }]),
-                ]}
-              />
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Select
+                  label="Nhóm khuyến mãi"
+                  value={isEditingShopVoucher ? 'SHOP_ONLY' : voucherCategory}
+                  disabled={isEditingShopVoucher}
+                  onChange={(e) => {
+                    const next = e.target.value as VoucherCategory
+                    setVoucherCategory(next)
+                    if (next === 'OFF_PEAK') {
+                      setAppliesTo('BOOKING')
+                      if (!applicableStartTime) setApplicableStartTime('06:00')
+                      if (!applicableEndTime) setApplicableEndTime('11:00')
+                    } else if (next === 'MATCH_INVITE' && appliesTo === 'ORDER') {
+                      setAppliesTo('BOOKING')
+                    }
+                  }}
+                  options={[
+                    { value: 'OFF_PEAK', label: 'Ưu đãi giờ thấp điểm (OFF_PEAK)' },
+                    { value: 'GENERAL', label: 'Toàn sàn (GENERAL)' },
+                    { value: 'NEW_USER', label: 'Thành viên mới (NEW_USER)' },
+                    { value: 'MATCH_INVITE', label: 'Ghép đội chia tiền (MATCH_INVITE)' },
+                    ...(isEditingShopVoucher
+                      ? [{ value: 'SHOP_ONLY', label: 'Riêng Shop (SHOP_ONLY)' }]
+                      : []),
+                  ]}
+                />
+                <Select
+                  label="Phạm vi áp dụng"
+                  value={isEditingShopVoucher ? 'ORDER' : appliesTo}
+                  disabled={isEditingShopVoucher}
+                  onChange={(e) => setAppliesTo(e.target.value as VoucherAppliesTo)}
+                  options={[
+                    { value: 'BOOKING', label: 'Chỉ đặt sân' },
+                    { value: 'BOTH', label: 'Đặt sân & Đơn hàng' },
+                    ...(voucherCategory === 'MATCH_INVITE' && !isEditingShopVoucher
+                      ? []
+                      : [{ value: 'ORDER', label: 'Chỉ đơn hàng' }]),
+                  ]}
+                />
+              </div>
+              {isEditingShopVoucher ? (
+                <p className="text-micro text-secondary">
+                  Voucher gắn với cửa hàng chỉ áp dụng cho đơn hàng (ORDER).
+                </p>
+              ) : null}
             </div>
           ) : null}
 

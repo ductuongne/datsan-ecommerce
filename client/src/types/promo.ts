@@ -18,6 +18,7 @@ export type VoucherTargetType = 'BOOKING' | 'ORDER' | 'SPLIT_SHARE'
 export interface VoucherItem {
   id: number
   shopId: number | null
+  shop?: { id: number; name: string } | null
   ownerUserId: number | null
   code: string
   voucherCategory: VoucherCategory

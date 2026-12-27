@@ -551,7 +551,7 @@ export async function findSeoPerformanceSources(from: Date, to: Date) {
             status: { not: BookingStatus.CANCELLED },
             createdAt: range,
           },
-          select: { sessionId: true, finalAmount: true },
+          select: { id: true, sessionId: true, finalAmount: true },
         })
       : []
 

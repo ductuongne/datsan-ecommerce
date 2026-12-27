@@ -590,7 +590,7 @@ describe('analytics.service', () => {
           },
         ] as never,
         convertedBookingsByBlogSessions: [
-          { sessionId: 'sess-blog-1', finalAmount: 350_000n },
+          { id: 101, sessionId: 'sess-blog-1', finalAmount: 350_000n },
         ],
       })
 
@@ -598,12 +598,58 @@ describe('analytics.service', () => {
 
       expect(result.totalArticles).toBe(1)
       expect(result.totalViews).toBe(500)
+      expect(result.attributedSummary).toEqual({
+        bookings: 1,
+        revenue: '350000',
+      })
       expect(result.articles[0]).toMatchObject({
         trackedSessions: 1,
         attributedBookings: 1,
         attributedRevenue: '350000',
         areaBookings: 4,
         areaRevenue: '1200000',
+      })
+    })
+
+    it('getSeoPerformance khử trùng attributedSummary khi 1 sessionId đọc 2 bài viết và đặt 1 booking', async () => {
+      vi.mocked(analyticsRepo.findSeoPerformanceSources).mockResolvedValue({
+        articles: [
+          {
+            id: 1,
+            title: 'Bài 1',
+            slug: 'bai-1',
+            targetDistrict: 'Quận 7',
+            sportType: 'FOOTBALL' as never,
+            viewCount: 100,
+            publishedAt: new Date('2026-12-01T00:00:00.000Z'),
+          },
+          {
+            id: 2,
+            title: 'Bài 2',
+            slug: 'bai-2',
+            targetDistrict: 'Quận 7',
+            sportType: 'FOOTBALL' as never,
+            viewCount: 200,
+            publishedAt: new Date('2026-12-02T00:00:00.000Z'),
+          },
+        ],
+        blogTrafficLogs: [
+          { sessionId: 'sess-shared', pageUrl: '/blog/bai-1' },
+          { sessionId: 'sess-shared', pageUrl: '/blog/bai-2' },
+        ],
+        bookingGroups: [] as never,
+        convertedBookingsByBlogSessions: [
+          { id: 500, sessionId: 'sess-shared', finalAmount: 400_000n },
+        ],
+      })
+
+      const result = await analyticsService.getSeoPerformance({})
+
+      expect(result.articles[0].attributedBookings).toBe(1)
+      expect(result.articles[1].attributedBookings).toBe(1)
+      expect(result.attributedSummary).toEqual({
+        bookings: 1,
+        revenue: '400000',
       })
     })
   })

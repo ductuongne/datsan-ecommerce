@@ -444,6 +444,21 @@ export async function findPaidBookingPaymentsInTx(
   })
 }
 
+export async function findMatchParticipantSummaryByBookingId(
+  bookingId: number,
+  db: DbClient = prisma,
+) {
+  return db.teamMatch.findUnique({
+    where: { bookingId },
+    select: {
+      id: true,
+      inviteCode: true,
+      hostUserId: true,
+      members: { select: { userId: true } },
+    },
+  })
+}
+
 export async function findMatchAndSharesByBookingInTx(
   bookingId: number,
   tx: Prisma.TransactionClient,

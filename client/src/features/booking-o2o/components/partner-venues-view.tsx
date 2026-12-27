@@ -664,10 +664,19 @@ export function PartnerVenuesView() {
                   + Thêm khung giờ
                 </Button>
               </div>
-              {pricingRules.map((rule, idx) => (
+              {pricingRules.map((rule, idx) => {
+                const daysKey =
+                  rule.dayOfWeek && rule.dayOfWeek.length === 2 &&
+                  rule.dayOfWeek.includes(0) && rule.dayOfWeek.includes(6)
+                    ? 'weekend'
+                    : rule.dayOfWeek && rule.dayOfWeek.length === 5 &&
+                        [1, 2, 3, 4, 5].every((d) => rule.dayOfWeek?.includes(d))
+                      ? 'weekday'
+                      : 'all'
+                return (
                 <div
                   key={idx}
-                  className="grid grid-cols-1 gap-2 rounded-md bg-surface p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1.1fr_auto] lg:items-end"
+                  className="grid grid-cols-1 gap-2 rounded-md bg-surface p-3 sm:grid-cols-2 lg:grid-cols-[1.1fr_1.1fr_0.9fr_0.9fr_1fr_auto] lg:items-end"
                 >
                   <Select
                     label="Loại giờ"
@@ -685,6 +694,29 @@ export function PartnerVenuesView() {
                       { value: 'OFF_PEAK', label: 'Thấp điểm' },
                       { value: 'STANDARD', label: 'Tiêu chuẩn' },
                       { value: 'PEAK_HOUR', label: 'Cao điểm' },
+                    ]}
+                  />
+                  <Select
+                    label="Ngày áp dụng"
+                    value={daysKey}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      const nextDays =
+                        val === 'weekday'
+                          ? [1, 2, 3, 4, 5]
+                          : val === 'weekend'
+                            ? [0, 6]
+                            : undefined
+                      setPricingRules((prev) =>
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, dayOfWeek: nextDays } : r,
+                        ),
+                      )
+                    }}
+                    options={[
+                      { value: 'all', label: 'Cả tuần' },
+                      { value: 'weekday', label: 'Thứ 2 - Thứ 6' },
+                      { value: 'weekend', label: 'Cuối tuần (T7, CN)' },
                     ]}
                   />
                   <Input
@@ -737,7 +769,8 @@ export function PartnerVenuesView() {
                     <X className="h-4 w-4" strokeWidth={1.75} />
                   </button>
                 </div>
-              ))}
+                )
+              })}
             </div>
 
             <div className="flex flex-wrap justify-end gap-2">

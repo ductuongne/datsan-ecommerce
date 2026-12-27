@@ -884,10 +884,31 @@ export async function getSeoPerformance(query: SafetyFilterQueryInput) {
     }
   })
 
+  const validPublishedSessions = new Set<string>()
+  for (const article of articles) {
+    for (const sid of sessionsBySlug.get(article.slug) ?? []) {
+      validPublishedSessions.add(sid)
+    }
+  }
+  const countedBookingIds = new Set<number>()
+  let uniqueAttributedBookings = 0
+  let uniqueAttributedRevenue = 0n
+  for (const b of convertedBookingsByBlogSessions) {
+    if (!b.sessionId || !validPublishedSessions.has(b.sessionId)) continue
+    if (countedBookingIds.has(b.id)) continue
+    countedBookingIds.add(b.id)
+    uniqueAttributedBookings += 1
+    uniqueAttributedRevenue += b.finalAmount
+  }
+
   return {
     period: { from, to },
     totalArticles: items.length,
     totalViews: items.reduce((sum, a) => sum + a.viewCount, 0),
+    attributedSummary: {
+      bookings: uniqueAttributedBookings,
+      revenue: uniqueAttributedRevenue.toString(),
+    },
     articles: items,
   }
 }

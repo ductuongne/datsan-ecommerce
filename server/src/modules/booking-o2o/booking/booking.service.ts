@@ -407,10 +407,21 @@ export async function getBookingDetail(
     throw new NotFoundError('Lịch đặt sân không tồn tại')
   }
 
+  const matchSummary =
+    booking.paymentMode === PaymentMode.SPLIT_MATCH
+      ? await bookingRepo.findMatchParticipantSummaryByBookingId(booking.id)
+      : null
+  const isMatchParticipant = Boolean(
+    matchSummary &&
+      (matchSummary.hostUserId === actor.userId ||
+        matchSummary.members.some((m) => m.userId === actor.userId)),
+  )
+
   const isAllowed =
     actor.role === UserRole.ADMIN ||
     booking.userId === actor.userId ||
-    booking.court.venue.ownerId === actor.userId
+    booking.court.venue.ownerId === actor.userId ||
+    isMatchParticipant
 
   if (!isAllowed) {
     if (req) {
@@ -428,7 +439,7 @@ export async function getBookingDetail(
   }
 
   const canViewQrToken =
-    actor.role === UserRole.ADMIN || booking.userId === actor.userId
+    actor.role === UserRole.ADMIN || booking.userId === actor.userId || isMatchParticipant
 
   const paidAt =
     booking.paymentMode === PaymentMode.FULL_PAYMENT &&
@@ -438,12 +449,14 @@ export async function getBookingDetail(
       : null
   const cancelWindowExpiresAt =
     computeCancelWindowExpiresAt(booking, paidAt)?.toISOString() ?? null
+  const matchInviteCode = matchSummary?.inviteCode ?? null
 
   if (!canViewQrToken) {
     return {
       ...booking,
       ticketInfo: null,
       cancelWindowExpiresAt,
+      matchInviteCode,
     }
   }
 
@@ -461,12 +474,14 @@ export async function getBookingDetail(
         qrToken: generateQrCheckinToken(booking.bookingCode, booking.courtId),
       },
       cancelWindowExpiresAt,
+      matchInviteCode,
     }
   }
 
   return {
     ...booking,
     cancelWindowExpiresAt,
+    matchInviteCode,
   }
 }
 

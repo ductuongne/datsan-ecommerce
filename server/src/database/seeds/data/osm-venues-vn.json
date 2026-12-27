@@ -379,7 +379,7 @@
   },
   {
     "osmId": "node/9234949922",
-    "name": "Sân bóng đá Huyên Trảng Bom",
+    "name": "Sân bóng đá Huyện Trảng Bom",
     "sportType": "FOOTBALL",
     "province": "Đồng Nai",
     "district": "Phường Trảng Bom",
@@ -397,7 +397,7 @@
   },
   {
     "osmId": "way/976034415",
-    "name": "Sân bóng đa mini Dona",
+    "name": "Sân bóng đá mini Dona",
     "sportType": "FOOTBALL",
     "province": "Đồng Nai",
     "district": "Phường Tam Hiệp",
@@ -1945,7 +1945,7 @@
   },
   {
     "osmId": "way/1350647804",
-    "name": "Sân Pickleball",
+    "name": "Sân Pickleball - Phường Yên Hòa",
     "sportType": "PICKLEBALL",
     "province": "TP. Hà Nội",
     "district": "Phường Yên Hòa",

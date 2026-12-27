@@ -223,7 +223,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
             <span className="font-bold">
               Đây là lịch đặt sân ghép đội. Vui lòng thanh toán phần chia tiền hoặc quản lý giữ sân tại Phòng ghép kèo.
             </span>
-            <Link href="/keo">
+            <Link href={booking.matchInviteCode ? `/keo/${booking.matchInviteCode}` : '/keo'}>
               <Button variant="booking">Đi tới Phòng ghép kèo</Button>
             </Link>
           </div>

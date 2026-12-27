@@ -109,15 +109,19 @@ export function AdminMarketingPanels({
                 surface="subtle"
                 label="Doanh thu quy đổi từ SEO"
                 value={formatVnd(
-                  seo.articles
-                    .reduce(
-                      (sum, a) => sum + BigInt(a.attributedRevenue || '0'),
-                      BigInt(0),
-                    )
-                    .toString(),
+                  seo.attributedSummary?.revenue ??
+                    seo.articles
+                      .reduce(
+                        (sum, a) => sum + BigInt(a.attributedRevenue || '0'),
+                        BigInt(0),
+                      )
+                      .toString(),
                 )}
                 tone="shop"
-                subtext={`${seo.articles.reduce((sum, a) => sum + a.attributedBookings, 0)} booking trực tiếp từ phiên đọc`}
+                subtext={`${
+                  seo.attributedSummary?.bookings ??
+                  seo.articles.reduce((sum, a) => sum + a.attributedBookings, 0)
+                } booking trực tiếp từ phiên đọc`}
               />
             </div>
 

@@ -217,6 +217,7 @@ export interface BookingItem {
   status: BookingStatus
   holdExpiresAt: string | null
   cancelWindowExpiresAt?: string | null
+  matchInviteCode?: string | null
   ticketInfo: BookingTicketInfo | null
   cancelReason: string | null
   customerNote: string | null

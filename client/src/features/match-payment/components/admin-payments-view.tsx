@@ -195,6 +195,20 @@ function AdminPaymentsViewInner() {
               setPage(1)
             }}
           />
+          <div className="flex items-end">
+            <label className="flex h-11 w-full cursor-pointer items-center gap-2 rounded-md border border-outline bg-surface px-3 text-micro font-bold text-primary">
+              <input
+                type="checkbox"
+                checked={excludePayouts}
+                onChange={(e) => {
+                  setExcludePayouts(e.target.checked)
+                  setPage(1)
+                }}
+                className="h-4 w-4"
+              />
+              <span>Ẩn giải ngân đối tác (PAYOUT)</span>
+            </label>
+          </div>
         </div>
       </section>
 

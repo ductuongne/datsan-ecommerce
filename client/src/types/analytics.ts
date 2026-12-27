@@ -373,6 +373,10 @@ export interface SeoPerformanceResponse {
   period: { from: string; to: string }
   totalArticles: number
   totalViews: number
+  attributedSummary?: {
+    bookings: number
+    revenue: string
+  }
   articles: Array<{
     id: number
     title: string

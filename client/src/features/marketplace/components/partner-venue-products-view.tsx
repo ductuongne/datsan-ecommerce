@@ -266,6 +266,9 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
                   <Badge variant={vp.isAvailable ? 'success' : 'neutral'}>
                     {vp.isAvailable ? 'Đang mở' : 'Tạm ẩn'}
                   </Badge>
+                  {vp.product?.status === 'HIDDEN' ? (
+                    <Badge variant="error">Sản phẩm đang ẩn</Badge>
+                  ) : null}
                 </div>
               </div>
 
@@ -348,7 +351,10 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
               options={[
                 { value: '', label: 'Chọn sản phẩm...' },
                 ...(shopProductsQuery.data?.data ?? [])
-                  .filter((p) => !items.some((vp) => vp.productId === p.id))
+                  .filter(
+                    (p) =>
+                      p.status !== 'HIDDEN' && !items.some((vp) => vp.productId === p.id),
+                  )
                   .map((p) => ({
                     value: String(p.id),
                     label: p.name,

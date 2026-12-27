@@ -233,6 +233,32 @@ describe('venue-product.service', () => {
       )
     })
 
+    it('ném BadRequestError nếu sản phẩm đang ở trạng thái HIDDEN', async () => {
+      vi.mocked(venueProductRepo.findVenueById).mockResolvedValue({
+        id: 10,
+        ownerId: 100,
+        name: 'Sân Q7',
+        status: VenueStatus.ACTIVE,
+      })
+      vi.mocked(venueProductRepo.findProductWithShopById).mockResolvedValue({
+        id: 20,
+        shopId: 5,
+        name: 'Sản phẩm ẩn',
+        businessType: ProductBusinessType.SALE_ONLY,
+        salePrice: 10_000n,
+        status: ProductStatus.HIDDEN,
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
+      })
+
+      await expect(
+        venueProductService.assignProductToVenue(
+          baseInput,
+          { userId: 100, role: UserRole.PARTNER },
+          fakeReq,
+        ),
+      ).rejects.toThrow(BadRequestError)
+    })
+
     it('ném ConflictError nếu sản phẩm đã được phân bổ vào sân trước đó', async () => {
       vi.mocked(venueProductRepo.findVenueById).mockResolvedValue({
         id: 10,

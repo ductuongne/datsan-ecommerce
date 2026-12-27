@@ -1119,6 +1119,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     orderCode: string
     userId: number
     status: OrderStatus
+    paymentStatus: PaymentStatus
     sessionId: string
     utmSource: string
     utmMedium: string
@@ -1355,6 +1356,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         orderCode,
         userId,
         status,
+        paymentStatus,
         sessionId,
         utmSource: utm.utmSource,
         utmMedium: utm.utmMedium,
@@ -1699,35 +1701,48 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       { ...baseFields, eventType: EventType.VIEW_VENUE, pageUrl: `/san/${bk.venueSlug}`, targetEntityType: 'Venue', targetEntityId: bk.venueId, createdAt: new Date(baseMs - 5 * 60_000) },
       { ...baseFields, eventType: EventType.ADD_TO_CART, pageUrl: `/san/${bk.venueSlug}`, targetEntityType: 'Venue', targetEntityId: bk.venueId, createdAt: new Date(baseMs - 3 * 60_000) },
       { ...baseFields, eventType: EventType.BEGIN_CHECKOUT, pageUrl: '/shop/checkout', targetEntityType: 'Venue', targetEntityId: bk.venueId, createdAt: new Date(baseMs - 1 * 60_000) },
-      { ...baseFields, eventType: EventType.BOOKING_CREATED, pageUrl: `/tai-khoan/bookings/${bk.bookingCode}`, targetEntityType: 'Booking', targetEntityId: bk.id, createdAt: bk.createdAt },
     )
+    if (bk.paymentStatus === PaymentStatus.PAID && bk.status !== BookingStatus.CANCELLED) {
+      trafficBuffer.push({
+        ...baseFields,
+        eventType: EventType.BOOKING_CREATED,
+        pageUrl: `/tai-khoan/bookings/${bk.bookingCode}`,
+        targetEntityType: 'Booking',
+        targetEntityId: bk.id,
+        createdAt: bk.createdAt,
+      })
+    }
   }
 
   // B) Conversion sessions matching standalone Orders
   for (const ord of createdOrders) {
+    const isPaidOrder =
+      ord.paymentStatus === PaymentStatus.PAID && ord.status !== OrderStatus.CANCELLED
     const matchedLoc =
       CITY_LOCATIONS.find(
         (c) => c.district.toLowerCase() === ord.district.toLowerCase(),
       ) ?? CITY_LOCATIONS[0]
     if (emittedBookingSessions.has(ord.sessionId)) {
-      trafficBuffer.push({
-        userId: ord.userId,
-        sessionId: ord.sessionId,
-        eventType: EventType.PURCHASE,
-        pageUrl: `/tai-khoan/orders`,
-        targetEntityType: 'Order',
-        targetEntityId: ord.id,
-        utmSource: ord.utmSource,
-        utmMedium: ord.utmMedium,
-        utmCampaign: ord.utmCampaign,
-        deviceType: ord.deviceType,
-        ipAddress: ord.ipAddress,
-        userLatitude: matchedLoc.lat,
-        userLongitude: matchedLoc.lng,
-        searchDistrict: ord.district,
-        isSuspiciousClick: false,
-        createdAt: ord.createdAt,
-      })
+      if (isPaidOrder) {
+        trafficBuffer.push({
+          userId: ord.userId,
+          sessionId: ord.sessionId,
+          eventType: EventType.PURCHASE,
+          pageUrl: `/tai-khoan/orders`,
+          targetEntityType: 'Order',
+          targetEntityId: ord.id,
+          utmSource: ord.utmSource,
+          utmMedium: ord.utmMedium,
+          utmCampaign: ord.utmCampaign,
+          deviceType: ord.deviceType,
+          ipAddress: ord.ipAddress,
+          userLatitude: matchedLoc.lat,
+          userLongitude: matchedLoc.lng,
+          searchDistrict: ord.district,
+          isSuspiciousClick: false,
+          createdAt: ord.createdAt,
+        })
+      }
       continue
     }
     const baseMs = ord.createdAt.getTime()
@@ -1750,8 +1765,17 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       { ...baseFields, eventType: EventType.VIEW_PRODUCT, pageUrl: '/shop', targetEntityType: 'Product', targetEntityId: prodId, createdAt: new Date(baseMs - 6 * 60_000) },
       { ...baseFields, eventType: EventType.ADD_TO_CART, pageUrl: '/shop/cart', targetEntityType: 'Product', targetEntityId: prodId, createdAt: new Date(baseMs - 4 * 60_000) },
       { ...baseFields, eventType: EventType.BEGIN_CHECKOUT, pageUrl: '/shop/checkout', targetEntityType: 'Order', targetEntityId: ord.id, createdAt: new Date(baseMs - 2 * 60_000) },
-      { ...baseFields, eventType: EventType.PURCHASE, pageUrl: '/tai-khoan/orders', targetEntityType: 'Order', targetEntityId: ord.id, createdAt: ord.createdAt },
     )
+    if (isPaidOrder) {
+      trafficBuffer.push({
+        ...baseFields,
+        eventType: EventType.PURCHASE,
+        pageUrl: '/tai-khoan/orders',
+        targetEntityType: 'Order',
+        targetEntityId: ord.id,
+        createdAt: ord.createdAt,
+      })
+    }
   }
 
   // C) Non-converting browsing sessions (funnel drop-off!)
@@ -1919,7 +1943,11 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     select: { id: true, slug: true },
   })
   if (publishedArticles.length > 0) {
-    const blogCandidates = createdBookings.slice(0, 50)
+    const blogCandidates = createdBookings
+      .filter(
+        (b) => b.paymentStatus === PaymentStatus.PAID && b.status !== BookingStatus.CANCELLED,
+      )
+      .slice(0, 50)
     for (let i = 0; i < blogCandidates.length; i++) {
       const bk = blogCandidates[i]
       const art = publishedArticles[i % publishedArticles.length]

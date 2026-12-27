@@ -292,6 +292,22 @@ function SanBaseViewInner() {
   )
   const totalVenuesFound = pinsInfiniteQuery.data?.pages[0]?.total ?? 0
 
+  const didAutoPanInitialDistrictRef = useRef(false)
+  useEffect(() => {
+    if (didAutoPanInitialDistrictRef.current) return
+    if (!district || province !== 'ALL' || allListItems.length === 0) return
+    const first = allListItems[0]
+    didAutoPanInitialDistrictRef.current = true
+    queueMicrotask(() => {
+      setCenterOverride({
+        lat: first.latitude,
+        lng: first.longitude,
+        zoom: 13,
+        key: Date.now(),
+      })
+    })
+  }, [district, province, allListItems])
+
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = pinsInfiniteQuery
   useEffect(() => {
     const el = loadMoreRef.current
@@ -308,9 +324,9 @@ function SanBaseViewInner() {
     return () => observer.disconnect()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, listPanelPref])
 
-  const handleLocateGps = useCallback(() => {
+  const handleLocateGps = useCallback((overrideRadius?: string) => {
     setIsLocating(true)
-    const nextRadius = radiusMeters === '0' ? '10000' : radiusMeters
+    const nextRadius = overrideRadius ?? (radiusMeters === '0' ? '10000' : radiusMeters)
     const radiusKm = Math.round(Number(nextRadius) / 1000)
 
     const fallbackToIp = async () => {
@@ -499,7 +515,7 @@ function SanBaseViewInner() {
                 <button
                   type="button"
                   disabled={isLocating}
-                  onClick={handleLocateGps}
+                  onClick={() => handleLocateGps()}
                   className={cn(
                     'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-2.5 text-micro font-bold text-on-brand hover:bg-booking-hover sm:px-3',
                     isLocating ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
@@ -513,8 +529,13 @@ function SanBaseViewInner() {
                   aria-label="Bán kính tìm kiếm"
                   value={radiusMeters}
                   onChange={(e) => {
-                    setRadiusMeters(e.target.value)
-                    if (e.target.value !== '0') {
+                    const val = e.target.value
+                    if (val !== '0' && !coords) {
+                      handleLocateGps(val)
+                      return
+                    }
+                    setRadiusMeters(val)
+                    if (val !== '0') {
                       setProvince('ALL')
                       setDistrict('')
                       setViewportBounds(null)

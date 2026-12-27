@@ -86,6 +86,9 @@ describe('assistant.service', () => {
       expect(assistantService.detectDistrict('Sân bóng ở Bình Thủy')).toBe('Quận Bình Thủy')
       expect(assistantService.detectDistrict('Sân bóng đá Biên Hòa')).toBe('TP. Biên Hòa')
       expect(assistantService.detectDistrict('Sân ở Hải An')).toBe('Quận Hải An')
+      expect(assistantService.detectDistrict('Sân cầu lông Nha Trang')).toBe('TP. Nha Trang')
+      expect(assistantService.detectDistrict('Sân Pickleball Vũng Tàu')).toBe('TP. Vũng Tàu')
+      expect(assistantService.detectDistrict('Sân bóng đá Đông Anh')).toBe('Huyện Đông Anh')
       expect(assistantService.detectDistrict('Tìm sân đẹp')).toBeUndefined()
     })
 
@@ -94,6 +97,7 @@ describe('assistant.service', () => {
       expect(assistantService.classifyIntent('Tìm kèo ghép đội đá tối nay')).toBe('FIND_MATCH')
       expect(assistantService.classifyIntent('Mua vợt cầu lông Yonex')).toBe('FIND_PRODUCT')
       expect(assistantService.classifyIntent('Đặt sân bóng đá Quận 7')).toBe('FIND_VENUE')
+      expect(assistantService.classifyIntent('Tìm sân bóng đá có cho thuê bóng')).toBe('FIND_VENUE')
       expect(assistantService.classifyIntent('Xin chào bạn ơi')).toBe('GENERAL_HELP')
     })
   })

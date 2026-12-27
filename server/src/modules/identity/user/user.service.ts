@@ -9,8 +9,10 @@ import {
 import { prisma } from '@/database/prisma'
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
+  isUniqueConstraintPrismaError,
 } from '@/common/errors'
 import { disconnectUserSockets } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
@@ -98,11 +100,18 @@ export async function updateMyProfile(
     updateData.avatarUrl = input.avatarUrl
   }
 
-  const updated = await userRepo.updateUserProfile(userId, updateData)
-  if (!updated) {
-    throw new NotFoundError('Không tìm thấy người dùng')
+  try {
+    const updated = await userRepo.updateUserProfile(userId, updateData)
+    if (!updated) {
+      throw new NotFoundError('Không tìm thấy người dùng')
+    }
+    return updated
+  } catch (error) {
+    if (isUniqueConstraintPrismaError(error)) {
+      throw new ConflictError('Số điện thoại này đã được sử dụng')
+    }
+    throw error
   }
-  return updated
 }
 
 export async function getMyAddresses(userId: number): Promise<UserAddress[]> {
