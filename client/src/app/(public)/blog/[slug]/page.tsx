@@ -134,15 +134,17 @@ const MARKDOWN_COMPONENTS: Components = {
   ),
   hr: () => <div className="my-2 h-2" aria-hidden="true" />,
   img: ({ src, alt }) => {
-    if (typeof src !== 'string' || !src.trim()) return null
+    if (typeof src !== 'string') return null
+    const trimmed = src.trim()
+    if (!trimmed || !/^(https?:\/\/|\/(?!\/))/.test(trimmed)) return null
     return (
       <Image
-        src={src}
+        src={trimmed}
         alt={alt ?? ''}
         width={800}
         height={450}
-        unoptimized={src.startsWith('http')}
-        className="my-2 max-h-[28rem] w-full rounded-lg object-cover"
+        unoptimized={/^https?:\/\//i.test(trimmed)}
+        className="my-2 h-auto max-h-[28rem] w-full rounded-lg object-cover"
       />
     )
   },

@@ -3,12 +3,18 @@ import { AppError } from '@/common/errors'
 
 const mockSend = vi.fn().mockResolvedValue({})
 
-vi.mock('@/config/env.config', () => ({
-  envConfig: {
+const { mockEnv } = vi.hoisted(() => ({
+  mockEnv: {
     S3_BUCKET_NAME: 'test-bucket',
-    S3_PUBLIC_BASE_URL: 'https://cdn.example.com/public',
-    S3_ENDPOINT: 'https://s3.example.com',
+    S3_PUBLIC_BASE_URL: 'https://cdn.example.com/public' as string | undefined,
+    S3_PUBLIC_URL_INCLUDE_BUCKET: true as boolean | undefined,
+    S3_ENDPOINT: 'https://s3.example.com' as string | undefined,
+    S3_REGION: 'ap-southeast-1',
   },
+}))
+
+vi.mock('@/config/env.config', () => ({
+  envConfig: mockEnv,
 }))
 
 vi.mock('@/config/s3.config', () => ({
@@ -34,6 +40,11 @@ describe('StorageService.uploadBase64', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockEnv.S3_BUCKET_NAME = 'test-bucket'
+    mockEnv.S3_PUBLIC_BASE_URL = 'https://cdn.example.com/public'
+    mockEnv.S3_PUBLIC_URL_INCLUDE_BUCKET = true
+    mockEnv.S3_ENDPOINT = 'https://s3.example.com'
+    mockEnv.S3_REGION = 'ap-southeast-1'
     service = new StorageService()
   })
 
@@ -96,5 +107,29 @@ describe('StorageService.uploadBase64', () => {
     expect(vidRes.type).toBe('video')
     expect(vidRes.key).toMatch(/^reviews\/\d+-[a-f0-9-]+\.mp4$/)
     expect(mockSend).toHaveBeenCalledTimes(2)
+  })
+
+  it('hỗ trợ S3_PUBLIC_URL_INCLUDE_BUCKET = false (R2/CloudFront) và AWS S3 native không có endpoint', async () => {
+    mockEnv.S3_PUBLIC_BASE_URL = 'https://cdn.example.com/'
+    mockEnv.S3_PUBLIC_URL_INCLUDE_BUCKET = false
+    const cdnRes = await service.uploadBase64({
+      fileName: 'photo.jpg',
+      fileType: 'image/jpeg',
+      base64: JPEG_BASE64,
+      folder: 'venues',
+    })
+    expect(cdnRes.url).toBe(`https://cdn.example.com/${cdnRes.key}`)
+
+    mockEnv.S3_PUBLIC_BASE_URL = undefined
+    mockEnv.S3_ENDPOINT = undefined
+    const awsRes = await service.uploadBase64({
+      fileName: 'photo.jpg',
+      fileType: 'image/jpeg',
+      base64: JPEG_BASE64,
+      folder: 'venues',
+    })
+    expect(awsRes.url).toBe(
+      `https://test-bucket.s3.ap-southeast-1.amazonaws.com/${awsRes.key}`,
+    )
   })
 })

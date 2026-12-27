@@ -40,13 +40,29 @@ describe('seed helpers', () => {
     expect(minutesFromNow(10, base).toISOString()).toBe('2026-06-15T10:10:00.000Z')
   })
 
-  it('builds image URLs without trailing slash issues', () => {
-    expect(buildImageUrl('venue-football.png', 'http://localhost:3000/')).toBe(
-      'http://localhost:3000/images/venue-football.png',
-    )
-    expect(buildImageUrl('/hero-sports.png', 'https://datsan.vn')).toBe(
-      'https://datsan.vn/images/hero-sports.png',
-    )
+  it('builds relative /images URLs by default and supports custom baseUrl without trailing slash issues', () => {
+    const prev = process.env.SEED_IMAGE_BASE_URL
+    delete process.env.SEED_IMAGE_BASE_URL
+    try {
+      expect(buildImageUrl('venue-football.png')).toBe('/images/venue-football.png')
+      expect(buildImageUrl('/hero-sports.png', '')).toBe('/images/hero-sports.png')
+      expect(buildImageUrl('venue-football.png', 'http://localhost:3000/')).toBe(
+        'http://localhost:3000/images/venue-football.png',
+      )
+      expect(buildImageUrl('/hero-sports.png', 'https://datsan.vn')).toBe(
+        'https://datsan.vn/images/hero-sports.png',
+      )
+      process.env.SEED_IMAGE_BASE_URL = 'https://cdn.datsan.vn/'
+      expect(buildImageUrl('venue-football.png')).toBe(
+        'https://cdn.datsan.vn/images/venue-football.png',
+      )
+    } finally {
+      if (prev === undefined) {
+        delete process.env.SEED_IMAGE_BASE_URL
+      } else {
+        process.env.SEED_IMAGE_BASE_URL = prev
+      }
+    }
   })
 
   it('calculates rounded BigInt commission matching booking service', () => {

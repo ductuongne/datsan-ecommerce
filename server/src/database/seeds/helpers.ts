@@ -39,11 +39,20 @@ export function minutesFromNow(offsetMinutes: number, baseDate: Date = new Date(
 
 export function buildImageUrl(
   filename: string,
-  baseUrl: string = process.env.SEED_IMAGE_BASE_URL ?? process.env.CLIENT_URL ?? 'http://localhost:3000',
+  baseUrl?: string,
 ): string {
-  const normalizedBase = baseUrl.replace(/\/+$/, '')
   const normalizedFile = filename.replace(/^\/+/, '')
-  return `${normalizedBase}/images/${normalizedFile}`
+  // Line 1: prioritize explicit cloud base (S3/CDN for seed assets) without crashing local dev
+  const cloudBase = (
+    baseUrl !== undefined ? baseUrl : (process.env.SEED_IMAGE_BASE_URL ?? '')
+  )
+    .trim()
+    .replace(/\/+$/, '')
+  // Line 2: fall back to local relative /images path when no cloud base is configured
+  if (cloudBase) {
+    return `${cloudBase}/images/${normalizedFile}`
+  }
+  return `/images/${normalizedFile}`
 }
 
 export function calculateCommission(amount: bigint, ratePercent: number): bigint {
