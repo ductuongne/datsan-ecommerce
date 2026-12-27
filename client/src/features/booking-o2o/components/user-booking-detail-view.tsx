@@ -274,7 +274,9 @@ export function UserBookingDetailView({ code }: { code: string }) {
 
           {booking.status === 'CONFIRMED' ||
           booking.status === 'CHECKED_IN' ||
-          (booking.status === 'PENDING_HOLD' && !countdown.isExpired) ? (
+          (booking.status === 'PENDING_HOLD' &&
+            booking.paymentMode === 'FULL_PAYMENT' &&
+            !countdown.isExpired) ? (
             <Link href={`/tai-khoan/bookings/${booking.bookingCode}/dich-vu`}>
               <Button
                 variant="shop"

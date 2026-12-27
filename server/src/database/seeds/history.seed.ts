@@ -512,6 +512,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   interface TrackedVoucher {
     id: number
     code: string
+    category: VoucherCategory
     appliesTo: VoucherAppliesTo
     discountType: DiscountType
     discountValue: bigint
@@ -567,6 +568,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
   const trackedVouchers: TrackedVoucher[] = extraVoucherSpecs.map((spec, idx) => ({
     id: createdVoucherRows[idx].id,
     code: spec.code,
+    category: spec.cat,
     appliesTo: spec.applies,
     discountType: spec.type,
     discountValue: spec.val,
@@ -801,6 +803,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     if (status !== BookingStatus.CANCELLED && rng() < 0.25) {
       const eligible = trackedVouchers.filter(
         (v) =>
+          v.category !== VoucherCategory.MATCH_INVITE &&
           (v.appliesTo === VoucherAppliesTo.BOOKING || v.appliesTo === VoucherAppliesTo.BOTH) &&
           v.used < v.limit &&
           courtPrice >= v.minOrderValue &&
@@ -942,11 +945,6 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
 
   // 5. TeamMatches (24 rooms across 6 months) + Members + SplitPaymentShares
   for (let i = 1; i <= 24; i++) {
-    const dayOffset = -randInt(rng, 2, 165)
-    const host = customerPool[i % customerPool.length]
-    const guest = customerPool[(i + 5) % customerPool.length]
-    const sport = pickWeighted(rng, SPORT_WEIGHTS)
-    const court = pickOne(rng, preferredCourtsForSport(sport))
     const status =
       i <= 12
         ? MatchStatus.MATCHED
@@ -955,6 +953,14 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           : i <= 20
             ? MatchStatus.EXPIRED
             : MatchStatus.CANCELLED
+    const dayOffset =
+      status === MatchStatus.WAITING_OPPONENT
+        ? randInt(rng, 2, 7)
+        : -randInt(rng, 2, 165)
+    const host = customerPool[i % customerPool.length]
+    const guest = customerPool[(i + 5) % customerPool.length]
+    const sport = pickWeighted(rng, SPORT_WEIGHTS)
+    const court = pickOne(rng, preferredCourtsForSport(sport))
     const startHour = pickOne(rng, [17, 18, 19, 20])
     const bookingDateObj = dateOnly(dayOffset, baseDate)
     const bookingDateIso = formatIsoDateUtc(bookingDateObj)
@@ -1018,7 +1024,10 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         isPublic: true,
         matchDeadline: daysFromNow(dayOffset, startHour - 1, 0, baseDate),
         status,
-        createdAt: daysFromNow(dayOffset - 1, 12, 0, baseDate),
+        createdAt:
+          status === MatchStatus.WAITING_OPPONENT
+            ? daysFromNow(-randInt(rng, 0, 2), randInt(rng, 8, 12), 0, baseDate)
+            : daysFromNow(dayOffset - 1, 12, 0, baseDate),
       },
       select: { id: true },
     })
@@ -1035,6 +1044,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     }
 
     if (linkedBookingId !== null) {
+      const hex4 = i.toString(16).toUpperCase().padStart(4, '0')
       const courtPrice = getHourlyPriceForSport(court.sportType, startHour)
       const guestAmt = courtPrice / 2n
       const hostAmt = courtPrice - guestAmt // remainder strictly goes to HOST_TEAM
@@ -1048,7 +1058,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           discountAmount: 0n,
           teamSide: TeamSide.HOST_TEAM,
           shareAmount: hostAmt,
-          transferContent: `CHIAH${String(i).padStart(4, '0')}H`,
+          transferContent: `SPS${linkedBookingId}U${host.id}${hex4}`,
           status: PaymentStatus.PAID,
           paidAt: daysFromNow(dayOffset, startHour - 2, 0, baseDate),
           expiresAt: daysFromNow(dayOffset, startHour - 1, 0, baseDate),
@@ -1064,7 +1074,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           discountAmount: 0n,
           teamSide: TeamSide.GUEST_TEAM,
           shareAmount: guestAmt,
-          transferContent: `CHIAH${String(i).padStart(4, '0')}G`,
+          transferContent: `SPS${linkedBookingId}U${guest.id}${hex4}`,
           status: PaymentStatus.PAID,
           paidAt: daysFromNow(dayOffset, startHour - 2, 5, baseDate),
           expiresAt: daysFromNow(dayOffset, startHour - 1, 0, baseDate),
@@ -1185,6 +1195,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     let shopId: number
     let venueId: number | null = null
     let bookingId: number | null = null
+    let shippingProvince = 'TP. Hồ Chí Minh'
     let shippingDistrict: string | null = null
     let shippingFee: bigint
     const itemRows: Array<{
@@ -1242,6 +1253,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       const pool = shopProducts.length > 0 ? shopProducts : allProducts
       userId = cust.id
       shopId = shop.id
+      shippingProvince = cust.province
       shippingDistrict = cust.district
       shippingFee = 30_000n
 
@@ -1317,7 +1329,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           : {
               receiverName: 'Khách hàng DatSanVN',
               phoneNumber: '0912345678',
-              province: 'TP. Hồ Chí Minh',
+              province: shippingProvince,
               district: shippingDistrict ?? 'Quận 1',
               fullAddress: `Địa chỉ giao hàng tại ${shippingDistrict ?? 'Quận 1'}`,
             },

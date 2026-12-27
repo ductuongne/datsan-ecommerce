@@ -4,6 +4,7 @@ import {
   FulfillmentType,
   OrderItemType,
   OrderStatus,
+  PaymentMode,
   PaymentStatus,
   Prisma,
   ProductBusinessType,
@@ -309,6 +310,14 @@ export async function createOrder(
         booking.holdExpiresAt <= txNow
       ) {
         throw new BadRequestError('Lịch giữ chỗ sân đã hết hạn thanh toán')
+      }
+      if (
+        booking.paymentMode === PaymentMode.SPLIT_MATCH &&
+        booking.status === BookingStatus.PENDING_HOLD
+      ) {
+        throw new BadRequestError(
+          'Lịch đặt sân ghép đội cần hoàn tất chia tiền và xác nhận (CONFIRMED) trước khi đặt thêm dịch vụ tại sân',
+        )
       }
       if (venueId === null || booking.court.venueId !== venueId) {
         throw new BadRequestError('Cụm sân trên đơn hàng phải trùng với cụm sân của lịch đặt sân')

@@ -97,6 +97,9 @@ function SanBaseViewInner() {
     if (!raw || raw === 'ALL') return 'ALL'
     return findProvinceBySlug(raw)?.name ?? findProvinceByName(raw)?.name ?? raw
   })
+  const [district, setDistrict] = useState<string>(
+    () => searchParams.get('district')?.trim() || '',
+  )
   const [keyword, setKeyword] = useState<string>(
     () => searchParams.get('search') || '',
   )
@@ -151,15 +154,9 @@ function SanBaseViewInner() {
     let cancelled = false
     getIpLocation()
       .then((loc) => {
-        if (cancelled) return
+        if (cancelled || loc.isFallback) return
         setCoords((prev) => prev ?? { lat: loc.lat, lng: loc.lng })
-        setLocationLabel(
-          (prev) =>
-            prev ||
-            (loc.isFallback
-              ? `Ước lượng: ${loc.province}`
-              : `Theo IP: ${loc.city}`),
-        )
+        setLocationLabel((prev) => prev || `Theo IP: ${loc.city}`)
       })
       .catch(() => {})
     return () => {
@@ -223,6 +220,7 @@ function SanBaseViewInner() {
       mapZoom,
       viewportBounds,
       province,
+      district,
       selectedSport,
       debouncedKeyword,
       coords?.lat,
@@ -237,6 +235,7 @@ function SanBaseViewInner() {
         zoom: mapZoom,
         ...(viewportBounds ?? {}),
         province: province !== 'ALL' ? province : undefined,
+        district: district || undefined,
         sportType: selectedSport !== 'ALL' ? selectedSport : undefined,
         search: debouncedKeyword || undefined,
         ...(effectiveRadius !== undefined && coords
@@ -254,6 +253,7 @@ function SanBaseViewInner() {
       'map-pins-infinite',
       viewportBounds,
       province,
+      district,
       selectedSport,
       debouncedKeyword,
       coords?.lat,
@@ -269,6 +269,7 @@ function SanBaseViewInner() {
       getMapPins({
         ...(viewportBounds ?? {}),
         province: province !== 'ALL' ? province : undefined,
+        district: district || undefined,
         sportType: selectedSport !== 'ALL' ? selectedSport : undefined,
         search: debouncedKeyword || undefined,
         lat: coords?.lat,
@@ -323,6 +324,7 @@ function SanBaseViewInner() {
             : `Theo IP: ${ipLoc.city}`,
         )
         setProvince('ALL')
+        setDistrict('')
         setRadiusMeters(nextRadius)
         setSortBy('distance')
         setViewportBounds(null)
@@ -363,6 +365,7 @@ function SanBaseViewInner() {
         setIsGpsExact(true)
         setLocationLabel('GPS chính xác')
         setProvince('ALL')
+        setDistrict('')
         setRadiusMeters(nextRadius)
         setSortBy('distance')
         setViewportBounds(null)
@@ -388,6 +391,7 @@ function SanBaseViewInner() {
 
   const handleSelectProvince = (nextProvince: string) => {
     setProvince(nextProvince)
+    setDistrict('')
     setRadiusMeters('0')
     setViewportBounds(null)
     setIsMapDirty(false)
@@ -414,6 +418,7 @@ function SanBaseViewInner() {
   const handleResetFilters = () => {
     setSelectedSport('ALL')
     setProvince('ALL')
+    setDistrict('')
     setKeyword('')
     setRadiusMeters('0')
     setFilterAvailableSlot(false)
@@ -510,6 +515,7 @@ function SanBaseViewInner() {
                     setRadiusMeters(e.target.value)
                     if (e.target.value !== '0') {
                       setProvince('ALL')
+                      setDistrict('')
                       setViewportBounds(null)
                     }
                   }}
@@ -687,6 +693,17 @@ function SanBaseViewInner() {
                 className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
               >
                 <span>Đang lọc trong khung bản đồ</span>
+                <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              </button>
+            ) : null}
+
+            {district ? (
+              <button
+                type="button"
+                onClick={() => setDistrict('')}
+                className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
+              >
+                <span>Khu vực: {district}</span>
                 <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
               </button>
             ) : null}

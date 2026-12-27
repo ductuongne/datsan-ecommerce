@@ -7,6 +7,7 @@ import {
   OrderChannel,
   OrderItemType,
   OrderStatus,
+  PaymentMode,
   PaymentStatus,
   Prisma,
   ProductBusinessType,
@@ -344,6 +345,7 @@ describe('order.service', () => {
       vi.mocked(orderRepo.findBookingForOrder).mockResolvedValueOnce({
         id: 77,
         userId: 50,
+        paymentMode: PaymentMode.FULL_PAYMENT,
         status: BookingStatus.PENDING_HOLD,
         holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),
@@ -363,10 +365,35 @@ describe('order.service', () => {
         }),
       ).rejects.toThrow(BadRequestError)
 
+      // Case 1b: Booking SPLIT_MATCH đang PENDING_HOLD bị chặn kể cả với đơn SALE
+      vi.mocked(orderRepo.findBookingForOrder).mockResolvedValueOnce({
+        id: 77,
+        userId: 50,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.PENDING_HOLD,
+        holdExpiresAt: new Date(Date.now() + 60 * 60_000),
+        startTime: new Date('1970-01-01T18:00:00.000Z'),
+        endTime: new Date('1970-01-01T20:00:00.000Z'),
+        court: { venueId: 20 },
+      })
+
+      await expect(
+        orderService.createOrder(50, {
+          shopId: 5,
+          venueId: 20,
+          bookingId: 77,
+          channel: OrderChannel.VENUE_PAGE,
+          fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+          items: [{ productId: 100, itemType: OrderItemType.SALE, quantity: 1, rentalSlots: 1 }],
+          clearFromCart: false,
+        }),
+      ).rejects.toThrow(BadRequestError)
+
       // Case 2: Booking CONFIRMED 1 giờ (18:00-19:00) nhưng đòi thuê 2 slots
       vi.mocked(orderRepo.findBookingForOrder).mockResolvedValueOnce({
         id: 77,
         userId: 50,
+        paymentMode: PaymentMode.FULL_PAYMENT,
         status: BookingStatus.CONFIRMED,
         holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),
@@ -429,6 +456,7 @@ describe('order.service', () => {
       vi.mocked(orderRepo.findBookingForOrder).mockResolvedValue({
         id: 77,
         userId: 50,
+        paymentMode: PaymentMode.FULL_PAYMENT,
         status: BookingStatus.CONFIRMED,
         holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),
@@ -956,6 +984,7 @@ describe('order.service', () => {
       vi.mocked(orderRepo.findBookingForOrder).mockResolvedValueOnce({
         id: 77,
         userId: 999,
+        paymentMode: PaymentMode.FULL_PAYMENT,
         status: BookingStatus.CONFIRMED,
         holdExpiresAt: null,
         startTime: new Date('1970-01-01T18:00:00.000Z'),

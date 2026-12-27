@@ -227,6 +227,15 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
+  // Fallback for legacy seeded split share codes before re-seed
+  const seedShareMatch = text.match(/\b(CHIA(?:SEED|H)[A-Z0-9]{2,12})\b/i)
+  if (seedShareMatch) {
+    return {
+      kind: 'SPLIT_SHARE',
+      transferContent: seedShareMatch[1].toUpperCase(),
+    }
+  }
+
   const topupMatch = text.match(/NAPVI(\d+)X[0-9A-F]{6}/i)
   if (topupMatch) {
     const userId = parsePositiveInt4(topupMatch[1])

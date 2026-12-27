@@ -172,8 +172,13 @@ export function BookingServicesView({ code }: { code: string }) {
     )
   }
 
+  const isUnconfirmedSplitMatch =
+    booking.paymentMode === 'SPLIT_MATCH' && booking.status === 'PENDING_HOLD'
   const bookingLockedForService =
-    booking.status === 'CANCELLED' || booking.status === 'COMPLETED' || isHoldExpired
+    booking.status === 'CANCELLED' ||
+    booking.status === 'COMPLETED' ||
+    isHoldExpired ||
+    isUnconfirmedSplitMatch
 
   if (bookingLockedForService) {
     return (
@@ -184,7 +189,9 @@ export function BookingServicesView({ code }: { code: string }) {
             ? 'Lịch đặt sân đã bị hủy.'
             : booking.status === 'COMPLETED'
               ? 'Lịch đặt sân đã hoàn thành.'
-              : 'Thời gian giữ chỗ đã hết hạn.'
+              : isUnconfirmedSplitMatch
+                ? 'Lịch đặt sân ghép đội cần hoàn tất thanh toán chia tiền và xác nhận sân trước khi đặt thêm dịch vụ.'
+                : 'Thời gian giữ chỗ đã hết hạn.'
         }
         action={
           <Link href={`/tai-khoan/bookings/${booking.bookingCode}`}>

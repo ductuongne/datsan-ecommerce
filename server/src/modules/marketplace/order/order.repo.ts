@@ -174,6 +174,7 @@ export async function findBookingForOrder(bookingId: number, db: DbClient = pris
     select: {
       id: true,
       userId: true,
+      paymentMode: true,
       status: true,
       holdExpiresAt: true,
       startTime: true,

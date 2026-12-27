@@ -118,6 +118,10 @@ describe('payment.service - parseTransferContent', () => {
       kind: 'SPLIT_SHARE',
       transferContent: 'SPS50U12AB34',
     })
+    expect(paymentService.parseTransferContent('CK CHIASEED01G')).toEqual({
+      kind: 'SPLIT_SHARE',
+      transferContent: 'CHIASEED01G',
+    })
     expect(paymentService.parseTransferContent('SPSA50FF00')).toEqual({
       kind: 'COVER_REMAINING',
       bookingId: 50,
