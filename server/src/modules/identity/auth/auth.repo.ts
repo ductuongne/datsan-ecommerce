@@ -1,6 +1,7 @@
 import { Prisma, UserRole, UserStatus } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import {
+  DEFAULT_PRIVACY_PREFERENCES,
   normalizePrivacyPreferences,
   type UserPrivacyPreferences,
 } from '../user/user.schema'
@@ -150,8 +151,10 @@ export async function createUser(
     email: string
     phoneNumber: string
     passwordHash: string
+    policyAcceptedAt?: string
   },
 ): Promise<SafeUserProfile> {
+  const acceptedAt = data.policyAcceptedAt ?? new Date().toISOString()
   const user = await tx.user.create({
     data: {
       role: UserRole.USER,
@@ -159,6 +162,11 @@ export async function createUser(
       email: data.email,
       phoneNumber: data.phoneNumber,
       passwordHash: data.passwordHash,
+      privacyPreferences: {
+        ...DEFAULT_PRIVACY_PREFERENCES,
+        policyAcceptedAt: acceptedAt,
+        updatedAt: acceptedAt,
+      },
     },
     select: SAFE_USER_SELECT,
   })
@@ -175,6 +183,7 @@ export async function createUserInTransaction(
     email: string
     phoneNumber: string
     passwordHash: string
+    policyAcceptedAt?: string
   },
   onAfterCreate?: (
     tx: Prisma.TransactionClient,

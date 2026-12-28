@@ -41,6 +41,9 @@ export const registerSchema = z.object({
     .max(50, 'Mã giới thiệu tối đa 50 ký tự')
     .optional()
     .transform((val) => (val && val.length > 0 ? val : undefined)),
+  acceptedPolicy: z.boolean().refine((val) => val === true, {
+    message: 'Vui lòng đồng ý với Chính sách bảo mật trước khi đăng ký',
+  }),
 })
 
 export const verifyRegisterOtpSchema = z.object({

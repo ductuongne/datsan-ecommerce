@@ -5974,6 +5974,7 @@ components:
         - email
         - phoneNumber
         - password
+        - acceptedPolicy
       properties:
         fullName:
           type: string
@@ -5993,6 +5994,9 @@ components:
         referralCode:
           type: string
           maxLength: 50
+        acceptedPolicy:
+          type: boolean
+          enum: [true]
 
     VerifyRegisterOtpRequest:
       type: object
@@ -6123,6 +6127,9 @@ components:
           type: boolean
         analyticsTracking:
           type: boolean
+        policyAcceptedAt:
+          type: string
+          format: date-time
         updatedAt:
           type: string
           format: date-time

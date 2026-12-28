@@ -190,6 +190,7 @@ describe('auth.service', () => {
           phoneNumber: '0901234567',
           password: 'Password123!',
           referralCode: undefined,
+          acceptedPolicy: true,
         }),
       ).rejects.toThrow(ConflictError)
     })
@@ -205,6 +206,7 @@ describe('auth.service', () => {
           phoneNumber: '0901234567',
           password: 'Password123!',
           referralCode: undefined,
+          acceptedPolicy: true,
         }),
       ).rejects.toThrow(ConflictError)
       expect(acquireOtpCooldown).not.toHaveBeenCalled()
@@ -223,6 +225,7 @@ describe('auth.service', () => {
           phoneNumber: '0901234567',
           password: 'Password123!',
           referralCode: undefined,
+          acceptedPolicy: true,
         }),
       ).rejects.toMatchObject({ statusCode: 429 } satisfies Partial<AppError>)
     })
@@ -240,6 +243,7 @@ describe('auth.service', () => {
         phoneNumber: '0901234567',
         password: 'Password123!',
         referralCode: undefined,
+        acceptedPolicy: true,
       })
       expect(res.message).toBeTruthy()
       expect(saveOtpChallenge).toHaveBeenCalledTimes(1)
@@ -252,6 +256,7 @@ describe('auth.service', () => {
           phoneNumber: '0901234567',
           password: 'Password123!',
           referralCode: undefined,
+          acceptedPolicy: true,
         }),
       ).rejects.toThrow('SMTP down')
       expect(clearOtpChallenge).toHaveBeenCalledTimes(1)
@@ -265,6 +270,7 @@ describe('auth.service', () => {
         email: 'a@example.com',
         phoneNumber: '0901234567',
         passwordHash: 'hashed-pw',
+        policyAcceptedAt: '2026-12-28T00:00:00.000Z',
         otpHash: 'hashed-otp',
       }
       const createdUser = {
@@ -298,6 +304,12 @@ describe('auth.service', () => {
         otp: '123456',
       })
       expect(result).toEqual(createdUser)
+      expect(authRepo.createUserInTransaction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          policyAcceptedAt: '2026-12-28T00:00:00.000Z',
+        }),
+        undefined,
+      )
       expect(clearOtpChallenge).toHaveBeenCalledWith('reg:cd:a@example.com')
 
       vi.mocked(authRepo.createUserInTransaction).mockResolvedValue({

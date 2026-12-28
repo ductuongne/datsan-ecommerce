@@ -23,6 +23,7 @@ export interface PendingRegistration {
   phoneNumber: string
   passwordHash: string
   referralCode?: string
+  policyAcceptedAt: string
   otpHash: string
 }
 

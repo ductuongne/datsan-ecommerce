@@ -131,6 +131,32 @@ describe('analytics.service', () => {
       )
       expect(result.isSuspiciousClick).toBe(false)
     })
+
+    it('bỏ qua ghi nhận TrafficEventLog khi user đã tắt analyticsTracking', async () => {
+      vi.mocked(analyticsRepo.findUserPrivacyPreferencesById).mockResolvedValueOnce({
+        privacyPreferences: {
+          gpsLocation: false,
+          abandonedCartEmail: true,
+          analyticsTracking: false,
+        },
+      })
+      vi.mocked(analyticsRepo.createTrafficEventLog).mockClear()
+
+      const result = await analyticsService.trackEvent(
+        { sessionId: 'sess-optout', eventType: EventType.PAGE_VIEW, pageUrl: '/san' },
+        fakeReq,
+        50,
+      )
+
+      expect(analyticsRepo.createTrafficEventLog).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        id: null,
+        sessionId: 'sess-optout',
+        eventType: EventType.PAGE_VIEW,
+        isSuspiciousClick: false,
+        skipped: true,
+      })
+    })
   })
 
   describe('getOverview & Partner ABAC scoping', () => {
