@@ -8,7 +8,10 @@ import { sendSuccess } from '@/middlewares/interceptors/transform.interceptor'
 import {
   getAccessCookieOptions,
   getClearCookieOptions,
+  getClearSessionHintCookieOptions,
   getRefreshCookieOptions,
+  getSessionHintCookieOptions,
+  SESSION_HINT_COOKIE,
 } from './helpers/cookie'
 import * as authService from './auth.service'
 import type {
@@ -35,6 +38,7 @@ export async function login(req: Request, res: Response) {
   const result = await authService.login(req.body as LoginInput, req)
   res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, getAccessCookieOptions())
   res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, getRefreshCookieOptions())
+  res.cookie(SESSION_HINT_COOKIE, '1', getSessionHintCookieOptions())
   return sendSuccess(res, result.user)
 }
 
@@ -49,10 +53,12 @@ export async function refresh(req: Request, res: Response) {
     const tokens = await authService.refreshToken(token)
     res.cookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, getAccessCookieOptions())
     res.cookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, getRefreshCookieOptions())
+    res.cookie(SESSION_HINT_COOKIE, '1', getSessionHintCookieOptions())
     return sendSuccess(res, { refreshed: true })
   } catch (error) {
     res.clearCookie(ACCESS_TOKEN_COOKIE, getClearCookieOptions())
     res.clearCookie(REFRESH_TOKEN_COOKIE, getClearCookieOptions())
+    res.clearCookie(SESSION_HINT_COOKIE, getClearSessionHintCookieOptions())
     throw error
   }
 }
@@ -73,6 +79,7 @@ export async function logout(req: Request, res: Response) {
   await authService.logout(refreshToken, accessToken)
   res.clearCookie(ACCESS_TOKEN_COOKIE, getClearCookieOptions())
   res.clearCookie(REFRESH_TOKEN_COOKIE, getClearCookieOptions())
+  res.clearCookie(SESSION_HINT_COOKIE, getClearSessionHintCookieOptions())
   return sendSuccess(res, { message: 'Đăng xuất thành công' })
 }
 
@@ -98,6 +105,7 @@ export async function resetPassword(req: Request, res: Response) {
   const result = await authService.resetPassword(req.body as ResetPasswordInput, req)
   res.clearCookie(ACCESS_TOKEN_COOKIE, getClearCookieOptions())
   res.clearCookie(REFRESH_TOKEN_COOKIE, getClearCookieOptions())
+  res.clearCookie(SESSION_HINT_COOKIE, getClearSessionHintCookieOptions())
   return sendSuccess(res, result)
 }
 
@@ -112,5 +120,6 @@ export async function changePassword(req: Request, res: Response) {
   )
   res.cookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, getAccessCookieOptions())
   res.cookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, getRefreshCookieOptions())
+  res.cookie(SESSION_HINT_COOKIE, '1', getSessionHintCookieOptions())
   return sendSuccess(res, { message: 'Đổi mật khẩu thành công' })
 }

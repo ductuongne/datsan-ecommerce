@@ -8,9 +8,11 @@ import {
   VenueStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { getProvinceQueryAliases } from '@/common/constants/districts'
 
 export async function findRecommendedVenues(params: {
   sportType?: SportType
+  province?: string
   district?: string
   maxPricePerHour?: bigint
   limit: number
@@ -26,6 +28,14 @@ export async function findRecommendedVenues(params: {
   return prisma.venue.findMany({
     where: {
       status: VenueStatus.ACTIVE,
+      ...(params.province
+        ? {
+            province: {
+              in: getProvinceQueryAliases(params.province),
+              mode: 'insensitive',
+            },
+          }
+        : {}),
       ...(params.district
         ? { district: { contains: params.district, mode: 'insensitive' } }
         : {}),
@@ -129,6 +139,7 @@ export async function findActivePublicVouchers(now: Date, limit: number) {
 
 export async function findOpenPublicMatches(params: {
   sportType?: SportType
+  province?: string
   district?: string
   now: Date
   limit: number
@@ -139,6 +150,14 @@ export async function findOpenPublicMatches(params: {
       status: MatchStatus.WAITING_OPPONENT,
       matchDeadline: { gt: params.now },
       ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
+      ...(params.province
+        ? {
+            province: {
+              in: getProvinceQueryAliases(params.province),
+              mode: 'insensitive',
+            },
+          }
+        : {}),
       ...(params.district
         ? { district: { contains: params.district, mode: 'insensitive' } }
         : {}),

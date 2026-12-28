@@ -84,6 +84,11 @@ export function CartView() {
           const deliveryItems = group.items.filter(
             (item) => item.type === 'SALE' && !item.venueId && item.isValid,
           )
+          const deliverySubTotal = deliveryItems.reduce(
+            (sum, item) => sum + BigInt(item.lineTotal || '0'),
+            BigInt(0),
+          )
+          const hasVenueItems = group.items.some((item) => Boolean(item.venueId))
           const canCheckoutDelivery =
             group.allowDelivery && deliveryItems.length > 0 && !hasInvalid
           const checkoutHref = `/shop/checkout?shopId=${group.shopId}`
@@ -214,10 +219,23 @@ export function CartView() {
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                 <div>
-                  <p className="text-micro text-secondary">Tạm tính Shop</p>
-                  <p className="font-mono text-h2 font-bold tabular-nums text-shop">
-                    {formatVnd(group.subTotal)}
+                  <p className="text-micro text-secondary">
+                    {deliveryItems.length > 0 && hasVenueItems
+                      ? 'Tạm tính giao tận nơi'
+                      : 'Tạm tính Shop'}
                   </p>
+                  <p className="font-mono text-h2 font-bold tabular-nums text-shop">
+                    {formatVnd(
+                      deliveryItems.length > 0 && hasVenueItems
+                        ? deliverySubTotal.toString()
+                        : group.subTotal,
+                    )}
+                  </p>
+                  {hasVenueItems ? (
+                    <p className="text-micro text-secondary">
+                      Sản phẩm nhận hoặc thuê tại sân được thanh toán trong mục Lịch đặt sân.
+                    </p>
+                  ) : null}
                 </div>
 
                 <Button

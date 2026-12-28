@@ -70,7 +70,19 @@ const CSRF_EXEMPT_PATHS = new Set([
   '/identity/auth/forgot-password',
   '/identity/auth/verify-otp',
   '/identity/auth/reset-password',
+  '/seo-analytics/analytics/events',
 ])
+
+const REFERRAL_CLICK_REGEX = /^\/engage-promo\/referrals\/[^/]+\/click$/
+
+function isCsrfExemptPath(basePath: string): boolean {
+  return CSRF_EXEMPT_PATHS.has(basePath) || REFERRAL_CLICK_REGEX.test(basePath)
+}
+
+function hasSessionHintCookie(): boolean {
+  if (typeof document === 'undefined') return false
+  return /(?:^|;\s*)has_session=1(?:;|$)/.test(document.cookie)
+}
 
 async function isCsrfErrorResponse(response: Response): Promise<boolean> {
   if (response.status !== 403) return false
@@ -213,7 +225,7 @@ export async function apiFetch<T>(
   const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+    !isCsrfExemptPath(normalizedBasePath)
 
   if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()
@@ -249,7 +261,8 @@ export async function apiFetch<T>(
     response.status === 401 &&
     !skipAuthRefresh &&
     typeof window !== 'undefined' &&
-    !SKIP_REFRESH_PATHS.has(normalizedBasePath)
+    !SKIP_REFRESH_PATHS.has(normalizedBasePath) &&
+    hasSessionHintCookie()
   ) {
     let shouldRefresh = true
     if (normalizedBasePath === '/identity/auth/change-password') {
@@ -341,7 +354,7 @@ export async function apiFetchBlob(
   const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+    !isCsrfExemptPath(normalizedBasePath)
 
   if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()
@@ -381,7 +394,8 @@ export async function apiFetchBlob(
     response.status === 401 &&
     !skipAuthRefresh &&
     typeof window !== 'undefined' &&
-    !SKIP_REFRESH_PATHS.has(normalizedBasePath)
+    !SKIP_REFRESH_PATHS.has(normalizedBasePath) &&
+    hasSessionHintCookie()
   ) {
     const refreshed = await refreshAuthSession()
     if (refreshed) {

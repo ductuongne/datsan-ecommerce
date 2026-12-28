@@ -106,15 +106,21 @@ export function ChatInboxShell({
     .flatMap((page) => page.items)
 
   useEffect(() => {
-    if (!activeChatId) return
+    const isThreadVisible =
+      mobileView === 'thread' ||
+      (typeof window !== 'undefined' && window.innerWidth >= 1024)
+    if (!activeChatId || !isThreadVisible) return
     void markChatRead(activeChatId).then(() => {
       void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
     })
-  }, [activeChatId, queryClient])
+  }, [activeChatId, mobileView, queryClient])
 
   useEffect(() => {
     const socket = connectSocket()
-    const handleNewMessage = (payload: { chatId?: number }) => {
+    const isThreadVisible = () =>
+      mobileView === 'thread' ||
+      (typeof window !== 'undefined' && window.innerWidth >= 1024)
+    const handleNewMessage = (payload: { chatId?: number; senderType?: string }) => {
       void queryClient.invalidateQueries({ queryKey: ['chats', viewerRole, 'list'] })
       void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
       if (payload?.chatId && payload.chatId === activeChatId) {
@@ -122,9 +128,11 @@ export function ChatInboxShell({
         void queryClient.invalidateQueries({
           queryKey: ['chats', viewerRole, 'messages', activeChatId],
         })
-        void markChatRead(activeChatId).then(() => {
-          void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
-        })
+        if (payload.senderType !== viewerRole && isThreadVisible()) {
+          void markChatRead(activeChatId).then(() => {
+            void queryClient.invalidateQueries({ queryKey: ['chats', 'unread'] })
+          })
+        }
       }
     }
     const handleChatClosed = () => {
@@ -147,7 +155,7 @@ export function ChatInboxShell({
       socket.off('chat_closed', handleChatClosed)
       socket.off('connect', handleReconnect)
     }
-  }, [activeChatId, queryClient, viewerRole])
+  }, [activeChatId, mobileView, queryClient, viewerRole])
 
   useEffect(() => {
     if (skipAutoScrollRef.current) {

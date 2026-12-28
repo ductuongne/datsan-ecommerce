@@ -119,6 +119,7 @@ function SanBaseViewInner() {
   const [gpsConsentOpen, setGpsConsentOpen] = useState<boolean>(false)
   const [guestGpsConsentAccepted, setGuestGpsConsentAccepted] = useState<boolean>(false)
   const pendingGpsRadiusRef = useRef<string | undefined>(undefined)
+  const gpsFallbackUsedRef = useRef(false)
 
   const effectiveGpsConsent = me
     ? Boolean(me.privacyPreferences?.gpsLocation)
@@ -355,6 +356,7 @@ function SanBaseViewInner() {
     const radiusKm = Math.round(Number(nextRadius) / 1000)
 
     const fallbackToIp = async () => {
+      gpsFallbackUsedRef.current = true
       try {
         const ipLoc = await getIpLocation()
         setCoords({ lat: ipLoc.lat, lng: ipLoc.lng })
@@ -403,6 +405,7 @@ function SanBaseViewInner() {
           lng: pos.coords.longitude,
         }
         setCoords(nextCoords)
+        gpsFallbackUsedRef.current = false
         setIsGpsExact(true)
         setLocationLabel('GPS chính xác')
         setProvince('ALL')
@@ -585,7 +588,10 @@ function SanBaseViewInner() {
                 <button
                   type="button"
                   disabled={isLocating}
-                  onClick={() => handleGpsTriggerClick()}
+                  onClick={() => {
+                    gpsFallbackUsedRef.current = false
+                    handleGpsTriggerClick()
+                  }}
                   className={cn(
                     'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-2.5 text-micro font-bold text-on-brand hover:bg-booking-hover sm:px-3 md:h-9',
                     isLocating ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
@@ -600,7 +606,7 @@ function SanBaseViewInner() {
                   value={radiusMeters}
                   onChange={(e) => {
                     const val = e.target.value
-                    if (val !== '0' && !coords) {
+                    if (val !== '0' && !isGpsExact && !gpsFallbackUsedRef.current) {
                       handleGpsTriggerClick(val)
                       return
                     }

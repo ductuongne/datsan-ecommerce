@@ -28,4 +28,21 @@ export const getRefreshCookieOptions = (): CookieOptions => ({
   maxAge: REFRESH_TOKEN_MAX_AGE_MS,
 })
 
+export const SESSION_HINT_COOKIE = 'has_session'
+
 export const getClearCookieOptions = (): CookieOptions => baseCookieOptions()
+
+export const getSessionHintCookieOptions = (): CookieOptions => ({
+  httpOnly: false,
+  sameSite: 'lax',
+  secure: envConfig.NODE_ENV === 'production',
+  path: '/',
+  maxAge: REFRESH_TOKEN_MAX_AGE_MS,
+})
+
+export const getClearSessionHintCookieOptions = (): CookieOptions => ({
+  httpOnly: false,
+  sameSite: 'lax',
+  secure: envConfig.NODE_ENV === 'production',
+  path: '/',
+})

@@ -81,6 +81,8 @@ describe('assistant.service', () => {
 
     it('chuẩn hóa tên quận/huyện từ cách gõ viết tắt', () => {
       expect(assistantService.detectDistrict('Tìm sân Q.7 tối nay')).toBe('Quận 7')
+      expect(assistantService.detectDistrict('Tìm sân Q2')).toBe('TP. Thủ Đức')
+      expect(assistantService.detectDistrict('Tìm sân quận 9')).toBe('TP. Thủ Đức')
       expect(assistantService.detectDistrict('Sân cầu lông ở Thủ Đức')).toBe('TP. Thủ Đức')
       expect(assistantService.detectDistrict('Khu vực Bình Thạnh')).toBe('Quận Bình Thạnh')
       expect(assistantService.detectDistrict('Sân bóng ở Bình Thủy')).toBe('Quận Bình Thủy')
@@ -90,6 +92,10 @@ describe('assistant.service', () => {
       expect(assistantService.detectDistrict('Sân Pickleball Vũng Tàu')).toBe('TP. Vũng Tàu')
       expect(assistantService.detectDistrict('Sân bóng đá Đông Anh')).toBe('Huyện Đông Anh')
       expect(assistantService.detectDistrict('Tìm sân đẹp')).toBeUndefined()
+      expect(assistantService.detectProvince('Tìm sân cầu lông Hà Nội')).toBe('TP. Hà Nội')
+      expect(assistantService.detectProvince('Sân bóng đá ở TPHCM')).toBe('TP. Hồ Chí Minh')
+      expect(assistantService.detectProvince('Sân tennis Đà Nẵng')).toBe('TP. Đà Nẵng')
+      expect(assistantService.detectProvince('Tìm sân đẹp')).toBeUndefined()
     })
 
     it('phân loại đúng intent người dùng', () => {
@@ -124,6 +130,7 @@ describe('assistant.service', () => {
 
       expect(assistantRepo.findRecommendedVenues).toHaveBeenCalledWith({
         sportType: SportType.FOOTBALL,
+        province: undefined,
         district: 'Quận 7',
         maxPricePerHour: 300_000n,
         limit: 4,
@@ -158,6 +165,34 @@ describe('assistant.service', () => {
       )
       expect(result.intent).toBe('FIND_VENUE')
       expect(result.chatId).toBe(99)
+    })
+
+    it('nhận diện tỉnh/thành khi không có quận và truyền province xuống repo', async () => {
+      vi.mocked(assistantRepo.findRecommendedVenues).mockResolvedValue([])
+
+      const result = await assistantService.askAssistant(50, {
+        message: 'Tìm sân cầu lông Hà Nội',
+      })
+
+      expect(assistantRepo.findRecommendedVenues).toHaveBeenCalledWith({
+        sportType: SportType.BADMINTON,
+        province: 'TP. Hà Nội',
+        district: undefined,
+        maxPricePerHour: undefined,
+        limit: 4,
+      })
+      expect(appendChatMessageAndEmit).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            detectedFilters: expect.objectContaining({
+              sportType: SportType.BADMINTON,
+              province: 'TP. Hà Nội',
+            }),
+          }),
+        }),
+      )
+      expect(result.intent).toBe('FIND_VENUE')
     })
 
     it('gợi ý sản phẩm theo thương hiệu trích xuất và ngân sách', async () => {

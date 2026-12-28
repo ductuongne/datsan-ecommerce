@@ -3,15 +3,18 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { connectSocket } from '@/lib/socket'
+import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
 import { getMatchByInviteCode } from '../services/match.service'
 
 export function useTeamMatch(inviteCode: string) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const { data: me } = useMe()
+  const isAuthenticated = Boolean(me)
 
   useEffect(() => {
-    if (!inviteCode) return
+    if (!inviteCode || !isAuthenticated) return
     const socket = connectSocket()
 
     const invalidateMatch = () => {
@@ -60,7 +63,7 @@ export function useTeamMatch(inviteCode: string) {
       socket.off('match_share_updated', invalidateMatch)
       socket.off('payment_success', handlePaymentSuccess)
     }
-  }, [inviteCode, queryClient, showToast])
+  }, [inviteCode, isAuthenticated, queryClient, showToast])
 
   return useQuery({
     queryKey: ['team-match', inviteCode],
