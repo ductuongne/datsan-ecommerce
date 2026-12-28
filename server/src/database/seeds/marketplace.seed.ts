@@ -64,7 +64,8 @@ export async function seedMarketplace(
         closeTime: timeOfDay(22, 0),
         logoUrl: buildImageUrl('product-racket.png'),
         seoMetadata: {
-          title: 'Saigon Pro Sport Gear - Dụng cụ cầu lông & bóng đá chính hãng',
+          metaTitle: 'Saigon Pro Sport Gear - Dụng cụ cầu lông & bóng đá chính hãng',
+          metaDescription: 'Cửa hàng dụng cụ cầu lông, bóng đá chính hãng giao nhanh và nhận tại sân ở TP. Hồ Chí Minh.',
         },
         status: ShopStatus.ACTIVE,
       },
@@ -86,7 +87,8 @@ export async function seedMarketplace(
         closeTime: timeOfDay(21, 30),
         logoUrl: buildImageUrl('product-pickleball.png'),
         seoMetadata: {
-          title: 'Hanoi Racket & Pickleball Store - Vợt & bóng Pickleball chính hãng',
+          metaTitle: 'Hanoi Racket & Pickleball Store - Vợt & bóng Pickleball chính hãng',
+          metaDescription: 'Cửa hàng vợt cầu lông, Pickleball và phụ kiện thể thao chính hãng tại TP. Hà Nội.',
         },
         status: ShopStatus.ACTIVE,
       },

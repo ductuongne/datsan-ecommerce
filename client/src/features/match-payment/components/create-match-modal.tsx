@@ -146,6 +146,7 @@ export function CreateMatchModal({
           <Input
             label="Ngày thi đấu"
             type="date"
+            min={getVietnamTodayIso()}
             value={matchDate}
             onChange={(e) => {
               const nextDate = e.target.value

@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { connectSocket } from '@/lib/socket'
-import { getMyShop } from '@/features/marketplace/services/shop.service'
+import { useMyPartnerShop } from '@/features/marketplace/hooks/use-partner-shop'
 import { useToast } from '@/providers/toast-provider'
 import { listMyVenues } from '../services/venue.service'
 
@@ -17,18 +17,7 @@ export function PartnerRealtimeJoiner() {
     staleTime: 60_000,
   })
 
-  const shopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me', 'room'],
-    queryFn: async () => {
-      try {
-        return await getMyShop()
-      } catch {
-        return null
-      }
-    },
-    staleTime: 60_000,
-    retry: false,
-  })
+  const shopQuery = useMyPartnerShop()
 
   useEffect(() => {
     const venues = venuesQuery.data?.data ?? []

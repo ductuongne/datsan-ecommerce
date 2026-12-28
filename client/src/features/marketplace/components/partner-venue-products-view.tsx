@@ -14,12 +14,12 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui'
-import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listMyVenues } from '@/features/booking-o2o/services/venue.service'
 import { listProducts } from '../services/product.service'
-import { getMyShop } from '../services/shop.service'
+import { useMyPartnerShop } from '../hooks/use-partner-shop'
 import {
   assignVenueProduct,
   deleteVenueProduct,
@@ -46,18 +46,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
     queryFn: () => listVenueProducts(venueId, true),
   })
 
-  const shopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me'],
-    queryFn: async () => {
-      try {
-        return await getMyShop()
-      } catch (err) {
-        if (err instanceof ApiClientError && err.statusCode === 404) return null
-        throw err
-      }
-    },
-    retry: false,
-  })
+  const shopQuery = useMyPartnerShop()
 
   const venuesQuery = useQuery({
     queryKey: ['partner', 'venues', 'mine', 'status-check'],
@@ -240,6 +229,16 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
 
       {venueProductsQuery.isLoading ? (
         <Skeleton className="h-48 w-full" rounded="lg" />
+      ) : venueProductsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải sản phẩm tại sân"
+          description={getApiErrorMessage(venueProductsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void venueProductsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : items.length === 0 ? (
         <EmptyState
           title="Chưa có sản phẩm nào tại cụm sân này"
@@ -368,6 +367,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Tồn bán tại sân"
               type="number"
+              min={0}
               value={venueStockQty}
               onChange={(e) => setVenueStockQty(e.target.value)}
               disabled={isRentalOnly}
@@ -375,6 +375,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Giá bán tại sân (VND)"
               type="number"
+              min={0}
               value={venueSalePrice}
               onChange={(e) => setVenueSalePrice(e.target.value)}
               placeholder="Để trống lấy giá gốc"
@@ -386,6 +387,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Tồn cho thuê"
               type="number"
+              min={0}
               value={rentalStockQty}
               onChange={(e) => setRentalStockQty(e.target.value)}
               disabled={isSaleOnly}
@@ -393,6 +395,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Giá thuê / ca (VND)"
               type="number"
+              min={0}
               value={rentalPricePerSlot}
               onChange={(e) => setRentalPricePerSlot(e.target.value)}
               disabled={isSaleOnly}

@@ -372,8 +372,20 @@ describe('product.service', () => {
       ).rejects.toThrow(BadRequestError)
 
       vi.mocked(productRepo.findProductById).mockResolvedValueOnce(makeProduct())
-      await expect(productService.updateProduct(1, { name: '###' })).rejects.toThrow(
+      await expect(productService.updateProduct(1, { slug: '   ' })).rejects.toThrow(
         BadRequestError,
+      )
+
+      const existingProd = makeProduct({ id: 1, name: 'Vợt cũ', slug: 'vot-cu' })
+      vi.mocked(productRepo.findProductById).mockResolvedValueOnce(existingProd)
+      vi.mocked(productRepo.updateProduct).mockResolvedValueOnce({
+        ...existingProd,
+        name: 'Vợt mới',
+      })
+      await productService.updateProduct(1, { name: 'Vợt mới' })
+      expect(productRepo.updateProduct).toHaveBeenLastCalledWith(
+        1,
+        expect.not.objectContaining({ slug: expect.anything() }),
       )
     })
 

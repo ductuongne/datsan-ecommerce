@@ -179,6 +179,11 @@ export function AdminUsersView() {
             </Button>
           }
         />
+      ) : users.length === 0 ? (
+        <EmptyState
+          title="Không có người dùng nào"
+          description="Không có tài khoản khớp bộ lọc hiện tại."
+        />
       ) : (
         <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
           <Table>

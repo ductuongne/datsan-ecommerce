@@ -222,3 +222,10 @@ export interface VerifyDocumentResponse {
   code: string
   algorithm: string
 }
+
+export interface WalletTopupStatusData {
+  paid: boolean
+  transactionId: number | null
+  amount: string | null
+  paidAt: string | null
+}

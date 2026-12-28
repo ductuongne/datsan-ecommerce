@@ -21,7 +21,7 @@ import {
   TableRow,
 } from '@/components/ui'
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
-import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { formatDateTimeVi, formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import {
   getMyWallet,
@@ -126,10 +126,13 @@ export function PartnerDashboardView() {
       const month = Number(periodIso.slice(5, 7))
       const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
       const mm = String(month).padStart(2, '0')
+      const todayIso = getVietnamTodayIso()
+      const monthEnd = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`
+      const toDate = monthEnd > todayIso ? todayIso : monthEnd
       setDateRange({
         preset: 'custom',
         fromDate: `${year}-${mm}-01`,
-        toDate: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+        toDate,
       })
     }
   }

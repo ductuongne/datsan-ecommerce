@@ -13,12 +13,12 @@ import {
   Skeleton,
   Textarea,
 } from '@/components/ui'
-import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatDateTimeVi } from '@/lib/format'
 import { listMyVenues } from '@/features/booking-o2o/services/venue.service'
 import { listProducts } from '@/features/marketplace/services/product.service'
-import { getMyShop } from '@/features/marketplace/services/shop.service'
+import { useMyPartnerShop } from '@/features/marketplace/hooks/use-partner-shop'
 import { useToast } from '@/providers/toast-provider'
 import { listReviews, replyReview } from '../services/review.service'
 import type { ReviewItem } from '@/types/promo'
@@ -43,18 +43,7 @@ export function PartnerReviewsView() {
     queryFn: () => listMyVenues({ page: 1, limit: 50 }),
   })
 
-  const shopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me', 'reviews'],
-    queryFn: async () => {
-      try {
-        return await getMyShop()
-      } catch (err) {
-        if (err instanceof ApiClientError && err.statusCode === 404) return null
-        throw err
-      }
-    },
-    enabled: tab === 'PRODUCT',
-  })
+  const shopQuery = useMyPartnerShop({ enabled: tab === 'PRODUCT' })
 
   const shop = shopQuery.data
 
@@ -249,6 +238,19 @@ export function PartnerReviewsView() {
         />
       ) : reviewsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : reviewsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải đánh giá"
+          description={getApiErrorMessage(reviewsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button
+              variant={tab === 'VENUE' ? 'booking' : 'shop'}
+              onClick={() => void reviewsQuery.refetch()}
+            >
+              Thử lại
+            </Button>
+          }
+        />
       ) : reviews.length === 0 ? (
         <EmptyState
           title="Chưa có đánh giá nào"

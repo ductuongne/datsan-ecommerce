@@ -1,7 +1,9 @@
 'use client'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { markRefreshProbed } from '@/lib/api'
 import { connectSocket, disconnectSocket } from '@/lib/socket'
+import { markGuestCartActive } from '@/features/marketplace/hooks/use-cart'
 import * as authService from '../services/auth.service'
 import type {
   ChangePasswordRequest,
@@ -33,6 +35,8 @@ export function useLogin() {
       return user
     },
     onSuccess: (user) => {
+      markGuestCartActive(false)
+      markRefreshProbed(false)
       queryClient.clear()
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, user)
       connectSocket()
@@ -57,6 +61,8 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => authService.logout(),
     onSuccess: () => {
+      markGuestCartActive(false)
+      markRefreshProbed(true)
       disconnectSocket()
       queryClient.clear()
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, null)

@@ -18,6 +18,9 @@ describe('districts - 34 Vietnam provinces helpers', () => {
     expect(resolveVietnamProvince('Thừa Thiên Huế')).toBe('TP. Huế')
     expect(resolveVietnamProvince('TP. Đồng Nai')).toBe('Đồng Nai')
     expect(resolveVietnamProvince('Quảng Nam')).toBe('TP. Đà Nẵng')
+    expect(resolveVietnamProvince('tp-ho-chi-minh')).toBe('TP. Hồ Chí Minh')
+    expect(resolveVietnamProvince('tp-ha-noi')).toBe('TP. Hà Nội')
+    expect(resolveVietnamProvince('tinh-dong-nai')).toBe('Đồng Nai')
     expect(resolveVietnamProvince('Unknownland')).toBeNull()
   })
 

@@ -40,6 +40,7 @@ const orderDetailInclude = {
       product: {
         select: { id: true, name: true, slug: true, thumbnailUrl: true, specs: true },
       },
+      review: { select: { id: true, rating: true } },
     },
     orderBy: { id: 'asc' },
   },
@@ -66,17 +67,42 @@ export async function findOrders(
   skip: number,
   take: number,
 ) {
-  const utmWhere: Prisma.OrderWhereInput = filter.utmSource
-    ? filter.utmSource.trim().toLowerCase() === 'direct'
-      ? {
-          OR: [
-            { utmSource: null },
-            { utmSource: '' },
-            { utmSource: { equals: 'direct', mode: 'insensitive' } },
-          ],
-        }
-      : { utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' } }
-    : {}
+  const andConditions: Prisma.OrderWhereInput[] = []
+
+  if (filter.district) {
+    andConditions.push({
+      OR: [
+        { shippingDistrict: { equals: filter.district, mode: 'insensitive' } },
+        { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
+      ],
+    })
+  }
+
+  if (filter.utmSource) {
+    if (filter.utmSource.trim().toLowerCase() === 'direct') {
+      andConditions.push({
+        OR: [
+          { utmSource: null },
+          { utmSource: '' },
+          { utmSource: { equals: 'direct', mode: 'insensitive' } },
+        ],
+      })
+    } else {
+      andConditions.push({
+        utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' },
+      })
+    }
+  }
+
+  if (filter.search) {
+    andConditions.push({
+      OR: [
+        { orderCode: { contains: filter.search, mode: 'insensitive' } },
+        { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+        { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+      ],
+    })
+  }
 
   const where: Prisma.OrderWhereInput = {
     ...(filter.userId !== undefined ? { userId: filter.userId } : {}),
@@ -87,14 +113,6 @@ export async function findOrders(
     ...(filter.channel !== undefined ? { channel: filter.channel } : {}),
     ...(filter.fulfillmentType !== undefined
       ? { fulfillmentType: filter.fulfillmentType }
-      : {}),
-    ...(filter.district
-      ? {
-          OR: [
-            { shippingDistrict: { equals: filter.district, mode: 'insensitive' } },
-            { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
-          ],
-        }
       : {}),
     ...(filter.sportType
       ? { items: { some: { product: { sportType: filter.sportType } } } }
@@ -107,16 +125,7 @@ export async function findOrders(
           },
         }
       : {}),
-    ...utmWhere,
-    ...(filter.search
-      ? {
-          OR: [
-            { orderCode: { contains: filter.search, mode: 'insensitive' } },
-            { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
-            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
   }
 
   const [totalItems, items] = await Promise.all([

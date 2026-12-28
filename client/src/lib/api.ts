@@ -70,7 +70,46 @@ const CSRF_EXEMPT_PATHS = new Set([
   '/identity/auth/forgot-password',
   '/identity/auth/verify-otp',
   '/identity/auth/reset-password',
+  '/seo-analytics/analytics/events',
 ])
+
+const REFERRAL_CLICK_REGEX = /^\/engage-promo\/referrals\/[^/]+\/click$/
+const ARTICLE_VIEW_REGEX = /^\/seo-analytics\/articles\/slug\/[^/]+\/view$/
+
+function isCsrfExemptPath(basePath: string): boolean {
+  return (
+    CSRF_EXEMPT_PATHS.has(basePath) ||
+    REFERRAL_CLICK_REGEX.test(basePath) ||
+    ARTICLE_VIEW_REGEX.test(basePath)
+  )
+}
+
+const REFRESH_PROBED_KEY = 'datsan_refresh_probed'
+
+function hasSessionHintCookie(): boolean {
+  if (typeof document === 'undefined') return false
+  return /(?:^|;\s*)has_session=1(?:;|$)/.test(document.cookie)
+}
+
+function hasRefreshProbed(): boolean {
+  if (typeof window === 'undefined') return true
+  try {
+    return window.sessionStorage.getItem(REFRESH_PROBED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markRefreshProbed(probed: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (probed) {
+      window.sessionStorage.setItem(REFRESH_PROBED_KEY, '1')
+    } else {
+      window.sessionStorage.removeItem(REFRESH_PROBED_KEY)
+    }
+  } catch {}
+}
 
 async function isCsrfErrorResponse(response: Response): Promise<boolean> {
   if (response.status !== 403) return false
@@ -170,7 +209,14 @@ async function refreshAuthSession(): Promise<boolean> {
             res = await postRefreshRequest(freshToken)
           }
         }
-        return res.ok
+        if (res.ok) {
+          markRefreshProbed(false)
+          return true
+        }
+        if (res.status === 401 || res.status === 403) {
+          markRefreshProbed(true)
+        }
+        return false
       } catch {
         return false
       }
@@ -213,7 +259,7 @@ export async function apiFetch<T>(
   const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+    !isCsrfExemptPath(normalizedBasePath)
 
   if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()
@@ -245,11 +291,13 @@ export async function apiFetch<T>(
     }
   }
 
+  const canTryRefresh = hasSessionHintCookie() || !hasRefreshProbed()
   if (
     response.status === 401 &&
     !skipAuthRefresh &&
     typeof window !== 'undefined' &&
-    !SKIP_REFRESH_PATHS.has(normalizedBasePath)
+    !SKIP_REFRESH_PATHS.has(normalizedBasePath) &&
+    canTryRefresh
   ) {
     let shouldRefresh = true
     if (normalizedBasePath === '/identity/auth/change-password') {
@@ -341,7 +389,7 @@ export async function apiFetchBlob(
   const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+    !isCsrfExemptPath(normalizedBasePath)
 
   if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()
@@ -377,11 +425,13 @@ export async function apiFetchBlob(
     }
   }
 
+  const canTryRefresh = hasSessionHintCookie() || !hasRefreshProbed()
   if (
     response.status === 401 &&
     !skipAuthRefresh &&
     typeof window !== 'undefined' &&
-    !SKIP_REFRESH_PATHS.has(normalizedBasePath)
+    !SKIP_REFRESH_PATHS.has(normalizedBasePath) &&
+    canTryRefresh
   ) {
     const refreshed = await refreshAuthSession()
     if (refreshed) {

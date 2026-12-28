@@ -18,6 +18,7 @@ import { getProductBySlug } from '../services/product.service'
 export function ProductDetailView({ slug }: { slug: string }) {
   const trackedIdRef = useRef<number | null>(null)
   const [quantity, setQuantity] = useState(1)
+  const [selectedImgIdx, setSelectedImgIdx] = useState(0)
   const addToCartMutation = useAddToCart()
 
   const productQuery = useQuery({
@@ -64,7 +65,18 @@ export function ProductDetailView({ slug }: { slug: string }) {
     )
   }
 
-  const coverUrl = product.thumbnailUrl || '/images/product-racket.png'
+  const galleryImages = Array.from(
+    new Set([product.thumbnailUrl, ...(product.imageUrls ?? [])].filter(Boolean)),
+  )
+  const resolvedGallery =
+    galleryImages.length > 0 ? galleryImages : ['/images/product-racket.png']
+  const activeImgIdx =
+    selectedImgIdx < resolvedGallery.length ? selectedImgIdx : 0
+  const coverUrl = resolvedGallery[activeImgIdx]
+  const canBuyOnline =
+    product.isSellOnline && product.shop?.allowDelivery !== false
+  const outOfStock =
+    product.status === 'OUT_OF_STOCK' || product.onlineStockQty <= 0
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
@@ -79,15 +91,44 @@ export function ProductDetailView({ slug }: { slug: string }) {
       </div>
 
       <section className="grid grid-cols-1 gap-6 rounded-lg bg-surface p-4 sm:p-6 lg:grid-cols-12">
-        <div className="relative aspect-square overflow-hidden rounded-lg bg-surface-subtle lg:col-span-5">
-          <Image
-            src={coverUrl}
-            alt={product.name}
-            fill
-            unoptimized={coverUrl.startsWith('http')}
-            sizes="(max-width: 1024px) 100vw, 40vw"
-            className="object-cover"
-          />
+        <div className="flex flex-col gap-3 lg:col-span-5">
+          <div className="relative aspect-square overflow-hidden rounded-lg bg-surface-subtle">
+            <Image
+              src={coverUrl}
+              alt={product.name}
+              fill
+              unoptimized={coverUrl.startsWith('http')}
+              sizes="(max-width: 1024px) 100vw, 40vw"
+              className="object-cover"
+            />
+          </div>
+          {resolvedGallery.length > 1 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {resolvedGallery.map((url, idx) => (
+                <button
+                  key={`${url}-${idx}`}
+                  type="button"
+                  aria-label={`Xem ảnh sản phẩm ${idx + 1}`}
+                  aria-pressed={idx === activeImgIdx}
+                  onClick={() => setSelectedImgIdx(idx)}
+                  className={`relative h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-md bg-surface-subtle ${
+                    idx === activeImgIdx
+                      ? 'ring-2 ring-shop'
+                      : 'opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <Image
+                    src={url}
+                    alt={`${product.name} ${idx + 1}`}
+                    fill
+                    unoptimized={url.startsWith('http')}
+                    sizes="56px"
+                    className="object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-col justify-between gap-5 lg:col-span-7">
@@ -143,11 +184,7 @@ export function ProductDetailView({ slug }: { slug: string }) {
                 <Button
                   variant="shop"
                   size="cta"
-                  disabled={
-                    addToCartMutation.isPending ||
-                    product.onlineStockQty <= 0 ||
-                    product.shop?.allowDelivery === false
-                  }
+                  disabled={addToCartMutation.isPending || outOfStock || !canBuyOnline}
                   onClick={() =>
                     addToCartMutation.mutate({
                       productId: product.id,
@@ -158,11 +195,11 @@ export function ProductDetailView({ slug }: { slug: string }) {
                   }
                   leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
                 >
-                  {product.shop?.allowDelivery === false
+                  {!canBuyOnline
                     ? 'Chỉ bán tại cửa hàng/sân'
-                    : product.onlineStockQty > 0
-                      ? 'Thêm vào giỏ hàng'
-                      : 'Tạm hết hàng'}
+                    : outOfStock
+                      ? 'Tạm hết hàng'
+                      : 'Thêm vào giỏ hàng'}
                 </Button>
               </div>
             )}

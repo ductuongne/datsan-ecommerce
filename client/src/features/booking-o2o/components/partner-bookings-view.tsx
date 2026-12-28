@@ -18,6 +18,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { useToast } from '@/providers/toast-provider'
 import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../schemas/booking.schema'
 import { completeBooking, listVenueBookings } from '../services/booking.service'
@@ -32,6 +33,8 @@ export function PartnerBookingsView() {
   const [selectedVenueId, setSelectedVenueId] = useState<number>(0)
   const [date, setDate] = useState('')
   const [status, setStatus] = useState<BookingStatus | ''>('')
+  const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [page, setPage] = useState(1)
   const [forceCancelTarget, setForceCancelTarget] = useState<BookingItem | null>(null)
 
@@ -44,13 +47,14 @@ export function PartnerBookingsView() {
   const activeVenueId = selectedVenueId || venues[0]?.id || 0
 
   const bookingsQuery = useQuery({
-    queryKey: ['partner', 'bookings', activeVenueId, date, status, page],
+    queryKey: ['partner', 'bookings', activeVenueId, date, status, debouncedSearch, page],
     queryFn: () =>
       listVenueBookings(activeVenueId, {
         page,
         limit: 15,
         date: date || undefined,
         status: status || undefined,
+        search: debouncedSearch || undefined,
       }),
     enabled: Boolean(activeVenueId),
   })
@@ -59,6 +63,11 @@ export function PartnerBookingsView() {
     mutationFn: completeBooking,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['partner', 'bookings'] })
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'wallet'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'payouts'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'analytics'] })
       showToast('Đã hoàn tất ca sân', 'success')
     },
     onError: (err) => {
@@ -98,7 +107,19 @@ export function PartnerBookingsView() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <input
+            type="text"
+            aria-label="Tìm theo mã đặt sân, tên hoặc SĐT khách"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Tìm mã BK-, tên hoặc SĐT khách..."
+            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+          />
+
           <select
             aria-label="Chọn cụm sân"
             value={activeVenueId}

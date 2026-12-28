@@ -29,9 +29,9 @@ export function PortalShell({
 
   return (
     <div className="min-h-screen bg-background">
-      <PortalRoleGuard allowedRoles={allowedRoles} />
-      {headerExtra}
-      <div className="flex w-full flex-col lg:flex-row">
+      <PortalRoleGuard allowedRoles={allowedRoles}>
+        {headerExtra}
+        <div className="flex w-full flex-col lg:flex-row">
         <RoleSidebar
           role={role}
           mobileOpen={mobileMenuOpen}
@@ -79,6 +79,7 @@ export function PortalShell({
           </main>
         </div>
       </div>
+      </PortalRoleGuard>
     </div>
   )
 }

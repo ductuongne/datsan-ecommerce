@@ -157,6 +157,20 @@ describe('notification.service', () => {
       ).resolves.toEqual({ emailSent: true })
     })
 
+    it('không emit socket và trả emailSent=false khi gửi email bị skipped (chưa cấu hình Brevo)', async () => {
+      vi.mocked(sendAbandonedCartReminderEmail).mockResolvedValue({ skipped: true })
+
+      const result = await notificationService.sendAbandonedCartNotification({
+        userId: 15,
+        email: 'player@example.com',
+        fullName: 'Nguyễn Văn A',
+        itemCount: 2,
+      })
+
+      expect(result).toEqual({ emailSent: false })
+      expect(toMock).not.toHaveBeenCalled()
+    })
+
     it('ném lỗi ra ngoài và không emit socket nếu gửi email Brevo thất bại', async () => {
       vi.mocked(sendAbandonedCartReminderEmail).mockRejectedValue(
         new Error('Brevo send failed (500)'),

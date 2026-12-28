@@ -1648,8 +1648,8 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       content: `# ${a.title}\n\nBài viết tổng hợp thông tin thực tế tại **${a.district}**, giúp người chơi dễ dàng so sánh giá thuê theo khung giờ và đặt sân giữ chỗ nhanh qua VietQR trên **DatSanVN**.\n\n## Mẹo tiết kiệm chi phí\n- Tận dụng mã **GIOVANG20** hoặc **SANGSOM25** cho khung giờ sáng 06:00–11:00.\n- Thuê vợt, bóng và đặt nước điện giải ngay tại quầy để tiết kiệm thời gian chuẩn bị.`,
       thumbnailUrl: buildImageUrl(a.img),
       seoMetadata: {
-        title: `${a.title} | DatSanVN`,
-        description: `Thông tin đặt sân và kinh nghiệm chơi tại ${a.district}.`,
+        metaTitle: `${a.title} | DatSanVN`,
+        metaDescription: `Thông tin đặt sân và kinh nghiệm chơi tại ${a.district}.`,
       },
       viewCount: randInt(rng, 220, 2400),
       status: ArticleStatus.PUBLISHED,

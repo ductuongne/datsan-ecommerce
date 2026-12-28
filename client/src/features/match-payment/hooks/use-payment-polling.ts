@@ -38,22 +38,29 @@ export function usePaymentPolling({
 
   useEffect(() => {
     if (!enabled) return
+    let cancelled = false
 
     const socket = connectSocket()
 
     const handlePaymentSuccess = (payload: PaymentSuccessEventPayload) => {
-      onPaidRef.current(payload)
+      if (!cancelled) onPaidRef.current(payload)
+    }
+
+    const runFallbackPoll = () => {
+      const poll = onFallbackPollRef.current
+      if (!poll) return
+      void poll()
+        .then((isPaid) => {
+          if (!cancelled && isPaid) {
+            onPaidRef.current()
+          }
+        })
+        .catch(() => {})
     }
 
     const handleConnect = () => {
       setIsSocketConnected(true)
-      if (onFallbackPollRef.current) {
-        void onFallbackPollRef.current().then((isPaid) => {
-          if (isPaid) {
-            onPaidRef.current()
-          }
-        })
-      }
+      runFallbackPoll()
     }
     const handleDisconnect = () => setIsSocketConnected(false)
 
@@ -62,16 +69,13 @@ export function usePaymentPolling({
     socket.on('disconnect', handleDisconnect)
 
     const timer = window.setInterval(() => {
-      if (!socket.connected && onFallbackPollRef.current) {
-        void onFallbackPollRef.current().then((isPaid) => {
-          if (isPaid) {
-            onPaidRef.current()
-          }
-        })
+      if (!socket.connected) {
+        runFallbackPoll()
       }
     }, intervalMs)
 
     return () => {
+      cancelled = true
       socket.off('payment_success', handlePaymentSuccess)
       socket.off('connect', handleConnect)
       socket.off('disconnect', handleDisconnect)

@@ -52,6 +52,7 @@ import type {
   SepayWebhookBodyInput,
   VerifyDocumentBodyInput,
   WalletTopupBodyInput,
+  WalletTopupStatusQueryInput,
 } from './payment.schema'
 
 const logger = createLogger('PaymentService')
@@ -501,12 +502,28 @@ async function resolvePayableTarget(
   if (match.booking.holdExpiresAt && match.booking.holdExpiresAt <= now) {
     throw new BadRequestError('Lịch giữ sân đã hết hạn')
   }
-  if (match.booking.splitShares.length === 0) {
+  const allShares = match.booking.splitShares
+  const hasInvalidShare = allShares.some(
+    (s) =>
+      (s.status !== PaymentStatus.PAID &&
+        s.status !== PaymentStatus.PENDING) ||
+      (s.status === PaymentStatus.PENDING && s.expiresAt <= now),
+  )
+  if (hasInvalidShare) {
+    throw new BadRequestError(
+      'Có phần chia tiền đã hết hạn hoặc bị hủy, không thể trả bù',
+    )
+  }
+  const pendingShares = allShares.filter(
+    (s) => s.status === PaymentStatus.PENDING,
+  )
+  if (pendingShares.length === 0) {
     throw new BadRequestError('Không còn phần chia tiền nào cần thanh toán')
   }
 
-  const totalRemaining = match.booking.splitShares.reduce((sum, s) => {
-    const net = s.shareAmount > s.discountAmount ? s.shareAmount - s.discountAmount : 0n
+  const totalRemaining = pendingShares.reduce((sum, s) => {
+    const net =
+      s.shareAmount > s.discountAmount ? s.shareAmount - s.discountAmount : 0n
     return sum + net
   }, 0n)
 
@@ -934,7 +951,17 @@ export async function handleSepayWebhook(
     bookingId = match.booking.id
     coverMatchId = match.id
     venueId = match.booking.court.venueId
-    expectedAmount = match.booking.splitShares.reduce((sum, s) => {
+    const allShares = match.booking.splitShares
+    const hasInvalidShare = allShares.some(
+      (s) =>
+        (s.status !== PaymentStatus.PAID &&
+          s.status !== PaymentStatus.PENDING) ||
+        (s.status === PaymentStatus.PENDING && s.expiresAt <= now),
+    )
+    const pendingShares = allShares.filter(
+      (s) => s.status === PaymentStatus.PENDING,
+    )
+    expectedAmount = pendingShares.reduce((sum, s) => {
       const net =
         s.shareAmount > s.discountAmount ? s.shareAmount - s.discountAmount : 0n
       return sum + net
@@ -942,7 +969,8 @@ export async function handleSepayWebhook(
     if (
       match.booking.status !== BookingStatus.PENDING_HOLD ||
       (match.booking.holdExpiresAt && match.booking.holdExpiresAt <= now) ||
-      match.booking.splitShares.length === 0
+      hasInvalidShare ||
+      pendingShares.length === 0
     ) {
       invalidReason = 'COVER_REMAINING_NOT_PAYABLE'
     }
@@ -1012,26 +1040,6 @@ export async function handleSepayWebhook(
 
   try {
     txResult = await prisma.$transaction(async (tx) => {
-      const txRecord = await paymentRepo.createPaymentTransaction(
-        {
-          userId,
-          bookingId,
-          orderId,
-          splitShareId,
-          transactionType:
-            parsed.kind === 'WALLET_TOPUP'
-              ? TransactionType.WALLET_TOPUP
-              : TransactionType.PAYMENT,
-          provider: PaymentProvider.VIETQR,
-          providerTransId: payload.id,
-          amount: payload.transferAmount,
-          checksumSignature,
-          rawWebhookPayload: rawText,
-          status: PaymentStatus.PAID,
-        },
-        tx,
-      )
-
       let extendedHoldUntil: Date | null = null
       let bookingConfirmed = false
       let participantIds: number[] = []
@@ -1062,30 +1070,10 @@ export async function handleSepayWebhook(
             throw err
           }
           participantIds = coverRes.participantIds ?? []
-          const coveredAmount = coverRes.totalCoveredAmount ?? expectedAmount
-          if (coveredAmount > payload.transferAmount) {
+          effectiveExpectedAmount =
+            coverRes.totalCoveredAmount ?? expectedAmount
+          if (effectiveExpectedAmount > payload.transferAmount) {
             throw new WebhookTargetConflictError('UNDERPAID_AMOUNT')
-          }
-          if (payload.transferAmount > coveredAmount) {
-            overpaidRefundAmount = payload.transferAmount - coveredAmount
-            await paymentRepo.creditWallet(userId, overpaidRefundAmount, tx)
-            await paymentRepo.createPaymentTransaction(
-              {
-                userId,
-                bookingId,
-                transactionType: TransactionType.WALLET_REFUND,
-                provider: PaymentProvider.INTERNAL_WALLET,
-                providerTransId: `OVERPAY-COVER-${payload.id}`,
-                amount: overpaidRefundAmount,
-                checksumSignature: 'system-internal-overpay-refund',
-                rawWebhookPayload: safeJsonStringify({
-                  reason: 'Hoàn tiền dư do thành viên đã thanh toán trước khi Host trả bù',
-                  originalTransId: payload.id,
-                }),
-                status: PaymentStatus.PAID,
-              },
-              tx,
-            )
           }
           bookingConfirmed = true
         } else if (splitShareId !== null) {
@@ -1120,32 +1108,65 @@ export async function handleSepayWebhook(
             }
           }
         }
-        if (coverMatchId === null && payload.transferAmount > effectiveExpectedAmount) {
+
+        if (payload.transferAmount > effectiveExpectedAmount) {
           overpaidRefundAmount = payload.transferAmount - effectiveExpectedAmount
           await paymentRepo.creditWallet(userId, overpaidRefundAmount, tx)
-          await paymentRepo.createPaymentTransaction(
-            {
-              userId,
-              bookingId,
-              orderId,
-              splitShareId,
-              transactionType: TransactionType.WALLET_REFUND,
-              provider: PaymentProvider.INTERNAL_WALLET,
-              providerTransId: `OVERPAY-${payload.id}`,
-              amount: overpaidRefundAmount,
-              checksumSignature: 'system-internal-overpay-refund',
-              rawWebhookPayload: safeJsonStringify({
-                reason: 'Hoàn tiền dư do chuyển khoản vượt số tiền cần thanh toán',
-                originalTransId: payload.id,
-                expectedAmount: effectiveExpectedAmount.toString(),
-                transferAmount: payload.transferAmount.toString(),
-              }),
-              status: PaymentStatus.PAID,
-            },
-            tx,
-          )
         }
-        await markReferralFirstPaymentInTx(userId, expectedAmount, tx)
+      }
+
+      const txRecord = await paymentRepo.createPaymentTransaction(
+        {
+          userId,
+          bookingId,
+          orderId,
+          splitShareId,
+          transactionType:
+            parsed.kind === 'WALLET_TOPUP'
+              ? TransactionType.WALLET_TOPUP
+              : TransactionType.PAYMENT,
+          provider: PaymentProvider.VIETQR,
+          providerTransId: payload.id,
+          amount: payload.transferAmount,
+          checksumSignature,
+          rawWebhookPayload: rawText,
+          status: PaymentStatus.PAID,
+        },
+        tx,
+      )
+
+      if (overpaidRefundAmount > 0n) {
+        await paymentRepo.createPaymentTransaction(
+          {
+            userId,
+            bookingId,
+            orderId: coverMatchId !== null ? null : orderId,
+            splitShareId: coverMatchId !== null ? null : splitShareId,
+            transactionType: TransactionType.WALLET_REFUND,
+            provider: PaymentProvider.INTERNAL_WALLET,
+            providerTransId:
+              coverMatchId !== null
+                ? `OVERPAY-COVER-${payload.id}`
+                : `OVERPAY-${payload.id}`,
+            amount: overpaidRefundAmount,
+            checksumSignature: 'system-internal-overpay-refund',
+            rawWebhookPayload: safeJsonStringify({
+              reason:
+                coverMatchId !== null
+                  ? 'Hoàn tiền dư do thành viên đã thanh toán trước khi Host trả bù'
+                  : 'Hoàn tiền dư do chuyển khoản vượt số tiền cần thanh toán',
+              originalTransId: payload.id,
+              expectedAmount: effectiveExpectedAmount.toString(),
+              transferAmount: payload.transferAmount.toString(),
+            }),
+            status: PaymentStatus.PAID,
+          },
+          tx,
+        )
+      }
+
+      if (parsed.kind !== 'WALLET_TOPUP') {
+        await markReferralFirstPaymentInTx(userId, effectiveExpectedAmount, tx)
       }
 
       return {
@@ -1162,16 +1183,18 @@ export async function handleSepayWebhook(
     }
     if (err instanceof WebhookTargetConflictError) {
       const failedResult = await recordFailedWebhookTx(err.errorCode)
-      notifyAdmins({
-        type: 'SYSTEM_ALERT',
-        title: 'Cảnh báo giao dịch VietQR xung đột trạng thái',
-        message: `Giao dịch ${payload.id} (${payload.transferAmount.toString()}đ) từ User #${userId} không khớp trạng thái đích (${err.errorCode}). Cần kiểm tra đối soát/hoàn ví.`,
-        data: {
-          userId,
-          providerTransId: payload.id,
-          errorCode: err.errorCode,
-        },
-      })
+      if (!('ignored' in failedResult && failedResult.ignored)) {
+        notifyAdmins({
+          type: 'SYSTEM_ALERT',
+          title: 'Cảnh báo giao dịch VietQR xung đột trạng thái',
+          message: `Giao dịch ${payload.id} (${payload.transferAmount.toString()}đ) từ User #${userId} không khớp trạng thái đích (${err.errorCode}). Cần kiểm tra đối soát/hoàn ví.`,
+          data: {
+            userId,
+            providerTransId: payload.id,
+            errorCode: err.errorCode,
+          },
+        })
+      }
       return failedResult
     }
     throw err
@@ -1425,6 +1448,41 @@ export async function simulateSandboxVietQrPayment(
     },
     req,
   )
+}
+
+export async function getWalletTopupStatus(
+  userId: number,
+  input: WalletTopupStatusQueryInput,
+  req?: Request,
+) {
+  const parsed = parseTransferContent(input.transferContent)
+  if (!parsed || parsed.kind !== 'WALLET_TOPUP') {
+    throw new BadRequestError('Nội dung chuyển khoản nạp ví không hợp lệ')
+  }
+  if (parsed.userId !== userId) {
+    if (req) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'User',
+        targetId: parsed.userId,
+        details: `User #${userId} attempted to check wallet topup status of User #${parsed.userId}`,
+        severity: SeverityLevel.WARNING,
+        userId,
+      })
+    }
+    throw new ForbiddenError('Bạn không có quyền kiểm tra giao dịch nạp ví này')
+  }
+  const txRecord = await paymentRepo.findPaidWalletTopupByContent(
+    userId,
+    input.transferContent,
+  )
+  return {
+    paid: Boolean(txRecord),
+    transactionId: txRecord?.id ?? null,
+    amount: txRecord?.amount ?? null,
+    paidAt: txRecord?.createdAt ?? null,
+  }
 }
 
 export function verifySignedDocument(input: VerifyDocumentBodyInput) {

@@ -192,7 +192,9 @@ function safeEmitCourtSlotUpdated(
   },
 ): void {
   try {
-    getIO().to(`venue:${venueId}:slots`).emit('court_slot_updated', payload)
+    getIO()
+      .to(`venue:${venueId}:slots`)
+      .emit('court_slot_updated', { venueId, ...payload })
   } catch {
     // WebSocket server might not be initialized in unit tests
   }
@@ -389,6 +391,37 @@ export async function createBooking(
   return booking
 }
 
+const VIEWABLE_SHARE_STATUSES = new Set<PaymentStatus>([
+  PaymentStatus.PENDING,
+  PaymentStatus.PAID,
+  PaymentStatus.REFUNDED,
+])
+
+function maskHostPrivateFields<
+  T extends {
+    user?: { id: number; fullName: string; phoneNumber: string | null; avatarUrl: string | null } | null
+    voucherCode: string | null
+    platformCommission: bigint
+    sessionId: string | null
+    utmSource: string | null
+    utmMedium: string | null
+    utmCampaign: string | null
+    customerNote: string | null
+  },
+>(booking: T) {
+  return {
+    ...booking,
+    user: booking.user ? { ...booking.user, phoneNumber: null } : booking.user,
+    voucherCode: null,
+    platformCommission: 0n,
+    sessionId: null,
+    utmSource: null,
+    utmMedium: null,
+    utmCampaign: null,
+    customerNote: null,
+  }
+}
+
 export async function getMyBookings(
   userId: number,
   query: ListMyBookingsQueryInput,
@@ -401,8 +434,13 @@ export async function getMyBookings(
     query.limit,
   )
 
+  const sanitizedItems = items.map((item) => {
+    const base = item.userId === userId ? item : maskHostPrivateFields(item)
+    return { ...base, ticketInfo: null }
+  })
+
   return {
-    items,
+    items: sanitizedItems,
     pagination: { page: query.page, limit: query.limit, totalItems },
   }
 }
@@ -421,17 +459,17 @@ export async function getBookingDetail(
     booking.paymentMode === PaymentMode.SPLIT_MATCH
       ? await bookingRepo.findMatchParticipantSummaryByBookingId(booking.id)
       : null
-  const isMatchParticipant = Boolean(
-    matchSummary &&
-      (matchSummary.hostUserId === actor.userId ||
-        matchSummary.members.some((m) => m.userId === actor.userId)),
+  const actorShare = matchSummary?.shares.find((s) => s.userId === actor.userId)
+  const isViewableShareParticipant = Boolean(
+    actorShare && VIEWABLE_SHARE_STATUSES.has(actorShare.status),
   )
+  const isPaidShareParticipant = actorShare?.status === PaymentStatus.PAID
+  const isAdmin = actor.role === UserRole.ADMIN
+  const isBookingOwner = booking.userId === actor.userId
+  const isVenueOwner = booking.court.venue.ownerId === actor.userId
 
   const isAllowed =
-    actor.role === UserRole.ADMIN ||
-    booking.userId === actor.userId ||
-    booking.court.venue.ownerId === actor.userId ||
-    isMatchParticipant
+    isAdmin || isBookingOwner || isVenueOwner || isViewableShareParticipant
 
   if (!isAllowed) {
     if (req) {
@@ -448,8 +486,7 @@ export async function getBookingDetail(
     throw new ForbiddenError('Bạn không có quyền xem lịch đặt sân này')
   }
 
-  const canViewQrToken =
-    actor.role === UserRole.ADMIN || booking.userId === actor.userId || isMatchParticipant
+  const canViewQrToken = isAdmin || isBookingOwner || isPaidShareParticipant
 
   const paidAt =
     booking.paymentMode === PaymentMode.FULL_PAYMENT &&
@@ -460,10 +497,14 @@ export async function getBookingDetail(
   const cancelWindowExpiresAt =
     computeCancelWindowExpiresAt(booking, paidAt)?.toISOString() ?? null
   const matchInviteCode = matchSummary?.inviteCode ?? null
+  const baseBooking =
+    isAdmin || isBookingOwner || isVenueOwner
+      ? booking
+      : maskHostPrivateFields(booking)
 
   if (!canViewQrToken) {
     return {
-      ...booking,
+      ...baseBooking,
       ticketInfo: null,
       cancelWindowExpiresAt,
       matchInviteCode,
@@ -471,17 +512,17 @@ export async function getBookingDetail(
   }
 
   if (
-    booking.status === BookingStatus.CONFIRMED &&
+    baseBooking.status === BookingStatus.CONFIRMED &&
     !(
-      booking.ticketInfo &&
-      typeof booking.ticketInfo === 'object' &&
-      'qrToken' in booking.ticketInfo
+      baseBooking.ticketInfo &&
+      typeof baseBooking.ticketInfo === 'object' &&
+      'qrToken' in baseBooking.ticketInfo
     )
   ) {
     return {
-      ...booking,
+      ...baseBooking,
       ticketInfo: {
-        qrToken: generateQrCheckinToken(booking.bookingCode, booking.courtId),
+        qrToken: generateQrCheckinToken(baseBooking.bookingCode, baseBooking.courtId),
       },
       cancelWindowExpiresAt,
       matchInviteCode,
@@ -489,7 +530,7 @@ export async function getBookingDetail(
   }
 
   return {
-    ...booking,
+    ...baseBooking,
     cancelWindowExpiresAt,
     matchInviteCode,
   }
@@ -509,6 +550,7 @@ export async function listVenueBookings(
       bookingDate,
       status: query.status,
       courtId: query.courtId,
+      search: query.search,
     },
     skip,
     query.limit,
@@ -886,12 +928,23 @@ export async function completeBooking(
         req,
       })
       if (freshBooking.paymentMode === PaymentMode.SPLIT_MATCH) {
-        const { shares } = await bookingRepo.findMatchAndSharesByBookingInTx(
-          freshBooking.id,
-          tx,
-        )
+        const [{ shares }, paidBookingTxs] = await Promise.all([
+          bookingRepo.findMatchAndSharesByBookingInTx(freshBooking.id, tx),
+          bookingRepo.findPaidBookingPaymentsInTx(freshBooking.id, tx),
+        ])
+        const payerByShareId = new Map<number, number>()
+        let coverPayerUserId: number | null = null
+        for (const ptx of paidBookingTxs) {
+          if (ptx.splitShareId !== null) {
+            payerByShareId.set(ptx.splitShareId, ptx.userId)
+          } else if (coverPayerUserId === null) {
+            coverPayerUserId = ptx.userId
+          }
+        }
         for (const share of shares) {
           if (share.status !== PaymentStatus.PAID) continue
+          const payerUserId = payerByShareId.get(share.id) ?? coverPayerUserId
+          if (payerUserId !== share.userId) continue
           const netShare =
             share.shareAmount > share.discountAmount
               ? share.shareAmount - share.discountAmount

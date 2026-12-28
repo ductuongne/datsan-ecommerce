@@ -156,7 +156,10 @@ describe('booking-hold-expiry.queue', () => {
     )
     expect(mockEmit).toHaveBeenCalledWith(
       'court_slot_updated',
-      expect.objectContaining({ status: BookingStatus.CANCELLED }),
+      expect.objectContaining({
+        venueId: 5,
+        status: BookingStatus.CANCELLED,
+      }),
     )
     expect(mockTo).toHaveBeenCalledWith('user:21')
     expect(releaseLockIfMatch).toHaveBeenCalledWith(

@@ -469,9 +469,38 @@ async function buildCartView(
   }
 }
 
+function buildEmptyCartView(): CartViewResponse {
+  return {
+    cartId: 0,
+    items: [],
+    shopGroups: [],
+    totalItems: 0,
+    totalQuantity: 0,
+    grandTotal: 0n,
+    updatedAt: new Date(),
+  }
+}
+
 export async function getCart(owner: CartOwnerContext): Promise<CartViewResponse> {
+  assertCartOwner(owner)
   return prisma.$transaction(async (tx) => {
-    const cart = await resolveOrCreateCart(owner, tx)
+    let cart = null
+    if (owner.userId) {
+      if (owner.sessionId && GUEST_SESSION_ID_REGEX.test(owner.sessionId)) {
+        const guestCart = await cartRepo.findCartBySessionId(owner.sessionId, tx)
+        if (guestCart) {
+          cart = await mergeGuestCartRecords(owner.userId, owner.sessionId, tx)
+        }
+      }
+      if (!cart) {
+        cart = await cartRepo.findCartByUserId(owner.userId, tx)
+      }
+    } else if (owner.sessionId) {
+      cart = await cartRepo.findCartBySessionId(owner.sessionId, tx)
+    }
+    if (!cart) {
+      return buildEmptyCartView()
+    }
     return buildCartView(cart, tx)
   })
 }
@@ -635,9 +664,15 @@ export async function removeCartItem(
 }
 
 export async function clearCart(owner: CartOwnerContext): Promise<CartViewResponse> {
+  assertCartOwner(owner)
   return prisma.$transaction(async (tx) => {
-    const resolved = await resolveOrCreateCart(owner, tx)
-    const cart = (await cartRepo.lockAndRefreshCart(resolved.id, tx)) ?? resolved
+    const existing = owner.userId
+      ? await cartRepo.findCartByUserId(owner.userId, tx)
+      : await cartRepo.findCartBySessionId(owner.sessionId!, tx)
+    if (!existing) {
+      return buildEmptyCartView()
+    }
+    const cart = (await cartRepo.lockAndRefreshCart(existing.id, tx)) ?? existing
     const updatedCart = await cartRepo.updateCartItems(cart.id, [], true, tx)
     return buildCartView(updatedCart, tx)
   })

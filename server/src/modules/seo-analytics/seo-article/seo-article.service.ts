@@ -1,15 +1,19 @@
+import { createHash } from 'node:crypto'
+import type { Request } from 'express'
 import sanitizeHtml from 'sanitize-html'
 import { ArticleStatus, Prisma, SportType, UserRole } from '@/generated/prisma/client'
 import {
   normalizeLocationName,
   resolveVietnamProvince,
+  VIETNAM_PROVINCES,
 } from '@/common/constants/districts'
 import {
   BadRequestError,
   ConflictError,
   NotFoundError,
 } from '@/common/errors'
-import { toSlug } from '@/common/helpers'
+import { extractClientIp, toSlug } from '@/common/helpers'
+import { existsKey, incrWithTtl, setNxWithTtl } from '@/database/redis'
 import * as seoArticleRepo from './seo-article.repo'
 import type {
   CreateArticleBodyInput,
@@ -235,26 +239,77 @@ export async function getArticleById(id: number, requesterRole?: UserRole) {
   return article
 }
 
+const ARTICLE_VIEW_SESSION_REGEX = /^[A-Za-z0-9_-]{16,120}$/
+const ARTICLE_VIEW_DEDUP_TTL_SECONDS = 3600
+const MAX_ARTICLE_VIEWS_PER_IP_PER_HOUR = 10
+
+function hashViewKey(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex').slice(0, 32)
+}
+
 export async function getArticleBySlug(slug: string, requesterRole?: UserRole) {
   const article = await seoArticleRepo.findArticleBySlug(slug)
   if (!article) {
     throw new NotFoundError('Bài viết không tồn tại')
   }
 
-  if (article.status !== ArticleStatus.PUBLISHED) {
-    if (requesterRole !== UserRole.ADMIN) {
-      throw new NotFoundError('Bài viết không tồn tại')
-    }
-    return article
-  }
-
-  // Chỉ tăng lượt xem với bài đã xuất bản khi khách / người dùng truy cập
-  if (requesterRole !== UserRole.ADMIN) {
-    const updated = await seoArticleRepo.incrementViewCount(article.id)
-    return { ...article, viewCount: updated.viewCount }
+  if (article.status !== ArticleStatus.PUBLISHED && requesterRole !== UserRole.ADMIN) {
+    throw new NotFoundError('Bài viết không tồn tại')
   }
 
   return article
+}
+
+export async function recordArticleViewBySlug(
+  slug: string,
+  req: Request,
+  requesterRole?: UserRole,
+): Promise<{ counted: boolean }> {
+  if (requesterRole === UserRole.ADMIN) {
+    return { counted: false }
+  }
+  const article = await seoArticleRepo.findArticleBySlug(slug)
+  if (!article || article.status !== ArticleStatus.PUBLISHED) {
+    return { counted: false }
+  }
+
+  const clientIp = extractClientIp(req.headers['x-forwarded-for'], req.ip)
+  const ipHash = hashViewKey(clientIp)
+  const rawSession = req.headers['x-session-id']
+  const validSessionId =
+    typeof rawSession === 'string' &&
+    ARTICLE_VIEW_SESSION_REGEX.test(rawSession.trim())
+      ? rawSession.trim()
+      : null
+
+  const viewerHash = validSessionId
+    ? hashViewKey(`sid:${validSessionId}`)
+    : hashViewKey(`ip:${clientIp}`)
+  const dedupKey = `seo:article:view:${article.id}:${viewerHash}`
+  const ipQuotaKey = `seo:article:view:ip:${article.id}:${ipHash}`
+
+  try {
+    if (await existsKey(dedupKey)) {
+      return { counted: false }
+    }
+    const ipCount = await incrWithTtl(ipQuotaKey, ARTICLE_VIEW_DEDUP_TTL_SECONDS)
+    if (ipCount > MAX_ARTICLE_VIEWS_PER_IP_PER_HOUR) {
+      return { counted: false }
+    }
+    const acquired = await setNxWithTtl(
+      dedupKey,
+      '1',
+      ARTICLE_VIEW_DEDUP_TTL_SECONDS,
+    )
+    if (!acquired) {
+      return { counted: false }
+    }
+  } catch {
+    return { counted: false }
+  }
+
+  await seoArticleRepo.incrementViewCount(article.id)
+  return { counted: true }
 }
 
 export async function createArticle(authorId: number, input: CreateArticleBodyInput) {
@@ -304,12 +359,9 @@ export async function updateArticle(id: number, input: UpdateArticleBodyInput) {
     throw new NotFoundError('Bài viết không tồn tại')
   }
 
-  let nextSlug: string | undefined = input.slug?.trim()
-  if (!nextSlug && input.title && input.title !== existing.title) {
-    nextSlug = toSlug(input.title)
-  }
-  if (nextSlug !== undefined && !nextSlug) {
-    throw new BadRequestError('Không thể tạo slug hợp lệ từ tiêu đề bài viết')
+  const nextSlug = input.slug?.trim()
+  if (input.slug !== undefined && !nextSlug) {
+    throw new BadRequestError('Slug bài viết không hợp lệ')
   }
 
   if (nextSlug && nextSlug !== existing.slug) {
@@ -522,7 +574,11 @@ export async function getDistrictSportLanding(
       ? `Khám phá ${totalVenues} cụm sân ${sportLabel.toLowerCase()} tại ${areaLabel} chỉ từ ${lowestPricePerHour.toString()}đ/giờ. Đặt lịch online, ghép đội chia tiền QR và thuê dụng cụ ngay tại sân.`
       : `Tổng hợp ${totalVenues} cụm sân ${sportLabel.toLowerCase()} uy tín tại ${areaLabel} trên DatSanVN.`
 
-  const areaSlug = toSlug(areaLabel)
+  const matchedProvinceSlug =
+    !district && province
+      ? VIETNAM_PROVINCES.find((p) => p.name === province)?.slug
+      : undefined
+  const areaSlug = matchedProvinceSlug ?? toSlug(areaLabel)
   const canonicalPath =
     query.sportType && (district || province)
       ? `/san/khu-vuc/${areaSlug}/${query.sportType.toLowerCase()}`

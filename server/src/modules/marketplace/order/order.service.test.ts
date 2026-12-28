@@ -189,6 +189,7 @@ function makeOrder(overrides: Partial<OrderDetail> = {}): OrderDetail {
           thumbnailUrl: 'https://cdn.example.com/ball.jpg',
           specs: 'Size 5',
         },
+        review: null,
       },
     ],
     ...overrides,
@@ -684,6 +685,7 @@ describe('order.service', () => {
             quantity: 3,
             rentalSlots: 1,
             product: { id: 100, name: 'Nước suối', slug: 'nuoc-suoi', thumbnailUrl: '', specs: null },
+            review: null,
           },
           {
             id: 22,
@@ -695,6 +697,7 @@ describe('order.service', () => {
             quantity: 1,
             rentalSlots: 2,
             product: { id: 200, name: 'Vợt thuê', slug: 'vot-thue', thumbnailUrl: '', specs: null },
+            review: null,
           },
         ],
       })
@@ -882,6 +885,7 @@ describe('order.service', () => {
             quantity: 2,
             rentalSlots: 2,
             product: { id: 200, name: 'Vợt thuê', slug: 'vot-thue', thumbnailUrl: '', specs: null },
+            review: null,
           },
         ],
       })

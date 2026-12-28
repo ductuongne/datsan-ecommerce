@@ -180,19 +180,23 @@ export function UserOrderDetailView({ code }: { code: string }) {
               </div>
 
               {order.status === 'COMPLETED' ? (
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setReviewTarget({
-                      productId: item.productId,
-                      orderItemId: item.id,
-                      productName: item.productName,
-                    })
-                  }
-                  leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
-                >
-                  Đánh giá
-                </Button>
+                item.review ? (
+                  <Badge variant="success">Đã đánh giá ({item.review.rating}/5)</Badge>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      setReviewTarget({
+                        productId: item.productId,
+                        orderItemId: item.id,
+                        productName: item.productName,
+                      })
+                    }
+                    leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
+                  >
+                    Đánh giá
+                  </Button>
+                )
               ) : null}
             </div>
           ))}
@@ -265,9 +269,9 @@ export function UserOrderDetailView({ code }: { code: string }) {
           amount={order.finalTotal}
           paymentStatus={order.paymentStatus}
           accent="shop"
-          title="Hóa đơn điện tử PDF"
-          description="Tải hóa đơn mua sắm hoặc thuê dụng cụ có gắn mã QR và chữ ký xác thực."
-          buttonLabel="Tải hóa đơn PDF"
+          title="Xuất hóa đơn"
+          description="Tải hóa đơn mua sắm hoặc thuê dụng cụ định dạng A4."
+          buttonLabel="Tải hóa đơn"
           onDownload={() =>
             downloadOrderInvoicePdf(order.id, order.orderCode)
           }

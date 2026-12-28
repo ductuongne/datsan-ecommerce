@@ -100,11 +100,12 @@ export function normalizeProvinceSlugKey(raw: string): string {
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'd')
     .toLowerCase()
-    .replace(/^(thu do|tp\.?|thanh pho|tinh)\s+/i, '')
+    .replace(/^(thu[\s-]+do|tp\.?|thanh[\s-]+pho|tinh)[\s-]+/i, '')
     .replace(/[^a-z0-9\s-]/g, ' ')
     .trim()
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 export function resolveVietnamProvinceSlug(raw: string): string {

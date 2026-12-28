@@ -12,6 +12,8 @@ import type {
   UpdateCategoryBodyInput,
 } from './category.schema'
 
+const RESERVED_CATEGORY_SLUGS = new Set(['cart', 'checkout', 'product'])
+
 type CategoryRow = Awaited<ReturnType<typeof categoryRepo.findCategories>>[number]
 
 export interface CategoryTreeNode extends CategoryRow {
@@ -105,6 +107,9 @@ export async function createCategory(input: CreateCategoryBodyInput) {
   if (!slug) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên danh mục')
   }
+  if (RESERVED_CATEGORY_SLUGS.has(slug)) {
+    throw new BadRequestError(`Slug "${slug}" trùng với đường dẫn hệ thống`)
+  }
 
   const [existingSlug, parent] = await Promise.all([
     categoryRepo.findCategoryBySlug(slug),
@@ -135,12 +140,12 @@ export async function updateCategory(id: number, input: UpdateCategoryBodyInput)
     throw new NotFoundError('Danh mục không tồn tại')
   }
 
-  let nextSlug: string | undefined = input.slug?.trim()
-  if (!nextSlug && input.name && input.name !== existing.name) {
-    nextSlug = toSlug(input.name).replace(/^-+|-+$/g, '')
+  const nextSlug = input.slug?.trim()
+  if (input.slug !== undefined && !nextSlug) {
+    throw new BadRequestError('Slug danh mục không hợp lệ')
   }
-  if (nextSlug !== undefined && !nextSlug) {
-    throw new BadRequestError('Không thể tạo slug hợp lệ từ tên danh mục')
+  if (nextSlug && RESERVED_CATEGORY_SLUGS.has(nextSlug)) {
+    throw new BadRequestError(`Slug "${nextSlug}" trùng với đường dẫn hệ thống`)
   }
 
   if (nextSlug && nextSlug !== existing.slug) {

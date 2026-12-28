@@ -199,24 +199,30 @@ function buildPaidBookingWhere(
 }
 
 function buildPaidOrderWhere(filter: AnalyticsScopeFilter): Prisma.OrderWhereInput {
+  const andConditions: Prisma.OrderWhereInput[] = []
+  const utmWhere = buildUtmPrismaWhere(filter.utmSource)
+  if (Object.keys(utmWhere).length > 0) {
+    andConditions.push(utmWhere)
+  }
+  if (filter.district) {
+    andConditions.push({
+      OR: [
+        { shippingDistrict: { equals: filter.district, mode: 'insensitive' } },
+        { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
+      ],
+    })
+  }
+
   return {
     createdAt: { gte: filter.from, lte: filter.to },
     paymentStatus: PaymentStatus.PAID,
     status: { not: OrderStatus.CANCELLED },
     ...(filter.venueId ? { venueId: filter.venueId } : {}),
     ...(filter.ownerId ? { shop: { ownerId: filter.ownerId } } : {}),
-    ...buildUtmPrismaWhere(filter.utmSource),
     ...(filter.sportType
       ? { items: { some: { product: { sportType: filter.sportType } } } }
       : {}),
-    ...(filter.district
-      ? {
-          OR: [
-            { shippingDistrict: { equals: filter.district, mode: 'insensitive' } },
-            { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
   }
 }
 

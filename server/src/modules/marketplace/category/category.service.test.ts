@@ -200,6 +200,19 @@ describe('category.service', () => {
       expect(categoryRepo.createCategory).not.toHaveBeenCalled()
     })
 
+    it('chặn tạo danh mục với slug trùng route hệ thống (cart, checkout, product)', async () => {
+      await expect(
+        categoryService.createCategory({ name: 'Cart', slug: 'cart', isVisible: true }),
+      ).rejects.toThrow(BadRequestError)
+      await expect(
+        categoryService.createCategory({ name: 'Checkout', slug: 'checkout', isVisible: true }),
+      ).rejects.toThrow(BadRequestError)
+      await expect(
+        categoryService.createCategory({ name: 'Product', slug: 'product', isVisible: true }),
+      ).rejects.toThrow(BadRequestError)
+      expect(categoryRepo.createCategory).not.toHaveBeenCalled()
+    })
+
     it('tạo danh mục con thành công khi parentId hợp lệ', async () => {
       const created = makeCategoryRow({ id: 11, parentId: 3, slug: 'bong-pickleball' })
       vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue(null)
@@ -233,20 +246,38 @@ describe('category.service', () => {
       )
     })
 
-    it('tự cập nhật slug theo tên mới nếu không truyền slug và không trùng', async () => {
+    it('giữ nguyên slug khi chỉ sửa tên danh mục và chỉ đổi slug khi truyền input.slug', async () => {
       const existing = makeCategoryDetail({ id: 1, name: 'Cũ', slug: 'cu' })
-      const updated = makeCategoryRow({ id: 1, name: 'Áo Đấu', slug: 'ao-dau' })
-      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(existing)
-      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValue(null)
-      vi.mocked(categoryRepo.updateCategory).mockResolvedValue(updated)
+      const renamedOnly = makeCategoryRow({ id: 1, name: 'Áo Đấu', slug: 'cu' })
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValueOnce(existing)
+      vi.mocked(categoryRepo.updateCategory).mockResolvedValueOnce(renamedOnly)
 
       const result = await categoryService.updateCategory(1, { name: 'Áo Đấu' })
+      expect(categoryRepo.updateCategory).toHaveBeenCalledWith(1, { name: 'Áo Đấu' })
+      expect(result).toEqual(renamedOnly)
 
-      expect(categoryRepo.updateCategory).toHaveBeenCalledWith(1, {
-        name: 'Áo Đấu',
-        slug: 'ao-dau',
-      })
-      expect(result).toEqual(updated)
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValueOnce(existing)
+      vi.mocked(categoryRepo.findCategoryBySlug).mockResolvedValueOnce(null)
+      vi.mocked(categoryRepo.updateCategory).mockResolvedValueOnce(
+        makeCategoryRow({ id: 1, name: 'Áo Đấu', slug: 'ao-dau' }),
+      )
+      await categoryService.updateCategory(1, { slug: 'ao-dau' })
+      expect(categoryRepo.updateCategory).toHaveBeenLastCalledWith(1, { slug: 'ao-dau' })
+    })
+
+    it('chặn cập nhật sang slug trùng route hệ thống (cart, checkout, product)', async () => {
+      vi.mocked(categoryRepo.findCategoryById).mockResolvedValue(
+        makeCategoryDetail({ id: 1, slug: 'cu' }),
+      )
+      await expect(categoryService.updateCategory(1, { slug: 'cart' })).rejects.toThrow(
+        BadRequestError,
+      )
+      await expect(categoryService.updateCategory(1, { slug: 'checkout' })).rejects.toThrow(
+        BadRequestError,
+      )
+      await expect(categoryService.updateCategory(1, { slug: 'product' })).rejects.toThrow(
+        BadRequestError,
+      )
     })
 
     it('ném ConflictError khi slug mới trùng với danh mục khác', async () => {
@@ -310,11 +341,11 @@ describe('category.service', () => {
       expect(result).toEqual(updated)
     })
 
-    it('chặn tên danh mục chỉ gồm ký tự đặc biệt khi updateCategory và hỗ trợ gỡ parentId = null', async () => {
+    it('chặn slug rỗng khi updateCategory và hỗ trợ gỡ parentId = null', async () => {
       vi.mocked(categoryRepo.findCategoryById).mockResolvedValueOnce(
         makeCategoryDetail({ id: 2, parentId: 1 }),
       )
-      await expect(categoryService.updateCategory(2, { name: '@@@' })).rejects.toThrow(
+      await expect(categoryService.updateCategory(2, { slug: '   ' })).rejects.toThrow(
         BadRequestError,
       )
 

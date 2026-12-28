@@ -554,6 +554,14 @@ export async function createVoucher(
     throw new BadRequestError('Giờ kết thúc áp dụng phải sau giờ bắt đầu áp dụng')
   }
 
+  if (
+    resolvedCategory === VoucherCategory.SHOP_ONLY &&
+    resolvedShopId === null
+  ) {
+    throw new BadRequestError(
+      'Voucher riêng cửa hàng (SHOP_ONLY) bắt buộc phải gắn với một cửa hàng (shopId)',
+    )
+  }
   if (resolvedShopId !== null && resolvedAppliesTo !== VoucherAppliesTo.ORDER) {
     throw new BadRequestError(
       'Voucher gắn với cửa hàng chỉ được áp dụng cho đơn hàng (ORDER)',
@@ -691,6 +699,14 @@ export async function updateVoucher(
     !isPartner && input.voucherCategory !== undefined
       ? input.voucherCategory
       : existing.voucherCategory
+  if (
+    effectiveCategory === VoucherCategory.SHOP_ONLY &&
+    existing.shopId === null
+  ) {
+    throw new BadRequestError(
+      'Voucher riêng cửa hàng (SHOP_ONLY) bắt buộc phải gắn với một cửa hàng (shopId)',
+    )
+  }
   if (
     effectiveCategory === VoucherCategory.MATCH_INVITE &&
     effectiveAppliesTo === VoucherAppliesTo.ORDER

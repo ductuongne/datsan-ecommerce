@@ -60,6 +60,7 @@ export async function listVenueBookings(
   if (query.date) params.set('date', query.date)
   if (query.status) params.set('status', query.status)
   if (query.courtId) params.set('courtId', String(query.courtId))
+  if (query.search) params.set('search', query.search)
   const qs = params.toString()
   return apiFetch<BookingItem[]>(
     `/booking-o2o/venues/${venueId}/bookings${qs ? `?${qs}` : ''}`,

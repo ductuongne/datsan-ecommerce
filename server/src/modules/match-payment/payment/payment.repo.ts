@@ -216,9 +216,9 @@ export async function findRemainingSharesOfMatchForHost(
           holdExpiresAt: true,
           court: { select: { venueId: true } },
           splitShares: {
-            where: { status: PaymentStatus.PENDING },
             select: {
               id: true,
+              status: true,
               shareAmount: true,
               discountAmount: true,
               expiresAt: true,
@@ -248,9 +248,9 @@ export async function findRemainingSharesByBookingId(
           holdExpiresAt: true,
           court: { select: { venueId: true } },
           splitShares: {
-            where: { status: PaymentStatus.PENDING },
             select: {
               id: true,
+              status: true,
               shareAmount: true,
               discountAmount: true,
               expiresAt: true,
@@ -338,28 +338,40 @@ export async function listTransactionsForAdmin(
   skip: number,
   take: number,
 ) {
+  const andConditions: Prisma.PaymentTransactionWhereInput[] = []
+
   // Khớp logic findOperationalSafetyStats: status=REFUNDED gồm cả WALLET_REFUND có status=PAID
-  const statusWhere: Prisma.PaymentTransactionWhereInput =
-    filter.status === PaymentStatus.REFUNDED
-      ? {
-          OR: [
-            { status: PaymentStatus.REFUNDED },
-            {
-              status: PaymentStatus.PAID,
-              transactionType: TransactionType.WALLET_REFUND,
-            },
-          ],
-        }
-      : filter.status === PaymentStatus.PAID
-        ? {
-            status: PaymentStatus.PAID,
-            ...(filter.transactionType
-              ? {}
-              : { transactionType: { not: TransactionType.WALLET_REFUND } }),
-          }
-        : filter.status !== undefined
-          ? { status: filter.status }
-          : {}
+  if (filter.status === PaymentStatus.REFUNDED) {
+    andConditions.push({
+      OR: [
+        { status: PaymentStatus.REFUNDED },
+        {
+          status: PaymentStatus.PAID,
+          transactionType: TransactionType.WALLET_REFUND,
+        },
+      ],
+    })
+  } else if (filter.status === PaymentStatus.PAID) {
+    andConditions.push({
+      status: PaymentStatus.PAID,
+      ...(filter.transactionType
+        ? {}
+        : { transactionType: { not: TransactionType.WALLET_REFUND } }),
+    })
+  } else if (filter.status !== undefined) {
+    andConditions.push({ status: filter.status })
+  }
+
+  if (filter.search) {
+    andConditions.push({
+      OR: [
+        { providerTransId: { contains: filter.search, mode: 'insensitive' } },
+        { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+        { booking: { bookingCode: { contains: filter.search, mode: 'insensitive' } } },
+        { order: { orderCode: { contains: filter.search, mode: 'insensitive' } } },
+      ],
+    })
+  }
 
   const where: Prisma.PaymentTransactionWhereInput = {
     ...(filter.transactionType !== undefined
@@ -380,17 +392,7 @@ export async function listTransactionsForAdmin(
           },
         }
       : {}),
-    ...(filter.search
-      ? {
-          OR: [
-            { providerTransId: { contains: filter.search, mode: 'insensitive' } },
-            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
-            { booking: { bookingCode: { contains: filter.search, mode: 'insensitive' } } },
-            { order: { orderCode: { contains: filter.search, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
-    ...statusWhere,
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -468,6 +470,27 @@ export async function recordPartnerPayoutInTx(
       details: params.auditDetails,
       severity: SeverityLevel.INFO,
     },
+  })
+}
+
+export async function findPaidWalletTopupByContent(
+  userId: number,
+  transferContent: string,
+  db: DbClient = prisma,
+) {
+  return db.paymentTransaction.findFirst({
+    where: {
+      userId,
+      transactionType: TransactionType.WALLET_TOPUP,
+      provider: PaymentProvider.VIETQR,
+      status: PaymentStatus.PAID,
+      rawWebhookPayload: {
+        contains: transferContent,
+        mode: 'insensitive',
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, amount: true, createdAt: true },
   })
 }
 

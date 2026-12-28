@@ -643,6 +643,7 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
         status: PaymentStatus.PENDING,
         shareAmount: 100_000n,
         discountAmount: 0n,
+        expiresAt: new Date(now.getTime() + 10 * 60_000),
       } as never,
     ])
     vi.mocked(teamMatchRepo.markSharesPaidBatchInTx).mockResolvedValueOnce(1)
@@ -656,6 +657,106 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
       participantIds: [2],
     })
     expect(confirmBookingPaidInTx).toHaveBeenCalledWith(fakeTx, 50, now)
+  })
+
+  it('markRemainingSharesPaidByHostInTx chặn khi có share FAILED/REFUNDED hoặc hết hạn', async () => {
+    vi.mocked(teamMatchRepo.findMatchById).mockResolvedValueOnce(
+      makeMatchDetail({ id: 10, hostUserId: 1, bookingId: 50, booking: {} as never }),
+    )
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+    })
+    vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
+      {
+        id: 501,
+        userId: 1,
+        status: PaymentStatus.FAILED,
+        shareAmount: 100_000n,
+        discountAmount: 0n,
+        expiresAt: new Date(now.getTime() + 10 * 60_000),
+      } as never,
+      {
+        id: 502,
+        userId: 2,
+        status: PaymentStatus.PENDING,
+        shareAmount: 100_000n,
+        discountAmount: 0n,
+        expiresAt: new Date(now.getTime() + 10 * 60_000),
+      } as never,
+    ])
+    await expect(
+      teamMatchService.markRemainingSharesPaidByHostInTx(fakeTx, 10, 1, now),
+    ).rejects.toThrow(ConflictError)
+
+    vi.mocked(teamMatchRepo.findMatchById).mockResolvedValueOnce(
+      makeMatchDetail({ id: 10, hostUserId: 1, bookingId: 50, booking: {} as never }),
+    )
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+    })
+    vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
+      {
+        id: 502,
+        userId: 2,
+        status: PaymentStatus.PENDING,
+        shareAmount: 100_000n,
+        discountAmount: 0n,
+        expiresAt: new Date(now.getTime() - 1000),
+      } as never,
+    ])
+    await expect(
+      teamMatchService.markRemainingSharesPaidByHostInTx(fakeTx, 10, 1, now),
+    ).rejects.toThrow(ConflictError)
+  })
+
+  it('expireSplitShareInTx khóa Booking trước khi update share và bỏ qua khi booking đã CONFIRMED', async () => {
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockClear()
+    vi.mocked(teamMatchRepo.updateShareConditional).mockClear()
+
+    vi.mocked(teamMatchRepo.findShareById).mockResolvedValueOnce({
+      id: 502,
+      bookingId: 50,
+      status: PaymentStatus.PENDING,
+    } as never)
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.CONFIRMED,
+      holdExpiresAt: null,
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+    })
+    expect(await teamMatchService.expireSplitShareInTx(fakeTx, 502, now)).toEqual({
+      expired: false,
+    })
+    expect(teamMatchRepo.updateShareConditional).not.toHaveBeenCalled()
+
+    vi.mocked(teamMatchRepo.findShareById).mockResolvedValueOnce({
+      id: 502,
+      bookingId: 50,
+      status: PaymentStatus.PENDING,
+    } as never)
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+    })
+    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValueOnce(1)
+    expect(await teamMatchService.expireSplitShareInTx(fakeTx, 502, now)).toEqual({
+      expired: true,
+    })
+    const lockOrder = vi.mocked(teamMatchRepo.lockBookingForUpdate).mock.invocationCallOrder[1]
+    const updateOrder = vi.mocked(teamMatchRepo.updateShareConditional).mock.invocationCallOrder[0]
+    expect(lockOrder).toBeLessThan(updateOrder)
   })
 
   it('releaseMatchBookingInTx hoàn ví phần đã đóng, hủy phần PENDING, nhả voucher và gỡ bookingId', async () => {

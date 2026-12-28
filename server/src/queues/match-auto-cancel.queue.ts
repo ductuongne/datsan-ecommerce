@@ -66,6 +66,7 @@ export async function runMatchAutoCancelJob(
               getIO()
                 .to(`venue:${match.booking.court.venueId}:slots`)
                 .emit('court_slot_updated', {
+                  venueId: match.booking.court.venueId,
                   courtId: match.booking.courtId,
                   bookingDate: match.booking.bookingDate.toISOString().slice(0, 10),
                   startTime: start,

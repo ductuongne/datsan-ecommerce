@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Request } from 'express'
 import {
   Prisma,
@@ -27,8 +27,15 @@ vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
 
+vi.mock('@/database/prisma', () => ({
+  prisma: {
+    $transaction: vi.fn(),
+  },
+}))
+
 vi.mock('./venue-product.repo')
 
+import { prisma } from '@/database/prisma'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as venueProductRepo from './venue-product.repo'
 import * as venueProductService from './venue-product.service'
@@ -84,6 +91,13 @@ function makeVenueProduct(
 }
 
 describe('venue-product.service', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.$transaction).mockImplementation((async (
+      cb: (tx: Prisma.TransactionClient) => Promise<unknown>,
+    ) => cb(fakeTx)) as unknown as typeof prisma.$transaction)
+    vi.mocked(venueProductRepo.lockVenueProductForUpdate).mockResolvedValue(true)
+  })
+
   describe('listVenueProducts', () => {
     it('ném NotFoundError nếu cụm sân không tồn tại', async () => {
       vi.mocked(venueProductRepo.findVenueById).mockResolvedValue(null)
@@ -497,7 +511,7 @@ describe('venue-product.service', () => {
         fakeReq,
       )
 
-      expect(venueProductRepo.deleteVenueProduct).toHaveBeenCalledWith(1)
+      expect(venueProductRepo.deleteVenueProduct).toHaveBeenCalledWith(1, fakeTx)
       expect(result).toEqual({ message: 'Gỡ sản phẩm khỏi cụm sân thành công' })
     })
 
@@ -566,14 +580,8 @@ describe('venue-product.service', () => {
         venueProductService.incrementRentalStockInTx(fakeTx, 10, 20, -1),
       ).rejects.toThrow(BadRequestError)
 
-      vi.mocked(venueProductRepo.incrementVenueSaleStock).mockResolvedValue({
-        id: 1,
-        venueStockQty: 17,
-      })
-      vi.mocked(venueProductRepo.incrementRentalStock).mockResolvedValue({
-        id: 1,
-        rentalStockQty: 7,
-      })
+      vi.mocked(venueProductRepo.incrementVenueSaleStock).mockResolvedValue({ count: 1 })
+      vi.mocked(venueProductRepo.incrementRentalStock).mockResolvedValue({ count: 1 })
 
       await venueProductService.incrementVenueSaleStockInTx(fakeTx, 10, 20, 2)
       await venueProductService.incrementRentalStockInTx(fakeTx, 10, 20, 2)

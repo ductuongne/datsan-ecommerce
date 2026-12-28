@@ -40,9 +40,13 @@ function constantTimeEqualStrings(a: string, b: string): boolean {
 }
 
 const REFERRAL_CLICK_PATH_REGEX = /^\/api\/v1\/engage-promo\/referrals\/[^/]+\/click$/
+const ARTICLE_VIEW_PATH_REGEX = /^\/api\/v1\/seo-analytics\/articles\/slug\/[^/]+\/view$/
 
 function isExemptPath(reqPath: string): boolean {
-  if (REFERRAL_CLICK_PATH_REGEX.test(reqPath)) {
+  if (
+    REFERRAL_CLICK_PATH_REGEX.test(reqPath) ||
+    ARTICLE_VIEW_PATH_REGEX.test(reqPath)
+  ) {
     return true
   }
   return EXEMPT_PATH_PREFIXES.some(

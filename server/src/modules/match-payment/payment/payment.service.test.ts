@@ -81,6 +81,7 @@ import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/an
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
 import { markReferralFirstPaymentInTx } from '@/modules/engage-promo/referral/referral.service'
+import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
 import {
   markRemainingSharesPaidByHostInTx,
   markSplitSharePaidInTx,
@@ -336,7 +337,13 @@ describe('payment.service - payWithWallet', () => {
         holdExpiresAt: new Date(now.getTime() + 5 * 60_000),
         court: { venueId: 1 },
         splitShares: [
-          { id: 502, shareAmount: 100_000n, discountAmount: 0n, expiresAt: extendedUntil },
+          {
+            id: 502,
+            status: PaymentStatus.PENDING,
+            shareAmount: 100_000n,
+            discountAmount: 0n,
+            expiresAt: extendedUntil,
+          },
         ],
       },
     } as never)
@@ -645,7 +652,75 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
       transactionId: 920,
     })
     expect(paymentRepo.creditWallet).toHaveBeenCalledWith(20, 20_000n, fakeTx)
-    expect(processReferralRewardOnFirstPayment).toHaveBeenCalledWith(20, fakeTx)
+    expect(markReferralFirstPaymentInTx).toHaveBeenCalledWith(20, 80_000n, fakeTx)
+  })
+
+  it('handleSepayWebhook cập nhật target trước khi tạo PaymentTransaction và không notifyAdmins khi duplicate failed tx', async () => {
+    const now = new Date('2026-12-18T08:00:00.000Z')
+    vi.mocked(confirmBookingPaidInTx).mockClear()
+    vi.mocked(paymentRepo.createPaymentTransaction).mockClear()
+    vi.mocked(notifyAdmins).mockClear()
+
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    vi.mocked(paymentRepo.findBookingByCode).mockResolvedValueOnce({
+      id: 50,
+      userId: 20,
+      bookingCode: 'BK-20261218-AABBCCDD',
+      paymentMode: PaymentMode.FULL_PAYMENT,
+      status: BookingStatus.PENDING_HOLD,
+      paymentStatus: PaymentStatus.PENDING,
+      finalAmount: 100_000n,
+      holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+      court: { venueId: 1 },
+    } as never)
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(confirmBookingPaidInTx).mockResolvedValueOnce({
+      updated: true,
+      booking: null,
+    } as never)
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({ id: 930 } as never)
+
+    await paymentService.handleSepayWebhook(
+      { id: 'wh-lock-order', transferType: 'in', transferAmount: 100_000n, content: 'BK20261218AABBCCDD' },
+      fakeReq,
+      now,
+    )
+    const confirmOrder = vi.mocked(confirmBookingPaidInTx).mock.invocationCallOrder[0]
+    const createTxOrder = vi.mocked(paymentRepo.createPaymentTransaction).mock.invocationCallOrder[0]
+    expect(confirmOrder).toBeLessThan(createTxOrder)
+
+    // Case xung đột nhưng recordFailedWebhookTx bị P2002 trùng providerTransId -> không notifyAdmins
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    vi.mocked(paymentRepo.findBookingByCode).mockResolvedValueOnce({
+      id: 50,
+      userId: 20,
+      bookingCode: 'BK-20261218-AABBCCDD',
+      paymentMode: PaymentMode.FULL_PAYMENT,
+      status: BookingStatus.PENDING_HOLD,
+      paymentStatus: PaymentStatus.PENDING,
+      finalAmount: 100_000n,
+      holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+      court: { venueId: 1 },
+    } as never)
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(confirmBookingPaidInTx).mockResolvedValueOnce({
+      updated: false,
+      booking: null,
+    } as never)
+    vi.mocked(paymentRepo.createPaymentTransaction).mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+        code: 'P2002',
+        clientVersion: '7.0.0',
+      }),
+    )
+
+    const dupRes = await paymentService.handleSepayWebhook(
+      { id: 'wh-dup-conflict', transferType: 'in', transferAmount: 100_000n, content: 'BK20261218AABBCCDD' },
+      fakeReq,
+      now,
+    )
+    expect(dupRes).toEqual({ ignored: true, reason: 'DUPLICATE_TRANSACTION' })
+    expect(notifyAdmins).not.toHaveBeenCalled()
   })
 
   it('simulateSandboxVietQrPayment chặn cả ADMIN khi NODE_ENV=production hoặc ENABLE_SANDBOX_PAYMENT=false', async () => {
@@ -676,5 +751,56 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
       mutableEnv.NODE_ENV = origEnv
       mutableEnv.ENABLE_SANDBOX_PAYMENT = origFlag
     }
+  })
+
+  it('getWalletTopupStatus chặn ABAC khi sai userId và trả đúng trạng thái giao dịch', async () => {
+    await expect(
+      paymentService.getWalletTopupStatus(
+        20,
+        { transferContent: 'NAPVI99XA1B2C3' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'User',
+        targetId: 99,
+        userId: 20,
+      }),
+    )
+
+    const paidAt = new Date('2026-12-28T10:00:00.000Z')
+    vi.mocked(paymentRepo.findPaidWalletTopupByContent).mockResolvedValueOnce({
+      id: 777,
+      amount: 200_000n,
+      createdAt: paidAt,
+    })
+    await expect(
+      paymentService.getWalletTopupStatus(
+        20,
+        { transferContent: 'NAPVI20XA1B2C3' },
+        fakeReq,
+      ),
+    ).resolves.toEqual({
+      paid: true,
+      transactionId: 777,
+      amount: 200_000n,
+      paidAt,
+    })
+
+    vi.mocked(paymentRepo.findPaidWalletTopupByContent).mockResolvedValueOnce(null)
+    await expect(
+      paymentService.getWalletTopupStatus(
+        20,
+        { transferContent: 'NAPVI20XA1B2C3' },
+        fakeReq,
+      ),
+    ).resolves.toEqual({
+      paid: false,
+      transactionId: null,
+      amount: null,
+      paidAt: null,
+    })
   })
 })

@@ -9,6 +9,7 @@ import {
   UserRole,
   VenueStatus,
 } from '@/generated/prisma/client'
+import { prisma } from '@/database/prisma'
 import {
   BadRequestError,
   ConflictError,
@@ -321,17 +322,24 @@ export async function removeVenueProduct(
     }
   }
 
-  const activeOrderCount = await venueProductRepo.countActiveVenueOrdersForProduct(
-    existing.venueId,
-    existing.productId,
-  )
-  if (activeOrderCount > 0) {
-    throw new BadRequestError(
-      'Không thể gỡ sản phẩm khi vẫn còn đơn hàng nhận tại sân chưa hoàn tất',
+  await prisma.$transaction(async (tx) => {
+    const locked = await venueProductRepo.lockVenueProductForUpdate(id, tx)
+    if (!locked) {
+      throw new NotFoundError('Cấu hình sản phẩm tại sân không tồn tại')
+    }
+    const activeOrderCount = await venueProductRepo.countActiveVenueOrdersForProduct(
+      existing.venueId,
+      existing.productId,
+      tx,
     )
-  }
+    if (activeOrderCount > 0) {
+      throw new BadRequestError(
+        'Không thể gỡ sản phẩm khi vẫn còn đơn hàng nhận tại sân chưa hoàn tất',
+      )
+    }
 
-  await venueProductRepo.deleteVenueProduct(id)
+    await venueProductRepo.deleteVenueProduct(id, tx)
+  })
   return { message: 'Gỡ sản phẩm khỏi cụm sân thành công' }
 }
 

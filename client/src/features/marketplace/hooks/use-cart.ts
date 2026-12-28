@@ -34,7 +34,7 @@ function readGuestCartFlag(): boolean {
   }
 }
 
-function markGuestCartActive(active: boolean): void {
+export function markGuestCartActive(active: boolean): void {
   if (typeof window === 'undefined') return
   try {
     if (active) {

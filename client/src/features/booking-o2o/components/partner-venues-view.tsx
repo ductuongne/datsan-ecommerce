@@ -23,7 +23,7 @@ import { formatTimeShort, formatVnd } from '@/lib/format'
 import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
-import { getMyShop } from '@/features/marketplace/services/shop.service'
+import { useMyPartnerShop } from '@/features/marketplace/hooks/use-partner-shop'
 import { SPORT_LABELS, SPORT_OPTIONS } from '../schemas/booking.schema'
 import { createCourt, listVenueCourts, updateCourt } from '../services/court.service'
 import { createVenue, listMyVenues, updateVenue } from '../services/venue.service'
@@ -60,6 +60,7 @@ export function PartnerVenuesView() {
   const [amenitiesText, setAmenitiesText] = useState('Wifi, Bãi xe, Nước uống')
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [enableServiceCounter, setEnableServiceCounter] = useState(false)
+  const [hasManualPin, setHasManualPin] = useState(false)
   const [uploading, setUploading] = useState(false)
 
   const [courtsVenue, setCourtsVenue] = useState<VenueSummaryItem | null>(null)
@@ -76,12 +77,7 @@ export function PartnerVenuesView() {
     queryFn: () => listMyVenues({ page, limit: 10 }),
   })
 
-  const myShopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me'],
-    queryFn: getMyShop,
-    retry: false,
-    staleTime: 60_000,
-  })
+  const myShopQuery = useMyPartnerShop()
   const hasPartnerShop = Boolean(myShopQuery.data)
 
   const courtsQuery = useQuery({
@@ -105,6 +101,7 @@ export function PartnerVenuesView() {
     setAmenitiesText('Wifi, Bãi xe, Nước uống')
     setImageUrls([])
     setEnableServiceCounter(false)
+    setHasManualPin(false)
     setVenueModalOpen(true)
   }
 
@@ -384,7 +381,17 @@ export function PartnerVenuesView() {
             <Select
               label="Tỉnh / Thành phố"
               value={province}
-              onChange={(e) => setProvince(e.target.value)}
+              onChange={(e) => {
+                const nextProv = e.target.value
+                setProvince(nextProv)
+                if (!editingVenue && !hasManualPin) {
+                  const found = VIETNAM_PROVINCES.find((p) => p.name === nextProv)
+                  if (found) {
+                    setLatitude(found.lat)
+                    setLongitude(found.lng)
+                  }
+                }
+              }}
               options={VIETNAM_PROVINCES.map((p) => ({ value: p.name, label: p.name }))}
             />
             <Input
@@ -406,6 +413,7 @@ export function PartnerVenuesView() {
             latitude={latitude}
             longitude={longitude}
             onChange={({ lat, lng, addressHint }) => {
+              setHasManualPin(true)
               setLatitude(lat)
               setLongitude(lng)
               if (addressHint && !fullAddress) {
@@ -627,6 +635,7 @@ export function PartnerVenuesView() {
               <Input
                 label="Giá gốc / giờ (VND)"
                 type="number"
+                min={1000}
                 value={basePrice}
                 onChange={(e) => setBasePrice(e.target.value)}
                 required
@@ -748,6 +757,7 @@ export function PartnerVenuesView() {
                   <Input
                     label="Giá/giờ (VND)"
                     type="number"
+                    min={1000}
                     value={rule.pricePerHour}
                     onChange={(e) =>
                       setPricingRules((prev) =>

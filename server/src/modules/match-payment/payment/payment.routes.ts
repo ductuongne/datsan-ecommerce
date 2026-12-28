@@ -16,6 +16,7 @@ import {
   sepayWebhookBodySchema,
   verifyDocumentBodySchema,
   walletTopupBodySchema,
+  walletTopupStatusQuerySchema,
 } from './payment.schema'
 
 export const paymentRouter = Router()
@@ -54,6 +55,13 @@ paymentRouter.post(
   requireAuth,
   validateRequest({ body: walletTopupBodySchema }),
   paymentController.createWalletTopup,
+)
+
+paymentRouter.get(
+  '/wallet/topup/status',
+  requireAuth,
+  validateRequest({ query: walletTopupStatusQuerySchema }),
+  paymentController.getWalletTopupStatus,
 )
 
 paymentRouter.get('/wallet', requireAuth, paymentController.getMyWallet)

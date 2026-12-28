@@ -38,6 +38,7 @@ const bookingDetailInclude = {
       },
     },
   },
+  review: { select: { id: true, rating: true } },
 } as const satisfies Prisma.BookingInclude
 
 export async function findCourtForBooking(courtId: number, db: DbClient = prisma) {
@@ -98,7 +99,23 @@ export async function listBookingsByUser(
   take: number,
 ) {
   const where: Prisma.BookingWhereInput = {
-    userId,
+    OR: [
+      { userId },
+      {
+        splitShares: {
+          some: {
+            userId,
+            status: {
+              in: [
+                PaymentStatus.PENDING,
+                PaymentStatus.PAID,
+                PaymentStatus.REFUNDED,
+              ],
+            },
+          },
+        },
+      },
+    ],
     ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.search
       ? { bookingCode: { contains: filter.search, mode: 'insensitive' } }
@@ -121,7 +138,12 @@ export async function listBookingsByUser(
 
 export async function listBookingsByVenue(
   venueId: number,
-  filter: { bookingDate?: Date; status?: BookingStatus; courtId?: number },
+  filter: {
+    bookingDate?: Date
+    status?: BookingStatus
+    courtId?: number
+    search?: string
+  },
   skip: number,
   take: number,
 ) {
@@ -130,6 +152,23 @@ export async function listBookingsByVenue(
     ...(filter.bookingDate !== undefined ? { bookingDate: filter.bookingDate } : {}),
     ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.courtId !== undefined ? { courtId: filter.courtId } : {}),
+    ...(filter.search
+      ? {
+          OR: [
+            { bookingCode: { contains: filter.search, mode: 'insensitive' } },
+            {
+              user: {
+                fullName: { contains: filter.search, mode: 'insensitive' },
+              },
+            },
+            {
+              user: {
+                phoneNumber: { contains: filter.search, mode: 'insensitive' },
+              },
+            },
+          ],
+        }
+      : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -277,17 +316,33 @@ export async function listAllBookings(
   skip: number,
   take: number,
 ) {
-  const utmWhere: Prisma.BookingWhereInput = filter.utmSource
-    ? filter.utmSource.trim().toLowerCase() === 'direct'
-      ? {
-          OR: [
-            { utmSource: null },
-            { utmSource: '' },
-            { utmSource: { equals: 'direct', mode: 'insensitive' } },
-          ],
-        }
-      : { utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' } }
-    : {}
+  const andConditions: Prisma.BookingWhereInput[] = []
+
+  if (filter.utmSource) {
+    if (filter.utmSource.trim().toLowerCase() === 'direct') {
+      andConditions.push({
+        OR: [
+          { utmSource: null },
+          { utmSource: '' },
+          { utmSource: { equals: 'direct', mode: 'insensitive' } },
+        ],
+      })
+    } else {
+      andConditions.push({
+        utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' },
+      })
+    }
+  }
+
+  if (filter.search) {
+    andConditions.push({
+      OR: [
+        { bookingCode: { contains: filter.search, mode: 'insensitive' } },
+        { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+        { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+      ],
+    })
+  }
 
   const where: Prisma.BookingWhereInput = {
     ...(filter.status !== undefined ? { status: filter.status } : {}),
@@ -307,16 +362,7 @@ export async function listAllBookings(
           },
         }
       : {}),
-    ...utmWhere,
-    ...(filter.search
-      ? {
-          OR: [
-            { bookingCode: { contains: filter.search, mode: 'insensitive' } },
-            { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
-            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -448,15 +494,28 @@ export async function findMatchParticipantSummaryByBookingId(
   bookingId: number,
   db: DbClient = prisma,
 ) {
-  return db.teamMatch.findUnique({
-    where: { bookingId },
-    select: {
-      id: true,
-      inviteCode: true,
-      hostUserId: true,
-      members: { select: { userId: true } },
-    },
-  })
+  const [match, shares] = await Promise.all([
+    db.teamMatch.findUnique({
+      where: { bookingId },
+      select: { id: true, inviteCode: true, hostUserId: true },
+    }),
+    db.splitPaymentShare.findMany({
+      where: { bookingId },
+      select: {
+        userId: true,
+        status: true,
+        teamMatch: { select: { id: true, inviteCode: true, hostUserId: true } },
+      },
+    }),
+  ])
+  const matchMeta = match ?? shares[0]?.teamMatch ?? null
+  if (!matchMeta && shares.length === 0) return null
+  return {
+    id: matchMeta?.id ?? 0,
+    inviteCode: matchMeta?.inviteCode ?? null,
+    hostUserId: matchMeta?.hostUserId ?? 0,
+    shares: shares.map((s) => ({ userId: s.userId, status: s.status })),
+  }
 }
 
 export async function findMatchAndSharesByBookingInTx(

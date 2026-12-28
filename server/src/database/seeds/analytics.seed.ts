@@ -28,8 +28,8 @@ Khu vực Thảo Điền (TP. Thủ Đức) tập trung nhiều cụm sân 5 ng�
 - **Tiện ích:** Bãi đỗ xe hơi, cho thuê áo bib & bóng tại sân, thanh toán VietQR giữ chỗ 10 phút.`,
         thumbnailUrl: buildImageUrl('venue-football.png'),
         seoMetadata: {
-          title: 'Top sân bóng đá cỏ nhân tạo Thảo Điền, TP. Thủ Đức | DatSanVN',
-          description: 'Tổng hợp sân bóng 5 và 7 người đẹp nhất Thảo Điền kèm giá thuê giờ vàng.',
+          metaTitle: 'Top sân bóng đá cỏ nhân tạo Thảo Điền, TP. Thủ Đức | DatSanVN',
+          metaDescription: 'Tổng hợp sân bóng 5 và 7 người đẹp nhất Thảo Điền kèm giá thuê giờ vàng.',
         },
         viewCount: 1240,
         status: ArticleStatus.PUBLISHED,
@@ -49,8 +49,8 @@ Khu vực Thảo Điền (TP. Thủ Đức) tập trung nhiều cụm sân 5 ng�
 - **CLB Cầu Lông Bình Thạnh Pro:** Trần cao, thảm PVC chuẩn thi đấu, hỗ trợ thuê vợt Lining tại quầy.`,
         thumbnailUrl: buildImageUrl('venue-badminton.png'),
         seoMetadata: {
-          title: 'Đặt sân cầu lông Bình Thạnh thảm Yonex | DatSanVN',
-          description: 'Hướng dẫn chọn sân cầu lông đẹp, giá tốt tại Quận Bình Thạnh.',
+          metaTitle: 'Đặt sân cầu lông Bình Thạnh thảm Yonex | DatSanVN',
+          metaDescription: 'Hướng dẫn chọn sân cầu lông đẹp, giá tốt tại Quận Bình Thạnh.',
         },
         viewCount: 890,
         status: ArticleStatus.PUBLISHED,
@@ -70,8 +70,8 @@ Pickleball đang bùng nổ tại Hà Nội nhờ luật chơi dễ tiếp cận
 - **Hà Nội Pickleball Club Cầu Giấy:** Có mái che toàn phần, cho thuê vợt thử ngay tại sân.`,
         thumbnailUrl: buildImageUrl('venue-pickleball.png'),
         seoMetadata: {
-          title: 'Sân Pickleball Cầu Giấy Hà Nội & cách chọn vợt | DatSanVN',
-          description: 'Khám phá cụm sân Pickleball mái che tại Cầu Giấy và phụ kiện chính hãng.',
+          metaTitle: 'Sân Pickleball Cầu Giấy Hà Nội & cách chọn vợt | DatSanVN',
+          metaDescription: 'Khám phá cụm sân Pickleball mái che tại Cầu Giấy và phụ kiện chính hãng.',
         },
         viewCount: 650,
         status: ArticleStatus.PUBLISHED,

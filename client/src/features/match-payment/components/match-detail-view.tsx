@@ -544,9 +544,9 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                   amount={booking.finalAmount}
                   paymentStatus={booking.paymentStatus}
                   accent="booking"
-                  title="Vé điện tử PDF có chữ ký số"
-                  description="Xuất vé đặt sân định dạng A4 kèm mã QR check-in và chữ ký xác thực HMAC-SHA256."
-                  buttonLabel="Tải vé PDF"
+                  title="Xuất hóa đơn"
+                  description="Tải hóa đơn đặt sân định dạng A4 kèm mã QR check-in."
+                  buttonLabel="Tải hóa đơn"
                   onDownload={() => downloadBookingTicketPdf(booking.id, booking.bookingCode)}
                 />
               ) : null}
@@ -571,9 +571,13 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
           expiresAt={payingShare.expiresAt}
           onPaid={invalidateMatch}
           onFallbackPoll={async () => {
-            const latest = await getMatchByInviteCode(inviteCode)
-            const share = latest.booking?.splitShares?.find((s) => s.id === payingShare.id)
-            return share?.status === 'PAID' || latest.booking?.status === 'CONFIRMED'
+            try {
+              const latest = await getMatchByInviteCode(inviteCode)
+              const share = latest.booking?.splitShares?.find((s) => s.id === payingShare.id)
+              return share?.status === 'PAID'
+            } catch {
+              return false
+            }
           }}
         />
       ) : null}
@@ -588,11 +592,15 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
           expiresAt={booking.holdExpiresAt}
           onPaid={invalidateMatch}
           onFallbackPoll={async () => {
-            const latest = await getMatchByInviteCode(inviteCode)
-            return (
-              latest.booking?.status === 'CONFIRMED' ||
-              latest.booking?.paymentStatus === 'PAID'
-            )
+            try {
+              const latest = await getMatchByInviteCode(inviteCode)
+              return (
+                latest.booking?.status === 'CONFIRMED' ||
+                latest.booking?.paymentStatus === 'PAID'
+              )
+            } catch {
+              return false
+            }
           }}
         />
       ) : null}

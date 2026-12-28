@@ -54,6 +54,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
   const [customerNote, setCustomerNote] = useState('')
   const [createdBooking, setCreatedBooking] = useState<BookingItem | null>(null)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
+  const [selectedImgIdx, setSelectedImgIdx] = useState(0)
 
   const venueQuery = useQuery({
     queryKey: ['venue', 'detail', slug],
@@ -213,7 +214,11 @@ export function VenueDetailView({ slug }: { slug: string }) {
     )
   }
 
-  const coverUrl = venue.imageUrls[0] || '/images/venue-football.png'
+  const galleryImages =
+    venue.imageUrls.length > 0 ? venue.imageUrls : ['/images/venue-football.png']
+  const activeImgIdx =
+    selectedImgIdx < galleryImages.length ? selectedImgIdx : 0
+  const coverUrl = galleryImages[activeImgIdx]
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
@@ -228,15 +233,44 @@ export function VenueDetailView({ slug }: { slug: string }) {
       </div>
 
       <section className="grid grid-cols-1 gap-6 rounded-lg bg-surface p-4 sm:p-6 lg:grid-cols-12">
-        <div className="relative aspect-[16/9] overflow-hidden rounded-lg bg-surface-muted lg:col-span-5">
-          <Image
-            src={coverUrl}
-            alt={venue.name}
-            fill
-            unoptimized={coverUrl.startsWith('http')}
-            sizes="(max-width: 1024px) 100vw, 40vw"
-            className="object-cover"
-          />
+        <div className="flex flex-col gap-3 lg:col-span-5">
+          <div className="relative aspect-[16/9] overflow-hidden rounded-lg bg-surface-muted">
+            <Image
+              src={coverUrl}
+              alt={venue.name}
+              fill
+              unoptimized={coverUrl.startsWith('http')}
+              sizes="(max-width: 1024px) 100vw, 40vw"
+              className="object-cover"
+            />
+          </div>
+          {galleryImages.length > 1 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {galleryImages.map((url, idx) => (
+                <button
+                  key={`${url}-${idx}`}
+                  type="button"
+                  aria-label={`Xem ảnh sân ${idx + 1}`}
+                  aria-pressed={idx === activeImgIdx}
+                  onClick={() => setSelectedImgIdx(idx)}
+                  className={`relative h-14 w-20 shrink-0 cursor-pointer overflow-hidden rounded-md bg-surface-muted ${
+                    idx === activeImgIdx
+                      ? 'ring-2 ring-booking'
+                      : 'opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <Image
+                    src={url}
+                    alt={`${venue.name} ${idx + 1}`}
+                    fill
+                    unoptimized={url.startsWith('http')}
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-col justify-between gap-4 lg:col-span-7">
