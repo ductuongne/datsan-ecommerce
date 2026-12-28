@@ -2,7 +2,10 @@ import { Router } from 'express'
 import { optionalAuth, requireAuth } from '@/middlewares/guards/auth.guard'
 import { requireAdmin } from '@/middlewares/guards/role.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
-import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
+import {
+  analyticsEventLimiter,
+  generalApiLimiter,
+} from '@/middlewares/rate-limit.middleware'
 import * as seoArticleController from './seo-article.controller'
 import {
   articleIdParamsSchema,
@@ -40,6 +43,7 @@ seoArticleRouter.get(
 )
 seoArticleRouter.post(
   '/slug/:slug/view',
+  analyticsEventLimiter,
   optionalAuth,
   validateRequest({ params: articleSlugParamsSchema }),
   seoArticleController.recordView,

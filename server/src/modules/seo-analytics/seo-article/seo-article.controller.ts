@@ -47,14 +47,9 @@ export async function getBySlug(req: Request, res: Response) {
 }
 
 export async function recordView(req: Request, res: Response) {
-  const sessionHeader = req.headers['x-session-id']
-  const sessionKey =
-    typeof sessionHeader === 'string' && sessionHeader.trim().length > 0
-      ? sessionHeader.trim()
-      : req.ip
   const data = await seoArticleService.recordArticleViewBySlug(
     String(req.params.slug),
-    sessionKey,
+    req,
     req.user?.role,
   )
   return sendSuccess(res, data)

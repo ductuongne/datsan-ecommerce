@@ -1,3 +1,4 @@
+import type { Request } from 'express'
 import { describe, it, expect, vi } from 'vitest'
 import { ArticleStatus, SportType, UserRole } from '@/generated/prisma/client'
 import { BadRequestError, ConflictError, NotFoundError } from '@/common/errors'
@@ -9,12 +10,14 @@ vi.mock('@/config/env.config', () => ({
 }))
 
 vi.mock('@/database/redis', () => ({
+  existsKey: vi.fn().mockResolvedValue(false),
+  incrWithTtl: vi.fn().mockResolvedValue(1),
   setNxWithTtl: vi.fn().mockResolvedValue(true),
 }))
 
 vi.mock('./seo-article.repo')
 
-import { setNxWithTtl } from '@/database/redis'
+import { existsKey, incrWithTtl, setNxWithTtl } from '@/database/redis'
 import * as seoArticleRepo from './seo-article.repo'
 import * as seoArticleService from './seo-article.service'
 
@@ -155,15 +158,15 @@ describe('seo-article.service', () => {
       expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
     })
 
-    it('tăng viewCount khi khách hoặc USER xem bài PUBLISHED qua slug', async () => {
+    it('không tăng viewCount khi khách hoặc USER đọc bài PUBLISHED qua getArticleBySlug (tách sang POST /view)', async () => {
+      vi.mocked(seoArticleRepo.incrementViewCount).mockClear()
       const published = makeArticle({ id: 5, viewCount: 10, status: ArticleStatus.PUBLISHED })
       vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValue(published)
-      vi.mocked(seoArticleRepo.incrementViewCount).mockResolvedValue({ id: 5, viewCount: 11 })
 
       const result = await seoArticleService.getArticleBySlug(published.slug)
 
-      expect(seoArticleRepo.incrementViewCount).toHaveBeenCalledWith(5)
-      expect(result.viewCount).toBe(11)
+      expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
+      expect(result.viewCount).toBe(10)
     })
   })
 
@@ -465,45 +468,120 @@ describe('seo-article.service', () => {
     expect(cleaned).not.toMatch(/<script/i)
   })
 
-  describe('recordArticleViewBySlug', () => {
-    it('bỏ qua bài chưa PUBLISHED hoặc khi không tồn tại', async () => {
+  describe('getArticleBySlug & recordArticleViewBySlug', () => {
+    const makeReq = (sessionId?: string, ip = '203.0.113.10') =>
+      ({
+        headers: sessionId !== undefined ? { 'x-session-id': sessionId } : {},
+        ip,
+      }) as unknown as Request
+
+    it('getArticleBySlug chỉ đọc thuần túy và không gọi incrementViewCount', async () => {
       vi.mocked(seoArticleRepo.incrementViewCount).mockClear()
+      const article = makeArticle({ id: 5, status: ArticleStatus.PUBLISHED })
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValueOnce(article)
+
+      const result = await seoArticleService.getArticleBySlug('top-10-san')
+      expect(result).toEqual(article)
+      expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
+    })
+
+    it('bỏ qua ADMIN, bài không tồn tại hoặc DRAFT mà không gọi Redis hay incrementViewCount', async () => {
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockClear()
+      vi.mocked(seoArticleRepo.incrementViewCount).mockClear()
+      vi.mocked(existsKey).mockClear()
+
+      expect(
+        await seoArticleService.recordArticleViewBySlug(
+          'valid-slug',
+          makeReq('valid-session-0001'),
+          UserRole.ADMIN,
+        ),
+      ).toEqual({ counted: false })
+      expect(seoArticleRepo.findArticleBySlug).not.toHaveBeenCalled()
+
       vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValueOnce(null)
-      expect(await seoArticleService.recordArticleViewBySlug('missing', 'sess-1')).toEqual({
-        counted: false,
-      })
+      expect(
+        await seoArticleService.recordArticleViewBySlug('missing', makeReq('valid-session-0001')),
+      ).toEqual({ counted: false })
 
       vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValueOnce(
         makeArticle({ id: 2, status: ArticleStatus.DRAFT }),
       )
-      expect(await seoArticleService.recordArticleViewBySlug('draft-slug', 'sess-1')).toEqual({
-        counted: false,
-      })
+      expect(
+        await seoArticleService.recordArticleViewBySlug('draft-slug', makeReq('valid-session-0001')),
+      ).toEqual({ counted: false })
+
+      expect(existsKey).not.toHaveBeenCalled()
       expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
     })
 
-    it('chống đếm trùng theo Redis setNxWithTtl và tăng viewCount khi hợp lệ', async () => {
+    it('băm x-session-id hợp lệ thành 32 hex và fallback hash IP khi x-session-id không hợp lệ', async () => {
       vi.mocked(seoArticleRepo.incrementViewCount).mockClear()
+      vi.mocked(setNxWithTtl).mockClear()
+      vi.mocked(existsKey).mockResolvedValue(false)
+      vi.mocked(incrWithTtl).mockResolvedValue(1)
+      vi.mocked(setNxWithTtl).mockResolvedValue(true)
       vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValue(
         makeArticle({ id: 7, status: ArticleStatus.PUBLISHED }),
       )
-      vi.mocked(setNxWithTtl).mockResolvedValueOnce(true)
-      vi.mocked(seoArticleRepo.incrementViewCount).mockResolvedValueOnce({
+      vi.mocked(seoArticleRepo.incrementViewCount).mockResolvedValue({
         id: 7,
         viewCount: 11,
       })
 
-      expect(await seoArticleService.recordArticleViewBySlug('valid-slug', 'sess-abc')).toEqual({
-        counted: true,
-      })
-      expect(setNxWithTtl).toHaveBeenCalledWith('seo:article:view:7:sess-abc', '1', 3600)
-      expect(seoArticleRepo.incrementViewCount).toHaveBeenCalledWith(7)
+      expect(
+        await seoArticleService.recordArticleViewBySlug(
+          'valid-slug',
+          makeReq('sess-valid-1234567890'),
+        ),
+      ).toEqual({ counted: true })
+      const validKey = vi.mocked(setNxWithTtl).mock.calls[0][0]
+      expect(validKey).toMatch(/^seo:article:view:7:[0-9a-f]{32}$/)
+      expect(validKey).not.toContain('sess-valid-1234567890')
 
+      expect(
+        await seoArticleService.recordArticleViewBySlug(
+          'valid-slug',
+          makeReq('bad:*key'),
+        ),
+      ).toEqual({ counted: true })
+      const fallbackKey = vi.mocked(setNxWithTtl).mock.calls[1][0]
+      expect(fallbackKey).toMatch(/^seo:article:view:7:[0-9a-f]{32}$/)
+      expect(fallbackKey).not.toContain('bad')
+      expect(fallbackKey).not.toContain('*')
+      expect(seoArticleRepo.incrementViewCount).toHaveBeenCalledTimes(2)
+    })
+
+    it('bỏ qua khi existsKey=true, quota IP > 10, setNxWithTtl=false hoặc Redis lỗi', async () => {
+      vi.mocked(seoArticleRepo.incrementViewCount).mockClear()
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValue(
+        makeArticle({ id: 7, status: ArticleStatus.PUBLISHED }),
+      )
+
+      vi.mocked(existsKey).mockResolvedValueOnce(true)
+      expect(
+        await seoArticleService.recordArticleViewBySlug('valid-slug', makeReq('valid-session-0001')),
+      ).toEqual({ counted: false })
+
+      vi.mocked(existsKey).mockResolvedValueOnce(false)
+      vi.mocked(incrWithTtl).mockResolvedValueOnce(11)
+      expect(
+        await seoArticleService.recordArticleViewBySlug('valid-slug', makeReq('valid-session-0002')),
+      ).toEqual({ counted: false })
+
+      vi.mocked(existsKey).mockResolvedValueOnce(false)
+      vi.mocked(incrWithTtl).mockResolvedValueOnce(2)
       vi.mocked(setNxWithTtl).mockResolvedValueOnce(false)
-      expect(await seoArticleService.recordArticleViewBySlug('valid-slug', 'sess-abc')).toEqual({
-        counted: false,
-      })
-      expect(seoArticleRepo.incrementViewCount).toHaveBeenCalledTimes(1)
+      expect(
+        await seoArticleService.recordArticleViewBySlug('valid-slug', makeReq('valid-session-0003')),
+      ).toEqual({ counted: false })
+
+      vi.mocked(existsKey).mockRejectedValueOnce(new Error('Redis down'))
+      expect(
+        await seoArticleService.recordArticleViewBySlug('valid-slug', makeReq('valid-session-0004')),
+      ).toEqual({ counted: false })
+
+      expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
     })
   })
 })

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import type { Request } from 'express'
 import sanitizeHtml from 'sanitize-html'
 import { ArticleStatus, Prisma, SportType, UserRole } from '@/generated/prisma/client'
 import {
@@ -9,8 +11,8 @@ import {
   ConflictError,
   NotFoundError,
 } from '@/common/errors'
-import { toSlug } from '@/common/helpers'
-import { setNxWithTtl } from '@/database/redis'
+import { extractClientIp, toSlug } from '@/common/helpers'
+import { existsKey, incrWithTtl, setNxWithTtl } from '@/database/redis'
 import * as seoArticleRepo from './seo-article.repo'
 import type {
   CreateArticleBodyInput,
@@ -236,23 +238,22 @@ export async function getArticleById(id: number, requesterRole?: UserRole) {
   return article
 }
 
+const ARTICLE_VIEW_SESSION_REGEX = /^[A-Za-z0-9_-]{16,120}$/
+const ARTICLE_VIEW_DEDUP_TTL_SECONDS = 3600
+const MAX_ARTICLE_VIEWS_PER_IP_PER_HOUR = 10
+
+function hashViewKey(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex').slice(0, 32)
+}
+
 export async function getArticleBySlug(slug: string, requesterRole?: UserRole) {
   const article = await seoArticleRepo.findArticleBySlug(slug)
   if (!article) {
     throw new NotFoundError('Bài viết không tồn tại')
   }
 
-  if (article.status !== ArticleStatus.PUBLISHED) {
-    if (requesterRole !== UserRole.ADMIN) {
-      throw new NotFoundError('Bài viết không tồn tại')
-    }
-    return article
-  }
-
-  // Chỉ tăng lượt xem với bài đã xuất bản khi khách / người dùng truy cập
-  if (requesterRole !== UserRole.ADMIN) {
-    const updated = await seoArticleRepo.incrementViewCount(article.id)
-    return { ...article, viewCount: updated.viewCount }
+  if (article.status !== ArticleStatus.PUBLISHED && requesterRole !== UserRole.ADMIN) {
+    throw new NotFoundError('Bài viết không tồn tại')
   }
 
   return article
@@ -260,31 +261,52 @@ export async function getArticleBySlug(slug: string, requesterRole?: UserRole) {
 
 export async function recordArticleViewBySlug(
   slug: string,
-  sessionKey?: string,
+  req: Request,
   requesterRole?: UserRole,
 ): Promise<{ counted: boolean }> {
+  if (requesterRole === UserRole.ADMIN) {
+    return { counted: false }
+  }
   const article = await seoArticleRepo.findArticleBySlug(slug)
   if (!article || article.status !== ArticleStatus.PUBLISHED) {
     return { counted: false }
   }
-  if (requesterRole === UserRole.ADMIN) {
+
+  const clientIp = extractClientIp(req.headers['x-forwarded-for'], req.ip)
+  const ipHash = hashViewKey(clientIp)
+  const rawSession = req.headers['x-session-id']
+  const validSessionId =
+    typeof rawSession === 'string' &&
+    ARTICLE_VIEW_SESSION_REGEX.test(rawSession.trim())
+      ? rawSession.trim()
+      : null
+
+  const viewerHash = validSessionId
+    ? hashViewKey(`sid:${validSessionId}`)
+    : hashViewKey(`ip:${clientIp}`)
+  const dedupKey = `seo:article:view:${article.id}:${viewerHash}`
+  const ipQuotaKey = `seo:article:view:ip:${article.id}:${ipHash}`
+
+  try {
+    if (await existsKey(dedupKey)) {
+      return { counted: false }
+    }
+    const ipCount = await incrWithTtl(ipQuotaKey, ARTICLE_VIEW_DEDUP_TTL_SECONDS)
+    if (ipCount > MAX_ARTICLE_VIEWS_PER_IP_PER_HOUR) {
+      return { counted: false }
+    }
+    const acquired = await setNxWithTtl(
+      dedupKey,
+      '1',
+      ARTICLE_VIEW_DEDUP_TTL_SECONDS,
+    )
+    if (!acquired) {
+      return { counted: false }
+    }
+  } catch {
     return { counted: false }
   }
-  const normalizedSession = sessionKey?.trim().slice(0, 120)
-  if (normalizedSession) {
-    try {
-      const acquired = await setNxWithTtl(
-        `seo:article:view:${article.id}:${normalizedSession}`,
-        '1',
-        3600,
-      )
-      if (!acquired) {
-        return { counted: false }
-      }
-    } catch {
-      // Redis down: fail open and still record view count
-    }
-  }
+
   await seoArticleRepo.incrementViewCount(article.id)
   return { counted: true }
 }
