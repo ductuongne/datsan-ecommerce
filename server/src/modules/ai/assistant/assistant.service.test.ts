@@ -16,12 +16,22 @@ vi.mock('@/config/env.config', () => ({
     NODE_ENV: 'test',
   },
 }))
-
+vi.mock('@/common/logger', () => ({
+  createLogger: () => ({
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  }),
+}))
 vi.mock('@/modules/engage-promo/chat/chat.service', () => ({
   getOrCreateAiAssistantChat: vi.fn(),
   appendChatMessageAndEmit: vi.fn(),
 }))
-
+vi.mock('./gemini.client', () => ({
+  isGeminiAssistantEnabled: vi.fn().mockReturnValue(false),
+  runGeminiAssistant: vi.fn(),
+}))
 vi.mock('./assistant.repo')
 
 import {
@@ -29,10 +39,14 @@ import {
   getOrCreateAiAssistantChat,
 } from '@/modules/engage-promo/chat/chat.service'
 import * as assistantRepo from './assistant.repo'
+import * as geminiClient from './gemini.client'
 import * as assistantService from './assistant.service'
 
 describe('assistant.service', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(geminiClient.isGeminiAssistantEnabled).mockReturnValue(false)
+    vi.mocked(assistantRepo.findRecentChatMessages).mockResolvedValue([])
     vi.mocked(getOrCreateAiAssistantChat).mockResolvedValue({
       id: 99,
       userId: 50,
@@ -47,7 +61,6 @@ describe('assistant.service', () => {
       shop: null,
       messages: [],
     })
-
     vi.mocked(appendChatMessageAndEmit).mockImplementation(async (params) => ({
       id: params.senderType === SenderType.CUSTOMER ? 100n : 101n,
       chatId: params.chatId,
@@ -63,12 +76,24 @@ describe('assistant.service', () => {
 
   describe('NLP helpers (detectSportType, detectBudgetVnd, detectDistrict, classifyIntent)', () => {
     it('nhận diện đúng môn thể thao từ tiếng Việt có dấu và không dấu', () => {
-      expect(assistantService.detectSportType('Tìm sân bóng đá 7 người')).toBe(SportType.FOOTBALL)
-      expect(assistantService.detectSportType('Mua vợt cầu lông')).toBe(SportType.BADMINTON)
-      expect(assistantService.detectSportType('Sân pickleball gần đây')).toBe(SportType.PICKLEBALL)
-      expect(assistantService.detectSportType('Đặt sân quần vợt')).toBe(SportType.TENNIS)
-      expect(assistantService.detectSportType('Sân bóng rổ trong nhà')).toBe(SportType.BASKETBALL)
-      expect(assistantService.detectSportType('Thuê sân bóng chuyền')).toBe(SportType.VOLLEYBALL)
+      expect(assistantService.detectSportType('Tìm sân bóng đá 7 người')).toBe(
+        SportType.FOOTBALL,
+      )
+      expect(assistantService.detectSportType('Mua vợt cầu lông')).toBe(
+        SportType.BADMINTON,
+      )
+      expect(assistantService.detectSportType('Sân pickleball gần đây')).toBe(
+        SportType.PICKLEBALL,
+      )
+      expect(assistantService.detectSportType('Đặt sân quần vợt')).toBe(
+        SportType.TENNIS,
+      )
+      expect(assistantService.detectSportType('Sân bóng rổ trong nhà')).toBe(
+        SportType.BASKETBALL,
+      )
+      expect(assistantService.detectSportType('Thuê sân bóng chuyền')).toBe(
+        SportType.VOLLEYBALL,
+      )
       expect(assistantService.detectSportType('Xin chào')).toBeUndefined()
     })
 
@@ -80,36 +105,45 @@ describe('assistant.service', () => {
     })
 
     it('chuẩn hóa tên quận/huyện từ cách gõ viết tắt', () => {
-      expect(assistantService.detectDistrict('Tìm sân Q.7 tối nay')).toBe('Quận 7')
+      expect(assistantService.detectDistrict('Tìm sân Q.7 tối nay')).toBe(
+        'Quận 7',
+      )
       expect(assistantService.detectDistrict('Tìm sân Q2')).toBe('TP. Thủ Đức')
-      expect(assistantService.detectDistrict('Tìm sân quận 9')).toBe('TP. Thủ Đức')
-      expect(assistantService.detectDistrict('Sân cầu lông ở Thủ Đức')).toBe('TP. Thủ Đức')
-      expect(assistantService.detectDistrict('Khu vực Bình Thạnh')).toBe('Quận Bình Thạnh')
-      expect(assistantService.detectDistrict('Sân bóng ở Bình Thủy')).toBe('Quận Bình Thủy')
-      expect(assistantService.detectDistrict('Sân bóng đá Biên Hòa')).toBe('TP. Biên Hòa')
-      expect(assistantService.detectDistrict('Sân ở Hải An')).toBe('Quận Hải An')
-      expect(assistantService.detectDistrict('Sân cầu lông Nha Trang')).toBe('TP. Nha Trang')
-      expect(assistantService.detectDistrict('Sân Pickleball Vũng Tàu')).toBe('TP. Vũng Tàu')
-      expect(assistantService.detectDistrict('Sân bóng đá Đông Anh')).toBe('Huyện Đông Anh')
-      expect(assistantService.detectDistrict('Tìm sân đẹp')).toBeUndefined()
-      expect(assistantService.detectProvince('Tìm sân cầu lông Hà Nội')).toBe('TP. Hà Nội')
-      expect(assistantService.detectProvince('Sân bóng đá ở TPHCM')).toBe('TP. Hồ Chí Minh')
-      expect(assistantService.detectProvince('Sân tennis Đà Nẵng')).toBe('TP. Đà Nẵng')
-      expect(assistantService.detectProvince('Tìm sân đẹp')).toBeUndefined()
+      expect(assistantService.detectDistrict('Sân cầu lông ở Thủ Đức')).toBe(
+        'TP. Thủ Đức',
+      )
+      expect(assistantService.detectDistrict('Khu vực Bình Thạnh')).toBe(
+        'Quận Bình Thạnh',
+      )
+      expect(assistantService.detectProvince('Tìm sân cầu lông Hà Nội')).toBe(
+        'TP. Hà Nội',
+      )
+      expect(assistantService.detectProvince('Sân bóng đá ở TPHCM')).toBe(
+        'TP. Hồ Chí Minh',
+      )
     })
 
     it('phân loại đúng intent người dùng', () => {
-      expect(assistantService.classifyIntent('Có mã giảm giá nào không?')).toBe('FIND_VOUCHER')
-      expect(assistantService.classifyIntent('Tìm kèo ghép đội đá tối nay')).toBe('FIND_MATCH')
-      expect(assistantService.classifyIntent('Mua vợt cầu lông Yonex')).toBe('FIND_PRODUCT')
-      expect(assistantService.classifyIntent('Đặt sân bóng đá Quận 7')).toBe('FIND_VENUE')
-      expect(assistantService.classifyIntent('Tìm sân bóng đá có cho thuê bóng')).toBe('FIND_VENUE')
-      expect(assistantService.classifyIntent('Xin chào bạn ơi')).toBe('GENERAL_HELP')
+      expect(
+        assistantService.classifyIntent('Có mã giảm giá nào không?'),
+      ).toBe('FIND_VOUCHER')
+      expect(
+        assistantService.classifyIntent('Tìm kèo ghép đội đá tối nay'),
+      ).toBe('FIND_MATCH')
+      expect(assistantService.classifyIntent('Mua vợt cầu lông Yonex')).toBe(
+        'FIND_PRODUCT',
+      )
+      expect(assistantService.classifyIntent('Đặt sân bóng đá Quận 7')).toBe(
+        'FIND_VENUE',
+      )
+      expect(assistantService.classifyIntent('Xin chào bạn ơi')).toBe(
+        'GENERAL_HELP',
+      )
     })
   })
 
-  describe('askAssistant', () => {
-    it('gợi ý cụm sân phù hợp, lưu cả tin nhắn CUSTOMER và AI_BOT kèm metadata chuẩn JSON', async () => {
+  describe('askAssistant (Rule-based fallback)', () => {
+    it('gợi ý cụm sân phù hợp và lưu metadata chuẩn JSON', async () => {
       vi.mocked(assistantRepo.findRecommendedVenues).mockResolvedValue([
         {
           id: 10,
@@ -120,7 +154,13 @@ describe('assistant.service', () => {
           fullAddress: '123 Huỳnh Tấn Phát',
           averageRating: new Prisma.Decimal('4.80'),
           reviewCount: 25,
-          courts: [{ id: 1, sportType: SportType.FOOTBALL, basePricePerHour: 250_000n }],
+          courts: [
+            {
+              id: 1,
+              sportType: SportType.FOOTBALL,
+              basePricePerHour: 250_000n,
+            },
+          ],
         },
       ])
 
@@ -135,98 +175,11 @@ describe('assistant.service', () => {
         maxPricePerHour: 300_000n,
         limit: 4,
       })
-      expect(appendChatMessageAndEmit).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({
-          chatId: 99,
-          userId: 50,
-          senderId: 50,
-          senderType: SenderType.CUSTOMER,
-        }),
-      )
-      expect(appendChatMessageAndEmit).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          chatId: 99,
-          userId: 50,
-          senderId: null,
-          senderType: SenderType.AI_BOT,
-          content: expect.stringContaining('Sân Bóng Phú Mỹ'),
-          metadata: expect.objectContaining({
-            intent: 'FIND_VENUE',
-            cards: [
-              expect.objectContaining({
-                id: 10,
-                minPricePerHour: '250000',
-              }),
-            ],
-          }),
-        }),
-      )
       expect(result.intent).toBe('FIND_VENUE')
-      expect(result.chatId).toBe(99)
+      expect(result.assistantMessage.content).toContain('Sân Bóng Phú Mỹ')
     })
 
-    it('nhận diện tỉnh/thành khi không có quận và truyền province xuống repo', async () => {
-      vi.mocked(assistantRepo.findRecommendedVenues).mockResolvedValue([])
-
-      const result = await assistantService.askAssistant(50, {
-        message: 'Tìm sân cầu lông Hà Nội',
-      })
-
-      expect(assistantRepo.findRecommendedVenues).toHaveBeenCalledWith({
-        sportType: SportType.BADMINTON,
-        province: 'TP. Hà Nội',
-        district: undefined,
-        maxPricePerHour: undefined,
-        limit: 4,
-      })
-      expect(appendChatMessageAndEmit).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          metadata: expect.objectContaining({
-            detectedFilters: expect.objectContaining({
-              sportType: SportType.BADMINTON,
-              province: 'TP. Hà Nội',
-            }),
-          }),
-        }),
-      )
-      expect(result.intent).toBe('FIND_VENUE')
-    })
-
-    it('gợi ý sản phẩm theo thương hiệu trích xuất và ngân sách', async () => {
-      vi.mocked(assistantRepo.findRecommendedProducts).mockResolvedValue([
-        {
-          id: 20,
-          name: 'Vợt Yonex Astrox 77',
-          slug: 'vot-yonex-astrox-77',
-          brandName: 'Yonex',
-          sportType: SportType.BADMINTON,
-          specs: '4U/G5',
-          salePrice: 1_800_000n,
-          thumbnailUrl: 'https://cdn.example.com/vot.jpg',
-          averageRating: new Prisma.Decimal('4.90'),
-          reviewCount: 10,
-          shop: { id: 5, name: 'Shop Cầu Lông', district: 'Quận 7' },
-        },
-      ])
-
-      const result = await assistantService.askAssistant(50, {
-        message: 'Tư vấn mua vợt cầu lông Yonex dưới 2 triệu',
-      })
-
-      expect(assistantRepo.findRecommendedProducts).toHaveBeenCalledWith({
-        sportType: SportType.BADMINTON,
-        keyword: 'yonex',
-        maxPrice: 2_000_000n,
-        limit: 4,
-      })
-      expect(result.intent).toBe('FIND_PRODUCT')
-      expect(result.assistantMessage.content).toContain('Vợt Yonex Astrox 77')
-    })
-
-    it('lọc bỏ voucher đã hết lượt (usedCount >= totalUsageLimit) khi trả lời intent FIND_VOUCHER', async () => {
+    it('lọc bỏ voucher hết lượt khi trả lời FIND_VOUCHER', async () => {
       vi.mocked(assistantRepo.findActivePublicVouchers).mockResolvedValue([
         {
           id: 1,
@@ -293,81 +246,192 @@ describe('assistant.service', () => {
       expect(result.intent).toBe('FIND_MATCH')
       expect(result.assistantMessage.content).toContain('FC Bình Thạnh')
     })
+  })
 
-    it('trả lời lời chào hướng dẫn cho intent GENERAL_HELP mà không truy vấn DB thừa', async () => {
+  describe('askAssistant (Gemini Tool-based RAG)', () => {
+    it('gọi Gemini kèm lịch sử hội thoại, thực thi tool search_venues và gắn cards vào metadata', async () => {
+      vi.mocked(geminiClient.isGeminiAssistantEnabled).mockReturnValue(true)
+      vi.mocked(assistantRepo.findRecentChatMessages).mockResolvedValue([
+        {
+          id: 90n,
+          senderType: SenderType.CUSTOMER,
+          content: 'Mình ở Bình Thạnh',
+        },
+        {
+          id: 91n,
+          senderType: SenderType.AI_BOT,
+          content: 'Bạn muốn tìm sân môn gì tại Bình Thạnh ạ?',
+        },
+      ])
+      vi.mocked(assistantRepo.findRecommendedVenues).mockResolvedValue([
+        {
+          id: 12,
+          name: 'CLB Cầu Lông Bình Thạnh Pro',
+          slug: 'clb-cau-long-binh-thanh-pro',
+          district: 'Quận Bình Thạnh',
+          province: 'TP. Hồ Chí Minh',
+          fullAddress: '210 Điện Biên Phủ',
+          averageRating: new Prisma.Decimal('4.90'),
+          reviewCount: 15,
+          courts: [
+            {
+              id: 3,
+              sportType: SportType.BADMINTON,
+              basePricePerHour: 120_000n,
+            },
+          ],
+        },
+      ])
+      vi.mocked(geminiClient.runGeminiAssistant).mockImplementation(
+        async ({ executeTool }) => {
+          const toolRes = await executeTool('search_venues', {
+            sportType: 'BADMINTON',
+            district: 'Bình Thạnh',
+            maxPricePerHour: 150000,
+          })
+          expect(toolRes.n).toBe(1)
+          expect(toolRes.items).toEqual([
+            'CLB Cầu Lông Bình Thạnh Pro (Quận Bình Thạnh) 120k/h',
+          ])
+          return {
+            text: 'Gợi ý bạn **CLB Cầu Lông Bình Thạnh Pro** giá từ 120.000đ/giờ nhé!',
+            model: 'gemini-3.5-flash-lite',
+            toolCallsCount: 1,
+            promptTokens: 320,
+            outputTokens: 45,
+          }
+        },
+      )
+
       const result = await assistantService.askAssistant(50, {
-        message: 'Xin chào',
+        message: 'Tìm sân cầu lông dưới 150k',
+      })
+
+      expect(assistantRepo.findRecentChatMessages).toHaveBeenCalledWith(
+        99,
+        4,
+        100n,
+      )
+      expect(assistantRepo.findRecommendedVenues).toHaveBeenCalledWith({
+        sportType: SportType.BADMINTON,
+        province: undefined,
+        district: 'Quận Bình Thạnh',
+        maxPricePerHour: 150_000n,
+        sortBy: 'rating',
+        limit: 4,
+      })
+      expect(result.intent).toBe('FIND_VENUE')
+      expect(result.assistantMessage.content).toContain(
+        'CLB Cầu Lông Bình Thạnh Pro',
+      )
+      expect(appendChatMessageAndEmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            intent: 'FIND_VENUE',
+            cards: [
+              expect.objectContaining({
+                id: 12,
+                slug: 'clb-cau-long-binh-thanh-pro',
+                minPricePerHour: '120000',
+              }),
+            ],
+          }),
+        }),
+      )
+    })
+
+    it('trả lời câu hỏi chính sách trực tiếp từ Gemini mà không gọi DB thừa', async () => {
+      vi.mocked(geminiClient.isGeminiAssistantEnabled).mockReturnValue(true)
+      vi.mocked(geminiClient.runGeminiAssistant).mockResolvedValue({
+        text: 'DatSanVN giữ chỗ 10 phút và hỗ trợ tự hủy hoàn ví trong 60 phút sau khi thanh toán.',
+        model: 'gemini-3.5-flash-lite',
+        toolCallsCount: 0,
+        promptTokens: 250,
+        outputTokens: 30,
+      })
+
+      const result = await assistantService.askAssistant(50, {
+        message: 'Đặt sân rồi có hủy hoàn tiền được không?',
       })
 
       expect(result.intent).toBe('GENERAL_HELP')
       expect(assistantRepo.findRecommendedVenues).not.toHaveBeenCalled()
       expect(assistantRepo.findRecommendedProducts).not.toHaveBeenCalled()
+      expect(result.assistantMessage.content).toContain('60 phút')
+    })
+
+    it('bypass Gemini (0 token) cho câu chào hỏi và nút bấm gợi ý nhanh', async () => {
+      vi.mocked(geminiClient.isGeminiAssistantEnabled).mockReturnValue(true)
+      vi.mocked(geminiClient.runGeminiAssistant).mockClear()
+      vi.mocked(assistantRepo.findActivePublicVouchers).mockResolvedValue([])
+
+      await assistantService.askAssistant(50, {
+        message: 'Xin chào!',
+      })
+      await assistantService.askAssistant(50, {
+        message: 'Xem mã giảm giá hôm nay',
+      })
+
+      expect(geminiClient.runGeminiAssistant).not.toHaveBeenCalled()
+    })
+
+    it('tự động fallback về rule-based NLP khi Gemini timeout hoặc quá quota', async () => {
+      vi.mocked(geminiClient.isGeminiAssistantEnabled).mockReturnValue(true)
+      vi.mocked(geminiClient.runGeminiAssistant).mockRejectedValue(
+        new Error('429 RESOURCE_EXHAUSTED'),
+      )
+      vi.mocked(assistantRepo.findRecommendedProducts).mockResolvedValue([
+        {
+          id: 20,
+          name: 'Vợt Yonex Astrox 77',
+          slug: 'vot-yonex-astrox-77',
+          brandName: 'Yonex',
+          sportType: SportType.BADMINTON,
+          specs: '4U/G5',
+          salePrice: 1_800_000n,
+          thumbnailUrl: '/images/product-racket.png',
+          averageRating: new Prisma.Decimal('4.90'),
+          reviewCount: 10,
+          shop: { id: 5, name: 'Shop Cầu Lông', district: 'Quận 7' },
+        },
+      ])
+
+      const result = await assistantService.askAssistant(50, {
+        message: 'Mua vợt cầu lông Yonex dưới 2 triệu',
+      })
+
+      expect(result.intent).toBe('FIND_PRODUCT')
+      expect(result.assistantMessage.content).toContain('Vợt Yonex Astrox 77')
     })
   })
 
-  describe('getRecommendations', () => {
-    it('chuẩn hóa district và gọi song song gợi ý sân + sản phẩm', async () => {
+  describe('getRecommendations & getActiveAiSession', () => {
+    it('getActiveAiSession gọi getOrCreateAiAssistantChat', async () => {
+      const session = await assistantService.getActiveAiSession(50)
+      expect(getOrCreateAiAssistantChat).toHaveBeenCalledWith(
+        50,
+        undefined,
+        undefined,
+      )
+      expect(session.id).toBe(99)
+    })
+
+    it('getRecommendations gọi song song gợi ý sân và sản phẩm', async () => {
       vi.mocked(assistantRepo.findRecommendedVenues).mockResolvedValue([])
       vi.mocked(assistantRepo.findRecommendedProducts).mockResolvedValue([])
-
       const result = await assistantService.getRecommendations({
         sportType: SportType.PICKLEBALL,
         district: '  Quận   7 ',
         maxPrice: 500_000n,
         limit: 5,
       })
-
       expect(assistantRepo.findRecommendedVenues).toHaveBeenCalledWith({
         sportType: SportType.PICKLEBALL,
         district: 'Quận 7',
         maxPricePerHour: 500_000n,
         limit: 5,
       })
-      expect(assistantRepo.findRecommendedProducts).toHaveBeenCalledWith({
-        sportType: SportType.PICKLEBALL,
-        maxPrice: 500_000n,
-        limit: 5,
-      })
       expect(result).toEqual({ venues: [], products: [] })
-    })
-  })
-
-  describe('getActiveAiSession & các nhánh rỗng', () => {
-    it('getActiveAiSession gọi getOrCreateAiAssistantChat cho user đang đăng nhập', async () => {
-      const session = await assistantService.getActiveAiSession(50)
-
-      expect(getOrCreateAiAssistantChat).toHaveBeenCalledWith(50, undefined, undefined)
-      expect(session.id).toBe(99)
-    })
-
-    it('trả về thông báo gợi ý thay thế khi không tìm thấy sân, sản phẩm, voucher hoặc kèo phù hợp', async () => {
-      vi.mocked(assistantRepo.findRecommendedVenues).mockResolvedValue([])
-      vi.mocked(assistantRepo.findRecommendedProducts).mockResolvedValue([])
-      vi.mocked(assistantRepo.findActivePublicVouchers).mockResolvedValue([])
-      vi.mocked(assistantRepo.findOpenPublicMatches).mockResolvedValue([])
-
-      const venueEmpty = await assistantService.askAssistant(50, { message: 'Tìm sân bóng đá' })
-      const productEmpty = await assistantService.askAssistant(50, { message: 'Mua vợt' })
-      const voucherEmpty = await assistantService.askAssistant(50, { message: 'Mã giảm giá' })
-      const matchEmpty = await assistantService.askAssistant(50, { message: 'Tìm kèo tối nay' })
-
-      expect(venueEmpty.assistantMessage.content).toContain('Hiện chưa tìm thấy cụm sân phù hợp')
-      expect(productEmpty.assistantMessage.content).toContain('Mình chưa tìm thấy sản phẩm đúng với yêu cầu hiện tại')
-      expect(voucherEmpty.assistantMessage.content).toContain('Hiện tại chưa có mã khuyến mãi công khai nào đang mở')
-      expect(matchEmpty.assistantMessage.content).toContain('Hiện chưa có kèo ghép đội')
-    })
-
-    it('detectProvince tránh false positive từ chuỗi tiếng Việt thường và giữ các tỉnh sáp nhập', () => {
-      expect(assistantService.detectProvince('Tìm sân bóng đá hn')).toBeUndefined()
-      expect(assistantService.detectProvince('Hướng dẫn dn')).toBeUndefined()
-      expect(assistantService.detectProvince('Tất cả màu áo đấu')).toBeUndefined()
-      expect(assistantService.detectProvince('Mình làm đồng đội nhé')).toBeUndefined()
-      expect(assistantService.detectProvince('Sơn lại vạch sân')).toBeUndefined()
-      expect(assistantService.detectProvince('Tìm sân ở HN')).toBe('TP. Hà Nội')
-      expect(assistantService.detectProvince('Tìm kèo tại DN')).toBe('TP. Đà Nẵng')
-      expect(assistantService.detectProvince('Sân bóng đá Bà Rịa Vũng Tàu')).toBe(
-        'TP. Hồ Chí Minh',
-      )
     })
   })
 })

@@ -16,7 +16,7 @@ export const askAssistantBodySchema = z.object({
     .string()
     .trim()
     .min(1, 'Nội dung câu hỏi không được để trống')
-    .max(2000, 'Nội dung câu hỏi tối đa 2000 ký tự'),
+    .max(500, 'Nội dung câu hỏi tối đa 500 ký tự'),
   context: z
     .object({
       district: z.string().trim().max(100).optional(),

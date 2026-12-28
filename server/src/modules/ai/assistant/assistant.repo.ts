@@ -3,6 +3,7 @@ import {
   MatchStatus,
   Prisma,
   ProductStatus,
+  SenderType,
   ShopStatus,
   SportType,
   VenueStatus,
@@ -10,11 +11,34 @@ import {
 import { prisma } from '@/database/prisma'
 import { getProvinceQueryAliases } from '@/common/constants/districts'
 
+export async function findRecentChatMessages(
+  chatId: number,
+  limit: number,
+  beforeMessageId?: bigint,
+) {
+  const rows = await prisma.message.findMany({
+    where: {
+      chatId,
+      senderType: { in: [SenderType.CUSTOMER, SenderType.AI_BOT] },
+      ...(beforeMessageId !== undefined ? { id: { lt: beforeMessageId } } : {}),
+    },
+    orderBy: { id: 'desc' },
+    take: limit,
+    select: {
+      id: true,
+      senderType: true,
+      content: true,
+    },
+  })
+  return rows.reverse()
+}
+
 export async function findRecommendedVenues(params: {
   sportType?: SportType
   province?: string
   district?: string
   maxPricePerHour?: bigint
+  sortBy?: 'rating' | 'price_asc'
   limit: number
 }) {
   const courtWhere: Prisma.CourtWhereInput = {
@@ -25,44 +49,82 @@ export async function findRecommendedVenues(params: {
       : {}),
   }
 
+  const venueWhere: Prisma.VenueWhereInput = {
+    status: VenueStatus.ACTIVE,
+    ...(params.province
+      ? {
+          province: {
+            in: getProvinceQueryAliases(params.province),
+            mode: 'insensitive',
+          },
+        }
+      : {}),
+    ...(params.district
+      ? { district: { contains: params.district, mode: 'insensitive' } }
+      : {}),
+  }
+
+  const venueSelect = {
+    id: true,
+    name: true,
+    slug: true,
+    district: true,
+    province: true,
+    fullAddress: true,
+    averageRating: true,
+    reviewCount: true,
+    courts: {
+      where: courtWhere,
+      select: {
+        id: true,
+        sportType: true,
+        basePricePerHour: true,
+      },
+      orderBy: { basePricePerHour: 'asc' as const },
+      take: 3,
+    },
+  } satisfies Prisma.VenueSelect
+
+  if (params.sortBy === 'price_asc') {
+    const cheapestCourts = await prisma.court.findMany({
+      where: {
+        ...courtWhere,
+        venue: venueWhere,
+      },
+      orderBy: [{ basePricePerHour: 'asc' }, { venue: { averageRating: 'desc' } }],
+      take: Math.max(params.limit * 6, 24),
+      select: { venueId: true },
+    })
+
+    const orderedIds: number[] = []
+    const seen = new Set<number>()
+    for (const row of cheapestCourts) {
+      if (!seen.has(row.venueId)) {
+        seen.add(row.venueId)
+        orderedIds.push(row.venueId)
+        if (orderedIds.length >= params.limit) break
+      }
+    }
+    if (orderedIds.length === 0) return []
+
+    const venues = await prisma.venue.findMany({
+      where: { id: { in: orderedIds } },
+      select: venueSelect,
+    })
+    const byId = new Map(venues.map((v) => [v.id, v]))
+    return orderedIds
+      .map((id) => byId.get(id))
+      .filter((v): v is NonNullable<typeof v> => v !== undefined)
+  }
+
   return prisma.venue.findMany({
     where: {
-      status: VenueStatus.ACTIVE,
-      ...(params.province
-        ? {
-            province: {
-              in: getProvinceQueryAliases(params.province),
-              mode: 'insensitive',
-            },
-          }
-        : {}),
-      ...(params.district
-        ? { district: { contains: params.district, mode: 'insensitive' } }
-        : {}),
+      ...venueWhere,
       courts: { some: courtWhere },
     },
     take: params.limit,
     orderBy: [{ averageRating: 'desc' }, { reviewCount: 'desc' }, { id: 'desc' }],
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      district: true,
-      province: true,
-      fullAddress: true,
-      averageRating: true,
-      reviewCount: true,
-      courts: {
-        where: courtWhere,
-        select: {
-          id: true,
-          sportType: true,
-          basePricePerHour: true,
-        },
-        orderBy: { basePricePerHour: 'asc' },
-        take: 3,
-      },
-    },
+    select: venueSelect,
   })
 }
 
@@ -70,28 +132,60 @@ export async function findRecommendedProducts(params: {
   sportType?: SportType
   keyword?: string
   maxPrice?: bigint
+  excludeBeverages?: boolean
+  includeRentals?: boolean
+  sortBy?: 'rating' | 'price_asc'
   limit: number
 }) {
+  const tokens = (params.keyword ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2)
+    .slice(0, 5)
+
+  const keywordAndClauses: Prisma.ProductWhereInput[] = tokens.map((token) => ({
+    OR: [
+      { name: { contains: token, mode: 'insensitive' } },
+      { brandName: { contains: token, mode: 'insensitive' } },
+      { specs: { contains: token, mode: 'insensitive' } },
+      { category: { name: { contains: token, mode: 'insensitive' } } },
+    ],
+  }))
+
   return prisma.product.findMany({
     where: {
-      isSellOnline: true,
       status: ProductStatus.ACTIVE,
-      onlineStockQty: { gt: 0 },
       shop: { status: ShopStatus.ACTIVE },
-      ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
-      ...(params.maxPrice !== undefined ? { salePrice: { lte: params.maxPrice } } : {}),
-      ...(params.keyword
+      ...(params.includeRentals
         ? {
             OR: [
-              { name: { contains: params.keyword, mode: 'insensitive' } },
-              { brandName: { contains: params.keyword, mode: 'insensitive' } },
-              { specs: { contains: params.keyword, mode: 'insensitive' } },
+              { isSellOnline: true, onlineStockQty: { gt: 0 } },
+              {
+                businessType: { in: ['RENTAL_ONLY', 'BOTH'] },
+                venueProducts: {
+                  some: { isAvailable: true, rentalStockQty: { gt: 0 } },
+                },
+              },
             ],
           }
+        : {
+            isSellOnline: true,
+            onlineStockQty: { gt: 0 },
+          }),
+      ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
+      ...(params.maxPrice !== undefined
+        ? { salePrice: { lte: params.maxPrice } }
         : {}),
+      ...(params.excludeBeverages
+        ? { category: { slug: { not: 'nuoc-uong' } } }
+        : {}),
+      ...(keywordAndClauses.length > 0 ? { AND: keywordAndClauses } : {}),
     },
     take: params.limit,
-    orderBy: [{ averageRating: 'desc' }, { reviewCount: 'desc' }, { salePrice: 'asc' }],
+    orderBy:
+      params.sortBy === 'price_asc'
+        ? [{ salePrice: 'asc' }, { averageRating: 'desc' }]
+        : [{ averageRating: 'desc' }, { reviewCount: 'desc' }, { salePrice: 'asc' }],
     select: {
       id: true,
       name: true,
@@ -103,14 +197,16 @@ export async function findRecommendedProducts(params: {
       thumbnailUrl: true,
       averageRating: true,
       reviewCount: true,
-      shop: {
-        select: { id: true, name: true, district: true },
-      },
+      shop: { select: { id: true, name: true, district: true } },
     },
   })
 }
 
-export async function findActivePublicVouchers(now: Date, limit: number) {
+export async function findActivePublicVouchers(
+  now: Date,
+  limit: number,
+  appliesTo?: 'BOOKING' | 'ORDER',
+) {
   return prisma.voucher.findMany({
     where: {
       isActive: true,
@@ -118,6 +214,7 @@ export async function findActivePublicVouchers(now: Date, limit: number) {
       startDate: { lte: now },
       endDate: { gte: now },
       usedCount: { lt: prisma.voucher.fields.totalUsageLimit },
+      ...(appliesTo ? { appliesTo: { in: [appliesTo, 'BOTH'] } } : {}),
     },
     take: limit,
     orderBy: [{ endDate: 'asc' }, { discountValue: 'desc' }],
