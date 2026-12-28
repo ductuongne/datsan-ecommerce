@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Minus, Plus, ShoppingBag, Ticket, Trash2 } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
 import { createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
@@ -12,6 +12,7 @@ import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/trac
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
 import { getBookingById, listMyBookings } from '@/features/booking-o2o/services/booking.service'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
+import { VoucherPickerInput } from '@/features/engage-promo/components/voucher-picker-input'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
@@ -156,9 +157,9 @@ export function BookingServicesView({ code }: { code: string }) {
   })
 
   const validateVoucherMutation = useMutation({
-    mutationFn: (orderAmount: string) =>
+    mutationFn: ({ code, orderAmount }: { code: string; orderAmount: string }) =>
       validateVoucher({
-        code: voucherCode.trim().toUpperCase(),
+        code: code.trim().toUpperCase(),
         targetType: 'ORDER',
         orderAmount,
         shopId: activeShopId!,
@@ -526,43 +527,48 @@ export function BookingServicesView({ code }: { code: string }) {
             placeholder="Ví dụ: Giao trước giờ đá 10 phút"
           />
 
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                type="text"
-                aria-label="Mã giảm giá dịch vụ tại sân"
-                value={voucherCode}
-                onChange={(e) => {
-                  idempotencyKeyRef.current = null
-                  setVoucherCode(e.target.value.toUpperCase())
-                  if (voucherPreview) setVoucherPreview(null)
-                }}
-                placeholder="Mã giảm giá (VD: NUOCUONG10K)"
-                className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={
-                  !voucherCode.trim() ||
-                  !activeShopId ||
-                  estimatedOrderTotal <= BigInt(0) ||
-                  validateVoucherMutation.isPending
-                }
-                onClick={() =>
-                  validateVoucherMutation.mutate(estimatedOrderTotal.toString())
-                }
-                leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
-              >
-                Áp mã
-              </Button>
-            </div>
-            {voucherCode.trim() && !voucherPreview ? (
-              <p className="text-micro text-secondary">
-                Nhấn &quot;Áp mã&quot; để áp dụng mã giảm giá trước khi tạo đơn.
-              </p>
-            ) : null}
-          </div>
+          <VoucherPickerInput
+            ariaLabel="Mã giảm giá dịch vụ tại sân"
+            placeholder="Chọn hoặc nhập mã (VD: NUOCUONG10K)"
+            value={voucherCode}
+            disabled={!activeShopId}
+            onChange={(next) => {
+              idempotencyKeyRef.current = null
+              setVoucherCode(next)
+              if (voucherPreview) setVoucherPreview(null)
+            }}
+            onSelectVoucher={(code) => {
+              if (activeShopId && estimatedOrderTotal > BigInt(0)) {
+                validateVoucherMutation.mutate({
+                  code,
+                  orderAmount: estimatedOrderTotal.toString(),
+                })
+              }
+            }}
+            actionLabel="Áp mã"
+            onAction={() =>
+              validateVoucherMutation.mutate({
+                code: voucherCode,
+                orderAmount: estimatedOrderTotal.toString(),
+              })
+            }
+            actionDisabled={
+              !voucherCode.trim() || !activeShopId || estimatedOrderTotal <= BigInt(0)
+            }
+            isActionPending={validateVoucherMutation.isPending}
+            appliedCode={voucherPreview?.code}
+            accent="shop"
+            targetType="ORDER"
+            orderAmount={estimatedOrderTotal.toString()}
+            shopId={activeShopId ?? undefined}
+            helperText={
+              !activeShopId
+                ? 'Chọn sản phẩm ở bên trái để xem voucher khả dụng.'
+                : voucherCode.trim() && !voucherPreview
+                  ? 'Nhấn "Áp mã" để áp dụng mã giảm giá trước khi tạo đơn.'
+                  : undefined
+            }
+          />
 
           <div className="flex flex-col gap-2 rounded-md bg-surface-subtle p-3 text-micro">
             <div className="flex items-center justify-between">

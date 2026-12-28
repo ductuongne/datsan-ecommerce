@@ -88,6 +88,22 @@ export interface ListVouchersQuery {
   search?: string
 }
 
+export interface EligibleVouchersQuery {
+  targetType: VoucherTargetType
+  orderAmount?: string
+  shopId?: number
+  slotStartTime?: string
+  slotEndTime?: string
+}
+
+export interface EligibleVoucherOption {
+  voucher: VoucherItem
+  eligible: boolean
+  ineligibleReason: string | null
+  estimatedDiscount: string
+  isPersonal: boolean
+}
+
 export type ReferralStatus = 'REGISTERED' | 'FIRST_ORDER_PAID' | 'REWARDED'
 
 export interface ReferralLinkItem {

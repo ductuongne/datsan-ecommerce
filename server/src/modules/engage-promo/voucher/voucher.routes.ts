@@ -6,6 +6,7 @@ import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
 import * as voucherController from './voucher.controller'
 import {
   createVoucherBodySchema,
+  listEligibleVouchersQuerySchema,
   listVouchersQuerySchema,
   updateVoucherBodySchema,
   validateVoucherBodySchema,
@@ -26,6 +27,12 @@ voucherRouter.get(
 
 // Authenticated user: xem voucher cá nhân (thưởng giới thiệu...) và kiểm tra/tính giảm giá trước checkout
 voucherRouter.get('/my', requireAuth, voucherController.listMyVouchers)
+voucherRouter.get(
+  '/eligible',
+  optionalAuth,
+  validateRequest({ query: listEligibleVouchersQuerySchema }),
+  voucherController.listEligible,
+)
 voucherRouter.post(
   '/validate',
   requireAuth,

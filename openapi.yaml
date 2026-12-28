@@ -4164,6 +4164,62 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/engage-promo/vouchers/eligible:
+    get:
+      tags:
+        - 'Engage - Vouchers'
+      summary: List eligible vouchers for booking, order or split share
+      parameters:
+        - name: targetType
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - BOOKING
+              - ORDER
+              - SPLIT_SHARE
+        - name: orderAmount
+          in: query
+          required: false
+          schema:
+            type: string
+            default: '0'
+        - name: shopId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: slotStartTime
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: slotEndTime
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
   /api/v1/engage-promo/vouchers/validate:
     post:
       tags:

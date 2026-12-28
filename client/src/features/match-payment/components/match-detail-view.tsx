@@ -10,12 +10,11 @@ import {
   Clock,
   Copy,
   MapPin,
-  Ticket,
   Users,
 } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatDateVi, formatDateTimeVi, formatTimeRange, formatVnd } from '@/lib/format'
+import { formatDateVi, formatDateTimeVi, formatTimeRange, formatTimeShort, formatVnd } from '@/lib/format'
 import { QrTicket } from '@/features/booking-o2o/components/qr-ticket'
 import { downloadBookingTicketPdf } from '@/features/booking-o2o/services/booking.service'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
@@ -25,6 +24,7 @@ import {
   SPORT_LABELS,
 } from '@/features/booking-o2o/schemas/booking.schema'
 import { useMe } from '@/features/identity/hooks/use-auth'
+import { VoucherPickerInput } from '@/features/engage-promo/components/voucher-picker-input'
 import { useToast } from '@/providers/toast-provider'
 import { useTeamMatch } from '../hooks/use-team-match'
 import { MATCH_STATUS_LABELS, SKILL_LEVEL_LABELS } from '../schemas/match.schema'
@@ -471,24 +471,21 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
               {myPendingShare && isHoldActive ? (
                 <div className="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
                   {!myPendingShare.voucherCode ? (
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        aria-label="Mã voucher cho suất ghép kèo"
-                        value={shareVoucherCode}
-                        onChange={(e) => setShareVoucherCode(e.target.value.toUpperCase())}
-                        placeholder="Nhập mã voucher cho suất của bạn"
-                        className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
-                      />
-                      <Button
-                        variant="secondary"
-                        disabled={!shareVoucherCode.trim() || voucherMutation.isPending}
-                        onClick={() => voucherMutation.mutate()}
-                        leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
-                      >
-                        Áp mã
-                      </Button>
-                    </div>
+                    <VoucherPickerInput
+                      ariaLabel="Mã voucher cho suất ghép kèo"
+                      placeholder="Chọn hoặc nhập mã voucher cho suất của bạn"
+                      value={shareVoucherCode}
+                      onChange={setShareVoucherCode}
+                      actionLabel="Áp mã"
+                      onAction={() => voucherMutation.mutate()}
+                      actionDisabled={!shareVoucherCode.trim()}
+                      isActionPending={voucherMutation.isPending}
+                      accent="booking"
+                      targetType="SPLIT_SHARE"
+                      orderAmount={myPendingShare.shareAmount}
+                      slotStartTime={formatTimeShort(booking.startTime)}
+                      slotEndTime={formatTimeShort(booking.endTime)}
+                    />
                   ) : (
                     <p className="text-micro font-bold text-booking">
                       Đã áp dụng voucher {myPendingShare.voucherCode} (-

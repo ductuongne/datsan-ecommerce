@@ -139,8 +139,19 @@ export const validateVoucherBodySchema = z.object({
   slotEndTime: timeOfDaySchema.optional(),
 })
 
+export const listEligibleVouchersQuerySchema = z.object({
+  targetType: z.enum(['BOOKING', 'ORDER', 'SPLIT_SHARE']),
+  orderAmount: nonNegativeBigIntSchema.default(0n),
+  shopId: z.coerce.number().int().positive().optional(),
+  slotStartTime: timeOfDaySchema.optional(),
+  slotEndTime: timeOfDaySchema.optional(),
+})
+
 export type VoucherParamsInput = z.infer<typeof voucherParamsSchema>
 export type ListVouchersQueryInput = z.infer<typeof listVouchersQuerySchema>
+export type ListEligibleVouchersQueryInput = z.infer<
+  typeof listEligibleVouchersQuerySchema
+>
 export type CreateVoucherBodyInput = z.infer<typeof createVoucherBodySchema>
 export type UpdateVoucherBodyInput = z.infer<typeof updateVoucherBodySchema>
 export type ValidateVoucherBodyInput = z.infer<typeof validateVoucherBodySchema>

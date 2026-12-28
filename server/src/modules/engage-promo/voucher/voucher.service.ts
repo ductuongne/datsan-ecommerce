@@ -21,6 +21,7 @@ import * as voucherRepo from './voucher.repo'
 import type { VoucherRedemptionTarget } from './voucher.repo'
 import type {
   CreateVoucherBodyInput,
+  ListEligibleVouchersQueryInput,
   ListVouchersQueryInput,
   UpdateVoucherBodyInput,
   ValidateVoucherBodyInput,
@@ -469,6 +470,111 @@ export async function listVouchers(
 
 export async function listMyPersonalVouchers(userId: number) {
   return voucherRepo.findPersonalVouchers(userId, new Date())
+}
+
+export async function listEligibleVouchers(
+  query: ListEligibleVouchersQueryInput,
+  userId?: number,
+  now: Date = new Date(),
+) {
+  const candidates = await voucherRepo.findEligibleVoucherCandidates({
+    userId,
+    targetType: query.targetType,
+    shopId: query.shopId,
+    now,
+  })
+
+  if (candidates.length === 0) return []
+
+  const hasNewUserVoucher = candidates.some(
+    (v) => v.voucherCategory === VoucherCategory.NEW_USER,
+  )
+
+  const [usageMap, hasPriorPaid, hasActiveNewUser] = await Promise.all([
+    userId !== undefined
+      ? voucherRepo.countActiveUserRedemptionsByVoucherIds(
+          candidates.map((v) => v.id),
+          userId,
+        )
+      : Promise.resolve(new Map<number, number>()),
+    userId !== undefined && hasNewUserVoucher
+      ? voucherRepo.hasUserCompletedAnyPaidTransaction(userId)
+      : Promise.resolve(false),
+    userId !== undefined && hasNewUserVoucher
+      ? voucherRepo.hasUserActiveNewUserRedemption(userId)
+      : Promise.resolve(false),
+  ])
+
+  const items = candidates.map((voucher) => {
+    let ineligibleReason: string | null = null
+
+    const usedByUser = usageMap.get(voucher.id) ?? 0
+    if (userId !== undefined && usedByUser >= voucher.userUsageLimit) {
+      ineligibleReason = 'Bạn đã dùng hết lượt của mã này'
+    } else if (
+      voucher.voucherCategory === VoucherCategory.NEW_USER &&
+      (hasPriorPaid || hasActiveNewUser)
+    ) {
+      ineligibleReason = 'Chỉ dành cho giao dịch đầu tiên của thành viên mới'
+    } else if (query.orderAmount > 0n && query.orderAmount < voucher.minOrderValue) {
+      ineligibleReason = `Đơn tối thiểu ${voucher.minOrderValue.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} đ`
+    } else if (voucher.applicableStartTime && voucher.applicableEndTime) {
+      try {
+        assertTimeWindowValid(
+          voucher,
+          {
+            userId: userId ?? 0,
+            code: voucher.code,
+            targetType: query.targetType,
+            orderAmount: query.orderAmount,
+            shopId: query.shopId,
+            slotStartTime: query.slotStartTime,
+            slotEndTime: query.slotEndTime,
+            now,
+          },
+          now,
+        )
+      } catch (err) {
+        ineligibleReason =
+          err instanceof Error ? err.message : 'Không đúng khung giờ áp dụng'
+      }
+    }
+
+    const eligible = ineligibleReason === null
+    const estimatedDiscount =
+      eligible && query.orderAmount > 0n
+        ? calculateVoucherDiscount({
+            discountType: voucher.discountType,
+            discountValue: voucher.discountValue,
+            maxDiscountAmt: voucher.maxDiscountAmt,
+            orderAmount: query.orderAmount,
+          })
+        : 0n
+
+    return {
+      voucher,
+      eligible,
+      ineligibleReason,
+      estimatedDiscount,
+      isPersonal: voucher.ownerUserId !== null,
+    }
+  })
+
+  items.sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1
+    if (b.estimatedDiscount !== a.estimatedDiscount) {
+      return b.estimatedDiscount > a.estimatedDiscount ? 1 : -1
+    }
+    return a.voucher.endDate.getTime() - b.voucher.endDate.getTime()
+  })
+
+  return items.map((item) => ({
+    voucher: item.voucher,
+    eligible: item.eligible,
+    ineligibleReason: item.ineligibleReason,
+    estimatedDiscount: item.estimatedDiscount.toString(),
+    isPersonal: item.isPersonal,
+  }))
 }
 
 export async function getVoucherById(id: number, actor?: VoucherActor) {

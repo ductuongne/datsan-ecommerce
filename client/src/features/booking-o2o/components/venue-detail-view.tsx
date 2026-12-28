@@ -5,13 +5,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarDays, Clock, MapPin, Phone, Star, Ticket } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Clock, MapPin, Phone, Star } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
 import { createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeShort, formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
+import { VoucherPickerInput } from '@/features/engage-promo/components/voucher-picker-input'
 import { ReviewSection } from '@/features/engage-promo/components/review-section'
 import { SupportChatButton } from '@/features/engage-promo/components/support-chat-button'
 import { VenueProductTab } from '@/features/marketplace/components/venue-product-tab'
@@ -112,14 +113,16 @@ export function VenueDetailView({ slug }: { slug: string }) {
   )
 
   const validateVoucherMutation = useMutation({
-    mutationFn: () =>
-      validateVoucher({
-        code: voucherCode.trim().toUpperCase(),
+    mutationFn: (codeOverride?: string) => {
+      const codeToCheck = (codeOverride ?? voucherCode).trim().toUpperCase()
+      return validateVoucher({
+        code: codeToCheck,
         targetType: 'BOOKING',
         orderAmount: estimatedSubtotal.toString(),
         slotStartTime,
         slotEndTime,
-      }),
+      })
+    },
     onSuccess: (data) => {
       setVoucherPreview(data)
       showToast(`Áp dụng mã ${data.code} thành công`, 'success')
@@ -492,42 +495,37 @@ export function VenueDetailView({ slug }: { slug: string }) {
             </div>
           )}
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="booking-voucher" className="text-label font-bold text-primary">
-              Mã giảm giá (tùy chọn)
-            </label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="booking-voucher"
-                type="text"
-                value={voucherCode}
-                onChange={(e) => {
-                  idempotencyKeyRef.current = null
-                  setVoucherCode(e.target.value.toUpperCase())
-                  if (voucherPreview) setVoucherPreview(null)
-                }}
-                placeholder="VD: GIAMSAN20"
-                className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
-              />
-              <Button
-                variant="secondary"
-                disabled={
-                  !voucherCode.trim() ||
-                  validSelectedSlots.length === 0 ||
-                  validateVoucherMutation.isPending
-                }
-                onClick={() => validateVoucherMutation.mutate()}
-                leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
-              >
-                Kiểm tra
-              </Button>
-            </div>
-            {voucherCode.trim() && !voucherPreview ? (
-              <p className="text-micro text-secondary">
-                Nhấn &quot;Kiểm tra&quot; để áp dụng mã giảm giá trước khi đặt.
-              </p>
-            ) : null}
-          </div>
+          <VoucherPickerInput
+            id="booking-voucher"
+            label="Mã giảm giá (tùy chọn)"
+            placeholder="Chọn hoặc nhập mã (VD: GIAMSAN20)"
+            value={voucherCode}
+            onChange={(next) => {
+              idempotencyKeyRef.current = null
+              setVoucherCode(next)
+              if (voucherPreview) setVoucherPreview(null)
+            }}
+            onSelectVoucher={(code) => {
+              if (validSelectedSlots.length > 0 && me) {
+                validateVoucherMutation.mutate(code)
+              }
+            }}
+            actionLabel="Kiểm tra"
+            onAction={() => validateVoucherMutation.mutate(undefined)}
+            actionDisabled={!voucherCode.trim() || validSelectedSlots.length === 0}
+            isActionPending={validateVoucherMutation.isPending}
+            appliedCode={voucherPreview?.code}
+            accent="booking"
+            targetType="BOOKING"
+            orderAmount={estimatedSubtotal.toString()}
+            slotStartTime={slotStartTime || undefined}
+            slotEndTime={slotEndTime || undefined}
+            helperText={
+              voucherCode.trim() && !voucherPreview
+                ? 'Nhấn "Kiểm tra" để áp dụng mã giảm giá trước khi đặt.'
+                : undefined
+            }
+          />
 
           <div className="flex flex-col gap-2">
             <label htmlFor="booking-note" className="text-label font-bold text-primary">
