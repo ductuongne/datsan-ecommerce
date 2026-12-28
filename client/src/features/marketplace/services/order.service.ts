@@ -36,10 +36,14 @@ export async function getOrderById(orderId: number): Promise<OrderDetailItem> {
   return res.data
 }
 
-export async function createOrder(payload: CreateOrderRequest): Promise<OrderDetailItem> {
+export async function createOrder(
+  payload: CreateOrderRequest,
+  idempotencyKey?: string,
+): Promise<OrderDetailItem> {
   const res = await apiFetch<OrderDetailItem>('/marketplace/orders', {
     method: 'POST',
     body: payload,
+    idempotencyKey,
   })
   return res.data
 }

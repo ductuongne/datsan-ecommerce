@@ -4,6 +4,7 @@ import { requireOwnership } from '@/middlewares/guards/abac.guard'
 import { requireAdmin, requirePartnerOrAdmin } from '@/middlewares/guards/role.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
+import { idempotencyMiddleware } from '@/middlewares/idempotency.middleware'
 import * as bookingController from './booking.controller'
 import {
   bookingIdParamSchema,
@@ -33,6 +34,7 @@ bookingRouter.post(
   generalApiLimiter,
   requireAuth,
   validateRequest({ body: createBookingBodySchema }),
+  idempotencyMiddleware,
   bookingController.create,
 )
 

@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarDays, Clock, MapPin, Phone, Star, Ticket } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
-import { getApiErrorMessage } from '@/lib/api'
+import { createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeShort, formatVnd, getVietnamTodayIso } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
@@ -36,6 +36,13 @@ export function VenueDetailView({ slug }: { slug: string }) {
   const { showToast } = useToast()
   const { data: me } = useMe()
   const trackedVenueIdRef = useRef<number | null>(null)
+  const idempotencyKeyRef = useRef<string | null>(null)
+  const getSubmissionKey = () => {
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey()
+    }
+    return idempotencyKeyRef.current
+  }
 
   const [date, setDate] = useState<string>(() => getVietnamTodayIso())
   const [sportType, setSportType] = useState<SportType | ''>('')
@@ -75,6 +82,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
 
   const handleSelectRange = (court: CourtAvailabilityItem, slots: AvailabilitySlot[]) => {
     const hadNoSelection = selectedSlots.length === 0
+    idempotencyKeyRef.current = null
     setSelectedCourt(slots.length > 0 ? court : null)
     setSelectedSlots(slots)
     setVoucherPreview(null)
@@ -125,18 +133,22 @@ export function VenueDetailView({ slug }: { slug: string }) {
   const createBookingMutation = useMutation({
     mutationFn: () => {
       const utm = getUtmAttribution()
-      return createBooking({
-        courtId: selectedCourt!.courtId,
-        bookingDate: date,
-        startTime: slotStartTime,
-        endTime: slotEndTime,
-        voucherCode: voucherPreview?.code || undefined,
-        customerNote: customerNote.trim() || undefined,
-        sessionId: getAnalyticsSessionId(),
-        ...utm,
-      })
+      return createBooking(
+        {
+          courtId: selectedCourt!.courtId,
+          bookingDate: date,
+          startTime: slotStartTime,
+          endTime: slotEndTime,
+          voucherCode: voucherPreview?.code || undefined,
+          customerNote: customerNote.trim() || undefined,
+          sessionId: getAnalyticsSessionId(),
+          ...utm,
+        },
+        getSubmissionKey(),
+      )
     },
     onSuccess: (booking) => {
+      idempotencyKeyRef.current = null
       void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
       setCreatedBooking(booking)
       setPaymentModalOpen(true)
@@ -324,6 +336,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                   value={date}
                   min={getVietnamTodayIso()}
                   onChange={(e) => {
+                    idempotencyKeyRef.current = null
                     setDate(e.target.value)
                     setSelectedCourt(null)
                     setSelectedSlots([])
@@ -337,6 +350,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                 <select
                   value={sportType}
                   onChange={(e) => {
+                    idempotencyKeyRef.current = null
                     setSportType(e.target.value as SportType | '')
                     setSelectedCourt(null)
                     setSelectedSlots([])
@@ -357,6 +371,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                 <select
                   value={slotDurationMinutes}
                   onChange={(e) => {
+                    idempotencyKeyRef.current = null
                     setSlotDurationMinutes(Number(e.target.value) as 30 | 60)
                     setSelectedCourt(null)
                     setSelectedSlots([])
@@ -453,6 +468,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
                 type="text"
                 value={voucherCode}
                 onChange={(e) => {
+                  idempotencyKeyRef.current = null
                   setVoucherCode(e.target.value.toUpperCase())
                   if (voucherPreview) setVoucherPreview(null)
                 }}
@@ -487,7 +503,10 @@ export function VenueDetailView({ slug }: { slug: string }) {
               id="booking-note"
               rows={2}
               value={customerNote}
-              onChange={(e) => setCustomerNote(e.target.value)}
+              onChange={(e) => {
+                idempotencyKeyRef.current = null
+                setCustomerNote(e.target.value)
+              }}
               placeholder="Ví dụ: Cần mượn thêm áo bib..."
               className="w-full rounded-md border border-outline bg-surface p-3 text-body text-primary placeholder:text-secondary"
             />

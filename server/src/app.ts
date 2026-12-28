@@ -35,6 +35,7 @@ export const createApp = (): Express => {
         'Content-Disposition',
         'X-Document-Signature',
         'X-Document-Issued-At',
+        'X-Idempotent-Replayed',
       ],
     }),
   )

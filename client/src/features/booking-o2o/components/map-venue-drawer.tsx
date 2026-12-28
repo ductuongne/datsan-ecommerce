@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { Badge, Button, Input, Skeleton, Tabs, getButtonClassName } from '@/components/ui'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
-import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { ApiClientError, createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
@@ -51,6 +51,17 @@ export function MapVenueDrawer({
   const [selectedCourt, setSelectedCourt] = useState<CourtAvailabilityItem | null>(null)
   const [selectedSlots, setSelectedSlots] = useState<AvailabilitySlot[]>([])
   const trackedVenueIdRef = useRef<number | null>(null)
+  const idempotencyKeyRef = useRef<string | null>(null)
+  const getSubmissionKey = () => {
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey()
+    }
+    return idempotencyKeyRef.current
+  }
+
+  useEffect(() => {
+    idempotencyKeyRef.current = null
+  }, [venueId])
 
   // Escape để đóng drawer
   useEffect(() => {
@@ -78,8 +89,10 @@ export function MapVenueDrawer({
   })
 
   const bookingMutation = useMutation({
-    mutationFn: createBooking,
+    mutationFn: (payload: Parameters<typeof createBooking>[0]) =>
+      createBooking(payload, getSubmissionKey()),
     onSuccess: (booking) => {
+      idempotencyKeyRef.current = null
       void queryClient.invalidateQueries({ queryKey: ['bookings', 'mine'] })
       showToast('Đã giữ chỗ sân trong 10 phút. Đang chuyển tới thanh toán...', 'success')
       router.push(`/tai-khoan/bookings/${booking.bookingCode}`)
@@ -288,6 +301,7 @@ export function MapVenueDrawer({
                         min={getVietnamTodayIso()}
                         value={selectedDate}
                         onChange={(e) => {
+                          idempotencyKeyRef.current = null
                           setSelectedDate(e.target.value)
                           setSelectedCourt(null)
                           setSelectedSlots([])
@@ -313,6 +327,7 @@ export function MapVenueDrawer({
                       compact
                       onSelectRange={(court, slots) => {
                         const hadNoSelection = selectedSlots.length === 0
+                        idempotencyKeyRef.current = null
                         setSelectedCourt(court)
                         setSelectedSlots(slots)
                         if (hadNoSelection && slots.length >= 1) {

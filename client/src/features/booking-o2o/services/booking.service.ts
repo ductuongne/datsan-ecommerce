@@ -10,10 +10,14 @@ import type {
   ListVenueBookingsQuery,
 } from '@/types/booking'
 
-export async function createBooking(payload: CreateBookingRequest): Promise<BookingItem> {
+export async function createBooking(
+  payload: CreateBookingRequest,
+  idempotencyKey?: string,
+): Promise<BookingItem> {
   const res = await apiFetch<BookingItem>('/booking-o2o/bookings', {
     method: 'POST',
     body: payload,
+    idempotencyKey,
   })
   return res.data
 }
