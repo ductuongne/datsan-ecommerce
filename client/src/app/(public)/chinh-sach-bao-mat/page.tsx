@@ -116,7 +116,7 @@ export default function PrivacyPolicyPage() {
 
         <div className="flex flex-col gap-3 rounded-lg bg-booking-soft p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-micro font-bold text-booking">
-            Cần kiểm tra chứng từ PDF hoặc quay lại tìm sân theo khu vực thủ công?
+            Cần quay lại tìm sân theo khu vực thủ công?
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Link
@@ -127,15 +127,6 @@ export default function PrivacyPolicyPage() {
               })}
             >
               Mở bản đồ sân
-            </Link>
-            <Link
-              href="/xac-thuc-chung-tu"
-              className={getButtonClassName({
-                variant: 'secondary',
-                className: 'w-full sm:w-auto',
-              })}
-            >
-              Xác thực chứng từ
             </Link>
           </div>
         </div>
