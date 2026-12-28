@@ -25,6 +25,14 @@ import type { OrderDetailItem } from '@/types/shop'
 const CHECKOUT_ALLOWED_ROLES: readonly UserRole[] = ['USER', 'PARTNER', 'ADMIN']
 
 export function CheckoutView() {
+  return (
+    <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES}>
+      <CheckoutViewInner />
+    </PortalRoleGuard>
+  )
+}
+
+function CheckoutViewInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
@@ -155,7 +163,6 @@ export function CheckoutView() {
   if (cartQuery.isLoading) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
-        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
         <Skeleton className="h-96 w-full" rounded="lg" />
       </main>
     )
@@ -198,7 +205,6 @@ export function CheckoutView() {
   if (!group) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
-        <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
         <EmptyState
           title="Không có sản phẩm để thanh toán"
           description="Vui lòng chọn sản phẩm vào giỏ hàng trước khi thanh toán."
@@ -265,7 +271,6 @@ export function CheckoutView() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
-      <PortalRoleGuard allowedRoles={CHECKOUT_ALLOWED_ROLES} />
       <div>
         <Link
           href="/shop/cart"

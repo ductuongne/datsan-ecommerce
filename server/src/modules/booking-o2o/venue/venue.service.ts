@@ -42,6 +42,7 @@ import type {
 } from './venue.schema'
 
 const DEFAULT_COMMISSION_PERCENT = BOOKING_CONSTANTS.DEFAULT_COMMISSION_RATE * 100
+const RESERVED_VENUE_SLUGS = new Set(['khu-vuc'])
 
 export interface VenueActor {
   userId: number
@@ -80,6 +81,9 @@ async function resolveSlugForCreate(
   db?: Prisma.TransactionClient,
 ): Promise<string> {
   if (customSlug) {
+    if (RESERVED_VENUE_SLUGS.has(customSlug)) {
+      throw new BadRequestError(`Slug "${customSlug}" trùng với đường dẫn hệ thống`)
+    }
     const existing = await venueRepo.findSlugOwner(customSlug, db)
     if (existing) {
       throw new ConflictError(`Slug "${customSlug}" đã tồn tại`)
@@ -90,6 +94,9 @@ async function resolveSlugForCreate(
   const baseSlug = toSlug(name)
   if (!baseSlug) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên cụm sân')
+  }
+  if (RESERVED_VENUE_SLUGS.has(baseSlug)) {
+    return `${baseSlug}-${randomBytes(2).toString('hex')}`
   }
 
   const existing = await venueRepo.findSlugOwner(baseSlug, db)
@@ -303,6 +310,9 @@ export async function updateVenue(
   }
 
   let nextSlug: string | undefined = input.slug?.trim()
+  if (nextSlug && RESERVED_VENUE_SLUGS.has(nextSlug)) {
+    throw new BadRequestError(`Slug "${nextSlug}" trùng với đường dẫn hệ thống`)
+  }
   if (nextSlug && nextSlug !== existing.slug) {
     const duplicated = await venueRepo.findSlugOwner(nextSlug)
     if (duplicated && duplicated.id !== venueId) {

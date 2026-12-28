@@ -171,7 +171,8 @@ export async function seedPublicProducts(
       averageRating: item.rating,
       reviewCount: Math.max(0, item.reviewCount),
       seoMetadata: {
-        title: item.name,
+        metaTitle: item.name.slice(0, 160),
+        metaDescription: item.description.slice(0, 320),
         source: item.source,
         externalId: item.externalId,
       },

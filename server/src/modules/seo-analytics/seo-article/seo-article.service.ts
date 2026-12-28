@@ -3,6 +3,7 @@ import { ArticleStatus, Prisma, SportType, UserRole } from '@/generated/prisma/c
 import {
   normalizeLocationName,
   resolveVietnamProvince,
+  VIETNAM_PROVINCES,
 } from '@/common/constants/districts'
 import {
   BadRequestError,
@@ -304,12 +305,9 @@ export async function updateArticle(id: number, input: UpdateArticleBodyInput) {
     throw new NotFoundError('Bài viết không tồn tại')
   }
 
-  let nextSlug: string | undefined = input.slug?.trim()
-  if (!nextSlug && input.title && input.title !== existing.title) {
-    nextSlug = toSlug(input.title)
-  }
-  if (nextSlug !== undefined && !nextSlug) {
-    throw new BadRequestError('Không thể tạo slug hợp lệ từ tiêu đề bài viết')
+  const nextSlug = input.slug?.trim()
+  if (input.slug !== undefined && !nextSlug) {
+    throw new BadRequestError('Slug bài viết không hợp lệ')
   }
 
   if (nextSlug && nextSlug !== existing.slug) {
@@ -522,7 +520,11 @@ export async function getDistrictSportLanding(
       ? `Khám phá ${totalVenues} cụm sân ${sportLabel.toLowerCase()} tại ${areaLabel} chỉ từ ${lowestPricePerHour.toString()}đ/giờ. Đặt lịch online, ghép đội chia tiền QR và thuê dụng cụ ngay tại sân.`
       : `Tổng hợp ${totalVenues} cụm sân ${sportLabel.toLowerCase()} uy tín tại ${areaLabel} trên DatSanVN.`
 
-  const areaSlug = toSlug(areaLabel)
+  const matchedProvinceSlug =
+    !district && province
+      ? VIETNAM_PROVINCES.find((p) => p.name === province)?.slug
+      : undefined
+  const areaSlug = matchedProvinceSlug ?? toSlug(areaLabel)
   const canonicalPath =
     query.sportType && (district || province)
       ? `/san/khu-vuc/${areaSlug}/${query.sportType.toLowerCase()}`

@@ -307,6 +307,26 @@ describe('venue.service - createVenue', () => {
         { userId: 10, role: UserRole.PARTNER },
       ),
     ).rejects.toThrow(BadRequestError)
+
+    await expect(
+      venueService.createVenue(
+        { ...validInput, slug: 'khu-vuc' },
+        { userId: 10, role: UserRole.PARTNER },
+      ),
+    ).rejects.toThrow(BadRequestError)
+  })
+
+  it('chặn updateVenue sang reserved slug khu-vuc', async () => {
+    vi.mocked(venueRepo.findVenueById).mockResolvedValueOnce(
+      makeVenueDetail({ id: 1, ownerId: 10, status: VenueStatus.ACTIVE }),
+    )
+    await expect(
+      venueService.updateVenue(
+        1,
+        { slug: 'khu-vuc' },
+        { userId: 10, role: UserRole.PARTNER },
+      ),
+    ).rejects.toThrow(BadRequestError)
   })
 
   it('tự nối suffix hex khi auto-slug bị trùng và ném ConflictError nếu custom slug trùng', async () => {

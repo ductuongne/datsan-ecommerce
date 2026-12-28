@@ -14,12 +14,12 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui'
-import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
 import { listMyVenues } from '@/features/booking-o2o/services/venue.service'
 import { listProducts } from '../services/product.service'
-import { getMyShop } from '../services/shop.service'
+import { useMyPartnerShop } from '../hooks/use-partner-shop'
 import {
   assignVenueProduct,
   deleteVenueProduct,
@@ -46,18 +46,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
     queryFn: () => listVenueProducts(venueId, true),
   })
 
-  const shopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me'],
-    queryFn: async () => {
-      try {
-        return await getMyShop()
-      } catch (err) {
-        if (err instanceof ApiClientError && err.statusCode === 404) return null
-        throw err
-      }
-    },
-    retry: false,
-  })
+  const shopQuery = useMyPartnerShop()
 
   const venuesQuery = useQuery({
     queryKey: ['partner', 'venues', 'mine', 'status-check'],

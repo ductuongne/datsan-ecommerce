@@ -277,16 +277,15 @@ describe('seo-article.service', () => {
       expect(result).toEqual({ message: 'Xóa bài viết SEO thành công' })
     })
 
-    it('updateArticle cập nhật thành công: sanitize content, chuẩn hóa district, rebuild seoMetadata và chặn slug rỗng', async () => {
-      const existing = makeArticle({ id: 1, status: ArticleStatus.DRAFT, publishedAt: null })
+    it('updateArticle giữ nguyên slug khi chỉ sửa title, sanitize content, chuẩn hóa district và chặn slug rỗng', async () => {
+      const existing = makeArticle({ id: 1, slug: 'bai-cu', status: ArticleStatus.DRAFT, publishedAt: null })
       const updated = makeArticle({
         id: 1,
         title: 'Bài mới',
-        slug: 'bai-moi',
+        slug: 'bai-cu',
         status: ArticleStatus.PUBLISHED,
       })
       vi.mocked(seoArticleRepo.findArticleById).mockResolvedValue(existing)
-      vi.mocked(seoArticleRepo.findArticleSlugOwner).mockResolvedValue(null)
       vi.mocked(seoArticleRepo.updateArticle).mockResolvedValue(updated)
 
       const result = await seoArticleService.updateArticle(1, {
@@ -300,17 +299,20 @@ describe('seo-article.service', () => {
         1,
         expect.objectContaining({
           title: 'Bài mới',
-          slug: 'bai-moi',
           targetDistrict: 'Quận 1',
           content: '<p>Nội dung chuẩn</p>',
           status: ArticleStatus.PUBLISHED,
           publishedAt: expect.any(Date),
         }),
       )
+      expect(seoArticleRepo.updateArticle).toHaveBeenCalledWith(
+        1,
+        expect.not.objectContaining({ slug: expect.anything() }),
+      )
       expect(result).toEqual(updated)
 
       await expect(
-        seoArticleService.updateArticle(1, { title: '!!!' }),
+        seoArticleService.updateArticle(1, { slug: '   ' }),
       ).rejects.toThrow(BadRequestError)
     })
 
@@ -440,6 +442,20 @@ describe('seo-article.service', () => {
       })
       expect(empty.summary).toEqual({ totalVenues: 0, lowestPricePerHour: null })
       expect(empty.seo.canonicalPath).toBe('/san?district=Qu%E1%BA%ADn%207')
+
+      vi.mocked(seoArticleRepo.findLandingPageSources).mockResolvedValueOnce({
+        totalVenues: 0,
+        venues: [],
+        articles: [],
+        offPeakVouchers: [],
+      })
+
+      const hcmFootball = await seoArticleService.getDistrictSportLanding({
+        province: 'TP. Hồ Chí Minh',
+        sportType: SportType.FOOTBALL,
+        limit: 12,
+      })
+      expect(hcmFootball.seo.canonicalPath).toBe('/san/khu-vuc/ho-chi-minh/football')
     })
   })
 
