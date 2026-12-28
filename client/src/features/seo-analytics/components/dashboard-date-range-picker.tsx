@@ -122,6 +122,13 @@ export function DashboardDateRangePicker({
       setError('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.')
       return
     }
+    const diffDays =
+      (new Date(draftTo).getTime() - new Date(draftFrom).getTime()) /
+      (24 * 60 * 60 * 1000)
+    if (diffDays > 366) {
+      setError('Khoảng thời gian thống kê tối đa là 366 ngày.')
+      return
+    }
     setError(null)
     setOpen(false)
     onChange({

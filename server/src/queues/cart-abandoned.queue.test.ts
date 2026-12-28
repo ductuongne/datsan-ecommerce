@@ -28,6 +28,7 @@ vi.mock('@/modules/marketplace/cart/cart.service', () => ({
   findAbandonedCartsForReminder: vi.fn(),
   claimAbandonedCartReminder: vi.fn(),
   revertAbandonedCartReminder: vi.fn().mockResolvedValue(undefined),
+  cleanupStaleGuestCarts: vi.fn().mockResolvedValue(0),
 }))
 
 vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
@@ -37,6 +38,7 @@ vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
 import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import {
   claimAbandonedCartReminder,
+  cleanupStaleGuestCarts,
   findAbandonedCartsForReminder,
   revertAbandonedCartReminder,
 } from '@/modules/marketplace/cart/cart.service'
@@ -99,6 +101,7 @@ describe('cart-abandoned.queue', () => {
         60,
         expect.any(Date),
       )
+      expect(cleanupStaleGuestCarts).toHaveBeenCalled()
       expect(sendAbandonedCartNotification).toHaveBeenCalledTimes(2)
       expect(claimAbandonedCartReminder).toHaveBeenNthCalledWith(
         1,

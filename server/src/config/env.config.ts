@@ -70,6 +70,22 @@ const envSchema = z
           message: 'Bắt buộc cấu hình SEPAY_ACCOUNT_NUMBER và SEPAY_BANK_CODE trên production',
         })
       }
+      const prodSecrets = [
+        ['ACCESS_TOKEN_SECRET', data.ACCESS_TOKEN_SECRET],
+        ['REFRESH_TOKEN_SECRET', data.REFRESH_TOKEN_SECRET],
+        ['RESET_TOKEN_SECRET', data.RESET_TOKEN_SECRET],
+        ['QR_HMAC_SECRET', data.QR_HMAC_SECRET],
+        ['SEPAY_WEBHOOK_SECRET', data.SEPAY_WEBHOOK_SECRET ?? ''],
+      ] as const
+      for (const [key, value] of prodSecrets) {
+        if (value.length < 32) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} bắt buộc có độ dài tối thiểu 32 ký tự trên production`,
+          })
+        }
+      }
     }
   })
 

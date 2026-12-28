@@ -5,6 +5,7 @@ import { createLogger } from '@/common/logger'
 import { releaseLockIfMatch, setNxWithTtl } from '@/database/redis'
 import {
   claimAbandonedCartReminder,
+  cleanupStaleGuestCarts,
   findAbandonedCartsForReminder,
   revertAbandonedCartReminder,
 } from '@/modules/marketplace/cart/cart.service'
@@ -102,6 +103,14 @@ export async function runCartAbandonedJob(
         { scannedCount, sentCount, failedCount },
         'Hoàn tất chu kỳ quét giỏ hàng bỏ quên',
       )
+    }
+
+    const deletedGuestCarts = await cleanupStaleGuestCarts().catch((err) => {
+      logger.warn({ err }, 'Dọn giỏ hàng khách quá hạn thất bại')
+      return 0
+    })
+    if (deletedGuestCarts > 0) {
+      logger.info({ deletedGuestCarts }, 'Đã dọn các giỏ hàng khách quá hạn')
     }
 
     return { skipped: false, scannedCount, sentCount, failedCount }

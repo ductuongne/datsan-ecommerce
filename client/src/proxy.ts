@@ -27,11 +27,49 @@ function decodeJwtPayload(token: string): DecodedTokenPayload | null {
   }
 }
 
-export function proxy(request: NextRequest) {
+function base64UrlToUint8Array(input: string): Uint8Array<ArrayBuffer> {
+  const base64 = input.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+  const binary = atob(padded)
+  const buffer = new ArrayBuffer(binary.length)
+  const bytes = new Uint8Array(buffer)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
+async function verifyJwtPayload(token: string): Promise<DecodedTokenPayload | null> {
+  const payload = decodeJwtPayload(token)
+  if (!payload) return null
+  const secret = process.env.ACCESS_TOKEN_SECRET
+  if (!secret) {
+    return payload
+  }
+  try {
+    const parts = token.split('.')
+    if (parts.length !== 3) return null
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    )
+    const signatureBytes = base64UrlToUint8Array(parts[2])
+    const dataBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
+    const valid = await crypto.subtle.verify('HMAC', key, signatureBytes, dataBytes)
+    return valid ? payload : null
+  } catch {
+    return null
+  }
+}
+
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
   const token = request.cookies.get('access_token')?.value
   const hasRefreshCookie = Boolean(request.cookies.get('refresh_token')?.value)
-  const payload = token ? decodeJwtPayload(token) : null
+  const payload = token ? await verifyJwtPayload(token) : null
 
   const isAuthPage = pathname === '/login' || pathname === '/register'
   const isUserRoute = pathname.startsWith('/tai-khoan') || pathname === '/shop/checkout'

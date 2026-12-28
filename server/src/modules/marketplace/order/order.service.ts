@@ -721,6 +721,15 @@ export async function updateOrderStatus(
         'Đơn nhận tại sân (PICKUP_AT_VENUE) không có trạng thái SHIPPING',
       )
     }
+    if (
+      input.status === OrderStatus.COMPLETED &&
+      order.fulfillmentType === FulfillmentType.DELIVERY &&
+      order.status !== OrderStatus.SHIPPING
+    ) {
+      throw new BadRequestError(
+        'Đơn giao tận nơi (DELIVERY) phải chuyển sang trạng thái đang giao (SHIPPING) trước khi hoàn thành',
+      )
+    }
 
     const isCancelling = input.status === OrderStatus.CANCELLED
     if (!isCancelling && order.paymentStatus !== PaymentStatus.PAID) {

@@ -267,15 +267,19 @@ describe('cart.service', () => {
   })
 
   describe('mergeGuestCart', () => {
-    it('ném BadRequestError nếu không có sessionId', async () => {
+    it('ném BadRequestError nếu không có sessionId hoặc sessionId sai định dạng', async () => {
       await expect(cartService.mergeGuestCart(10, undefined)).rejects.toThrow(BadRequestError)
+      await expect(cartService.mergeGuestCart(10, 'short')).rejects.toThrow(BadRequestError)
+      await expect(cartService.mergeGuestCart(10, 'bad!session@id#12345')).rejects.toThrow(
+        BadRequestError,
+      )
     })
 
     it('gộp item từ giỏ Guest vào giỏ User, chặn trần MAX_ITEM_QUANTITY và xóa giỏ Guest', async () => {
       const guestCart = makeCartRow({
         id: 2,
         userId: null,
-        sessionId: 'sess-guest',
+        sessionId: 'sess-guest-00000001',
         items: [
           { productId: 100, type: OrderItemType.SALE, quantity: 40, rentalSlots: 1 },
           { productId: 200, type: OrderItemType.SALE, quantity: 2, rentalSlots: 1 },
@@ -302,7 +306,7 @@ describe('cart.service', () => {
       vi.mocked(cartRepo.findProductsForCartByIds).mockResolvedValue([makeProduct()])
       vi.mocked(cartRepo.findVenueProductsForCartKeys).mockResolvedValue([])
 
-      await cartService.mergeGuestCart(10, 'sess-guest')
+      await cartService.mergeGuestCart(10, 'sess-guest-00000001')
 
       expect(cartRepo.updateCartItems).toHaveBeenCalledWith(
         1,
@@ -352,7 +356,7 @@ describe('cart.service', () => {
       const guestCart = makeCartRow({
         id: 2,
         userId: null,
-        sessionId: 'sess-guest',
+        sessionId: 'sess-guest-00000001',
         items: [{ productId: 100, type: OrderItemType.SALE, quantity: 3, rentalSlots: 1 }],
       })
 
@@ -364,7 +368,7 @@ describe('cart.service', () => {
       vi.mocked(cartRepo.findProductsForCartByIds).mockResolvedValue([makeProduct()])
       vi.mocked(cartRepo.findVenueProductsForCartKeys).mockResolvedValue([])
 
-      const result = await cartService.mergeGuestCart(10, 'sess-guest')
+      const result = await cartService.mergeGuestCart(10, 'sess-guest-00000001')
 
       expect(cartRepo.lockAndRefreshCart).toHaveBeenNthCalledWith(1, 1, fakeTx)
       expect(cartRepo.lockAndRefreshCart).toHaveBeenNthCalledWith(2, 2, fakeTx)
@@ -459,6 +463,18 @@ describe('cart.service', () => {
       const marked = await cartService.markAbandonedReminderSent(1)
       expect(cartRepo.markAbandonedReminderSent).toHaveBeenCalledWith(1, expect.any(Date))
       expect(marked).toEqual({ id: 1, abandonedReminderSentAt: sentAt })
+    })
+
+    it('cleanupStaleGuestCarts gọi deleteStaleGuestCartsBefore với mốc thời gian đúng retentionDays', async () => {
+      const now = new Date('2026-12-28T10:00:00.000Z')
+      vi.mocked(cartRepo.deleteStaleGuestCartsBefore).mockResolvedValueOnce(7)
+
+      const deleted = await cartService.cleanupStaleGuestCarts(14, now)
+
+      expect(cartRepo.deleteStaleGuestCartsBefore).toHaveBeenCalledWith(
+        new Date('2026-12-14T10:00:00.000Z'),
+      )
+      expect(deleted).toBe(7)
     })
   })
 })

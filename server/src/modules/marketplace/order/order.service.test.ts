@@ -786,6 +786,28 @@ describe('order.service', () => {
       await expect(
         orderService.updateOrderStatus(1, { status: OrderStatus.CANCELLED }),
       ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({
+          fulfillmentType: FulfillmentType.DELIVERY,
+          paymentStatus: PaymentStatus.PAID,
+          status: OrderStatus.CONFIRMED,
+        }),
+      )
+      await expect(
+        orderService.updateOrderStatus(1, { status: OrderStatus.COMPLETED }),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({
+          fulfillmentType: FulfillmentType.DELIVERY,
+          paymentStatus: PaymentStatus.PAID,
+          status: OrderStatus.PREPARING,
+        }),
+      )
+      await expect(
+        orderService.updateOrderStatus(1, { status: OrderStatus.COMPLETED }),
+      ).rejects.toThrow(BadRequestError)
     })
 
     it('hoàn tất đơn PAID: hoàn kho rental và cộng ví chủ shop phân biệt voucher sàn, voucher shop, không voucher', async () => {
