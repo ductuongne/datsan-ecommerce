@@ -18,6 +18,7 @@ export interface UserPrivacyPreferences {
   gpsLocation: boolean
   abandonedCartEmail: boolean
   analyticsTracking: boolean
+  policyAcceptedAt?: string
   updatedAt?: string
 }
 
@@ -48,6 +49,7 @@ export interface RegisterRequest {
   phoneNumber: string
   password: string
   referralCode?: string
+  acceptedPolicy: boolean
 }
 
 export interface VerifyRegisterOtpRequest {

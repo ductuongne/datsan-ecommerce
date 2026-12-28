@@ -267,17 +267,19 @@ describe('user.service - profile', () => {
       normalizePrivacyPreferences({
         gpsLocation: true,
         abandonedCartEmail: 'invalid',
+        policyAcceptedAt: '2026-12-28T00:00:00.000Z',
         updatedAt: '2026-12-28T09:00:00.000Z',
       }),
     ).toEqual({
       gpsLocation: true,
       abandonedCartEmail: true,
       analyticsTracking: true,
+      policyAcceptedAt: '2026-12-28T00:00:00.000Z',
       updatedAt: '2026-12-28T09:00:00.000Z',
     })
   })
 
-  it('updateMyPrivacyPreferences merges partial update inside tx and throws NotFoundError if missing', async () => {
+  it('updateMyPrivacyPreferences merges partial update inside tx, preserves policyAcceptedAt, and throws NotFoundError if missing', async () => {
     vi.mocked(userRepo.lockAndGetUserPrivacyPreferences).mockResolvedValueOnce(null)
     await expect(
       updateMyPrivacyPreferences(999, { gpsLocation: true }),
@@ -289,6 +291,7 @@ describe('user.service - profile', () => {
         gpsLocation: false,
         abandonedCartEmail: false,
         analyticsTracking: true,
+        policyAcceptedAt: '2026-12-28T00:00:00.000Z',
       },
     })
     const expectedProfile = makeProfile({
@@ -296,6 +299,7 @@ describe('user.service - profile', () => {
         gpsLocation: true,
         abandonedCartEmail: false,
         analyticsTracking: true,
+        policyAcceptedAt: '2026-12-28T00:00:00.000Z',
         updatedAt: '2026-12-28T09:00:00.000Z',
       },
     })
@@ -312,6 +316,7 @@ describe('user.service - profile', () => {
         gpsLocation: true,
         abandonedCartEmail: false,
         analyticsTracking: true,
+        policyAcceptedAt: '2026-12-28T00:00:00.000Z',
         updatedAt: expect.any(String),
       }),
     )

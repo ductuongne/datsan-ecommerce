@@ -18,8 +18,9 @@ function RouteTracker() {
   const allowAnalytics = me?.privacyPreferences?.analyticsTracking ?? true
 
   useEffect(() => {
-    setAnalyticsTrackingEnabled(allowAnalytics)
-  }, [allowAnalytics])
+    if (isLoading) return
+    setAnalyticsTrackingEnabled(allowAnalytics, true)
+  }, [allowAnalytics, isLoading])
 
   useEffect(() => {
     if (isLoading || !allowAnalytics) return

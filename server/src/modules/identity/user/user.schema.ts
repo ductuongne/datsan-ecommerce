@@ -45,6 +45,7 @@ export interface UserPrivacyPreferences {
   gpsLocation: boolean
   abandonedCartEmail: boolean
   analyticsTracking: boolean
+  policyAcceptedAt?: string
   updatedAt?: string
 }
 
@@ -68,6 +69,10 @@ export function normalizePrivacyPreferences(
       typeof obj.analyticsTracking === 'boolean'
         ? obj.analyticsTracking
         : DEFAULT_PRIVACY_PREFERENCES.analyticsTracking,
+    ...(typeof obj.policyAcceptedAt === 'string' &&
+    obj.policyAcceptedAt.trim().length > 0
+      ? { policyAcceptedAt: obj.policyAcceptedAt }
+      : {}),
     ...(typeof obj.updatedAt === 'string' && obj.updatedAt.trim().length > 0
       ? { updatedAt: obj.updatedAt }
       : {}),

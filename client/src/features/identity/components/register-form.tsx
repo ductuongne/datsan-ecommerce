@@ -108,6 +108,7 @@ export function RegisterForm() {
         phoneNumber: parsed.data.phoneNumber,
         password: parsed.data.password,
         referralCode: parsed.data.referralCode || undefined,
+        acceptedPolicy: true,
       })
       setStep('OTP')
       setCooldown(60)
@@ -128,6 +129,7 @@ export function RegisterForm() {
         phoneNumber: phoneNumber.trim(),
         password,
         referralCode: referralCode.trim() || undefined,
+        acceptedPolicy: true,
       })
       setCooldown(60)
       showToast('Đã gửi lại mã OTP xác thực', 'success')

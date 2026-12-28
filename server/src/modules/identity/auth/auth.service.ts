@@ -102,6 +102,7 @@ export async function requestRegisterOtp(
       phoneNumber: input.phoneNumber,
       passwordHash,
       referralCode: input.referralCode,
+      policyAcceptedAt: new Date().toISOString(),
       otpHash: hashOtp(input.email, otp),
     }
 
@@ -163,6 +164,7 @@ export async function verifyRegisterOtp(
       email: pending.email,
       phoneNumber: pending.phoneNumber,
       passwordHash: pending.passwordHash,
+      policyAcceptedAt: pending.policyAcceptedAt,
     },
     referralCode
       ? async (tx, userId) => {
