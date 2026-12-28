@@ -1145,7 +1145,7 @@ export async function handleSepayWebhook(
             tx,
           )
         }
-        await markReferralFirstPaymentInTx(userId, expectedAmount, tx)
+        await markReferralFirstPaymentInTx(userId, effectiveExpectedAmount, tx)
       }
 
       return {

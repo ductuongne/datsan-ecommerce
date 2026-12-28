@@ -645,7 +645,7 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
       transactionId: 920,
     })
     expect(paymentRepo.creditWallet).toHaveBeenCalledWith(20, 20_000n, fakeTx)
-    expect(processReferralRewardOnFirstPayment).toHaveBeenCalledWith(20, fakeTx)
+    expect(markReferralFirstPaymentInTx).toHaveBeenCalledWith(20, 80_000n, fakeTx)
   })
 
   it('simulateSandboxVietQrPayment chặn cả ADMIN khi NODE_ENV=production hoặc ENABLE_SANDBOX_PAYMENT=false', async () => {
