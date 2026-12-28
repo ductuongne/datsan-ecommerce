@@ -678,6 +678,41 @@ describe('voucher.service', () => {
         ),
       ).rejects.toThrow(BadRequestError)
     })
+
+    it('chặn tạo hoặc cập nhật voucher SHOP_ONLY khi không gắn shopId', async () => {
+      vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValue(null)
+
+      await expect(
+        voucherService.createVoucher(
+          {
+            ...baseInput,
+            voucherCategory: VoucherCategory.SHOP_ONLY,
+            appliesTo: VoucherAppliesTo.ORDER,
+            shopId: null,
+          },
+          { userId: 1, role: UserRole.ADMIN },
+        ),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(
+        makeVoucher({
+          id: 12,
+          shopId: null,
+          shop: null,
+          voucherCategory: VoucherCategory.GENERAL,
+          appliesTo: VoucherAppliesTo.ORDER,
+        }),
+      )
+
+      await expect(
+        voucherService.updateVoucher(
+          12,
+          { voucherCategory: VoucherCategory.SHOP_ONLY },
+          { userId: 1, role: UserRole.ADMIN },
+          fakeReq,
+        ),
+      ).rejects.toThrow(BadRequestError)
+    })
   })
 
   describe('updateVoucher & deleteVoucher (ABAC & toàn vẹn)', () => {

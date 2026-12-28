@@ -38,6 +38,12 @@ seoArticleRouter.get(
   validateRequest({ params: articleSlugParamsSchema }),
   seoArticleController.getBySlug,
 )
+seoArticleRouter.post(
+  '/slug/:slug/view',
+  optionalAuth,
+  validateRequest({ params: articleSlugParamsSchema }),
+  seoArticleController.recordView,
+)
 seoArticleRouter.get(
   '/:articleId',
   optionalAuth,

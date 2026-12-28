@@ -10,6 +10,7 @@ import {
   NotFoundError,
 } from '@/common/errors'
 import { toSlug } from '@/common/helpers'
+import { setNxWithTtl } from '@/database/redis'
 import * as seoArticleRepo from './seo-article.repo'
 import type {
   CreateArticleBodyInput,
@@ -255,6 +256,37 @@ export async function getArticleBySlug(slug: string, requesterRole?: UserRole) {
   }
 
   return article
+}
+
+export async function recordArticleViewBySlug(
+  slug: string,
+  sessionKey?: string,
+  requesterRole?: UserRole,
+): Promise<{ counted: boolean }> {
+  const article = await seoArticleRepo.findArticleBySlug(slug)
+  if (!article || article.status !== ArticleStatus.PUBLISHED) {
+    return { counted: false }
+  }
+  if (requesterRole === UserRole.ADMIN) {
+    return { counted: false }
+  }
+  const normalizedSession = sessionKey?.trim().slice(0, 120)
+  if (normalizedSession) {
+    try {
+      const acquired = await setNxWithTtl(
+        `seo:article:view:${article.id}:${normalizedSession}`,
+        '1',
+        3600,
+      )
+      if (!acquired) {
+        return { counted: false }
+      }
+    } catch {
+      // Redis down: fail open and still record view count
+    }
+  }
+  await seoArticleRepo.incrementViewCount(article.id)
+  return { counted: true }
 }
 
 export async function createArticle(authorId: number, input: CreateArticleBodyInput) {

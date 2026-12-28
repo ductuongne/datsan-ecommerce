@@ -5,8 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge,
   Button,
-  ConfirmDialog,
   EmptyState,
+  Modal,
   Pagination,
   Skeleton,
   Table,
@@ -15,6 +15,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
@@ -51,6 +52,7 @@ export function PartnerOrdersView() {
   const [page, setPage] = useState(1)
   const [detailOrder, setDetailOrder] = useState<OrderDetailItem | null>(null)
   const [cancelTarget, setCancelTarget] = useState<OrderDetailItem | null>(null)
+  const [cancelReason, setCancelReason] = useState('')
 
   const ordersQuery = useQuery({
     queryKey: ['partner', 'orders', debouncedSearch, statusFilter, paymentStatus, channel, page],
@@ -67,11 +69,28 @@ export function PartnerOrdersView() {
   })
 
   const updateStatusMutation = useMutation({
-    mutationFn: ({ orderId, status }: { orderId: number; status: OrderStatus }) =>
-      updateOrderStatus(orderId, { status }),
+    mutationFn: ({
+      orderId,
+      status,
+      cancelReason: reason,
+    }: {
+      orderId: number
+      status: OrderStatus
+      cancelReason?: string
+    }) =>
+      updateOrderStatus(orderId, {
+        status,
+        ...(reason ? { cancelReason: reason } : {}),
+      }),
     onSuccess: () => {
       setCancelTarget(null)
+      setCancelReason('')
       void queryClient.invalidateQueries({ queryKey: ['partner', 'orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['wallet'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'wallet'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'payouts'] })
+      void queryClient.invalidateQueries({ queryKey: ['partner', 'analytics'] })
       showToast('Đã cập nhật trạng thái đơn hàng', 'success')
     },
     onError: (err) => {
@@ -267,20 +286,62 @@ export function PartnerOrdersView() {
 
       <OrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} />
 
-      <ConfirmDialog
+      <Modal
         open={Boolean(cancelTarget)}
-        onClose={() => setCancelTarget(null)}
-        onConfirm={() => {
-          if (cancelTarget) {
-            updateStatusMutation.mutate({ orderId: cancelTarget.id, status: 'CANCELLED' })
-          }
+        onClose={() => {
+          setCancelTarget(null)
+          setCancelReason('')
         }}
-        title="Hủy đơn hàng"
-        message={`Xác nhận hủy đơn ${cancelTarget?.orderCode ?? ''}?`}
-        confirmText="Hủy đơn"
-        confirmVariant="danger"
-        isSubmitting={updateStatusMutation.isPending}
-      />
+        title={`Hủy đơn hàng ${cancelTarget?.orderCode ?? ''}`}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!cancelTarget) return
+            updateStatusMutation.mutate({
+              orderId: cancelTarget.id,
+              status: 'CANCELLED',
+              cancelReason: cancelReason.trim() || undefined,
+            })
+          }}
+          className="flex flex-col gap-4"
+        >
+          <p className="text-body text-secondary">
+            {cancelTarget?.paymentStatus === 'PAID'
+              ? `Đơn hàng đã thanh toán (${formatVnd(cancelTarget.finalTotal)}). Hủy đơn sẽ tự động hoàn toàn bộ số tiền về ví khách hàng, hoàn tồn kho và nhả voucher.`
+              : 'Đơn hàng sẽ bị hủy, hoàn lại tồn kho và nhả voucher (nếu có).'}
+          </p>
+          <Textarea
+            label="Lý do hủy đơn"
+            rows={3}
+            maxLength={500}
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder="Ví dụ: Sản phẩm tạm hết hàng, khách yêu cầu đổi đơn..."
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={updateStatusMutation.isPending}
+              onClick={() => {
+                setCancelTarget(null)
+                setCancelReason('')
+              }}
+            >
+              Đóng
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              isLoading={updateStatusMutation.isPending}
+              loadingText="Đang hủy đơn..."
+            >
+              Xác nhận hủy đơn
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

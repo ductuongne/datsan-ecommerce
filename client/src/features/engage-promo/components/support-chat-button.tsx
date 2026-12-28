@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useMutation } from '@tanstack/react-query'
 import { MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui'
@@ -23,6 +23,7 @@ export function SupportChatButton({
   label = 'Chat hỗ trợ',
 }: SupportChatButtonProps) {
   const router = useRouter()
+  const pathname = usePathname()
   const { data: me } = useMe()
   const { showToast } = useToast()
 
@@ -44,7 +45,7 @@ export function SupportChatButton({
 
   const handleClick = () => {
     if (!me) {
-      router.push('/login')
+      router.push(`/login?next=${encodeURIComponent(pathname || '/')}`)
       return
     }
     openMutation.mutate()

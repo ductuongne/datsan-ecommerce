@@ -8,8 +8,13 @@ vi.mock('@/config/env.config', () => ({
   },
 }))
 
+vi.mock('@/database/redis', () => ({
+  setNxWithTtl: vi.fn().mockResolvedValue(true),
+}))
+
 vi.mock('./seo-article.repo')
 
+import { setNxWithTtl } from '@/database/redis'
 import * as seoArticleRepo from './seo-article.repo'
 import * as seoArticleService from './seo-article.service'
 
@@ -458,5 +463,47 @@ describe('seo-article.service', () => {
     expect(cleaned).toContain('`a && b`')
     expect(cleaned).toContain('if (x && y) {}')
     expect(cleaned).not.toMatch(/<script/i)
+  })
+
+  describe('recordArticleViewBySlug', () => {
+    it('bỏ qua bài chưa PUBLISHED hoặc khi không tồn tại', async () => {
+      vi.mocked(seoArticleRepo.incrementViewCount).mockClear()
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValueOnce(null)
+      expect(await seoArticleService.recordArticleViewBySlug('missing', 'sess-1')).toEqual({
+        counted: false,
+      })
+
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValueOnce(
+        makeArticle({ id: 2, status: ArticleStatus.DRAFT }),
+      )
+      expect(await seoArticleService.recordArticleViewBySlug('draft-slug', 'sess-1')).toEqual({
+        counted: false,
+      })
+      expect(seoArticleRepo.incrementViewCount).not.toHaveBeenCalled()
+    })
+
+    it('chống đếm trùng theo Redis setNxWithTtl và tăng viewCount khi hợp lệ', async () => {
+      vi.mocked(seoArticleRepo.incrementViewCount).mockClear()
+      vi.mocked(seoArticleRepo.findArticleBySlug).mockResolvedValue(
+        makeArticle({ id: 7, status: ArticleStatus.PUBLISHED }),
+      )
+      vi.mocked(setNxWithTtl).mockResolvedValueOnce(true)
+      vi.mocked(seoArticleRepo.incrementViewCount).mockResolvedValueOnce({
+        id: 7,
+        viewCount: 11,
+      })
+
+      expect(await seoArticleService.recordArticleViewBySlug('valid-slug', 'sess-abc')).toEqual({
+        counted: true,
+      })
+      expect(setNxWithTtl).toHaveBeenCalledWith('seo:article:view:7:sess-abc', '1', 3600)
+      expect(seoArticleRepo.incrementViewCount).toHaveBeenCalledWith(7)
+
+      vi.mocked(setNxWithTtl).mockResolvedValueOnce(false)
+      expect(await seoArticleService.recordArticleViewBySlug('valid-slug', 'sess-abc')).toEqual({
+        counted: false,
+      })
+      expect(seoArticleRepo.incrementViewCount).toHaveBeenCalledTimes(1)
+    })
   })
 })

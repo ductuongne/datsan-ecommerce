@@ -72,6 +72,12 @@ const CSRF_EXEMPT_PATHS = new Set([
   '/identity/auth/reset-password',
 ])
 
+const ARTICLE_VIEW_REGEX = /^\/seo-analytics\/articles\/slug\/[^/]+\/view$/
+
+function isCsrfExemptPath(basePath: string): boolean {
+  return CSRF_EXEMPT_PATHS.has(basePath) || ARTICLE_VIEW_REGEX.test(basePath)
+}
+
 async function isCsrfErrorResponse(response: Response): Promise<boolean> {
   if (response.status !== 403) return false
   const contentType = response.headers.get('content-type') || ''
@@ -213,7 +219,7 @@ export async function apiFetch<T>(
   const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+    !isCsrfExemptPath(normalizedBasePath)
 
   if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()
@@ -341,7 +347,7 @@ export async function apiFetchBlob(
   const needsCsrf =
     typeof window !== 'undefined' &&
     MUTATING_METHODS.has(method) &&
-    !CSRF_EXEMPT_PATHS.has(normalizedBasePath)
+    !isCsrfExemptPath(normalizedBasePath)
 
   if (needsCsrf && !requestHeaders.has('X-CSRF-Token')) {
     const csrfToken = await ensureCsrfToken()

@@ -373,7 +373,7 @@ export function PartnerProductsView() {
             />
             <Select
               label="Danh mục"
-              value={categoryId}
+              value={categoryId || String(categoriesQuery.data?.[0]?.id ?? '')}
               onChange={(e) => setCategoryId(e.target.value)}
               options={(categoriesQuery.data ?? []).map((c) => ({
                 value: String(c.id),
@@ -426,6 +426,7 @@ export function PartnerProductsView() {
             <Input
               label="Giá bán (VND)"
               type="number"
+              min={0}
               value={salePrice}
               onChange={(e) => setSalePrice(e.target.value)}
               disabled={businessType === 'RENTAL_ONLY'}
@@ -434,6 +435,7 @@ export function PartnerProductsView() {
             <Input
               label="Tồn kho online"
               type="number"
+              min={0}
               value={onlineStockQty}
               onChange={(e) => setOnlineStockQty(e.target.value)}
               disabled={businessType === 'RENTAL_ONLY'}
@@ -491,29 +493,34 @@ export function PartnerProductsView() {
             </div>
 
             {imageUrls.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-3">
                 {imageUrls.map((url, idx) => (
                   <div
                     key={`${url}-${idx}`}
-                    className="relative h-16 w-16 overflow-hidden rounded-md border border-outline bg-surface-subtle"
+                    className="flex flex-col gap-1.5 rounded-lg bg-surface-subtle p-2"
                   >
-                    <Image
-                      src={url}
-                      alt={`Ảnh phụ ${idx + 1}`}
-                      fill
-                      unoptimized={url.startsWith('http')}
-                      className="object-cover"
-                    />
-                    <button
+                    <div className="relative h-20 w-20 overflow-hidden rounded-md bg-surface-muted">
+                      <Image
+                        src={url}
+                        alt={`Ảnh phụ ${idx + 1}`}
+                        fill
+                        unoptimized={url.startsWith('http')}
+                        sizes="80px"
+                        className="object-cover"
+                      />
+                    </div>
+                    <Button
                       type="button"
+                      variant="secondary"
                       aria-label={`Xóa ảnh phụ ${idx + 1}`}
                       onClick={() =>
                         setImageUrls((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="absolute top-0.5 right-0.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm bg-primary/80 text-on-brand hover:bg-error"
+                      leftIcon={<X className="h-4 w-4" strokeWidth={1.75} />}
+                      className="w-full"
                     >
-                      <X className="h-3 w-3" strokeWidth={2} />
-                    </button>
+                      Xóa
+                    </Button>
                   </div>
                 ))}
               </div>

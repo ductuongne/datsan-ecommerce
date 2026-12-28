@@ -143,6 +143,16 @@ export function AdminShopsView() {
 
       {shopsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : shopsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh sách cửa hàng"
+          description={getApiErrorMessage(shopsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void shopsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : shops.length === 0 ? (
         <EmptyState title="Không có cửa hàng nào" description="Không có gian hàng khớp bộ lọc." />
       ) : (

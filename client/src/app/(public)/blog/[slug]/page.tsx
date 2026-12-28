@@ -17,6 +17,7 @@ import {
   SITE_URL,
   toAbsoluteUrl,
 } from '@/lib/seo'
+import { BlogViewTracker } from '@/features/seo-analytics/components/blog-view-tracker'
 import type { SeoArticleItem } from '@/types/analytics'
 
 const API_BASE = getServerApiBaseUrl()
@@ -152,15 +153,24 @@ const MARKDOWN_COMPONENTS: Components = {
     )
   },
   table: ({ children }) => (
-    <div className="my-2 overflow-x-auto rounded-lg border border-outline">
-      <table className="w-full border-collapse text-left text-micro">{children}</table>
+    <div className="my-2 overflow-x-auto rounded-lg bg-surface">
+      <table className="w-full border-collapse text-left text-micro">
+        {children}
+      </table>
     </div>
   ),
+  tr: ({ children }) => (
+    <tr className="odd:bg-surface even:bg-surface-subtle hover:bg-background">
+      {children}
+    </tr>
+  ),
   th: ({ children }) => (
-    <th className="bg-surface-subtle px-3 py-2 font-bold text-primary">{children}</th>
+    <th className="bg-background px-4 py-3 text-label font-bold text-primary">
+      {children}
+    </th>
   ),
   td: ({ children }) => (
-    <td className="border-t border-outline/40 px-3 py-2 text-primary">{children}</td>
+    <td className="px-4 py-3 text-micro text-primary">{children}</td>
   ),
 }
 
@@ -197,6 +207,7 @@ export default async function BlogDetailPage({
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
+      <BlogViewTracker slug={article.slug} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}

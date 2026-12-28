@@ -116,6 +116,16 @@ export function AdminReviewsView() {
 
       {reviewsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : reviewsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh sách đánh giá"
+          description={getApiErrorMessage(reviewsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="booking" onClick={() => void reviewsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : reviews.length === 0 ? (
         <EmptyState title="Chưa có đánh giá nào" description="Không có đánh giá khớp bộ lọc." />
       ) : (

@@ -39,6 +39,16 @@ export function AttachMatchBookingModal({
   const [selectedSlots, setSelectedSlots] = useState<AvailabilitySlot[]>([])
   const [hostVoucherCode, setHostVoucherCode] = useState('')
 
+  const handleClose = () => {
+    setSearch('')
+    setSelectedVenue(null)
+    setBookingDate(defaultDate)
+    setSelectedCourt(null)
+    setSelectedSlots([])
+    setHostVoucherCode('')
+    onClose()
+  }
+
   const venuesQuery = useQuery({
     queryKey: ['match', 'attach-venues', match.sportType, match.province, debouncedSearch],
     queryFn: () =>
@@ -81,7 +91,7 @@ export function AttachMatchBookingModal({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['team-match', match.inviteCode] })
       showToast('Đã giữ chỗ sân cho phòng ghép kèo (10 phút đầu cho chủ phòng)', 'success')
-      onClose()
+      handleClose()
     },
     onError: (err) => {
       const msg = getApiErrorMessage(err, 'Không thể gắn sân cho kèo')
@@ -97,7 +107,7 @@ export function AttachMatchBookingModal({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title="Chọn sân & Giữ chỗ cho kèo"
       maxWidthClassName="max-w-3xl"
     >
@@ -209,7 +219,7 @@ export function AttachMatchBookingModal({
         ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" onClick={handleClose}>
             Đóng
           </Button>
           <Button

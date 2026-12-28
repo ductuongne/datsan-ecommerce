@@ -240,6 +240,16 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
 
       {venueProductsQuery.isLoading ? (
         <Skeleton className="h-48 w-full" rounded="lg" />
+      ) : venueProductsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải sản phẩm tại sân"
+          description={getApiErrorMessage(venueProductsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void venueProductsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : items.length === 0 ? (
         <EmptyState
           title="Chưa có sản phẩm nào tại cụm sân này"
@@ -368,6 +378,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Tồn bán tại sân"
               type="number"
+              min={0}
               value={venueStockQty}
               onChange={(e) => setVenueStockQty(e.target.value)}
               disabled={isRentalOnly}
@@ -375,6 +386,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Giá bán tại sân (VND)"
               type="number"
+              min={0}
               value={venueSalePrice}
               onChange={(e) => setVenueSalePrice(e.target.value)}
               placeholder="Để trống lấy giá gốc"
@@ -386,6 +398,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Tồn cho thuê"
               type="number"
+              min={0}
               value={rentalStockQty}
               onChange={(e) => setRentalStockQty(e.target.value)}
               disabled={isSaleOnly}
@@ -393,6 +406,7 @@ export function PartnerVenueProductsView({ venueId }: { venueId: number }) {
             <Input
               label="Giá thuê / ca (VND)"
               type="number"
+              min={0}
               value={rentalPricePerSlot}
               onChange={(e) => setRentalPricePerSlot(e.target.value)}
               disabled={isSaleOnly}

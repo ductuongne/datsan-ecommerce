@@ -1311,4 +1311,30 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
       }),
     )
   })
+
+  it('listVenueBookings truyền search xuống bookingRepo.listBookingsByVenue', async () => {
+    vi.mocked(bookingRepo.listBookingsByVenue).mockResolvedValueOnce({
+      totalItems: 0,
+      items: [],
+    })
+
+    const result = await bookingService.listVenueBookings(
+      5,
+      { page: 1, limit: 15, search: 'BK-2026' },
+      { userId: 10, role: UserRole.PARTNER },
+    )
+
+    expect(bookingRepo.listBookingsByVenue).toHaveBeenCalledWith(
+      5,
+      {
+        bookingDate: undefined,
+        status: undefined,
+        courtId: undefined,
+        search: 'BK-2026',
+      },
+      0,
+      15,
+    )
+    expect(result.items).toEqual([])
+  })
 })

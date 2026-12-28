@@ -249,6 +249,19 @@ export function PartnerReviewsView() {
         />
       ) : reviewsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : reviewsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải đánh giá"
+          description={getApiErrorMessage(reviewsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button
+              variant={tab === 'VENUE' ? 'booking' : 'shop'}
+              onClick={() => void reviewsQuery.refetch()}
+            >
+              Thử lại
+            </Button>
+          }
+        />
       ) : reviews.length === 0 ? (
         <EmptyState
           title="Chưa có đánh giá nào"

@@ -60,6 +60,7 @@ export function PartnerVenuesView() {
   const [amenitiesText, setAmenitiesText] = useState('Wifi, Bãi xe, Nước uống')
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [enableServiceCounter, setEnableServiceCounter] = useState(false)
+  const [hasManualPin, setHasManualPin] = useState(false)
   const [uploading, setUploading] = useState(false)
 
   const [courtsVenue, setCourtsVenue] = useState<VenueSummaryItem | null>(null)
@@ -105,6 +106,7 @@ export function PartnerVenuesView() {
     setAmenitiesText('Wifi, Bãi xe, Nước uống')
     setImageUrls([])
     setEnableServiceCounter(false)
+    setHasManualPin(false)
     setVenueModalOpen(true)
   }
 
@@ -384,7 +386,17 @@ export function PartnerVenuesView() {
             <Select
               label="Tỉnh / Thành phố"
               value={province}
-              onChange={(e) => setProvince(e.target.value)}
+              onChange={(e) => {
+                const nextProv = e.target.value
+                setProvince(nextProv)
+                if (!editingVenue && !hasManualPin) {
+                  const found = VIETNAM_PROVINCES.find((p) => p.name === nextProv)
+                  if (found) {
+                    setLatitude(found.lat)
+                    setLongitude(found.lng)
+                  }
+                }
+              }}
               options={VIETNAM_PROVINCES.map((p) => ({ value: p.name, label: p.name }))}
             />
             <Input
@@ -406,6 +418,7 @@ export function PartnerVenuesView() {
             latitude={latitude}
             longitude={longitude}
             onChange={({ lat, lng, addressHint }) => {
+              setHasManualPin(true)
               setLatitude(lat)
               setLongitude(lng)
               if (addressHint && !fullAddress) {
@@ -627,6 +640,7 @@ export function PartnerVenuesView() {
               <Input
                 label="Giá gốc / giờ (VND)"
                 type="number"
+                min={1000}
                 value={basePrice}
                 onChange={(e) => setBasePrice(e.target.value)}
                 required
@@ -748,6 +762,7 @@ export function PartnerVenuesView() {
                   <Input
                     label="Giá/giờ (VND)"
                     type="number"
+                    min={1000}
                     value={rule.pricePerHour}
                     onChange={(e) =>
                       setPricingRules((prev) =>

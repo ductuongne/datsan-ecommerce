@@ -509,6 +509,7 @@ export async function listVenueBookings(
       bookingDate,
       status: query.status,
       courtId: query.courtId,
+      search: query.search,
     },
     skip,
     query.limit,

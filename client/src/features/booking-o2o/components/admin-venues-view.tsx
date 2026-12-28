@@ -131,6 +131,16 @@ export function AdminVenuesView() {
 
       {venuesQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : venuesQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh sách cụm sân"
+          description={getApiErrorMessage(venuesQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="booking" onClick={() => void venuesQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : venues.length === 0 ? (
         <EmptyState title="Không có cụm sân nào" description="Không có cụm sân khớp bộ lọc." />
       ) : (

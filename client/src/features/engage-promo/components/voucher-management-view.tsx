@@ -559,8 +559,14 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
                       setAppliesTo('BOOKING')
                       if (!applicableStartTime) setApplicableStartTime('06:00')
                       if (!applicableEndTime) setApplicableEndTime('11:00')
-                    } else if (next === 'MATCH_INVITE' && appliesTo === 'ORDER') {
-                      setAppliesTo('BOOKING')
+                    } else {
+                      if (voucherCategory === 'OFF_PEAK') {
+                        setApplicableStartTime('')
+                        setApplicableEndTime('')
+                      }
+                      if (next === 'MATCH_INVITE' && appliesTo === 'ORDER') {
+                        setAppliesTo('BOOKING')
+                      }
                     }
                   }}
                   options={[
