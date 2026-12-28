@@ -1,9 +1,9 @@
 'use client'
-
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Send, X } from 'lucide-react'
+import Markdown, { type Components } from 'react-markdown'
+import { Bot, Loader2, Send, X } from 'lucide-react'
 import { Button, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -11,7 +11,11 @@ import { formatVnd } from '@/lib/format'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { getChatMessages } from '@/features/engage-promo/services/chat.service'
 import { useToast } from '@/providers/toast-provider'
-import { askAiAssistant, getAiRecommendations, getAiSession } from '../services/ai.service'
+import {
+  askAiAssistant,
+  getAiRecommendations,
+  getAiSession,
+} from '../services/ai.service'
 import { AiMessageCards } from './ai-message-cards'
 
 const QUICK_PROMPTS = [
@@ -21,9 +25,33 @@ const QUICK_PROMPTS = [
   'Tìm kèo ghép đội',
 ] as const
 
+const AI_MARKDOWN_COMPONENTS: Components = {
+  p: ({ children }) => (
+    <p className="mb-1.5 last:mb-0 leading-relaxed">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="my-1 flex list-disc flex-col gap-1 pl-4">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="my-1 flex list-decimal flex-col gap-1 pl-4">{children}</ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  strong: ({ children }) => (
+    <strong className="font-bold text-primary">{children}</strong>
+  ),
+  code: ({ children }) => (
+    <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-[12px]">
+      {children}
+    </code>
+  ),
+  a: ({ children }) => <span className="font-bold text-primary">{children}</span>,
+  img: () => null,
+}
+
 export function AiAssistantWidget() {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
   const { showToast } = useToast()
@@ -52,11 +80,15 @@ export function AiAssistantWidget() {
   const askMutation = useMutation({
     mutationFn: (message: string) => askAiAssistant({ chatId, message }),
     onSuccess: (data) => {
-      setInput('')
+      setPendingQuestion(null)
       void queryClient.invalidateQueries({ queryKey: ['ai', 'session', me?.id] })
-      void queryClient.invalidateQueries({ queryKey: ['ai', 'messages', data.chatId] })
+      void queryClient.invalidateQueries({
+        queryKey: ['ai', 'messages', data.chatId],
+      })
     },
-    onError: (err) => {
+    onError: (err, sentMessage) => {
+      setPendingQuestion(null)
+      setInput((prev) => (prev.trim() ? prev : sentMessage))
       const msg = getApiErrorMessage(err, 'Trợ lý AI tạm bận')
       showToast(msg, 'error')
     },
@@ -65,6 +97,8 @@ export function AiAssistantWidget() {
   const handleAsk = (text: string) => {
     const trimmed = text.trim()
     if (!trimmed || askMutation.isPending) return
+    setInput('')
+    setPendingQuestion(trimmed)
     askMutation.mutate(trimmed)
   }
 
@@ -73,7 +107,7 @@ export function AiAssistantWidget() {
   useEffect(() => {
     if (!open) return
     messagesEndRef.current?.scrollIntoView()
-  }, [open, messages.length])
+  }, [open, messages.length, pendingQuestion])
 
   return (
     <div className="fixed right-3 bottom-6 z-[1150] sm:right-4 sm:bottom-4">
@@ -88,8 +122,12 @@ export function AiAssistantWidget() {
                 <Bot className="h-4 w-4" strokeWidth={1.75} />
               </span>
               <div>
-                <p className="text-label font-bold text-primary">Trợ lý AI DatSanVN</p>
-                <p className="text-micro text-secondary">Tư vấn sân, kèo & dụng cụ</p>
+                <p className="text-label font-bold text-primary">
+                  Trợ lý AI DatSanVN
+                </p>
+                <p className="text-micro text-secondary">
+                  Tư vấn sân, kèo &amp; dụng cụ
+                </p>
               </div>
             </div>
             <button
@@ -105,7 +143,9 @@ export function AiAssistantWidget() {
           {!me ? (
             <div className="flex flex-1 flex-col justify-between gap-3 overflow-y-auto py-2">
               <div className="flex flex-col gap-2">
-                <p className="text-micro font-bold text-primary">Gợi ý nổi bật cho bạn</p>
+                <p className="text-micro font-bold text-primary">
+                  Gợi ý nổi bật cho bạn
+                </p>
                 {recsQuery.isLoading ? (
                   <Skeleton className="h-32 w-full" rounded="md" />
                 ) : (
@@ -139,7 +179,6 @@ export function AiAssistantWidget() {
                   </>
                 )}
               </div>
-
               <Link href="/login" onClick={() => setOpen(false)}>
                 <Button variant="booking" className="w-full">
                   Đăng nhập để chat với Trợ lý AI
@@ -148,7 +187,7 @@ export function AiAssistantWidget() {
             </div>
           ) : (
             <>
-              <div className="flex flex-1 flex-col gap-2 overflow-y-auto py-2">
+              <div className="flex flex-1 flex-col gap-2 overflow-y-auto overscroll-contain py-2 [scrollbar-width:thin]">
                 {sessionQuery.isLoading || messagesQuery.isLoading ? (
                   <Skeleton className="h-32 w-full" rounded="md" />
                 ) : sessionQuery.isError || messagesQuery.isError ? (
@@ -169,7 +208,7 @@ export function AiAssistantWidget() {
                       Thử lại
                     </Button>
                   </div>
-                ) : messages.length === 0 ? (
+                ) : messages.length === 0 && !pendingQuestion ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-micro text-secondary">
                       Chọn nhanh câu hỏi hoặc nhập yêu cầu của bạn:
@@ -188,31 +227,55 @@ export function AiAssistantWidget() {
                     </div>
                   </div>
                 ) : (
-                  messages.map((m, idx) => {
-                    const isUser = m.senderType === 'CUSTOMER'
-                    const isLatest = idx === messages.length - 1
-                    return (
-                      <div
-                        key={m.id}
-                        className={cn(
-                          'max-w-[90%] rounded-lg px-3 py-2 text-micro',
-                          isUser
-                            ? 'self-end bg-booking text-on-brand'
-                            : 'self-start bg-surface-subtle text-primary',
-                        )}
-                      >
-                        <p className="whitespace-pre-line">{m.content}</p>
-                        {!isUser ? (
-                          <AiMessageCards
-                            metadata={m.metadata}
-                            onNavigate={() => setOpen(false)}
-                            showQuickReplies={isLatest}
-                            onSelectQuickReply={handleAsk}
+                  <>
+                    {messages.map((m, idx) => {
+                      const isUser = m.senderType === 'CUSTOMER'
+                      const isLatest =
+                        idx === messages.length - 1 && !pendingQuestion
+                      return (
+                        <div
+                          key={m.id}
+                          className={cn(
+                            'max-w-[90%] rounded-lg px-3 py-2 text-micro',
+                            isUser
+                              ? 'self-end bg-booking text-on-brand'
+                              : 'self-start bg-surface-subtle text-primary',
+                          )}
+                        >
+                          {isUser ? (
+                            <p className="whitespace-pre-line">{m.content}</p>
+                          ) : (
+                            <>
+                              <Markdown components={AI_MARKDOWN_COMPONENTS}>
+                                {m.content}
+                              </Markdown>
+                              <AiMessageCards
+                                metadata={m.metadata}
+                                onNavigate={() => setOpen(false)}
+                                showQuickReplies={isLatest}
+                                onSelectQuickReply={handleAsk}
+                              />
+                            </>
+                          )}
+                        </div>
+                      )
+                    })}
+
+                    {pendingQuestion ? (
+                      <>
+                        <div className="max-w-[90%] self-end rounded-lg bg-booking px-3 py-2 text-micro text-on-brand">
+                          <p className="whitespace-pre-line">{pendingQuestion}</p>
+                        </div>
+                        <div className="inline-flex max-w-[90%] items-center gap-2 self-start rounded-lg bg-surface-subtle px-3 py-2 text-micro text-secondary">
+                          <Loader2
+                            className="h-4 w-4 shrink-0 animate-spin text-booking"
+                            strokeWidth={2}
                           />
-                        ) : null}
-                      </div>
-                    )
-                  })
+                          <span>Trợ lý AI đang tìm thông tin...</span>
+                        </div>
+                      </>
+                    ) : null}
+                  </>
                 )}
                 <div ref={messagesEndRef} />
               </div>
@@ -229,8 +292,9 @@ export function AiAssistantWidget() {
                   aria-label="Nhập câu hỏi cho Trợ lý AI"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
+                  disabled={askMutation.isPending}
                   placeholder="Hỏi tìm sân, kèo, vợt..."
-                  className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary"
+                  className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 text-body text-primary placeholder:text-secondary disabled:opacity-60"
                 />
                 <Button
                   type="submit"

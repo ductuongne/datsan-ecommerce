@@ -112,3 +112,21 @@ export const webhookLimiter = rateLimit({
     },
   },
 })
+
+export const aiAssistantLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 15,
+  keyGenerator: (req) =>
+    req.user?.userId ? `user:${req.user.userId}` : `ip:${req.ip ?? 'unknown'}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  store: createRedisStore('rl:ai-assistant:'),
+  message: {
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message:
+        'Bạn gửi câu hỏi cho Trợ lý AI quá nhanh. Vui lòng thử lại sau 1 phút.',
+    },
+  },
+})

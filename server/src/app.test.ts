@@ -14,6 +14,7 @@ vi.mock('@/middlewares/rate-limit.middleware', () => ({
   uploadLimiter: passThrough,
   analyticsEventLimiter: passThrough,
   webhookLimiter: passThrough,
+  aiAssistantLimiter: passThrough,
 }))
 
 vi.mock('@/database/redis', () => ({
