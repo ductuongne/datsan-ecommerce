@@ -269,9 +269,9 @@ export function UserOrderDetailView({ code }: { code: string }) {
           amount={order.finalTotal}
           paymentStatus={order.paymentStatus}
           accent="shop"
-          title="Hóa đơn điện tử PDF"
-          description="Tải hóa đơn mua sắm hoặc thuê dụng cụ có gắn mã QR và chữ ký xác thực."
-          buttonLabel="Tải hóa đơn PDF"
+          title="Xuất hóa đơn"
+          description="Tải hóa đơn mua sắm hoặc thuê dụng cụ định dạng A4."
+          buttonLabel="Tải hóa đơn"
           onDownload={() =>
             downloadOrderInvoicePdf(order.id, order.orderCode)
           }

@@ -544,9 +544,9 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
                   amount={booking.finalAmount}
                   paymentStatus={booking.paymentStatus}
                   accent="booking"
-                  title="Vé điện tử PDF có chữ ký số"
-                  description="Xuất vé đặt sân định dạng A4 kèm mã QR check-in và chữ ký xác thực HMAC-SHA256."
-                  buttonLabel="Tải vé PDF"
+                  title="Xuất hóa đơn"
+                  description="Tải hóa đơn đặt sân định dạng A4 kèm mã QR check-in."
+                  buttonLabel="Tải hóa đơn"
                   onDownload={() => downloadBookingTicketPdf(booking.id, booking.bookingCode)}
                 />
               ) : null}

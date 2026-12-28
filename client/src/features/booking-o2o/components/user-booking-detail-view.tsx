@@ -215,12 +215,6 @@ export function UserBookingDetailView({ code }: { code: string }) {
           </div>
         ) : null}
 
-        {booking.status === 'CANCELLED' && booking.cancelReason ? (
-          <div className="rounded-lg bg-surface-subtle px-4 py-3 text-micro text-error">
-            Lý do hủy: {booking.cancelReason}
-          </div>
-        ) : null}
-
         {booking.paymentMode === 'SPLIT_MATCH' ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4 text-micro text-booking">
             <span className="font-bold">
@@ -344,9 +338,9 @@ export function UserBookingDetailView({ code }: { code: string }) {
           amount={booking.finalAmount}
           paymentStatus={booking.paymentStatus}
           accent="booking"
-          title="Vé điện tử PDF có chữ ký số"
-          description="Xuất vé đặt sân định dạng A4 kèm mã QR check-in và chữ ký xác thực HMAC-SHA256."
-          buttonLabel="Tải vé PDF"
+          title="Xuất hóa đơn"
+          description="Tải hóa đơn đặt sân định dạng A4 kèm mã QR check-in."
+          buttonLabel="Tải hóa đơn"
           onDownload={() =>
             downloadBookingTicketPdf(booking.id, booking.bookingCode)
           }

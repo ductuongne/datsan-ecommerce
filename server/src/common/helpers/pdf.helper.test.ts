@@ -39,11 +39,11 @@ describe('pdf.helper', () => {
   it('xuất buffer PDF hợp lệ (%PDF-) cho vé đặt sân và hóa đơn điện tử', async () => {
     const ticket = await generateBookingTicketPdf({
       bookingCode: 'BK-20261225-11223344',
-      venueName: 'San Bong Thao Dien',
-      venueAddress: '88 Nguyen Van Huong, TP. Thu Duc',
-      courtName: 'San 5-7 so 1',
+      venueName: 'Sân Cây Trâm GV',
+      venueAddress: '19 Phạm Văn Chiêu, P.8, Gò Vấp, TP. Hồ Chí Minh',
+      courtName: 'Sân 7 người số 1',
       sportType: 'FOOTBALL',
-      customerName: 'Nguyen Van A',
+      customerName: 'Lê Hoàng Nam',
       bookingDate: new Date('2026-12-25T00:00:00.000Z'),
       startTime: new Date('1970-01-01T18:00:00.000Z'),
       endTime: new Date('1970-01-01T19:00:00.000Z'),
@@ -57,6 +57,8 @@ describe('pdf.helper', () => {
     })
     expect(ticket.buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-')
     expect(ticket.filename).toBe('ticket-BK-20261225-11223344.pdf')
+    expect(ticket.buffer.toString('latin1')).toContain('BeVietnamPro')
+    expect(ticket.buffer.toString('latin1')).not.toContain('HMAC-SHA256')
 
     const invoice = await generateOrderInvoicePdf({
       orderCode: 'ORD-20261225-AABBCCDD',
