@@ -46,16 +46,8 @@ vi.mock('@/modules/match-payment/team-match/team-match.repo', () => ({
   lockMatchForUpdate: vi.fn().mockResolvedValue(null),
 }))
 
-vi.mock('@/modules/marketplace/order/order.repo', () => ({
-  findAttachedPendingOrdersByBooking: vi.fn().mockResolvedValue([]),
-}))
-
 vi.mock('@/modules/match-payment/team-match/team-match.service', () => ({
   releaseMatchBookingInTx: vi.fn().mockResolvedValue(undefined),
-}))
-
-vi.mock('@/modules/marketplace/order/order.service', () => ({
-  expireUnpaidOrderInTx: vi.fn().mockResolvedValue({ expired: false }),
 }))
 
 import { prisma } from '@/database/prisma'

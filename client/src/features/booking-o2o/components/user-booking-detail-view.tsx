@@ -65,6 +65,8 @@ export function UserBookingDetailView({ code }: { code: string }) {
       booking.paymentStatus === 'PAID'
       ? (booking.cancelWindowExpiresAt ?? null)
       : null,
+    undefined,
+    { listenSocket: false },
   )
 
   const cancelMutation = useMutation({
@@ -221,7 +223,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
             <span className="font-bold">
               Đây là lịch đặt sân ghép đội. Vui lòng thanh toán phần chia tiền hoặc quản lý giữ sân tại Phòng ghép kèo.
             </span>
-            <Link href="/keo">
+            <Link href={booking.matchInviteCode ? `/keo/${booking.matchInviteCode}` : '/keo'}>
               <Button variant="booking">Đi tới Phòng ghép kèo</Button>
             </Link>
           </div>
@@ -274,7 +276,9 @@ export function UserBookingDetailView({ code }: { code: string }) {
 
           {booking.status === 'CONFIRMED' ||
           booking.status === 'CHECKED_IN' ||
-          (booking.status === 'PENDING_HOLD' && !countdown.isExpired) ? (
+          (booking.status === 'PENDING_HOLD' &&
+            booking.paymentMode === 'FULL_PAYMENT' &&
+            !countdown.isExpired) ? (
             <Link href={`/tai-khoan/bookings/${booking.bookingCode}/dich-vu`}>
               <Button
                 variant="shop"

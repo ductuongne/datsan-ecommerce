@@ -7,7 +7,7 @@ import {
   UserRole,
   UserStatus,
 } from '@/generated/prisma/client'
-import { BadRequestError, ForbiddenError, NotFoundError } from '@/common/errors'
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '@/common/errors'
 import { prisma } from '@/database/prisma'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as userRepo from './user.repo'
@@ -225,6 +225,18 @@ describe('user.service - profile', () => {
     await expect(updateMyProfile(999, { fullName: 'Test' })).rejects.toThrow(
       NotFoundError,
     )
+  })
+
+  it('updateMyProfile throws ConflictError on duplicate phoneNumber (P2002)', async () => {
+    const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      clientVersion: '7.0.0',
+    })
+    vi.mocked(userRepo.updateUserProfile).mockRejectedValueOnce(p2002)
+
+    await expect(
+      updateMyProfile(1, { phoneNumber: '0901234567' }),
+    ).rejects.toThrow(ConflictError)
   })
 })
 

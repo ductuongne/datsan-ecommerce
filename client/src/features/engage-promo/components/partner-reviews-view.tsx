@@ -76,6 +76,7 @@ export function PartnerReviewsView() {
       tab,
       tab === 'VENUE' ? activeVenueId : activeProductId,
       ratingFilter,
+      unrepliedOnly,
       page,
     ],
     queryFn: () =>
@@ -83,12 +84,14 @@ export function PartnerReviewsView() {
         ? listReviews({
             venueId: activeVenueId,
             rating: ratingFilter ? Number(ratingFilter) : undefined,
+            unrepliedOnly: unrepliedOnly || undefined,
             page,
             limit: 10,
           })
         : listReviews({
             productId: activeProductId,
             rating: ratingFilter ? Number(ratingFilter) : undefined,
+            unrepliedOnly: unrepliedOnly || undefined,
             page,
             limit: 10,
           }),
@@ -108,8 +111,7 @@ export function PartnerReviewsView() {
     },
   })
 
-  const rawReviews = reviewsQuery.data?.data ?? []
-  const reviews = unrepliedOnly ? rawReviews.filter((r) => !r.partnerReply) : rawReviews
+  const reviews = reviewsQuery.data?.data ?? []
   const meta = reviewsQuery.data?.meta
   const hasSelection = tab === 'VENUE' ? Boolean(activeVenueId) : Boolean(activeProductId)
 
@@ -132,7 +134,7 @@ export function PartnerReviewsView() {
                 setSelectedVenueId(Number(e.target.value))
                 setPage(1)
               }}
-              className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+              className="h-11 w-full rounded-md border border-outline bg-surface px-3 text-body text-primary sm:w-auto"
             >
               {venues.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -150,7 +152,7 @@ export function PartnerReviewsView() {
                 setSelectedProductId(Number(e.target.value))
                 setPage(1)
               }}
-              className="h-11 max-w-xs rounded-md border border-outline bg-surface px-3 text-body text-primary"
+              className="h-11 w-full rounded-md border border-outline bg-surface px-3 text-body text-primary sm:w-auto sm:max-w-xs"
             >
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -200,7 +202,7 @@ export function PartnerReviewsView() {
               setRatingFilter(e.target.value)
               setPage(1)
             }}
-            className="h-11 rounded-md border border-outline bg-surface px-3 text-body text-primary"
+            className="h-11 w-full rounded-md border border-outline bg-surface px-3 text-body text-primary sm:w-auto"
           >
             <option value="">Tất cả số sao</option>
             {[5, 4, 3, 2, 1].map((star) => (
@@ -214,7 +216,10 @@ export function PartnerReviewsView() {
             <input
               type="checkbox"
               checked={unrepliedOnly}
-              onChange={(e) => setUnrepliedOnly(e.target.checked)}
+              onChange={(e) => {
+                setUnrepliedOnly(e.target.checked)
+                setPage(1)
+              }}
               className="h-4 w-4"
             />
             <span>Chưa phản hồi</span>

@@ -535,6 +535,28 @@ export async function createVoucher(
     throw new BadRequestError('Giờ kết thúc áp dụng phải sau giờ bắt đầu áp dụng')
   }
 
+  if (resolvedShopId !== null && resolvedAppliesTo !== VoucherAppliesTo.ORDER) {
+    throw new BadRequestError(
+      'Voucher gắn với cửa hàng chỉ được áp dụng cho đơn hàng (ORDER)',
+    )
+  }
+  if (
+    resolvedCategory === VoucherCategory.MATCH_INVITE &&
+    resolvedAppliesTo === VoucherAppliesTo.ORDER
+  ) {
+    throw new BadRequestError(
+      'Voucher MATCH_INVITE chỉ áp dụng cho đặt sân hoặc chia tiền kèo',
+    )
+  }
+  if (
+    resolvedCategory === VoucherCategory.OFF_PEAK &&
+    (!startTimeDate || !endTimeDate)
+  ) {
+    throw new BadRequestError(
+      'Voucher giờ thấp điểm (OFF_PEAK) bắt buộc nhập khung giờ bắt đầu và kết thúc',
+    )
+  }
+
   return voucherRepo.createVoucher({
     shopId: resolvedShopId,
     ownerUserId: resolvedOwnerUserId,
@@ -565,6 +587,11 @@ async function assertCanManageVoucher(
   }
 
   if (actor.role === UserRole.PARTNER && voucher.shop?.ownerId === actor.userId) {
+    if (voucher.shop.status === ShopStatus.SUSPENDED) {
+      throw new ForbiddenError(
+        'Cửa hàng của bạn đang bị tạm ngưng nên không thể chỉnh sửa hoặc xóa voucher',
+      )
+    }
     return
   }
 
@@ -651,6 +678,14 @@ export async function updateVoucher(
   ) {
     throw new BadRequestError(
       'Voucher MATCH_INVITE chỉ áp dụng cho đặt sân hoặc chia tiền kèo',
+    )
+  }
+  if (
+    effectiveCategory === VoucherCategory.OFF_PEAK &&
+    (!effectiveStartTime || !effectiveEndTime)
+  ) {
+    throw new BadRequestError(
+      'Voucher giờ thấp điểm (OFF_PEAK) bắt buộc nhập khung giờ bắt đầu và kết thúc',
     )
   }
 

@@ -165,16 +165,24 @@ export class StorageService {
       throw new AppError(`Tải file lên cloud thất bại: ${message}`, 500)
     }
 
-    const publicBase = (
-      envConfig.S3_PUBLIC_BASE_URL ||
-      (envConfig.S3_ENDPOINT || '').replace(/\/s3\/?$/, '') + '/storage/v1/object/public'
-    ).replace(/\/$/, '')
-
-    return {
-      url: `${publicBase}/${this.bucketName}/${fileKey}`,
-      type,
-      key: fileKey,
+    const includeBucket = envConfig.S3_PUBLIC_URL_INCLUDE_BUCKET ?? true
+    let url: string
+    if (envConfig.S3_PUBLIC_BASE_URL?.trim()) {
+      const publicBase = envConfig.S3_PUBLIC_BASE_URL.trim().replace(/\/+$/, '')
+      url = includeBucket
+        ? `${publicBase}/${this.bucketName}/${fileKey}`
+        : `${publicBase}/${fileKey}`
+    } else if (envConfig.S3_ENDPOINT?.trim()) {
+      const fallbackBase = (
+        envConfig.S3_ENDPOINT.trim().replace(/\/s3\/?$/, '') +
+        '/storage/v1/object/public'
+      ).replace(/\/+$/, '')
+      url = `${fallbackBase}/${this.bucketName}/${fileKey}`
+    } else {
+      url = `https://${this.bucketName}.s3.${envConfig.S3_REGION}.amazonaws.com/${fileKey}`
     }
+
+    return { url, type, key: fileKey }
   }
 }
 

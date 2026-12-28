@@ -118,6 +118,10 @@ describe('payment.service - parseTransferContent', () => {
       kind: 'SPLIT_SHARE',
       transferContent: 'SPS50U12AB34',
     })
+    expect(paymentService.parseTransferContent('CK CHIASEED01G')).toEqual({
+      kind: 'SPLIT_SHARE',
+      transferContent: 'CHIASEED01G',
+    })
     expect(paymentService.parseTransferContent('SPSA50FF00')).toEqual({
       kind: 'COVER_REMAINING',
       bookingId: 50,
@@ -513,6 +517,71 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
     expect(recordSecurityAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ actionType: SecurityActionType.ABAC_DENIED, targetEntity: 'Booking' }),
     )
+  })
+
+  it('chặn thanh toán lẻ đơn PICKUP_AT_VENUE qua ví và webhook khi booking đi kèm vẫn là PENDING_HOLD', async () => {
+    const futureHold = new Date(Date.now() + 10 * 60_000)
+    const pendingOrder = {
+      id: 88,
+      orderCode: 'ORD-20261218-CCDD3344',
+      userId: 20,
+      shopId: 5,
+      bookingId: 50,
+      shippingDistrict: 'Quận 7',
+      finalTotal: 100_000n,
+      paymentStatus: PaymentStatus.PENDING,
+      status: OrderStatus.PENDING,
+      sessionId: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: null,
+      user: { email: 'user20@test.com', fullName: 'User 20' },
+      venue: null,
+      booking: {
+        id: 50,
+        status: BookingStatus.PENDING_HOLD,
+        holdExpiresAt: futureHold,
+      },
+      items: [],
+    }
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(paymentRepo.findOrderForPayment).mockResolvedValueOnce(pendingOrder as never)
+    await expect(
+      paymentService.payWithWallet(20, { orderId: 88 }, fakeReq, new Date()),
+    ).rejects.toThrow(BadRequestError)
+
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    vi.mocked(paymentRepo.findOrderByCode).mockResolvedValueOnce(pendingOrder as never)
+    const webhookRes = await paymentService.handleSepayWebhook(
+      { id: 'wh-ord-hold', transferType: 'in', transferAmount: 100_000n, content: 'ORD-20261218-CCDD3344' },
+      fakeReq,
+      new Date(),
+    )
+    expect(webhookRes).toEqual({
+      processed: false,
+      status: PaymentStatus.FAILED,
+      errorCode: 'ORDER_NOT_PAYABLE',
+    })
+  })
+
+  it('listMyTransactions truyền đúng bộ lọc onlyPayouts xuống paymentRepo', async () => {
+    vi.mocked(paymentRepo.listTransactionsByUser).mockResolvedValueOnce({
+      totalItems: 1,
+      items: [{ id: 1, providerTransId: 'PAYOUT-BK-50' } as never],
+    })
+    const res = await paymentService.listMyTransactions(10, {
+      page: 1,
+      limit: 10,
+      onlyPayouts: true,
+    })
+    expect(paymentRepo.listTransactionsByUser).toHaveBeenCalledWith(
+      10,
+      { transactionType: undefined, status: undefined, onlyPayouts: true },
+      0,
+      10,
+    )
+    expect(res.pagination.totalItems).toBe(1)
   })
 
   it('verifySignedDocument trả về đúng kết quả xác thực HMAC-SHA256', () => {

@@ -383,8 +383,9 @@ describe('seo-article.service', () => {
           province: 'TP. Hồ Chí Minh',
           district: 'Quận 7',
           sportType: SportType.FOOTBALL,
-          slug: 'dat-san-bong-da-quan-7',
+          canonicalPath: '/san/khu-vuc/quan-7/football',
           venueCount: 2,
+          hasArticle: true,
         },
       ])
     })
@@ -423,7 +424,7 @@ describe('seo-article.service', () => {
       })
 
       expect(filled.summary).toEqual({ totalVenues: 1, lowestPricePerHour: '150000' })
-      expect(filled.seo.canonicalSlug).toBe('dat-san-pickleball-quan-7')
+      expect(filled.seo.canonicalPath).toBe('/san/khu-vuc/quan-7/pickleball')
       expect(filled.seo.breadcrumbs).toHaveLength(3)
 
       vi.mocked(seoArticleRepo.findLandingPageSources).mockResolvedValueOnce({
@@ -438,6 +439,7 @@ describe('seo-article.service', () => {
         limit: 12,
       })
       expect(empty.summary).toEqual({ totalVenues: 0, lowestPricePerHour: null })
+      expect(empty.seo.canonicalPath).toBe('/san?district=Qu%E1%BA%ADn%207')
     })
   })
 
@@ -447,5 +449,14 @@ describe('seo-article.service', () => {
     )
     expect(cleaned).toContain('> Trích dẫn')
     expect(cleaned).not.toMatch(/javascript:/i)
+  })
+
+  it('giữ nguyên ký tự & trong code block Markdown và vẫn chặn XSS', () => {
+    const cleaned = seoArticleService.sanitizeArticleMarkdown(
+      'Dùng `a && b` trong code\n```ts\nif (x && y) {}\n```<script>alert(1)</script>',
+    )
+    expect(cleaned).toContain('`a && b`')
+    expect(cleaned).toContain('if (x && y) {}')
+    expect(cleaned).not.toMatch(/<script/i)
   })
 })

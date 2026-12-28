@@ -7,8 +7,6 @@ import { createLogger } from '@/common/logger'
 import { getIO } from '@/common/websocket'
 import { findExpiredHolds } from '@/modules/booking-o2o/booking/booking.repo'
 import { expireBookingHoldInTx } from '@/modules/booking-o2o/booking/booking.service'
-import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
-import { findAttachedPendingOrdersByBooking } from '@/modules/marketplace/order/order.repo'
 import {
   findMatchesByBookingIds,
   lockMatchForUpdate,
@@ -95,14 +93,6 @@ export async function runBookingHoldExpiryJob(
               hold.id,
               'Hết thời gian giữ chỗ thanh toán',
             )
-          }
-          const attachedPendingOrders = await findAttachedPendingOrdersByBooking(
-            hold.id,
-            tx,
-          )
-          const expiryCutoff = new Date(now.getTime() + 60_000)
-          for (const attached of attachedPendingOrders) {
-            await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
           }
           return true
         })

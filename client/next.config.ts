@@ -14,6 +14,10 @@ const remotePatterns: NonNullable<NextConfig['images']>['remotePatterns'] = [
   },
   {
     protocol: 'https',
+    hostname: '**.amazonaws.com',
+  },
+  {
+    protocol: 'https',
     hostname: 'cdn.dummyjson.com',
   },
 ]

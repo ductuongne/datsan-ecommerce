@@ -74,6 +74,26 @@ export function getAnalyticsSessionId(): string {
   return generated
 }
 
+export function setReferralUtmAttribution(referralCode: string): UtmAttribution {
+  const existing = getUtmAttribution()
+  if (existing.utmSource) return existing
+  const normalized = referralCode.trim().toUpperCase()
+  if (!normalized) return existing
+  inMemoryUtm = {
+    utmSource: 'referral',
+    utmMedium: 'referral',
+    utmCampaign: normalized,
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(inMemoryUtm))
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return inMemoryUtm
+}
+
 export function captureUtmParams(searchParams: URLSearchParams): UtmAttribution {
   const utmSource = searchParams.get('utm_source') || undefined
   const utmMedium = searchParams.get('utm_medium') || undefined
@@ -87,6 +107,11 @@ export function captureUtmParams(searchParams: URLSearchParams): UtmAttribution 
       } catch {
         // Ignore storage access errors
       }
+    }
+  } else {
+    const refCode = searchParams.get('ref')?.trim()
+    if (refCode) {
+      return setReferralUtmAttribution(refCode)
     }
   }
   return getUtmAttribution()

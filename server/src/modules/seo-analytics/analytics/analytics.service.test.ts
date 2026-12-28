@@ -321,34 +321,47 @@ describe('analytics.service', () => {
       vi.mocked(analyticsRepo.findAvailableCourtCountsBySport).mockResolvedValue([
         { sportType: 'FOOTBALL' as never, courtCount: 4 },
       ])
-      vi.mocked(analyticsRepo.findDistrictDensityRecords).mockResolvedValue({
-        bookings: [
+      vi.mocked(analyticsRepo.findDistrictDensityAggregates).mockResolvedValue({
+        bookingRows: [
           {
-            district: 'Quận 7',
-            finalAmount: 3_000_000n,
-            court: {
-              venue: {
-                province: 'TP. Hồ Chí Minh',
-                latitude: 10.734 as never,
-                longitude: 106.721 as never,
-              },
-            },
-          },
-        ],
-        orders: [
-          {
-            shippingDistrict: 'Quận 7',
-            deliveryInfo: { province: 'TP. Hồ Chí Minh' },
-            finalTotal: 1_200_000n,
-            venue: null,
-          },
-        ],
-        activeVenues: [
-          {
+            districtKey: 'quận 7',
             district: 'Quận 7',
             province: 'TP. Hồ Chí Minh',
-            latitude: 10.734 as never,
-            longitude: 106.721 as never,
+            bookingCount: 2,
+            courtRevenue: '3000000',
+            sumLat: 21.468,
+            sumLng: 213.442,
+            coordCount: 2,
+          },
+        ],
+        orderRows: [
+          {
+            districtKey: 'quận 7',
+            district: 'Quận 7',
+            province: 'TP. Hồ Chí Minh',
+            orderCount: 1,
+            orderRevenue: '1200000',
+            sumLat: 0,
+            sumLng: 0,
+            coordCount: 0,
+          },
+          {
+            districtKey: 'tp. thủ dầu một',
+            district: 'TP. Thủ Dầu Một',
+            province: 'Bình Dương',
+            orderCount: 1,
+            orderRevenue: '500000',
+            sumLat: 0,
+            sumLng: 0,
+            coordCount: 0,
+          },
+        ],
+        venueFallbackRows: [
+          {
+            districtKey: 'tp. thủ dầu một',
+            province: 'Bình Dương',
+            avgLat: 10.98,
+            avgLng: 106.65,
           },
         ],
       })
@@ -374,11 +387,21 @@ describe('analytics.service', () => {
       expect(densityRes.districts[0]).toMatchObject({
         district: 'Quận 7',
         province: 'TP. Hồ Chí Minh',
+        bookingCount: 2,
+        orderCount: 1,
         totalRevenue: '4200000',
+        avgLat: 10.734,
+        avgLng: 106.721,
+      })
+      expect(densityRes.districts[1]).toMatchObject({
+        district: 'TP. Thủ Dầu Một',
+        province: 'TP. Hồ Chí Minh',
+        avgLat: 10.98,
+        avgLng: 106.65,
       })
       expect(densityRes.provinces[0]).toMatchObject({
         province: 'TP. Hồ Chí Minh',
-        totalRevenue: '4200000',
+        totalRevenue: '4700000',
       })
     })
   })
@@ -567,7 +590,7 @@ describe('analytics.service', () => {
           },
         ] as never,
         convertedBookingsByBlogSessions: [
-          { sessionId: 'sess-blog-1', finalAmount: 350_000n },
+          { id: 101, sessionId: 'sess-blog-1', finalAmount: 350_000n },
         ],
       })
 
@@ -575,6 +598,10 @@ describe('analytics.service', () => {
 
       expect(result.totalArticles).toBe(1)
       expect(result.totalViews).toBe(500)
+      expect(result.attributedSummary).toEqual({
+        bookings: 1,
+        revenue: '350000',
+      })
       expect(result.articles[0]).toMatchObject({
         trackedSessions: 1,
         attributedBookings: 1,
@@ -582,6 +609,99 @@ describe('analytics.service', () => {
         areaBookings: 4,
         areaRevenue: '1200000',
       })
+    })
+
+    it('getSeoPerformance khử trùng attributedSummary khi 1 sessionId đọc 2 bài viết và đặt 1 booking', async () => {
+      vi.mocked(analyticsRepo.findSeoPerformanceSources).mockResolvedValue({
+        articles: [
+          {
+            id: 1,
+            title: 'Bài 1',
+            slug: 'bai-1',
+            targetDistrict: 'Quận 7',
+            sportType: 'FOOTBALL' as never,
+            viewCount: 100,
+            publishedAt: new Date('2026-12-01T00:00:00.000Z'),
+          },
+          {
+            id: 2,
+            title: 'Bài 2',
+            slug: 'bai-2',
+            targetDistrict: 'Quận 7',
+            sportType: 'FOOTBALL' as never,
+            viewCount: 200,
+            publishedAt: new Date('2026-12-02T00:00:00.000Z'),
+          },
+        ],
+        blogTrafficLogs: [
+          { sessionId: 'sess-shared', pageUrl: '/blog/bai-1' },
+          { sessionId: 'sess-shared', pageUrl: '/blog/bai-2' },
+        ],
+        bookingGroups: [] as never,
+        convertedBookingsByBlogSessions: [
+          { id: 500, sessionId: 'sess-shared', finalAmount: 400_000n },
+        ],
+      })
+
+      const result = await analyticsService.getSeoPerformance({})
+
+      expect(result.articles[0].attributedBookings).toBe(1)
+      expect(result.articles[1].attributedBookings).toBe(1)
+      expect(result.attributedSummary).toEqual({
+        bookings: 1,
+        revenue: '400000',
+      })
+    })
+  })
+
+  describe('recordServerAnalyticsEvent', () => {
+    it('ưu tiên kế thừa deviceType từ sessionId thay vì User-Agent của webhook server', async () => {
+      vi.mocked(analyticsRepo.findLatestDeviceTypeBySessionId).mockResolvedValueOnce('mobile')
+      vi.mocked(analyticsRepo.createTrafficEventLog).mockResolvedValueOnce({} as never)
+
+      const webhookReq = {
+        headers: { 'user-agent': 'SePay-Webhook/1.0' },
+        ip: '103.1.2.3',
+      } as unknown as Request
+
+      await analyticsService.recordServerAnalyticsEvent({
+        eventType: EventType.PURCHASE,
+        userId: 20,
+        sessionId: 'sess-mobile-1',
+        pageUrl: '/shop/checkout',
+        targetEntityType: 'Order',
+        targetEntityId: 88,
+        skipUserAgentDeviceFallback: true,
+        req: webhookReq,
+      })
+
+      expect(analyticsRepo.findLatestDeviceTypeBySessionId).toHaveBeenCalledWith('sess-mobile-1')
+      expect(analyticsRepo.createTrafficEventLog).toHaveBeenCalledWith(
+        expect.objectContaining({ deviceType: 'mobile' }),
+      )
+    })
+
+    it('giữ deviceType = null khi skipUserAgentDeviceFallback = true và chưa có log session trước đó', async () => {
+      vi.mocked(analyticsRepo.findLatestDeviceTypeBySessionId).mockResolvedValueOnce(null)
+      vi.mocked(analyticsRepo.createTrafficEventLog).mockResolvedValueOnce({} as never)
+
+      const webhookReq = {
+        headers: { 'user-agent': 'SePay-Webhook/1.0' },
+        ip: '103.1.2.3',
+      } as unknown as Request
+
+      await analyticsService.recordServerAnalyticsEvent({
+        eventType: EventType.PURCHASE,
+        userId: 20,
+        sessionId: 'sess-unknown',
+        pageUrl: '/shop/checkout',
+        skipUserAgentDeviceFallback: true,
+        req: webhookReq,
+      })
+
+      expect(analyticsRepo.createTrafficEventLog).toHaveBeenCalledWith(
+        expect.objectContaining({ deviceType: null }),
+      )
     })
   })
 })

@@ -27,6 +27,13 @@ const envSchema = z
     S3_SECRET_KEY: z.string().optional(),
     S3_BUCKET_NAME: z.string().default('sports-uploads'),
     S3_PUBLIC_BASE_URL: z.string().optional(),
+    S3_PUBLIC_URL_INCLUDE_BUCKET: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z
+        .enum(['true', 'false'])
+        .default('true')
+        .transform((v) => v === 'true'),
+    ),
     MAIL_USER: z.string().optional(),
     MAIL_PASS: z.string().optional(),
     BREVO_API_KEY: z.string().optional(),

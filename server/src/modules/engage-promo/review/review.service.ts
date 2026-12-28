@@ -88,6 +88,7 @@ export async function listReviews(query: ListReviewsQueryInput, actor?: ReviewAc
       productId: query.productId,
       rating: query.rating,
       isHidden: effectiveIsHidden,
+      unrepliedOnly: query.unrepliedOnly,
     },
     skip,
     query.limit,
@@ -416,7 +417,7 @@ export async function toggleReviewVisibility(
     actionType: SecurityActionType.HIDE_REVIEW,
     targetEntity: 'Review',
     targetId: reviewId,
-    details: `Admin #${adminId} set Review #${reviewId} isHidden=${String(input.isHidden)}${input.reason ? ` (${input.reason})` : ''}`,
+    details: `[ADMIN_REVIEW_VISIBILITY] Admin #${adminId} set Review #${reviewId} isHidden=${String(input.isHidden)}${input.reason ? ` (${input.reason})` : ''}`,
     severity: input.isHidden ? SeverityLevel.WARNING : SeverityLevel.INFO,
     userId: adminId,
   })

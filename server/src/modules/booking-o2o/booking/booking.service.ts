@@ -2,7 +2,6 @@ import type { Request } from 'express'
 import {
   BookingStatus,
   CourtStatus,
-  EventType,
   PaymentMode,
   PaymentStatus,
   Prisma,
@@ -28,13 +27,13 @@ import {
 import { generateBookingTicketPdf } from '@/common/helpers/pdf.helper'
 import { getIO } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
-import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import {
   applyVoucherInTx,
   evaluateVoucherForUser,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
 import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
+import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
 import { calculateCourtPrice } from '@/modules/booking-o2o/court/court.service'
 import { timeStringToMinutes } from '@/modules/booking-o2o/court/court.schema'
@@ -377,20 +376,6 @@ export async function createBooking(
     status: booking.status,
   })
 
-  void recordServerAnalyticsEvent({
-    eventType: EventType.BOOKING_CREATED,
-    userId,
-    sessionId: booking.sessionId,
-    pageUrl: `/san`,
-    targetEntityType: 'Booking',
-    targetEntityId: booking.id,
-    utmSource: booking.utmSource,
-    utmMedium: booking.utmMedium,
-    utmCampaign: booking.utmCampaign,
-    searchDistrict: booking.district,
-    req,
-  })
-
   return booking
 }
 
@@ -422,10 +407,21 @@ export async function getBookingDetail(
     throw new NotFoundError('Lịch đặt sân không tồn tại')
   }
 
+  const matchSummary =
+    booking.paymentMode === PaymentMode.SPLIT_MATCH
+      ? await bookingRepo.findMatchParticipantSummaryByBookingId(booking.id)
+      : null
+  const isMatchParticipant = Boolean(
+    matchSummary &&
+      (matchSummary.hostUserId === actor.userId ||
+        matchSummary.members.some((m) => m.userId === actor.userId)),
+  )
+
   const isAllowed =
     actor.role === UserRole.ADMIN ||
     booking.userId === actor.userId ||
-    booking.court.venue.ownerId === actor.userId
+    booking.court.venue.ownerId === actor.userId ||
+    isMatchParticipant
 
   if (!isAllowed) {
     if (req) {
@@ -443,7 +439,7 @@ export async function getBookingDetail(
   }
 
   const canViewQrToken =
-    actor.role === UserRole.ADMIN || booking.userId === actor.userId
+    actor.role === UserRole.ADMIN || booking.userId === actor.userId || isMatchParticipant
 
   const paidAt =
     booking.paymentMode === PaymentMode.FULL_PAYMENT &&
@@ -453,12 +449,14 @@ export async function getBookingDetail(
       : null
   const cancelWindowExpiresAt =
     computeCancelWindowExpiresAt(booking, paidAt)?.toISOString() ?? null
+  const matchInviteCode = matchSummary?.inviteCode ?? null
 
   if (!canViewQrToken) {
     return {
       ...booking,
       ticketInfo: null,
       cancelWindowExpiresAt,
+      matchInviteCode,
     }
   }
 
@@ -476,12 +474,14 @@ export async function getBookingDetail(
         qrToken: generateQrCheckinToken(booking.bookingCode, booking.courtId),
       },
       cancelWindowExpiresAt,
+      matchInviteCode,
     }
   }
 
   return {
     ...booking,
     cancelWindowExpiresAt,
+    matchInviteCode,
   }
 }
 
@@ -593,6 +593,15 @@ export async function cancelBooking(
     }
 
     if (isPendingUnpaid) {
+      const lockedAttachedOrders = await bookingRepo.countNonPendingActiveAttachedOrders(
+        bookingId,
+        tx,
+      )
+      if (lockedAttachedOrders > 0) {
+        throw new BadRequestError(
+          'Lịch đặt sân đang có đơn dịch vụ đã thanh toán hoặc đang xử lý đi kèm. Vui lòng xử lý đơn dịch vụ trước',
+        )
+      }
       const cancelReason = input.reason ?? 'Người dùng tự hủy giữ chỗ'
       const updatedCount = await bookingRepo.updateBookingStatusConditional(
         bookingId,
@@ -613,6 +622,7 @@ export async function cancelBooking(
       }
 
       await releaseVoucherInTx(tx, { bookingId })
+      await expireAttachedPendingOrdersInTx(tx, bookingId, now)
 
       return {
         booking: {
@@ -955,6 +965,7 @@ export async function expireBookingHoldInTx(
   }
 
   await releaseVoucherInTx(tx, { bookingId })
+  await expireAttachedPendingOrdersInTx(tx, bookingId, now)
   return { expired: true }
 }
 
@@ -1081,12 +1092,23 @@ export async function forceCancelBooking(
     }
 
     let notifyUserIds: number[] = [booking.userId]
+    const refundedUserIds = new Set<number>()
 
     if (booking.paymentMode === PaymentMode.SPLIT_MATCH) {
-      const { match, shares } = await bookingRepo.findMatchAndSharesByBookingInTx(
-        bookingId,
-        tx,
-      )
+      const [{ match, shares }, paidBookingTxs] = await Promise.all([
+        bookingRepo.findMatchAndSharesByBookingInTx(bookingId, tx),
+        bookingRepo.findPaidBookingPaymentsInTx(bookingId, tx),
+      ])
+      const payerByShareId = new Map<number, number>()
+      let coverPayerUserId: number | null = null
+      for (const ptx of paidBookingTxs) {
+        if (ptx.splitShareId !== null) {
+          payerByShareId.set(ptx.splitShareId, ptx.userId)
+        } else if (coverPayerUserId === null) {
+          coverPayerUserId = ptx.userId
+        }
+      }
+
       const pendingShareIds: number[] = []
       const paidRefunds: Array<{
         shareId: number
@@ -1104,11 +1126,16 @@ export async function forceCancelBooking(
             share.shareAmount > share.discountAmount
               ? share.shareAmount - share.discountAmount
               : 0n
+          const refundUserId =
+            payerByShareId.get(share.id) ?? coverPayerUserId ?? share.userId
           paidRefunds.push({
             shareId: share.id,
-            userId: share.userId,
+            userId: refundUserId,
             refundAmount,
           })
+          if (refundAmount > 0n) {
+            refundedUserIds.add(refundUserId)
+          }
           releasedShareIds.push(share.id)
         }
       }
@@ -1126,7 +1153,7 @@ export async function forceCancelBooking(
       )
 
       notifyUserIds = Array.from(
-        new Set([booking.userId, ...shares.map((s) => s.userId)]),
+        new Set([booking.userId, ...shares.map((s) => s.userId), ...refundedUserIds]),
       )
       for (const shareId of releasedShareIds) {
         await releaseVoucherInTx(tx, { splitShareId: shareId })
@@ -1144,6 +1171,9 @@ export async function forceCancelBooking(
           },
           tx,
         )
+        if (booking.finalAmount > 0n) {
+          refundedUserIds.add(booking.userId)
+        }
       }
     }
 
@@ -1158,6 +1188,7 @@ export async function forceCancelBooking(
       venueId: booking.court.venue.id,
       wasPaid,
       notifyUserIds,
+      refundedUserIds,
     }
   })
 
@@ -1191,11 +1222,12 @@ export async function forceCancelBooking(
   })
 
   for (const uid of result.notifyUserIds) {
+    const hasRefund = result.refundedUserIds.has(uid)
     try {
       notifyUser(uid, {
         type: 'SYSTEM_ALERT',
         title: 'Lịch đặt sân đã bị hủy bởi cụm sân/hệ thống',
-        message: result.wasPaid
+        message: hasRefund
           ? `Lịch ${result.booking.bookingCode} đã bị hủy (${input.reason}). Tiền đã được hoàn vào ví nội bộ của bạn.`
           : `Lịch ${result.booking.bookingCode} đã bị hủy (${input.reason}).`,
         data: {

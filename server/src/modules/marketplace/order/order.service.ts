@@ -4,6 +4,7 @@ import {
   FulfillmentType,
   OrderItemType,
   OrderStatus,
+  PaymentMode,
   PaymentStatus,
   Prisma,
   ProductBusinessType,
@@ -309,6 +310,14 @@ export async function createOrder(
         booking.holdExpiresAt <= txNow
       ) {
         throw new BadRequestError('Lịch giữ chỗ sân đã hết hạn thanh toán')
+      }
+      if (
+        booking.paymentMode === PaymentMode.SPLIT_MATCH &&
+        booking.status === BookingStatus.PENDING_HOLD
+      ) {
+        throw new BadRequestError(
+          'Lịch đặt sân ghép đội cần hoàn tất chia tiền và xác nhận (CONFIRMED) trước khi đặt thêm dịch vụ tại sân',
+        )
       }
       if (venueId === null || booking.court.venueId !== venueId) {
         throw new BadRequestError('Cụm sân trên đơn hàng phải trùng với cụm sân của lịch đặt sân')
@@ -846,12 +855,38 @@ export async function expireUnpaidOrderInTx(
   return { expired: true }
 }
 
+export async function expireAttachedPendingOrdersInTx(
+  tx: Prisma.TransactionClient,
+  bookingId: number,
+  now: Date = new Date(),
+): Promise<number> {
+  const attachedPendingOrders = await orderRepo.findAttachedPendingOrdersByBooking(
+    bookingId,
+    tx,
+  )
+  const expiryCutoff = new Date(now.getTime() + 60_000)
+  let expiredCount = 0
+  for (const attached of attachedPendingOrders) {
+    const res = await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
+    if (res.expired) expiredCount += 1
+  }
+  return expiredCount
+}
+
 export async function getOrderInvoicePdf(
   orderId: number,
   actor: OrderActor,
   req: Request,
 ) {
   const order = await getOrderById(orderId, actor, req)
+  if (order.status === OrderStatus.CANCELLED) {
+    throw new BadRequestError('Đơn hàng đã bị hủy nên không thể xuất hóa đơn PDF')
+  }
+  if (order.paymentStatus !== PaymentStatus.PAID) {
+    throw new BadRequestError(
+      'Chỉ có thể xuất hóa đơn điện tử sau khi đơn hàng đã được thanh toán (PAID)',
+    )
+  }
   const delivery =
     order.deliveryInfo &&
     typeof order.deliveryInfo === 'object' &&

@@ -186,15 +186,6 @@ export interface ProvinceDensityItem {
   totalRevenue: string
 }
 
-export interface ProvinceDensityItem {
-  province: string
-  bookingCount: number
-  courtRevenue: string
-  orderCount: number
-  orderRevenue: string
-  totalRevenue: string
-}
-
 export interface DistrictDensityData {
   period: {
     from: string
@@ -316,8 +307,9 @@ export interface SitemapFullResponse {
     province: string
     district: string
     sportType: SportType
-    slug: string
+    canonicalPath: string
     venueCount: number
+    hasArticle?: boolean
   }>
 }
 
@@ -330,7 +322,7 @@ export interface SeoLandingResponse {
   seo: {
     metaTitle: string
     metaDescription: string
-    canonicalSlug: string
+    canonicalPath: string
     breadcrumbs: Array<{ name: string; path: string }>
   }
   summary: {
@@ -381,6 +373,10 @@ export interface SeoPerformanceResponse {
   period: { from: string; to: string }
   totalArticles: number
   totalViews: number
+  attributedSummary?: {
+    bookings: number
+    revenue: string
+  }
   articles: Array<{
     id: number
     title: string

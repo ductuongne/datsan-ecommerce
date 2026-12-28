@@ -4,6 +4,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Markdown, { type Components } from 'react-markdown'
+import rehypeRaw from 'rehype-raw'
+import rehypeSanitize from 'rehype-sanitize'
 import { ArrowLeft } from 'lucide-react'
 import { Badge, getButtonClassName } from '@/components/ui'
 import { getServerApiBaseUrl } from '@/lib/api'
@@ -41,7 +43,10 @@ export async function generateMetadata({
   const { slug } = await params
   const article = await fetchArticle(slug)
   if (!article) {
-    return { title: 'Bài viết | DatSanVN' }
+    return {
+      title: 'Không tìm thấy bài viết',
+      robots: { index: false, follow: false },
+    }
   }
   const title = article.seoMetadata?.metaTitle || article.title
   const description =
@@ -131,6 +136,32 @@ const MARKDOWN_COMPONENTS: Components = {
     </pre>
   ),
   hr: () => <div className="my-2 h-2" aria-hidden="true" />,
+  img: ({ src, alt }) => {
+    if (typeof src !== 'string') return null
+    const trimmed = src.trim()
+    if (!trimmed || !/^(https?:\/\/|\/(?!\/))/.test(trimmed)) return null
+    return (
+      <Image
+        src={trimmed}
+        alt={alt ?? ''}
+        width={800}
+        height={450}
+        unoptimized={/^https?:\/\//i.test(trimmed)}
+        className="my-2 h-auto max-h-[28rem] w-full rounded-lg object-cover"
+      />
+    )
+  },
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto rounded-lg border border-outline">
+      <table className="w-full border-collapse text-left text-micro">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="bg-surface-subtle px-3 py-2 font-bold text-primary">{children}</th>
+  ),
+  td: ({ children }) => (
+    <td className="border-t border-outline/40 px-3 py-2 text-primary">{children}</td>
+  ),
 }
 
 export default async function BlogDetailPage({
@@ -209,7 +240,12 @@ export default async function BlogDetailPage({
         </div>
 
         <div className="flex flex-col gap-3">
-          <Markdown components={MARKDOWN_COMPONENTS}>{article.content}</Markdown>
+          <Markdown
+            rehypePlugins={[rehypeRaw, rehypeSanitize]}
+            components={MARKDOWN_COMPONENTS}
+          >
+            {article.content}
+          </Markdown>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-booking-soft p-4">
@@ -218,7 +254,7 @@ export default async function BlogDetailPage({
           </p>
           <div className="flex flex-wrap gap-2">
             <Link
-              href={`/san?search=${encodeURIComponent(article.targetDistrict)}`}
+              href={`/san?district=${encodeURIComponent(article.targetDistrict)}`}
               className={getButtonClassName({ variant: 'booking' })}
             >
               Đặt sân ngay

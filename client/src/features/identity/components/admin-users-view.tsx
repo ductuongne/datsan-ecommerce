@@ -20,6 +20,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { useToast } from '@/providers/toast-provider'
 import { useMe } from '../hooks/use-auth'
 import {
@@ -36,6 +37,7 @@ export function AdminUsersView() {
   const { data: me } = useMe()
 
   const [q, setQ] = useState('')
+  const debouncedQ = useDebounce(q.trim(), 300)
   const [role, setRole] = useState<UserRole | ''>('')
   const [status, setStatus] = useState<UserStatus | ''>('')
   const [page, setPage] = useState(1)
@@ -47,12 +49,12 @@ export function AdminUsersView() {
   } | null>(null)
 
   const usersQuery = useQuery({
-    queryKey: ['admin', 'users', q, role, status, page],
+    queryKey: ['admin', 'users', debouncedQ, role, status, page],
     queryFn: () =>
       listAdminUsers({
         page,
         limit: 15,
-        q: q.trim() || undefined,
+        q: debouncedQ || undefined,
         role: role || undefined,
         status: status || undefined,
       }),
@@ -122,6 +124,7 @@ export function AdminUsersView() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <input
             type="text"
+            aria-label="Tìm người dùng theo tên, email hoặc số điện thoại"
             value={q}
             onChange={(e) => {
               setQ(e.target.value)

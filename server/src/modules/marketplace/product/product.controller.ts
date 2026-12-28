@@ -44,14 +44,24 @@ export async function create(req: Request, res: Response) {
 }
 
 export async function update(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
   const data = await productService.updateProduct(
     Number(req.params.productId),
     req.body as UpdateProductBodyInput,
+    { userId: req.user.userId, role: req.user.role },
   )
   return sendSuccess(res, data)
 }
 
 export async function remove(req: Request, res: Response) {
-  const result = await productService.deleteProduct(Number(req.params.productId))
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const result = await productService.deleteProduct(
+    Number(req.params.productId),
+    { userId: req.user.userId, role: req.user.role },
+  )
   return sendSuccess(res, result)
 }

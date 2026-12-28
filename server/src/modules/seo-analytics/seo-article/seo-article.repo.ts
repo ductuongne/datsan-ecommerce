@@ -221,7 +221,7 @@ export async function findLandingPageSources(params: {
     courts: { some: courtWhere },
   }
 
-  const [totalVenues, venues, articles, offPeakVouchers] = await Promise.all([
+  const [totalVenues, venues, offPeakVouchers] = await Promise.all([
     prisma.venue.count({ where: venueWhere }),
     prisma.venue.findMany({
       where: venueWhere,
@@ -246,18 +246,6 @@ export async function findLandingPageSources(params: {
           orderBy: { basePricePerHour: 'asc' },
         },
       },
-    }),
-    prisma.seoArticle.findMany({
-      where: {
-        status: ArticleStatus.PUBLISHED,
-        ...(params.district
-          ? { targetDistrict: { equals: params.district, mode: 'insensitive' } }
-          : {}),
-        ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
-      },
-      take: 6,
-      orderBy: [{ viewCount: 'desc' }, { publishedAt: 'desc' }],
-      select: articleListSelect,
     }),
     prisma.voucher.findMany({
       where: {
@@ -285,6 +273,29 @@ export async function findLandingPageSources(params: {
       },
     }),
   ])
+
+  const provinceDistricts =
+    !params.district && params.province
+      ? Array.from(new Set(venues.map((v) => v.district).filter(Boolean)))
+      : []
+
+  const articles =
+    !params.district && params.province && provinceDistricts.length === 0
+      ? []
+      : await prisma.seoArticle.findMany({
+          where: {
+            status: ArticleStatus.PUBLISHED,
+            ...(params.district
+              ? { targetDistrict: { equals: params.district, mode: 'insensitive' } }
+              : provinceDistricts.length > 0
+                ? { targetDistrict: { in: provinceDistricts, mode: 'insensitive' } }
+                : {}),
+            ...(params.sportType !== undefined ? { sportType: params.sportType } : {}),
+          },
+          take: 6,
+          orderBy: [{ viewCount: 'desc' }, { publishedAt: 'desc' }],
+          select: articleListSelect,
+        })
 
   return { totalVenues, venues, articles, offPeakVouchers }
 }

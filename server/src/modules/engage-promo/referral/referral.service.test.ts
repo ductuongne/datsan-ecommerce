@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { Request } from 'express'
 import {
   DiscountType,
+  EventType,
   Prisma,
   ReferralStatus,
   VoucherAppliesTo,
@@ -37,6 +39,7 @@ vi.mock('./referral.repo')
 
 import { prisma } from '@/database/prisma'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
+import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import * as referralRepo from './referral.repo'
 import * as referralService from './referral.service'
 
@@ -303,6 +306,26 @@ describe('referral.service', () => {
       vi.mocked(referralRepo.incrementClickCountByCode).mockResolvedValue({ count: 0 })
 
       await expect(referralService.trackReferralClick('INVALID')).rejects.toThrow(NotFoundError)
+    })
+
+    it('truyền sessionId từ header x-session-id vào recordServerAnalyticsEvent khi có req', async () => {
+      vi.mocked(referralRepo.incrementClickCountByCode).mockResolvedValueOnce({ count: 1 })
+      const fakeReq = {
+        headers: { 'x-session-id': '  sess-ref-999  ' },
+        ip: '127.0.0.1',
+      } as unknown as Request
+
+      await referralService.trackReferralClick('ref10abc', fakeReq)
+
+      expect(recordServerAnalyticsEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: EventType.CLICK_REFERRAL,
+          sessionId: 'sess-ref-999',
+          utmSource: 'referral',
+          utmMedium: 'referral',
+          utmCampaign: 'REF10ABC',
+        }),
+      )
     })
   })
 

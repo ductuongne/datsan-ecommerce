@@ -6,6 +6,7 @@ import {
   ProductStatus,
   SecurityActionType,
   SeverityLevel,
+  ShopStatus,
   UserRole,
   VenueStatus,
 } from '@/generated/prisma/client'
@@ -62,6 +63,7 @@ function makeVenueProduct(
       name: 'Sân Cầu Lông Q7',
       slug: 'san-cau-long-q7',
       district: 'Quận 7',
+      status: VenueStatus.ACTIVE,
     },
     product: {
       id: 20,
@@ -74,7 +76,7 @@ function makeVenueProduct(
       salePrice: 25_000n,
       thumbnailUrl: 'https://cdn.example.com/vot.jpg',
       status: ProductStatus.ACTIVE,
-      shop: { id: 5, ownerId: 100, name: 'Shop Q7' },
+      shop: { id: 5, ownerId: 100, name: 'Shop Q7', status: ShopStatus.ACTIVE },
       category: { id: 2, name: 'Vợt', slug: 'vot' },
     },
     ...overrides,
@@ -175,7 +177,7 @@ describe('venue-product.service', () => {
         businessType: ProductBusinessType.SALE_ONLY,
         salePrice: 10_000n,
         status: ProductStatus.ACTIVE,
-        shop: { id: 5, ownerId: 200 },
+        shop: { id: 5, ownerId: 200, status: ShopStatus.ACTIVE },
       })
 
       await expect(
@@ -211,7 +213,7 @@ describe('venue-product.service', () => {
         businessType: ProductBusinessType.SALE_ONLY,
         salePrice: 10_000n,
         status: ProductStatus.ACTIVE,
-        shop: { id: 5, ownerId: 100 },
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
       })
 
       await expect(
@@ -231,6 +233,32 @@ describe('venue-product.service', () => {
       )
     })
 
+    it('ném BadRequestError nếu sản phẩm đang ở trạng thái HIDDEN', async () => {
+      vi.mocked(venueProductRepo.findVenueById).mockResolvedValue({
+        id: 10,
+        ownerId: 100,
+        name: 'Sân Q7',
+        status: VenueStatus.ACTIVE,
+      })
+      vi.mocked(venueProductRepo.findProductWithShopById).mockResolvedValue({
+        id: 20,
+        shopId: 5,
+        name: 'Sản phẩm ẩn',
+        businessType: ProductBusinessType.SALE_ONLY,
+        salePrice: 10_000n,
+        status: ProductStatus.HIDDEN,
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
+      })
+
+      await expect(
+        venueProductService.assignProductToVenue(
+          baseInput,
+          { userId: 100, role: UserRole.PARTNER },
+          fakeReq,
+        ),
+      ).rejects.toThrow(BadRequestError)
+    })
+
     it('ném ConflictError nếu sản phẩm đã được phân bổ vào sân trước đó', async () => {
       vi.mocked(venueProductRepo.findVenueById).mockResolvedValue({
         id: 10,
@@ -245,7 +273,7 @@ describe('venue-product.service', () => {
         businessType: ProductBusinessType.SALE_ONLY,
         salePrice: 10_000n,
         status: ProductStatus.ACTIVE,
-        shop: { id: 5, ownerId: 100 },
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
       })
       vi.mocked(venueProductRepo.findVenueProductByKey).mockResolvedValue(
         makeVenueProduct(),
@@ -277,7 +305,7 @@ describe('venue-product.service', () => {
         businessType: ProductBusinessType.SALE_ONLY,
         salePrice: 10_000n,
         status: ProductStatus.ACTIVE,
-        shop: { id: 5, ownerId: 100 },
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
       })
       await expect(
         venueProductService.assignProductToVenue(
@@ -295,7 +323,7 @@ describe('venue-product.service', () => {
         businessType: ProductBusinessType.RENTAL_ONLY,
         salePrice: 0n,
         status: ProductStatus.ACTIVE,
-        shop: { id: 5, ownerId: 100 },
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
       })
       await expect(
         venueProductService.assignProductToVenue(
@@ -313,7 +341,7 @@ describe('venue-product.service', () => {
         businessType: ProductBusinessType.RENTAL_ONLY,
         salePrice: 0n,
         status: ProductStatus.ACTIVE,
-        shop: { id: 5, ownerId: 100 },
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
       })
       await expect(
         venueProductService.assignProductToVenue(
@@ -339,7 +367,7 @@ describe('venue-product.service', () => {
         businessType: ProductBusinessType.BOTH,
         salePrice: 25_000n,
         status: ProductStatus.ACTIVE,
-        shop: { id: 5, ownerId: 100 },
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
       })
       vi.mocked(venueProductRepo.findVenueProductByKey).mockResolvedValue(null)
       vi.mocked(venueProductRepo.createVenueProduct).mockResolvedValue(created)
@@ -368,6 +396,54 @@ describe('venue-product.service', () => {
         isAvailable: true,
       })
       expect(result).toEqual(created)
+    })
+
+    it('chặn PARTNER phân bổ sản phẩm khi venue hoặc shop đang bị SUSPENDED', async () => {
+      vi.mocked(venueProductRepo.findVenueById).mockResolvedValueOnce({
+        id: 10,
+        ownerId: 100,
+        name: 'Sân Q7',
+        status: VenueStatus.SUSPENDED,
+      })
+      vi.mocked(venueProductRepo.findProductWithShopById).mockResolvedValueOnce({
+        id: 20,
+        shopId: 5,
+        name: 'Vợt Yonex',
+        businessType: ProductBusinessType.BOTH,
+        salePrice: 25_000n,
+        status: ProductStatus.ACTIVE,
+        shop: { id: 5, ownerId: 100, status: ShopStatus.ACTIVE },
+      })
+      await expect(
+        venueProductService.assignProductToVenue(
+          baseInput,
+          { userId: 100, role: UserRole.PARTNER },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      vi.mocked(venueProductRepo.findVenueById).mockResolvedValueOnce({
+        id: 10,
+        ownerId: 100,
+        name: 'Sân Q7',
+        status: VenueStatus.ACTIVE,
+      })
+      vi.mocked(venueProductRepo.findProductWithShopById).mockResolvedValueOnce({
+        id: 20,
+        shopId: 5,
+        name: 'Vợt Yonex',
+        businessType: ProductBusinessType.BOTH,
+        salePrice: 25_000n,
+        status: ProductStatus.ACTIVE,
+        shop: { id: 5, ownerId: 100, status: ShopStatus.SUSPENDED },
+      })
+      await expect(
+        venueProductService.assignProductToVenue(
+          baseInput,
+          { userId: 100, role: UserRole.PARTNER },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
     })
   })
 

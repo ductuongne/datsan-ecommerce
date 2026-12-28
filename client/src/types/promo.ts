@@ -18,6 +18,7 @@ export type VoucherTargetType = 'BOOKING' | 'ORDER' | 'SPLIT_SHARE'
 export interface VoucherItem {
   id: number
   shopId: number | null
+  shop?: { id: number; name: string } | null
   ownerUserId: number | null
   code: string
   voucherCategory: VoucherCategory
@@ -104,14 +105,17 @@ export interface ReferralRecordItem {
   referredUser: {
     id: number
     fullName: string
-    email: string
     avatarUrl: string | null
+    createdAt?: string
   }
   rewardVoucher: {
     id: number
     code: string
+    discountType?: DiscountType
     discountValue: string
     endDate: string
+    usedCount?: number
+    totalUsageLimit?: number
   } | null
 }
 
@@ -198,6 +202,7 @@ export interface ListReviewsQuery {
   rating?: number
   isHidden?: boolean
   includeHidden?: boolean
+  unrepliedOnly?: boolean
 }
 
 export type ChatType = 'VENUE_SUPPORT' | 'SHOP_SUPPORT' | 'AI_ASSISTANT'

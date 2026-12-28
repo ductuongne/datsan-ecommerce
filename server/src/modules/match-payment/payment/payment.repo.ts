@@ -279,7 +279,11 @@ export async function markOrderPaymentPaid(
 
 export async function listTransactionsByUser(
   userId: number,
-  filter: { transactionType?: TransactionType; status?: PaymentStatus },
+  filter: {
+    transactionType?: TransactionType
+    status?: PaymentStatus
+    onlyPayouts?: boolean
+  },
   skip: number,
   take: number,
 ) {
@@ -289,6 +293,9 @@ export async function listTransactionsByUser(
       ? { transactionType: filter.transactionType }
       : {}),
     ...(filter.status !== undefined ? { status: filter.status } : {}),
+    ...(filter.onlyPayouts
+      ? { providerTransId: { startsWith: 'PAYOUT-' } }
+      : {}),
   }
 
   const [totalItems, items] = await Promise.all([
@@ -298,6 +305,10 @@ export async function listTransactionsByUser(
       skip,
       take,
       orderBy: { createdAt: 'desc' },
+      include: {
+        booking: { select: { bookingCode: true } },
+        order: { select: { orderCode: true } },
+      },
     }),
   ])
 
@@ -316,6 +327,7 @@ export interface ListAdminTransactionsFilter {
   provider?: PaymentProvider
   status?: PaymentStatus
   errorCode?: string
+  excludePayouts?: boolean
   search?: string
   from?: Date
   to?: Date
@@ -356,6 +368,9 @@ export async function listTransactionsForAdmin(
     ...(filter.provider !== undefined ? { provider: filter.provider } : {}),
     ...(filter.errorCode
       ? { errorCode: { equals: filter.errorCode, mode: 'insensitive' } }
+      : {}),
+    ...(filter.excludePayouts
+      ? { NOT: { providerTransId: { startsWith: 'PAYOUT-' } } }
       : {}),
     ...(filter.from !== undefined || filter.to !== undefined
       ? {
@@ -452,6 +467,23 @@ export async function recordPartnerPayoutInTx(
       targetId: params.targetId,
       details: params.auditDetails,
       severity: SeverityLevel.INFO,
+    },
+  })
+}
+
+export async function findBookingAnalyticsMeta(bookingId: number) {
+  return prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: {
+      id: true,
+      userId: true,
+      bookingCode: true,
+      district: true,
+      paymentMode: true,
+      sessionId: true,
+      utmSource: true,
+      utmMedium: true,
+      utmCampaign: true,
     },
   })
 }

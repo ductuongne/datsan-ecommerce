@@ -226,21 +226,24 @@ export async function getShopBySlug(slug: string, actor?: ShopActor) {
 }
 
 export async function createShop(input: CreateShopBodyInput, actor: ShopActor) {
-  const slug = input.slug ? input.slug : toSlug(input.name)
-  if (!slug) {
+  const baseSlug = input.slug ? input.slug : toSlug(input.name)
+  if (!baseSlug) {
     throw new BadRequestError('Không thể tạo slug hợp lệ từ tên cửa hàng')
   }
 
   const [existingOwned, duplicatedSlug] = await Promise.all([
     shopRepo.findShopByOwnerId(actor.userId),
-    shopRepo.findShopSlugOwner(slug),
+    shopRepo.findShopSlugOwner(baseSlug),
   ])
   if (existingOwned) {
     throw new ConflictError('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
   }
-  if (duplicatedSlug) {
-    throw new ConflictError(`Slug "${slug}" đã tồn tại`)
+  if (duplicatedSlug && input.slug) {
+    throw new ConflictError(`Slug "${baseSlug}" đã tồn tại`)
   }
+  const slug = duplicatedSlug
+    ? `${baseSlug.slice(0, 215).replace(/-+$/, '')}-${randomBytes(2).toString('hex')}`
+    : baseSlug
 
   const province = assertValidProvince(input.province)
   const district = normalizeLocationName(input.district)
@@ -375,7 +378,7 @@ export async function updateShopStatus(
     actionType,
     targetEntity: 'Shop',
     targetId: id,
-    details: `Admin #${adminId} changed Shop #${id} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
+    details: `[ADMIN_SHOP_STATUS] Admin #${adminId} changed Shop #${id} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
     severity:
       input.status === ShopStatus.SUSPENDED
         ? SeverityLevel.WARNING

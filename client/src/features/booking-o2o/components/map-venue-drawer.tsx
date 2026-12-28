@@ -103,6 +103,7 @@ export function MapVenueDrawer({
       pageUrl: `/san/${detail.slug}`,
       targetEntityType: 'Venue',
       targetEntityId: detail.id,
+      searchDistrict: detail.district,
     })
   }, [detail])
 
@@ -137,6 +138,7 @@ export function MapVenueDrawer({
       pageUrl: '/san',
       targetEntityType: 'Court',
       targetEntityId: selectedCourt.courtId,
+      searchDistrict: detail?.district,
     })
     const utm = getUtmAttribution()
     bookingMutation.mutate({
@@ -319,6 +321,7 @@ export function MapVenueDrawer({
                             pageUrl: '/san',
                             targetEntityType: 'Court',
                             targetEntityId: court.courtId,
+                            searchDistrict: detail?.district,
                           })
                         }
                       }}

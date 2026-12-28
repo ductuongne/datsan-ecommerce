@@ -81,6 +81,7 @@ vi.mock('@/modules/engage-promo/referral/referral.service', () => ({
 
 vi.mock('./auth.repo', () => ({
   existsUserByEmail: vi.fn(),
+  existsUserByPhone: vi.fn(),
   findUserForAuthByEmail: vi.fn(),
   findSafeUserById: vi.fn(),
   findUserForRefreshById: vi.fn(),
@@ -174,6 +175,7 @@ describe('auth.service', () => {
   describe('requestRegisterOtp', () => {
     it('throws ConflictError if email already exists', async () => {
       vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(true)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(false)
 
       await expect(
         requestRegisterOtp({
@@ -186,8 +188,26 @@ describe('auth.service', () => {
       ).rejects.toThrow(ConflictError)
     })
 
+    it('throws ConflictError if phone number already exists without sending OTP', async () => {
+      vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(false)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(true)
+
+      await expect(
+        requestRegisterOtp({
+          fullName: 'Test',
+          email: 'new@example.com',
+          phoneNumber: '0901234567',
+          password: 'Password123!',
+          referralCode: undefined,
+        }),
+      ).rejects.toThrow(ConflictError)
+      expect(acquireOtpCooldown).not.toHaveBeenCalled()
+      expect(sendVerificationEmail).not.toHaveBeenCalled()
+    })
+
     it('throws 429 AppError if OTP cooldown is active', async () => {
       vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(false)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(false)
       vi.mocked(acquireOtpCooldown).mockResolvedValue(false)
 
       await expect(
@@ -203,6 +223,7 @@ describe('auth.service', () => {
 
     it('saves challenge, sends email, and cleans up on mail failure', async () => {
       vi.mocked(authRepo.existsUserByEmail).mockResolvedValue(false)
+      vi.mocked(authRepo.existsUserByPhone).mockResolvedValue(false)
       vi.mocked(acquireOtpCooldown).mockResolvedValue(true)
       vi.mocked(hashPassword).mockResolvedValue('hashed-pw')
       vi.mocked(sendVerificationEmail).mockResolvedValue(undefined)
@@ -335,6 +356,38 @@ describe('auth.service', () => {
       await expect(
         login({ email: 'a@example.com', password: 'pw' }, mockReq),
       ).rejects.toThrow(ForbiddenError)
+    })
+
+    it('logs LOGIN_FAILED and throws UnauthorizedError on wrong password for banned or locked account', async () => {
+      vi.mocked(verifyPassword).mockResolvedValue(false)
+
+      vi.mocked(authRepo.findUserForAuthByEmail).mockResolvedValueOnce(
+        makeUserForAuth({ id: 7, status: UserStatus.BANNED }),
+      )
+      await expect(
+        login({ email: 'banned@example.com', password: 'wrong' }, mockReq),
+      ).rejects.toThrow(UnauthorizedError)
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.LOGIN_FAILED,
+          userId: 7,
+          details: 'Failed login attempt on BANNED account',
+        }),
+      )
+
+      vi.mocked(authRepo.findUserForAuthByEmail).mockResolvedValueOnce(
+        makeUserForAuth({ id: 8, lockedUntil: new Date(Date.now() + 5 * 60_000) }),
+      )
+      await expect(
+        login({ email: 'locked@example.com', password: 'wrong' }, mockReq),
+      ).rejects.toThrow(UnauthorizedError)
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.LOGIN_FAILED,
+          userId: 8,
+          details: 'Failed login attempt on temporarily LOCKED account',
+        }),
+      )
     })
 
     it('resets attempts, issues tokens, and logs LOGIN_SUCCESS on valid login', async () => {

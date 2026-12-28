@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto'
 import type { Request } from 'express'
 import {
   BookingStatus,
-  EventType,
   MatchStatus,
   PaymentMode,
   PaymentStatus,
@@ -34,13 +33,11 @@ import {
   createBookingInTx,
   extendBookingHoldInTx,
 } from '@/modules/booking-o2o/booking/booking.service'
-import { expireUnpaidOrderInTx } from '@/modules/marketplace/order/order.service'
-import { findAttachedPendingOrdersByBooking } from '@/modules/marketplace/order/order.repo'
+import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
 import {
   applyVoucherInTx,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
-import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import * as teamMatchRepo from './team-match.repo'
 import type {
   ApplyShareVoucherBodyInput,
@@ -366,14 +363,20 @@ export async function joinMatch(
     )
   })
 
-  safeEmitToUser(updated.hostUserId, 'match_joined', {
-    matchId: updated.id,
-    userId,
-    slots: input.slots,
-    currentSlots: updated.currentSlots,
-    targetSlots: updated.targetSlots,
-    status: updated.status,
-  })
+  const recipients = new Set<number>([
+    updated.hostUserId,
+    ...updated.members.map((m) => m.userId),
+  ])
+  for (const uid of recipients) {
+    safeEmitToUser(uid, 'match_joined', {
+      matchId: updated.id,
+      userId,
+      slots: input.slots,
+      currentSlots: updated.currentSlots,
+      targetSlots: updated.targetSlots,
+      status: updated.status,
+    })
+  }
 
   return updated
 }
@@ -383,7 +386,7 @@ export async function leaveMatch(
   userId: number,
   now: Date = new Date(),
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
     if (!locked) {
       throw new NotFoundError('Phòng ghép đội không tồn tại')
@@ -413,6 +416,13 @@ export async function leaveMatch(
       throw new NotFoundError('Bạn không phải thành viên của phòng này')
     }
 
+    const existingDetail = await teamMatchRepo.findMatchById(matchId, tx)
+    const participantIds = new Set<number>([
+      locked.hostUserId,
+      userId,
+      ...(existingDetail?.members.map((m) => m.userId) ?? []),
+    ])
+
     await teamMatchRepo.removeMatchMember(matchId, userId, tx)
 
     const nextSlots = Math.max(locked.hostSlots, locked.currentSlots - member.slots)
@@ -421,16 +431,28 @@ export async function leaveMatch(
         ? MatchStatus.WAITING_OPPONENT
         : locked.status
 
-    return teamMatchRepo.updateMatchSlotsAndStatus(
+    const updated = await teamMatchRepo.updateMatchSlotsAndStatus(
       matchId,
       { currentSlots: nextSlots, status: nextStatus },
       tx,
     )
+    return { updated, participantIds }
   })
+
+  for (const uid of result.participantIds) {
+    safeEmitToUser(uid, 'match_left', {
+      matchId: result.updated.id,
+      userId,
+      currentSlots: result.updated.currentSlots,
+      status: result.updated.status,
+    })
+  }
+
+  return result.updated
 }
 
 export async function cancelMatch(matchId: number, hostUserId: number) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await teamMatchRepo.lockMatchForUpdate(matchId, tx)
     if (!locked) {
       throw new NotFoundError('Phòng ghép đội không tồn tại')
@@ -451,12 +473,23 @@ export async function cancelMatch(matchId: number, hostUserId: number) {
       throw new BadRequestError('Phòng ghép đội đã đóng')
     }
 
-    return teamMatchRepo.updateMatchSlotsAndStatus(
+    const updated = await teamMatchRepo.updateMatchSlotsAndStatus(
       matchId,
       { status: MatchStatus.CANCELLED },
       tx,
     )
+    const participantIds = new Set<number>([
+      updated.hostUserId,
+      ...updated.members.map((m) => m.userId),
+    ])
+    return { updated, participantIds }
   })
+
+  for (const uid of result.participantIds) {
+    safeEmitToUser(uid, 'match_cancelled', { matchId: result.updated.id })
+  }
+
+  return result.updated
 }
 
 export async function attachBookingToMatch(
@@ -615,20 +648,6 @@ export async function attachBookingToMatch(
     status: BookingStatus.PENDING_HOLD,
   })
 
-  void recordServerAnalyticsEvent({
-    eventType: EventType.BOOKING_CREATED,
-    userId: hostUserId,
-    sessionId: result.booking.sessionId ?? input.sessionId ?? null,
-    pageUrl: '/ghep-doi',
-    targetEntityType: 'Booking',
-    targetEntityId: result.booking.id,
-    utmSource: result.booking.utmSource ?? input.utmSource ?? null,
-    utmMedium: result.booking.utmMedium ?? input.utmMedium ?? null,
-    utmCampaign: result.booking.utmCampaign ?? input.utmCampaign ?? null,
-    searchDistrict: result.booking.district,
-    req,
-  })
-
   for (const uid of result.participantIds) {
     safeEmitToUser(uid, 'match_booking_attached', {
       matchId,
@@ -696,14 +715,7 @@ export async function detachMatchBookingByHost(
       auditMeta,
     )
 
-    const attachedPendingOrders = await findAttachedPendingOrdersByBooking(
-      match.bookingId,
-      tx,
-    )
-    const expiryCutoff = new Date(Date.now() + 60_000)
-    for (const attached of attachedPendingOrders) {
-      await expireUnpaidOrderInTx(tx, attached.id, expiryCutoff)
-    }
+    await expireAttachedPendingOrdersInTx(tx, match.bookingId)
 
     const updatedMatch = await teamMatchRepo.findMatchById(matchId, tx)
     return {
@@ -1002,10 +1014,21 @@ export async function releaseMatchBookingInTx(
   reason = 'Hết thời gian giữ chỗ sân',
   auditMeta?: { ipAddress?: string; userAgent?: string },
 ) {
-  const [match, shares] = await Promise.all([
+  const [match, shares, paidBookingTxs] = await Promise.all([
     teamMatchRepo.findMatchByBookingId(bookingId, tx),
     teamMatchRepo.findSharesByBooking(bookingId, tx),
+    teamMatchRepo.findPaidBookingPaymentsInTx(bookingId, tx),
   ])
+
+  const payerByShareId = new Map<number, number>()
+  let coverPayerUserId: number | null = null
+  for (const ptx of paidBookingTxs) {
+    if (ptx.splitShareId !== null) {
+      payerByShareId.set(ptx.splitShareId, ptx.userId)
+    } else if (coverPayerUserId === null) {
+      coverPayerUserId = ptx.userId
+    }
+  }
 
   for (const share of shares) {
     if (share.status === PaymentStatus.PENDING) {
@@ -1030,9 +1053,11 @@ export async function releaseMatchBookingInTx(
           share.shareAmount > share.discountAmount
             ? share.shareAmount - share.discountAmount
             : 0n
+        const refundUserId =
+          payerByShareId.get(share.id) ?? coverPayerUserId ?? share.userId
         await teamMatchRepo.refundShareToWalletInTx(
           {
-            userId: share.userId,
+            userId: refundUserId,
             bookingId,
             shareId: share.id,
             refundAmount,
@@ -1104,6 +1129,7 @@ export async function expireMatchInTx(
         lockedBooking.id,
         'Phòng ghép đội hết hạn',
       )
+      await expireAttachedPendingOrdersInTx(tx, lockedBooking.id, now)
       cancelledBooking = true
     }
   }

@@ -104,7 +104,7 @@ describe('review.service', () => {
         { userId: 50, role: UserRole.USER },
       )
       expect(reviewRepo.findReviews).toHaveBeenLastCalledWith(
-        { venueId: 10, productId: undefined, rating: undefined, isHidden: false },
+        { venueId: 10, productId: undefined, rating: undefined, isHidden: false, unrepliedOnly: undefined },
         0,
         10,
       )
@@ -114,7 +114,17 @@ describe('review.service', () => {
         { userId: 1, role: UserRole.ADMIN },
       )
       expect(reviewRepo.findReviews).toHaveBeenLastCalledWith(
-        { venueId: undefined, productId: undefined, rating: undefined, isHidden: undefined },
+        { venueId: undefined, productId: undefined, rating: undefined, isHidden: undefined, unrepliedOnly: undefined },
+        0,
+        10,
+      )
+
+      await reviewService.listReviews(
+        { page: 1, limit: 10, venueId: 10, unrepliedOnly: true },
+        { userId: 20, role: UserRole.PARTNER },
+      )
+      expect(reviewRepo.findReviews).toHaveBeenLastCalledWith(
+        { venueId: 10, productId: undefined, rating: undefined, isHidden: false, unrepliedOnly: true },
         0,
         10,
       )

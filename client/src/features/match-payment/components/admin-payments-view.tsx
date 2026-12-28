@@ -21,6 +21,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { listAdminTransactions } from '../services/payment.service'
 import type { PaymentStatus } from '@/types/booking'
 import type { PaymentProvider, TransactionType } from '@/types/match'
@@ -40,7 +41,12 @@ function AdminPaymentsViewInner() {
   )
   const [provider, setProvider] = useState<PaymentProvider | ''>('')
   const [errorCode, setErrorCode] = useState(() => searchParams.get('errorCode') || '')
+  const [excludePayouts, setExcludePayouts] = useState(
+    () => searchParams.get('excludePayouts') === 'true',
+  )
   const [search, setSearch] = useState(() => searchParams.get('search') || '')
+  const debouncedErrorCode = useDebounce(errorCode.trim(), 300)
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [from, setFrom] = useState(() => searchParams.get('from') || '')
   const [to, setTo] = useState(() => searchParams.get('to') || '')
   const [page, setPage] = useState(1)
@@ -52,8 +58,9 @@ function AdminPaymentsViewInner() {
       status,
       transactionType,
       provider,
-      errorCode,
-      search,
+      debouncedErrorCode,
+      excludePayouts,
+      debouncedSearch,
       from,
       to,
       page,
@@ -65,8 +72,9 @@ function AdminPaymentsViewInner() {
         status: status || undefined,
         transactionType: transactionType || undefined,
         provider: provider || undefined,
-        errorCode: errorCode.trim() || undefined,
-        search: search.trim() || undefined,
+        errorCode: debouncedErrorCode || undefined,
+        excludePayouts: excludePayouts ? true : undefined,
+        search: debouncedSearch || undefined,
         from: from || undefined,
         to: to || undefined,
       }),
@@ -80,6 +88,7 @@ function AdminPaymentsViewInner() {
     setTransactionType('')
     setProvider('')
     setErrorCode('')
+    setExcludePayouts(false)
     setSearch('')
     setFrom('')
     setTo('')
@@ -186,6 +195,20 @@ function AdminPaymentsViewInner() {
               setPage(1)
             }}
           />
+          <div className="flex items-end">
+            <label className="flex h-11 w-full cursor-pointer items-center gap-2 rounded-md border border-outline bg-surface px-3 text-micro font-bold text-primary">
+              <input
+                type="checkbox"
+                checked={excludePayouts}
+                onChange={(e) => {
+                  setExcludePayouts(e.target.checked)
+                  setPage(1)
+                }}
+                className="h-4 w-4"
+              />
+              <span>Ẩn giải ngân đối tác (PAYOUT)</span>
+            </label>
+          </div>
         </div>
       </section>
 

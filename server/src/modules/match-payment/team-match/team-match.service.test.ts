@@ -47,6 +47,10 @@ vi.mock('@/modules/engage-promo/voucher/voucher.service', () => ({
   releaseVoucherInTx: vi.fn().mockResolvedValue(null),
 }))
 
+vi.mock('@/modules/marketplace/order/order.service', () => ({
+  expireAttachedPendingOrdersInTx: vi.fn().mockResolvedValue(0),
+}))
+
 vi.mock('@/modules/seo-analytics/analytics/analytics.service', () => ({
   recordServerAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
 }))
@@ -63,6 +67,7 @@ import {
   applyVoucherInTx,
   releaseVoucherInTx,
 } from '@/modules/engage-promo/voucher/voucher.service'
+import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
 import * as teamMatchRepo from './team-match.repo'
 import * as teamMatchService from './team-match.service'
 import { createTeamMatchBodySchema } from './team-match.schema'
@@ -322,6 +327,77 @@ describe('team-match.service - joinMatch & leaveMatch', () => {
     const left = await teamMatchService.leaveMatch(10, 2, now)
     expect(left.status).toBe(MatchStatus.WAITING_OPPONENT)
     expect(left.currentSlots).toBe(7)
+    expect(mockEmit).toHaveBeenCalledWith(
+      'match_left',
+      expect.objectContaining({ matchId: 10, userId: 2, currentSlots: 7 }),
+    )
+  })
+
+  it('cancelMatch emit match_cancelled tới tất cả thành viên sau khi đóng phòng', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(teamMatchRepo.lockMatchForUpdate).mockResolvedValueOnce({
+      id: 10,
+      bookingId: null,
+      hostUserId: 1,
+      hostSlots: 4,
+      targetSlots: 10,
+      currentSlots: 6,
+      status: MatchStatus.WAITING_OPPONENT,
+      matchDeadline: new Date('2026-12-20T10:00:00.000Z'),
+      matchDate: new Date('2026-12-20T00:00:00.000Z'),
+    })
+    vi.mocked(teamMatchRepo.updateMatchSlotsAndStatus).mockResolvedValueOnce(
+      makeMatchDetail({
+        status: MatchStatus.CANCELLED,
+        members: [
+          {
+            id: 1,
+            teamMatchId: 10,
+            userId: 2,
+            slots: 2,
+            joinedAt: now,
+            user: { id: 2, fullName: 'Mem 2', avatarUrl: null },
+          },
+        ],
+      }),
+    )
+
+    const res = await teamMatchService.cancelMatch(10, 1)
+    expect(res.status).toBe(MatchStatus.CANCELLED)
+    expect(mockTo).toHaveBeenCalledWith('user:1')
+    expect(mockTo).toHaveBeenCalledWith('user:2')
+    expect(mockEmit).toHaveBeenCalledWith('match_cancelled', { matchId: 10 })
+  })
+
+  it('expireMatchInTx gọi expireAttachedPendingOrdersInTx khi hủy booking PENDING_HOLD', async () => {
+    vi.mocked(teamMatchRepo.lockMatchForUpdate).mockResolvedValueOnce({
+      id: 10,
+      bookingId: 50,
+      hostUserId: 1,
+      hostSlots: 4,
+      targetSlots: 10,
+      currentSlots: 10,
+      status: MatchStatus.MATCHED,
+      matchDeadline: new Date('2026-12-17T00:00:00.000Z'),
+      matchDate: new Date('2026-12-20T00:00:00.000Z'),
+    })
+    vi.mocked(teamMatchRepo.lockBookingForUpdate).mockResolvedValueOnce({
+      id: 50,
+      status: BookingStatus.PENDING_HOLD,
+      holdExpiresAt: new Date('2026-12-17T00:00:00.000Z'),
+      bookingDate: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+    })
+    vi.mocked(teamMatchRepo.cancelPendingHoldBookingInTx).mockResolvedValueOnce(1)
+    vi.mocked(teamMatchRepo.findMatchByBookingId).mockResolvedValueOnce(
+      makeMatchDetail({ id: 10, bookingId: 50 }),
+    )
+    vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([])
+    vi.mocked(teamMatchRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([])
+
+    const res = await teamMatchService.expireMatchInTx(fakeTx, 10, now)
+    expect(res).toEqual({ expired: true, cancelledBooking: true })
+    expect(expireAttachedPendingOrdersInTx).toHaveBeenCalledWith(fakeTx, 50, now)
   })
 })
 
@@ -545,6 +621,9 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
         status: PaymentStatus.PENDING,
       } as never,
     ])
+    vi.mocked(teamMatchRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([
+      { userId: 1, splitShareId: 501 },
+    ])
     vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValue(1)
 
     await teamMatchService.releaseMatchBookingInTx(fakeTx, 50, 'Hết hạn giữ chỗ')
@@ -555,5 +634,50 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
     )
     expect(releaseVoucherInTx).toHaveBeenCalledTimes(2)
     expect(teamMatchRepo.detachBooking).toHaveBeenCalledWith(10, 50, fakeTx)
+  })
+
+  it('releaseMatchBookingInTx hoàn ví về người trả bù từ PaymentTransaction (splitShareId = null)', async () => {
+    vi.mocked(teamMatchRepo.findMatchByBookingId).mockResolvedValueOnce(
+      makeMatchDetail({ id: 10, bookingId: 50 }),
+    )
+    vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
+      { id: 501, userId: 2, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID } as never,
+      { id: 502, userId: 3, shareAmount: 100_000n, discountAmount: 10_000n, status: PaymentStatus.PAID } as never,
+    ])
+    vi.mocked(teamMatchRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([
+      { userId: 1, splitShareId: null },
+    ])
+    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValue(1)
+
+    await teamMatchService.releaseMatchBookingInTx(fakeTx, 50, 'Hết hạn giữ chỗ')
+
+    expect(teamMatchRepo.refundShareToWalletInTx).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ userId: 1, shareId: 501, refundAmount: 100_000n }),
+      fakeTx,
+    )
+    expect(teamMatchRepo.refundShareToWalletInTx).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ userId: 1, shareId: 502, refundAmount: 90_000n }),
+      fakeTx,
+    )
+  })
+
+  it('releaseMatchBookingInTx fallback về share.userId khi không tìm thấy giao dịch PaymentTransaction', async () => {
+    vi.mocked(teamMatchRepo.findMatchByBookingId).mockResolvedValueOnce(
+      makeMatchDetail({ id: 10, bookingId: 50 }),
+    )
+    vi.mocked(teamMatchRepo.findSharesByBooking).mockResolvedValueOnce([
+      { id: 501, userId: 2, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID } as never,
+    ])
+    vi.mocked(teamMatchRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([])
+    vi.mocked(teamMatchRepo.updateShareConditional).mockResolvedValue(1)
+
+    await teamMatchService.releaseMatchBookingInTx(fakeTx, 50, 'Hết hạn giữ chỗ')
+
+    expect(teamMatchRepo.refundShareToWalletInTx).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 2, shareId: 501, refundAmount: 100_000n }),
+      fakeTx,
+    )
   })
 })

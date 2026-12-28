@@ -409,6 +409,56 @@ export async function countActiveAttachedOrders(
   })
 }
 
+export async function countNonPendingActiveAttachedOrders(
+  bookingId: number,
+  db: DbClient = prisma,
+): Promise<number> {
+  return db.order.count({
+    where: {
+      bookingId,
+      status: { not: OrderStatus.CANCELLED },
+      OR: [
+        { paymentStatus: { not: PaymentStatus.PENDING } },
+        { status: { not: OrderStatus.PENDING } },
+      ],
+    },
+  })
+}
+
+export async function findPaidBookingPaymentsInTx(
+  bookingId: number,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.paymentTransaction.findMany({
+    where: {
+      bookingId,
+      orderId: null,
+      transactionType: TransactionType.PAYMENT,
+      status: PaymentStatus.PAID,
+    },
+    orderBy: { id: 'asc' },
+    select: {
+      userId: true,
+      splitShareId: true,
+    },
+  })
+}
+
+export async function findMatchParticipantSummaryByBookingId(
+  bookingId: number,
+  db: DbClient = prisma,
+) {
+  return db.teamMatch.findUnique({
+    where: { bookingId },
+    select: {
+      id: true,
+      inviteCode: true,
+      hostUserId: true,
+      members: { select: { userId: true } },
+    },
+  })
+}
+
 export async function findMatchAndSharesByBookingInTx(
   bookingId: number,
   tx: Prisma.TransactionClient,

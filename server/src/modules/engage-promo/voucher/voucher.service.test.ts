@@ -686,7 +686,13 @@ describe('voucher.service', () => {
         makeVoucher({
           id: 10,
           shopId: 99,
-          shop: { id: 99, ownerId: 500, name: 'Other Shop', slug: 'other-shop' },
+          shop: {
+            id: 99,
+            ownerId: 500,
+            name: 'Other Shop',
+            slug: 'other-shop',
+            status: ShopStatus.ACTIVE,
+          },
         }),
       )
 
@@ -788,7 +794,13 @@ describe('voucher.service', () => {
         id: 11,
         shopId: 15,
         appliesTo: VoucherAppliesTo.ORDER,
-        shop: { id: 15, ownerId: 20, name: 'My Shop', slug: 'my-shop' },
+        shop: {
+          id: 15,
+          ownerId: 20,
+          name: 'My Shop',
+          slug: 'my-shop',
+          status: ShopStatus.ACTIVE,
+        },
       })
       const updated = makeVoucher({ id: 11, isActive: false, version: 2 })
       vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(existing)
@@ -822,7 +834,13 @@ describe('voucher.service', () => {
         makeVoucher({
           id: 12,
           shopId: 99,
-          shop: { id: 99, ownerId: 500, name: 'Other Shop', slug: 'other-shop' },
+          shop: {
+            id: 99,
+            ownerId: 500,
+            name: 'Other Shop',
+            slug: 'other-shop',
+            status: ShopStatus.ACTIVE,
+          },
         }),
       )
       await expect(
@@ -837,6 +855,119 @@ describe('voucher.service', () => {
           userId: 20,
         }),
       )
+    })
+
+    it('chặn createVoucher vi phạm ràng buộc shopId/MATCH_INVITE/OFF_PEAK và chặn PARTNER sửa/xóa khi shop SUSPENDED', async () => {
+      vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValue(null)
+      vi.mocked(voucherRepo.findShopById).mockResolvedValue({
+        id: 15,
+        ownerId: 20,
+        status: ShopStatus.ACTIVE,
+      })
+
+      const baseBody = {
+        code: 'ADMINRULE1',
+        voucherCategory: VoucherCategory.GENERAL,
+        appliesTo: VoucherAppliesTo.BOOKING,
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 20_000n,
+        minOrderValue: 100_000n,
+        totalUsageLimit: 50,
+        userUsageLimit: 1,
+        startDate: new Date('2026-12-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+        isActive: true,
+      }
+
+      await expect(
+        voucherService.createVoucher(
+          { ...baseBody, shopId: 15, appliesTo: VoucherAppliesTo.BOOKING },
+          { userId: 1, role: UserRole.ADMIN },
+        ),
+      ).rejects.toThrow(BadRequestError)
+
+      await expect(
+        voucherService.createVoucher(
+          {
+            ...baseBody,
+            voucherCategory: VoucherCategory.MATCH_INVITE,
+            appliesTo: VoucherAppliesTo.ORDER,
+          },
+          { userId: 1, role: UserRole.ADMIN },
+        ),
+      ).rejects.toThrow(BadRequestError)
+
+      await expect(
+        voucherService.createVoucher(
+          {
+            ...baseBody,
+            voucherCategory: VoucherCategory.OFF_PEAK,
+            appliesTo: VoucherAppliesTo.BOOKING,
+          },
+          { userId: 1, role: UserRole.ADMIN },
+        ),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(
+        makeVoucher({
+          id: 13,
+          shopId: 15,
+          appliesTo: VoucherAppliesTo.ORDER,
+          shop: {
+            id: 15,
+            ownerId: 20,
+            name: 'My Shop',
+            slug: 'my-shop',
+            status: ShopStatus.SUSPENDED,
+          },
+        }),
+      )
+      await expect(
+        voucherService.updateVoucher(
+          13,
+          { isActive: false },
+          { userId: 20, role: UserRole.PARTNER },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(
+        makeVoucher({
+          id: 13,
+          shopId: 15,
+          appliesTo: VoucherAppliesTo.ORDER,
+          usedCount: 0,
+          _count: { redemptions: 0 },
+          shop: {
+            id: 15,
+            ownerId: 20,
+            name: 'My Shop',
+            slug: 'my-shop',
+            status: ShopStatus.SUSPENDED,
+          },
+        }),
+      )
+      await expect(
+        voucherService.deleteVoucher(13, { userId: 20, role: UserRole.PARTNER }, fakeReq),
+      ).rejects.toThrow(ForbiddenError)
+
+      vi.mocked(voucherRepo.findVoucherById).mockResolvedValueOnce(
+        makeVoucher({
+          id: 14,
+          voucherCategory: VoucherCategory.OFF_PEAK,
+          appliesTo: VoucherAppliesTo.BOOKING,
+          applicableStartTime: new Date('1970-01-01T06:00:00.000Z'),
+          applicableEndTime: new Date('1970-01-01T11:00:00.000Z'),
+        }),
+      )
+      await expect(
+        voucherService.updateVoucher(
+          14,
+          { applicableStartTime: null, applicableEndTime: null },
+          { userId: 1, role: UserRole.ADMIN },
+          fakeReq,
+        ),
+      ).rejects.toThrow(BadRequestError)
     })
   })
 })

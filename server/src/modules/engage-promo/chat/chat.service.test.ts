@@ -315,10 +315,9 @@ describe('chat.service', () => {
           senderType: SenderType.CUSTOMER,
         }),
       )
-      expect(toMock).toHaveBeenCalledWith('venue:10')
-      expect(toMock).toHaveBeenCalledWith('user:20')
-      expect(toMock).toHaveBeenCalledWith('user:50')
-      expect(toMock).toHaveBeenCalledWith('admin')
+      expect(toMock).toHaveBeenCalledWith(
+        expect.arrayContaining(['venue:10', 'user:20', 'user:50', 'admin']),
+      )
       expect(emitMock).toHaveBeenCalledWith(
         'new_message',
         expect.objectContaining({
@@ -350,7 +349,9 @@ describe('chat.service', () => {
           senderType: SenderType.PARTNER,
         }),
       )
-      expect(toMock).toHaveBeenCalledWith('user:50')
+      expect(toMock).toHaveBeenCalledWith(
+        expect.arrayContaining(['user:50', 'venue:10', 'user:20', 'admin']),
+      )
     })
   })
 
@@ -411,8 +412,9 @@ describe('chat.service', () => {
         fakeReq,
       )
 
-      expect(toMock).toHaveBeenCalledWith('user:50')
-      expect(toMock).toHaveBeenCalledWith('venue:10')
+      expect(toMock).toHaveBeenCalledWith(
+        expect.arrayContaining(['user:50', 'venue:10']),
+      )
       expect(emitMock).toHaveBeenCalledWith(
         'chat_closed',
         expect.objectContaining({ chatId: 1 }),
@@ -474,7 +476,7 @@ describe('chat.service', () => {
         metadata: { intent: 'RECOMMEND_VENUE' },
       })
 
-      expect(toMock).toHaveBeenCalledWith('user:50')
+      expect(toMock).toHaveBeenCalledWith(['user:50'])
       expect(emitMock).toHaveBeenCalledWith(
         'new_message',
         expect.objectContaining({

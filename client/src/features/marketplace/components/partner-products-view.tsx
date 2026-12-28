@@ -26,6 +26,7 @@ import {
 } from '@/components/ui'
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
 import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
@@ -39,6 +40,7 @@ export function PartnerProductsView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [statusFilter, setStatusFilter] = useState<ProductStatus | ''>('')
   const [page, setPage] = useState(1)
 
@@ -81,12 +83,12 @@ export function PartnerProductsView() {
   })
 
   const productsQuery = useQuery({
-    queryKey: ['partner', 'products', shop?.id, search, statusFilter, page],
+    queryKey: ['partner', 'products', shop?.id, debouncedSearch, statusFilter, page],
     queryFn: () =>
       listProducts({
         shopId: shop!.id,
         includeAll: true,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter || undefined,
         page,
         limit: 12,
@@ -235,6 +237,7 @@ export function PartnerProductsView() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-lg">
           <input
             type="text"
+            aria-label="Tìm tên sản phẩm hoặc thương hiệu"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -277,7 +280,7 @@ export function PartnerProductsView() {
           title="Chưa có sản phẩm nào"
           description="Hãy thêm sản phẩm đầu tiên cho gian hàng của bạn."
           action={
-            <Button variant="shop" onClick={openCreate}>
+            <Button variant="shop" disabled={isShopSuspended} onClick={openCreate}>
               Thêm sản phẩm
             </Button>
           }
@@ -314,6 +317,7 @@ export function PartnerProductsView() {
                     <div className="flex gap-2">
                       <Button
                         variant="secondary"
+                        disabled={isShopSuspended}
                         onClick={() => openEdit(p)}
                         leftIcon={<Pencil className="h-4 w-4" strokeWidth={1.75} />}
                       >
@@ -321,6 +325,7 @@ export function PartnerProductsView() {
                       </Button>
                       <Button
                         variant="danger"
+                        disabled={isShopSuspended}
                         onClick={() => setDeleteTarget(p)}
                         leftIcon={<Trash2 className="h-4 w-4" strokeWidth={1.75} />}
                       >

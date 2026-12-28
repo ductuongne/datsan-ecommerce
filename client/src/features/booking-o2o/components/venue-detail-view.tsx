@@ -63,6 +63,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
       pageUrl: `/san/${slug}`,
       targetEntityType: 'Venue',
       targetEntityId: venue.id,
+      searchDistrict: venue.district,
     })
   }, [venue, slug])
 
@@ -83,6 +84,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
         pageUrl: `/san/${slug}`,
         targetEntityType: 'Court',
         targetEntityId: court.courtId,
+        searchDistrict: venue?.district,
       })
     }
   }
@@ -167,6 +169,7 @@ export function VenueDetailView({ slug }: { slug: string }) {
       pageUrl: `/san/${slug}`,
       targetEntityType: 'Court',
       targetEntityId: selectedCourt.courtId,
+      searchDistrict: venue?.district,
     })
     createBookingMutation.mutate()
   }

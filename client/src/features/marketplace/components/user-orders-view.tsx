@@ -161,7 +161,9 @@ export function UserOrdersView() {
             <div className="flex flex-col gap-4">
               {orders.map((order) => {
                 const canPay =
-                  order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED'
+                  order.paymentStatus === 'PENDING' &&
+                  order.status !== 'CANCELLED' &&
+                  order.booking?.status !== 'PENDING_HOLD'
                 return (
                   <div
                     key={order.id}

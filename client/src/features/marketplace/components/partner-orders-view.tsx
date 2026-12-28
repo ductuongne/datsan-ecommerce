@@ -18,6 +18,7 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { useDebounce } from '@/hooks/use-debounce'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
@@ -43,6 +44,7 @@ export function PartnerOrdersView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search.trim(), 300)
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | ''>('')
   const [channel, setChannel] = useState<OrderChannel | ''>('')
@@ -51,11 +53,11 @@ export function PartnerOrdersView() {
   const [cancelTarget, setCancelTarget] = useState<OrderDetailItem | null>(null)
 
   const ordersQuery = useQuery({
-    queryKey: ['partner', 'orders', search, statusFilter, paymentStatus, channel, page],
+    queryKey: ['partner', 'orders', debouncedSearch, statusFilter, paymentStatus, channel, page],
     queryFn: () =>
       listOrders({
         scope: 'shop',
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter || undefined,
         paymentStatus: paymentStatus || undefined,
         channel: channel || undefined,
@@ -94,6 +96,7 @@ export function PartnerOrdersView() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <input
             type="text"
+            aria-label="Tìm theo mã đơn hàng"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)

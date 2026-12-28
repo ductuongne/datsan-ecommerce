@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import {
   Prisma,
   ProductBusinessType,
@@ -45,6 +46,29 @@ function assertBusinessTypeRules(params: {
   if (params.isSellOnline && params.salePrice <= 0n) {
     throw new BadRequestError('Sản phẩm bán online phải có giá bán (salePrice) lớn hơn 0')
   }
+}
+
+async function resolveProductSlug(
+  name: string,
+  customSlug?: string,
+  excludeProductId?: number,
+): Promise<string> {
+  if (customSlug) {
+    const existing = await productRepo.findProductSlugOwner(customSlug)
+    if (existing && existing.id !== excludeProductId) {
+      throw new ConflictError(`Slug "${customSlug}" đã tồn tại`)
+    }
+    return customSlug
+  }
+  const baseSlug = toSlug(name)
+  if (!baseSlug) {
+    throw new BadRequestError('Không thể tạo slug hợp lệ từ tên sản phẩm')
+  }
+  const existing = await productRepo.findProductSlugOwner(baseSlug)
+  if (!existing || existing.id === excludeProductId) {
+    return baseSlug
+  }
+  return `${baseSlug.slice(0, 265).replace(/-+$/, '')}-${randomBytes(2).toString('hex')}`
 }
 
 export async function listProducts(
@@ -196,20 +220,12 @@ export async function createProduct(
     targetShopId = shop.id
   }
 
-  const slug = input.slug ? input.slug : toSlug(input.name)
-  if (!slug) {
-    throw new BadRequestError('Không thể tạo slug hợp lệ từ tên sản phẩm')
-  }
-
-  const [category, duplicatedSlug] = await Promise.all([
+  const [category, slug] = await Promise.all([
     productRepo.findCategoryById(input.categoryId),
-    productRepo.findProductSlugOwner(slug),
+    resolveProductSlug(input.name, input.slug),
   ])
   if (!category) {
     throw new NotFoundError(`Danh mục #${input.categoryId} không tồn tại`)
-  }
-  if (duplicatedSlug) {
-    throw new ConflictError(`Slug "${slug}" đã tồn tại`)
   }
 
   const resolvedIsSellOnline =
@@ -244,37 +260,39 @@ export async function createProduct(
   })
 }
 
-export async function updateProduct(id: number, input: UpdateProductBodyInput) {
+export async function updateProduct(
+  id: number,
+  input: UpdateProductBodyInput,
+  actor?: ProductActor,
+) {
   const existing = await productRepo.findProductById(id)
   if (!existing) {
     throw new NotFoundError('Sản phẩm không tồn tại')
   }
+  if (
+    actor?.role === UserRole.PARTNER &&
+    existing.shop.status === ShopStatus.SUSPENDED
+  ) {
+    throw new ForbiddenError(
+      'Cửa hàng của bạn đang bị tạm ngưng nên không thể chỉnh sửa sản phẩm',
+    )
+  }
 
-  let nextSlug: string | undefined = input.slug?.trim()
-  if (!nextSlug && input.name && input.name !== existing.name) {
-    nextSlug = toSlug(input.name)
-  }
-  if (nextSlug !== undefined && !nextSlug) {
-    throw new BadRequestError('Không thể tạo slug hợp lệ từ tên sản phẩm')
-  }
+  const nextSlug =
+    input.slug !== undefined
+      ? await resolveProductSlug(existing.name, input.slug.trim(), id)
+      : input.name !== undefined && input.name !== existing.name
+        ? await resolveProductSlug(input.name, undefined, id)
+        : undefined
 
   const needCheckCategory =
     input.categoryId !== undefined && input.categoryId !== existing.categoryId
-  const needCheckSlug = Boolean(nextSlug && nextSlug !== existing.slug)
 
-  const [category, duplicatedSlug] = await Promise.all([
-    needCheckCategory
-      ? productRepo.findCategoryById(input.categoryId!)
-      : Promise.resolve(undefined),
-    needCheckSlug
-      ? productRepo.findProductSlugOwner(nextSlug!)
-      : Promise.resolve(null),
-  ])
-  if (needCheckCategory && !category) {
-    throw new NotFoundError(`Danh mục #${input.categoryId} không tồn tại`)
-  }
-  if (duplicatedSlug && duplicatedSlug.id !== id) {
-    throw new ConflictError(`Slug "${nextSlug}" đã tồn tại`)
+  if (needCheckCategory) {
+    const category = await productRepo.findCategoryById(input.categoryId!)
+    if (!category) {
+      throw new NotFoundError(`Danh mục #${input.categoryId} không tồn tại`)
+    }
   }
 
   const effectiveBusinessType = input.businessType ?? existing.businessType
@@ -348,10 +366,18 @@ export async function updateProduct(id: number, input: UpdateProductBodyInput) {
   })
 }
 
-export async function deleteProduct(id: number) {
+export async function deleteProduct(id: number, actor?: ProductActor) {
   const existing = await productRepo.findProductById(id)
   if (!existing) {
     throw new NotFoundError('Sản phẩm không tồn tại')
+  }
+  if (
+    actor?.role === UserRole.PARTNER &&
+    existing.shop.status === ShopStatus.SUSPENDED
+  ) {
+    throw new ForbiddenError(
+      'Cửa hàng của bạn đang bị tạm ngưng nên không thể xóa sản phẩm',
+    )
   }
 
   if (existing._count.orderItems > 0) {

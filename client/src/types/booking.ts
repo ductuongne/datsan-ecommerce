@@ -217,6 +217,7 @@ export interface BookingItem {
   status: BookingStatus
   holdExpiresAt: string | null
   cancelWindowExpiresAt?: string | null
+  matchInviteCode?: string | null
   ticketInfo: BookingTicketInfo | null
   cancelReason: string | null
   customerNote: string | null
@@ -283,17 +284,6 @@ export interface ListVenueBookingsQuery {
   date?: string
   status?: BookingStatus
   courtId?: number
-  search?: string
-}
-
-export interface ListAdminBookingsQuery {
-  page?: number
-  limit?: number
-  status?: BookingStatus
-  paymentStatus?: PaymentStatus
-  sportType?: SportType
-  venueId?: number
-  date?: string
   search?: string
 }
 

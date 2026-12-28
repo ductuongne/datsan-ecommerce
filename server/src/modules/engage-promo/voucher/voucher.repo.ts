@@ -16,7 +16,7 @@ export type VoucherRedemptionTarget =
 
 const voucherDetailInclude = {
   shop: {
-    select: { id: true, ownerId: true, name: true, slug: true },
+    select: { id: true, ownerId: true, name: true, slug: true, status: true },
   },
   _count: {
     select: { redemptions: true },

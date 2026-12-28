@@ -31,6 +31,9 @@ export async function listReviews(
   if (query.rating) qs.set('rating', String(query.rating))
   if (query.isHidden !== undefined) qs.set('isHidden', String(query.isHidden))
   if (query.includeHidden !== undefined) qs.set('includeHidden', String(query.includeHidden))
+  if (query.unrepliedOnly !== undefined) {
+    qs.set('unrepliedOnly', String(query.unrepliedOnly))
+  }
   const str = qs.toString()
   return apiFetch<ReviewItem[]>(`/engage-promo/reviews${str ? `?${str}` : ''}`)
 }

@@ -37,11 +37,9 @@ export interface ChatActor {
 }
 
 function emitSocketEvent(rooms: string[], event: string, payload: unknown): void {
+  if (rooms.length === 0) return
   try {
-    const io = getIO()
-    for (const room of rooms) {
-      io.to(room).emit(event, payload)
-    }
+    getIO().to(rooms).emit(event, payload)
   } catch (err) {
     logger.debug({ err, rooms, event }, 'Skipped WebSocket emit (gateway not active)')
   }

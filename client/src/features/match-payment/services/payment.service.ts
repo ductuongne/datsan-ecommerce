@@ -52,6 +52,9 @@ export async function listMyTransactions(
   if (query.limit) params.set('limit', String(query.limit))
   if (query.transactionType) params.set('transactionType', query.transactionType)
   if (query.status) params.set('status', query.status)
+  if (query.onlyPayouts !== undefined) {
+    params.set('onlyPayouts', String(query.onlyPayouts))
+  }
   const qs = params.toString()
   return apiFetch<PaymentTransactionItem[]>(
     `/match-payment/payments/transactions${qs ? `?${qs}` : ''}`,
@@ -68,6 +71,9 @@ export async function listAdminTransactions(
   if (query.provider) params.set('provider', query.provider)
   if (query.status) params.set('status', query.status)
   if (query.errorCode) params.set('errorCode', query.errorCode)
+  if (query.excludePayouts !== undefined) {
+    params.set('excludePayouts', String(query.excludePayouts))
+  }
   if (query.search) params.set('search', query.search)
   if (query.from) params.set('from', query.from)
   if (query.to) params.set('to', query.to)

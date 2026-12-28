@@ -109,6 +109,9 @@ export function detectDistrict(rawText: string): string | undefined {
   const knownDistricts: ReadonlyArray<{ pattern: RegExp; canonical: string }> = [
     // TP. Hồ Chí Minh
     { pattern: /\b(thu duc|thao dien|linh xuan|long binh|binh trung)\b/, canonical: 'TP. Thủ Đức' },
+    { pattern: /\b(di an|dong hoa)\b/, canonical: 'TP. Dĩ An' },
+    { pattern: /\b(vung tau|rach dua|tam thang)\b/, canonical: 'TP. Vũng Tàu' },
+    { pattern: /\b(xuyen moc|ho tram)\b/, canonical: 'Huyện Xuyên Mộc' },
     { pattern: /\bbinh thanh\b/, canonical: 'Quận Bình Thạnh' },
     { pattern: /\bgo vap\b/, canonical: 'Quận Gò Vấp' },
     { pattern: /\btan binh\b/, canonical: 'Quận Tân Bình' },
@@ -117,6 +120,8 @@ export function detectDistrict(rawText: string): string | undefined {
     { pattern: /\bbinh tan\b/, canonical: 'Quận Bình Tân' },
     { pattern: /\bnha be\b/, canonical: 'Huyện Nhà Bè' },
     { pattern: /\bbinh chanh\b/, canonical: 'Huyện Bình Chánh' },
+    { pattern: /\bcu chi\b/, canonical: 'Huyện Củ Chi' },
+    { pattern: /\bhoc mon\b/, canonical: 'Huyện Hóc Môn' },
     // TP. Hà Nội
     { pattern: /\bcau giay\b/, canonical: 'Quận Cầu Giấy' },
     { pattern: /\bdong da\b/, canonical: 'Quận Đống Đa' },
@@ -131,7 +136,13 @@ export function detectDistrict(rawText: string): string | undefined {
     { pattern: /\bnam tu liem\b/, canonical: 'Quận Nam Từ Liêm' },
     { pattern: /\bbac tu liem\b/, canonical: 'Quận Bắc Từ Liêm' },
     { pattern: /\bgia lam\b/, canonical: 'Huyện Gia Lâm' },
-    // TP. Đà Nẵng, Hải Phòng, Cần Thơ
+    { pattern: /\b(dong anh|thu lam)\b/, canonical: 'Huyện Đông Anh' },
+    { pattern: /\b(thanh tri|thanh liet)\b/, canonical: 'Huyện Thanh Trì' },
+    { pattern: /\b(dan phuong|o dien)\b/, canonical: 'Huyện Đan Phượng' },
+    { pattern: /\b(thuong tin|thuong phuc)\b/, canonical: 'Huyện Thường Tín' },
+    { pattern: /\b(son tay|tung thien)\b/, canonical: 'TX. Sơn Tây' },
+    { pattern: /\bchuong my\b/, canonical: 'Huyện Chương Mỹ' },
+    // TP. Đà Nẵng, Hải Phòng, Cần Thơ, Khánh Hòa, Đồng Nai
     { pattern: /\bhai chau\b/, canonical: 'Quận Hải Châu' },
     { pattern: /\bson tra\b/, canonical: 'Quận Sơn Trà' },
     { pattern: /\bngu hanh son\b/, canonical: 'Quận Ngũ Hành Sơn' },
@@ -139,8 +150,13 @@ export function detectDistrict(rawText: string): string | undefined {
     { pattern: /\bhong bang\b/, canonical: 'Quận Hồng Bàng' },
     { pattern: /\ble chan\b/, canonical: 'Quận Lê Chân' },
     { pattern: /\bhai an\b/, canonical: 'Quận Hải An' },
+    { pattern: /\ban lao\b/, canonical: 'Huyện An Lão' },
     { pattern: /\bninh kieu\b/, canonical: 'Quận Ninh Kiều' },
     { pattern: /\bbinh thuy\b/, canonical: 'Quận Bình Thủy' },
+    { pattern: /\b(nha trang|phuoc hoa)\b/, canonical: 'TP. Nha Trang' },
+    { pattern: /\b(phan rang|bao an)\b/, canonical: 'TP. Phan Rang - Tháp Chàm' },
+    { pattern: /\bninh hoa\b/, canonical: 'TX. Ninh Hòa' },
+    { pattern: /\bdien khanh\b/, canonical: 'Huyện Diên Khánh' },
     { pattern: /\bbien hoa\b/, canonical: 'TP. Biên Hòa' },
     { pattern: /\btrang bom\b/, canonical: 'Huyện Trảng Bom' },
   ]
@@ -162,6 +178,12 @@ export function classifyIntent(rawText: string): AssistantIntent {
   }
   if (/(ghep doi|tim doi|keo|chia tien|doi thu|cap keo|team match)/.test(text)) {
     return 'FIND_MATCH'
+  }
+  const isVenueSearchPhrase =
+    /\b(tim san|dat san|san\s+(?:bong da|cau long|pickleball|tennis|quan vot|bong ro|bong chuyen|5|7|11))\b/.test(text)
+  const isExplicitProductBuy = /\b(mua|gia vot|gia giay|shop|san pham)\b/.test(text)
+  if (isVenueSearchPhrase && !isExplicitProductBuy) {
+    return 'FIND_VENUE'
   }
   // Tránh khớp nhầm "quần vợt" thành tìm mua vợt
   if (/(?:\bmua\b|(?<!quan\s)\bvot\b|\bgiay\b|\bbong\b(?!\s+(?:da|ro|chuyen|ban))|\bao dau\b|\bphu kien\b|\bdung cu\b|\bthue vot\b|\bshop\b|\bsan pham\b|cau long yonex|lining)/.test(text)) {
@@ -248,7 +270,7 @@ export async function askAssistant(
     } else {
       const lines = serialized.map(
         (v, idx) =>
-          `${idx + 1}. ${v.name} (${v.district}) — ${v.averageRating}★${v.minPricePerHour ? `, từ ${formatVnd(BigInt(v.minPricePerHour))}/giờ` : ''}`,
+          `${idx + 1}. ${v.name} (${v.district}) - ${v.averageRating}★${v.minPricePerHour ? `, từ ${formatVnd(BigInt(v.minPricePerHour))}/giờ` : ''}`,
       )
       replyContent = `Mình gợi ý cho bạn ${serialized.length} cụm sân phù hợp:\n${lines.join('\n')}`
       quickReplies = ['Xem mã giảm giá đặt sân', 'Tìm dụng cụ thể thao', 'Tìm kèo ghép đội']
@@ -282,7 +304,7 @@ export async function askAssistant(
     } else {
       const lines = serialized.map(
         (p, idx) =>
-          `${idx + 1}. ${p.name} (${p.brandName}) — ${formatVnd(BigInt(p.salePrice))} tại ${p.shopName}`,
+          `${idx + 1}. ${p.name} (${p.brandName}) - ${formatVnd(BigInt(p.salePrice))} tại ${p.shopName}`,
       )
       replyContent = `Mình tìm thấy ${serialized.length} sản phẩm phù hợp trên sàn:\n${lines.join('\n')}`
       quickReplies = ['Xem mã giảm giá đơn hàng', 'Tìm sân gần Quận 7']
@@ -319,7 +341,7 @@ export async function askAssistant(
           v.discountType === DiscountType.PERCENTAGE
             ? `giảm ${v.discountValue}%`
             : `giảm ${formatVnd(BigInt(v.discountValue))}`
-        return `${idx + 1}. Mã ${v.code} — ${valueLabel} (đơn từ ${formatVnd(BigInt(v.minOrderValue))})`
+        return `${idx + 1}. Mã ${v.code} - ${valueLabel} (đơn từ ${formatVnd(BigInt(v.minOrderValue))})`
       })
       replyContent = `Hiện có ${serialized.length} mã ưu đãi đang áp dụng:\n${lines.join('\n')}`
       quickReplies = ['Tìm sân bóng đá Quận 7', 'Tìm dụng cụ thể thao']
@@ -357,7 +379,7 @@ export async function askAssistant(
     } else {
       const lines = serialized.map(
         (m, idx) =>
-          `${idx + 1}. Đội ${m.hostTeamName} (${m.sportType} • ${m.skillLevel}) tại ${m.venueName ?? m.district} — còn thiếu ${m.remainingSlots}/${m.targetSlots} suất`,
+          `${idx + 1}. Đội ${m.hostTeamName} (${m.sportType} • ${m.skillLevel}) tại ${m.venueName ?? m.district} - còn thiếu ${m.remainingSlots}/${m.targetSlots} suất`,
       )
       replyContent = `Có ${serialized.length} kèo đang tìm thành viên:\n${lines.join('\n')}`
       quickReplies = ['Xem voucher chia kèo', 'Tìm dụng cụ thuê tại sân']

@@ -32,7 +32,14 @@ export function useTeamMatch(inviteCode: string) {
       invalidateMatch()
     }
 
+    const handleMatchCancelled = () => {
+      showToast('Phòng ghép kèo đã bị chủ phòng hủy', 'neutral')
+      invalidateMatch()
+    }
+
     socket.on('match_joined', invalidateMatch)
+    socket.on('match_left', invalidateMatch)
+    socket.on('match_cancelled', handleMatchCancelled)
     socket.on('match_booking_attached', handleBookingAttached)
     socket.on('match_booking_detached', invalidateMatch)
     socket.on('match_hold_extended', handleHoldExtended)
@@ -43,6 +50,8 @@ export function useTeamMatch(inviteCode: string) {
 
     return () => {
       socket.off('match_joined', invalidateMatch)
+      socket.off('match_left', invalidateMatch)
+      socket.off('match_cancelled', handleMatchCancelled)
       socket.off('match_booking_attached', handleBookingAttached)
       socket.off('match_booking_detached', invalidateMatch)
       socket.off('match_hold_extended', handleHoldExtended)

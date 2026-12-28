@@ -295,6 +295,26 @@ describe('shop.service', () => {
       ).rejects.toThrow(BadRequestError)
     })
 
+    it('tự nối suffix hex khi auto-slug trùng tên cửa hàng', async () => {
+      vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+      vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValueOnce({
+        id: 99,
+        slug: 'cua-hang-the-thao-sai-gon',
+      })
+      vi.mocked(shopRepo.createShop).mockResolvedValueOnce(makeShop())
+
+      await shopService.createShop(validInput, {
+        userId: 10,
+        role: UserRole.PARTNER,
+      })
+
+      expect(shopRepo.createShop).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          slug: expect.stringMatching(/^cua-hang-the-thao-sai-gon-[a-f0-9]{4}$/),
+        }),
+      )
+    })
+
     it('tạo shop ở trạng thái PENDING cho PARTNER với slug và địa bàn chuẩn hóa', async () => {
       const created = makeShop({ status: ShopStatus.PENDING })
       vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValue(null)

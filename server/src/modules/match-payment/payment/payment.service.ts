@@ -132,6 +132,29 @@ function formatTimeUtc(d: Date): string {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
 }
 
+async function recordPaidBookingAnalyticsEvent(
+  bookingId: number,
+  req?: Request,
+  isWebhook = false,
+): Promise<void> {
+  const b = await paymentRepo.findBookingAnalyticsMeta(bookingId)
+  if (!b) return
+  void recordServerAnalyticsEvent({
+    eventType: EventType.BOOKING_CREATED,
+    userId: b.userId,
+    sessionId: b.sessionId,
+    pageUrl: b.paymentMode === PaymentMode.SPLIT_MATCH ? '/keo' : '/san',
+    targetEntityType: 'Booking',
+    targetEntityId: b.id,
+    utmSource: b.utmSource,
+    utmMedium: b.utmMedium,
+    utmCampaign: b.utmCampaign,
+    searchDistrict: b.district,
+    skipUserAgentDeviceFallback: isWebhook,
+    req,
+  })
+}
+
 async function notifyPaymentConfirmationEmails(params: {
   bookingId?: number | null
   orderId?: number | null
@@ -227,6 +250,15 @@ export function parseTransferContent(content: string): ParsedTransferTarget | nu
     }
   }
 
+  // Fallback for legacy seeded split share codes before re-seed
+  const seedShareMatch = text.match(/\b(CHIA(?:SEED|H)[A-Z0-9]{2,12})\b/i)
+  if (seedShareMatch) {
+    return {
+      kind: 'SPLIT_SHARE',
+      transferContent: seedShareMatch[1].toUpperCase(),
+    }
+  }
+
   const topupMatch = text.match(/NAPVI(\d+)X[0-9A-F]{6}/i)
   if (topupMatch) {
     const userId = parsePositiveInt4(topupMatch[1])
@@ -314,6 +346,7 @@ function validateBookingPayable(
 function validateOrderPayable(
   order: NonNullable<Awaited<ReturnType<typeof paymentRepo.findOrderForPayment>>>,
   now: Date = new Date(),
+  allowPendingHoldBooking = false,
 ): void {
   if (order.status === OrderStatus.CANCELLED) {
     throw new BadRequestError('Đơn hàng đã bị hủy')
@@ -331,6 +364,14 @@ function validateOrderPayable(
       order.booking.holdExpiresAt <= now
     ) {
       throw new BadRequestError('Lịch giữ chỗ sân gắn kèm đơn hàng đã hết hạn')
+    }
+    if (
+      !allowPendingHoldBooking &&
+      order.booking.status === BookingStatus.PENDING_HOLD
+    ) {
+      throw new BadRequestError(
+        'Lịch đặt sân gắn kèm chưa thanh toán. Vui lòng thanh toán gộp cả lịch sân và đơn dịch vụ',
+      )
     }
   }
 }
@@ -356,7 +397,7 @@ async function resolvePayableTarget(
       throw new BadRequestError('Đơn hàng không gắn với lịch đặt sân này')
     }
     validateBookingPayable(booking, now)
-    validateOrderPayable(order, now)
+    validateOrderPayable(order, now, true)
 
     return {
       userId: actorUserId,
@@ -624,6 +665,7 @@ export async function payWithWallet(
         bookingId: result.target.bookingId,
       })
     }
+    void recordPaidBookingAnalyticsEvent(result.target.bookingId, req, false)
   }
   if (result.target.orderId !== undefined && result.target.shopId !== undefined) {
     safeEmitToRoom(`shop:${result.target.shopId}`, 'order_paid', {
@@ -811,9 +853,7 @@ export async function handleSepayWebhook(
       order.paymentStatus === PaymentStatus.PAID ||
       (order.booking &&
         (order.booking.status === BookingStatus.CANCELLED ||
-          (order.booking.status === BookingStatus.PENDING_HOLD &&
-            order.booking.holdExpiresAt &&
-            order.booking.holdExpiresAt <= now)))
+          order.booking.status === BookingStatus.PENDING_HOLD))
     ) {
       invalidReason = 'ORDER_NOT_PAYABLE'
     }
@@ -1168,6 +1208,9 @@ export async function handleSepayWebhook(
   if (txResult.bookingConfirmed && bookingId !== null && venueId !== undefined) {
     safeEmitToRoom(`venue:${venueId}`, 'booking_paid', { bookingId })
   }
+  if (txResult.bookingConfirmed && bookingId !== null) {
+    void recordPaidBookingAnalyticsEvent(bookingId, req, true)
+  }
   if (orderId !== null && shopId !== undefined) {
     safeEmitToRoom(`shop:${shopId}`, 'order_paid', { orderId })
   }
@@ -1183,6 +1226,7 @@ export async function handleSepayWebhook(
       utmMedium: orderMeta?.utmMedium ?? null,
       utmCampaign: orderMeta?.utmCampaign ?? null,
       searchDistrict: orderMeta?.searchDistrict ?? null,
+      skipUserAgentDeviceFallback: true,
       req,
     })
   }
@@ -1241,6 +1285,7 @@ export async function listMyTransactions(
     {
       transactionType: query.transactionType,
       status: query.status,
+      onlyPayouts: query.onlyPayouts,
     },
     skip,
     query.limit,
@@ -1262,6 +1307,7 @@ export async function listTransactionsForAdmin(
       provider: query.provider,
       status: query.status,
       errorCode: query.errorCode,
+      excludePayouts: query.excludePayouts,
       search: query.search,
       from: query.from,
       to: query.to,

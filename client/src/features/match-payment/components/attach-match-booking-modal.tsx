@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
-import { getAnalyticsSessionId, getUtmAttribution } from '@/lib/tracking'
+import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useDebounce } from '@/hooks/use-debounce'
 import {
   filterValidContiguousSlots,
@@ -169,8 +169,18 @@ export function AttachMatchBookingModal({
                 selectedCourtId={selectedCourt?.courtId ?? null}
                 selectedSlots={validSelectedSlots}
                 onSelectRange={(court, slots) => {
+                  const hadNoSelection = selectedSlots.length === 0
                   setSelectedCourt(slots.length > 0 ? court : null)
                   setSelectedSlots(slots)
+                  if (hadNoSelection && slots.length >= 1) {
+                    void trackEvent({
+                      eventType: 'ADD_TO_CART',
+                      pageUrl: `/keo/${match.inviteCode}`,
+                      targetEntityType: 'Court',
+                      targetEntityId: court.courtId,
+                      searchDistrict: selectedVenue?.district || match.district,
+                    })
+                  }
                 }}
               />
             )}
@@ -206,7 +216,18 @@ export function AttachMatchBookingModal({
             type="button"
             variant="booking"
             disabled={!selectedCourt || validSelectedSlots.length === 0 || attachMutation.isPending}
-            onClick={() => attachMutation.mutate()}
+            onClick={() => {
+              if (selectedCourt) {
+                void trackEvent({
+                  eventType: 'BEGIN_CHECKOUT',
+                  pageUrl: `/keo/${match.inviteCode}`,
+                  targetEntityType: 'Court',
+                  targetEntityId: selectedCourt.courtId,
+                  searchDistrict: selectedVenue?.district || match.district,
+                })
+              }
+              attachMutation.mutate()
+            }}
           >
             {attachMutation.isPending ? 'Đang giữ sân...' : 'Xác nhận giữ sân ghép kèo'}
           </Button>
