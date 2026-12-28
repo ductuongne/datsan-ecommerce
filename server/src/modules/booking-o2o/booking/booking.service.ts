@@ -34,6 +34,11 @@ import {
 } from '@/modules/engage-promo/voucher/voucher.service'
 import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
+import {
+  notifyReferralRewardEarned,
+  processReferralRewardOnCompletion,
+  revertReferralFirstPaymentIfNeededInTx,
+} from '@/modules/engage-promo/referral/referral.service'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
 import { calculateCourtPrice } from '@/modules/booking-o2o/court/court.service'
 import { timeStringToMinutes } from '@/modules/booking-o2o/court/court.schema'
@@ -210,6 +215,11 @@ export async function createBookingInTx(
   }
   if (court.venue.status !== VenueStatus.ACTIVE) {
     throw new BadRequestError('Cụm sân hiện chưa hoạt động')
+  }
+  if (court.venue.ownerId === params.userId) {
+    throw new BadRequestError(
+      'Chủ cụm sân không thể tự đặt lịch trên cụm sân của chính mình',
+    )
   }
 
   const startMin = timeStringToMinutes(params.startTime)
@@ -709,6 +719,7 @@ export async function cancelBooking(
       },
       tx,
     )
+    await revertReferralFirstPaymentIfNeededInTx(userId, { bookingId }, tx)
 
     return {
       booking: {
@@ -842,7 +853,7 @@ export async function completeBooking(
     throw new BadRequestError('Chỉ có thể hoàn tất ca sau khi khách đã check-in')
   }
 
-  return prisma.$transaction(async (tx) => {
+  const completedResult = await prisma.$transaction(async (tx) => {
     await bookingRepo.lockBookingForUpdate(bookingId, tx)
     const freshBooking = await bookingRepo.findBookingById(bookingId, tx)
     if (!freshBooking) {
@@ -863,6 +874,7 @@ export async function completeBooking(
       throw new ConflictError('Trạng thái lịch đặt sân vừa thay đổi, vui lòng thử lại')
     }
 
+    const mintedRewards: Array<{ id: number; code: string; ownerUserId: number | null }> = []
     if (freshBooking.paymentStatus === PaymentStatus.PAID) {
       await creditBookingPartnerPayoutInTx(tx, {
         bookingId: freshBooking.id,
@@ -873,13 +885,45 @@ export async function completeBooking(
         platformCommission: freshBooking.platformCommission,
         req,
       })
+      if (freshBooking.paymentMode === PaymentMode.SPLIT_MATCH) {
+        const { shares } = await bookingRepo.findMatchAndSharesByBookingInTx(
+          freshBooking.id,
+          tx,
+        )
+        for (const share of shares) {
+          if (share.status !== PaymentStatus.PAID) continue
+          const netShare =
+            share.shareAmount > share.discountAmount
+              ? share.shareAmount - share.discountAmount
+              : 0n
+          const reward = await processReferralRewardOnCompletion(
+            share.userId,
+            netShare,
+            tx,
+          )
+          if (reward) mintedRewards.push(reward)
+        }
+      } else {
+        const reward = await processReferralRewardOnCompletion(
+          freshBooking.userId,
+          freshBooking.finalAmount,
+          tx,
+        )
+        if (reward) mintedRewards.push(reward)
+      }
     }
 
     return {
-      ...freshBooking,
-      status: BookingStatus.COMPLETED,
+      booking: { ...freshBooking, status: BookingStatus.COMPLETED },
+      mintedRewards,
     }
   })
+
+  for (const reward of completedResult.mintedRewards) {
+    notifyReferralRewardEarned(reward)
+  }
+
+  return completedResult.booking
 }
 
 export async function confirmBookingPaidInTx(
@@ -1175,6 +1219,10 @@ export async function forceCancelBooking(
           refundedUserIds.add(booking.userId)
         }
       }
+    }
+
+    for (const refundedUid of refundedUserIds) {
+      await revertReferralFirstPaymentIfNeededInTx(refundedUid, { bookingId }, tx)
     }
 
     return {

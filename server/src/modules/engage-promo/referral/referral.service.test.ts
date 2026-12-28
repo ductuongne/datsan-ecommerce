@@ -329,11 +329,88 @@ describe('referral.service', () => {
     })
   })
 
-  describe('processReferralRewardOnFirstPayment', () => {
+  describe('markReferralFirstPaymentInTx', () => {
+    it('bỏ qua khi số tiền thanh toán < 50.000đ', async () => {
+      const result = await referralService.markReferralFirstPaymentInTx(
+        25,
+        49_999n,
+        fakeTx,
+      )
+      expect(result).toBe(false)
+      expect(referralRepo.findRecordByReferredUserId).not.toHaveBeenCalled()
+    })
+
+    it('chuyển REGISTERED sang FIRST_ORDER_PAID khi thanh toán >= 50.000đ', async () => {
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValueOnce(
+        makeReferralRecord({ status: ReferralStatus.REGISTERED }),
+      )
+      vi.mocked(referralRepo.markRecordFirstOrderPaidInTx).mockResolvedValueOnce(1)
+
+      const result = await referralService.markReferralFirstPaymentInTx(
+        25,
+        50_000n,
+        fakeTx,
+      )
+      expect(referralRepo.markRecordFirstOrderPaidInTx).toHaveBeenCalledWith(100, fakeTx)
+      expect(result).toBe(true)
+    })
+  })
+
+  describe('revertReferralFirstPaymentIfNeededInTx', () => {
+    it('không revert khi user vẫn còn giao dịch PAID hợp lệ khác', async () => {
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValueOnce(
+        makeReferralRecord({ status: ReferralStatus.FIRST_ORDER_PAID }),
+      )
+      vi.mocked(referralRepo.hasOtherActivePaidTransactionInTx).mockResolvedValueOnce(true)
+
+      const result = await referralService.revertReferralFirstPaymentIfNeededInTx(
+        25,
+        { bookingId: 50 },
+        fakeTx,
+      )
+      expect(result).toBe(false)
+      expect(referralRepo.revertFirstOrderPaidToRegisteredInTx).not.toHaveBeenCalled()
+    })
+
+    it('revert FIRST_ORDER_PAID về REGISTERED khi không còn giao dịch PAID nào khác', async () => {
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValueOnce(
+        makeReferralRecord({ status: ReferralStatus.FIRST_ORDER_PAID }),
+      )
+      vi.mocked(referralRepo.hasOtherActivePaidTransactionInTx).mockResolvedValueOnce(false)
+      vi.mocked(referralRepo.revertFirstOrderPaidToRegisteredInTx).mockResolvedValueOnce(1)
+
+      const result = await referralService.revertReferralFirstPaymentIfNeededInTx(
+        25,
+        { orderId: 10 },
+        fakeTx,
+      )
+      expect(referralRepo.revertFirstOrderPaidToRegisteredInTx).toHaveBeenCalledWith(
+        25,
+        fakeTx,
+      )
+      expect(result).toBe(true)
+    })
+  })
+
+  describe('processReferralRewardOnCompletion', () => {
+    it('chặn cấp thưởng khi số tiền hoàn tất < 50.000đ', async () => {
+      const result = await referralService.processReferralRewardOnCompletion(
+        25,
+        49_999n,
+        fakeTx,
+      )
+      expect(result).toBeNull()
+      expect(referralRepo.findRecordByReferredUserId).not.toHaveBeenCalled()
+      expect(notifyUser).not.toHaveBeenCalled()
+    })
+
     it('trả về null và không gửi thông báo nếu user không phải người được giới thiệu', async () => {
       vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(null)
 
-      const result = await referralService.processReferralRewardOnFirstPayment(25)
+      const result = await referralService.processReferralRewardOnCompletion(
+        25,
+        100_000n,
+      )
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1)
       expect(result).toBeNull()
@@ -345,31 +422,61 @@ describe('referral.service', () => {
         makeReferralRecord({ status: ReferralStatus.REWARDED, rewardVoucherId: 500 }),
       )
 
-      const result = await referralService.processReferralRewardOnFirstPayment(25, fakeTx)
+      const result = await referralService.processReferralRewardOnCompletion(
+        25,
+        100_000n,
+        fakeTx,
+      )
 
       expect(prisma.$transaction).not.toHaveBeenCalled()
       expect(referralRepo.claimRecordForReward).not.toHaveBeenCalled()
       expect(result).toBeNull()
     })
 
-    it('đảm bảo idempotent khi 2 webhook chạy song song (claimRecordForReward trả về 0)', async () => {
-      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
+    it('đảm bảo idempotent khi 2 luồng hoàn tất chạy song song (claimRecordForReward trả về 0)', async () => {
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(
+        makeReferralRecord({ status: ReferralStatus.FIRST_ORDER_PAID }),
+      )
       vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(0)
 
-      const result = await referralService.processReferralRewardOnFirstPayment(25, fakeTx)
+      const result = await referralService.processReferralRewardOnCompletion(
+        25,
+        100_000n,
+        fakeTx,
+      )
 
       expect(referralRepo.createRewardVoucherAndMarkRewarded).not.toHaveBeenCalled()
       expect(notifyUser).not.toHaveBeenCalled()
       expect(result).toBeNull()
     })
 
-    it('cấp voucher thưởng 50.000đ khi truyền tx từ ngoài mà không bắn thông báo trước khi commit', async () => {
+    it('cấp voucher thưởng 50.000đ cho cả REGISTERED lẫn FIRST_ORDER_PAID khi truyền tx mà không bắn thông báo trước commit', async () => {
       const voucher = makeRewardVoucher()
-      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
-      vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(1)
-      vi.mocked(referralRepo.createRewardVoucherAndMarkRewarded).mockResolvedValue(voucher)
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValueOnce(
+        makeReferralRecord({ status: ReferralStatus.REGISTERED }),
+      )
+      vi.mocked(referralRepo.claimRecordForReward).mockResolvedValueOnce(1)
+      vi.mocked(referralRepo.createRewardVoucherAndMarkRewarded).mockResolvedValueOnce(voucher)
 
-      const result = await referralService.processReferralRewardOnFirstPayment(25, fakeTx)
+      const resultReg = await referralService.processReferralRewardOnCompletion(
+        25,
+        50_000n,
+        fakeTx,
+      )
+      expect(resultReg).toEqual(voucher)
+      expect(notifyUser).not.toHaveBeenCalled()
+
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValueOnce(
+        makeReferralRecord({ status: ReferralStatus.FIRST_ORDER_PAID }),
+      )
+      vi.mocked(referralRepo.claimRecordForReward).mockResolvedValueOnce(1)
+      vi.mocked(referralRepo.createRewardVoucherAndMarkRewarded).mockResolvedValueOnce(voucher)
+
+      const resultPaid = await referralService.processReferralRewardOnCompletion(
+        25,
+        100_000n,
+        fakeTx,
+      )
 
       expect(referralRepo.createRewardVoucherAndMarkRewarded).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -390,16 +497,21 @@ describe('referral.service', () => {
         fakeTx,
       )
       expect(notifyUser).not.toHaveBeenCalled()
-      expect(result).toEqual(voucher)
+      expect(resultPaid).toEqual(voucher)
     })
 
     it('tự mở prisma.$transaction và bắn thông báo realtime sau khi commit khi không truyền tx', async () => {
       const voucher = makeRewardVoucher()
-      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(makeReferralRecord())
+      vi.mocked(referralRepo.findRecordByReferredUserId).mockResolvedValue(
+        makeReferralRecord({ status: ReferralStatus.FIRST_ORDER_PAID }),
+      )
       vi.mocked(referralRepo.claimRecordForReward).mockResolvedValue(1)
       vi.mocked(referralRepo.createRewardVoucherAndMarkRewarded).mockResolvedValue(voucher)
 
-      const result = await referralService.processReferralRewardOnFirstPayment(25)
+      const result = await referralService.processReferralRewardOnCompletion(
+        25,
+        120_000n,
+      )
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1)
       expect(notifyUser).toHaveBeenCalledWith(

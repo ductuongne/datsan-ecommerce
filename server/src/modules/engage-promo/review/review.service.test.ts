@@ -387,6 +387,45 @@ describe('review.service', () => {
 
       expect(reviewRepo.updateVenueRatingSummary).not.toHaveBeenCalled()
     })
+
+    it('chặn chủ cụm sân tự đánh giá sân và chủ shop tự đánh giá sản phẩm của chính mình', async () => {
+      vi.mocked(reviewRepo.findBookingForReview).mockResolvedValueOnce({
+        id: 100,
+        userId: 20,
+        status: BookingStatus.COMPLETED,
+        court: {
+          id: 3,
+          name: 'Sân 5A',
+          venueId: 10,
+          venue: { id: 10, ownerId: 20, name: 'Sân Bóng Phú Mỹ' },
+        },
+      })
+      await expect(
+        reviewService.createReview(20, {
+          venueId: 10,
+          bookingId: 100,
+          rating: 5,
+          content: 'Tự đánh giá sân của mình',
+          mediaUrls: [],
+        }),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(reviewRepo.findOrderItemForReview).mockResolvedValueOnce({
+        id: 300,
+        productId: 200,
+        order: { id: 88, userId: 30, status: OrderStatus.COMPLETED, shopId: 7 },
+        product: { id: 200, shopId: 7, name: 'Bóng FIFA', shop: { id: 7, ownerId: 30 } },
+      })
+      await expect(
+        reviewService.createReview(30, {
+          productId: 200,
+          orderItemId: 300,
+          rating: 5,
+          content: 'Tự đánh giá sản phẩm của mình',
+          mediaUrls: [],
+        }),
+      ).rejects.toThrow(BadRequestError)
+    })
   })
 
   describe('replyToReview & toggleReviewVisibility', () => {

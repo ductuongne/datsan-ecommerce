@@ -443,6 +443,7 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
         sportType: SportType.FOOTBALL,
         finalAmount: 200_000n,
         holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+        court: { venue: { ownerId: 99 } },
       } as never,
       venueId: 1,
     })
@@ -499,6 +500,62 @@ describe('team-match.service - attachBookingToMatch & split payment hooks', () =
       'match_booking_attached',
       expect.objectContaining({ matchId: 10, bookingId: 50 }),
     )
+  })
+
+  it('attachBookingToMatch chặn gắn cụm sân thuộc sở hữu của thành viên trong phòng ghép đội', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(teamMatchRepo.lockMatchForUpdate).mockResolvedValueOnce({
+      id: 10,
+      bookingId: null,
+      hostUserId: 1,
+      hostSlots: 5,
+      targetSlots: 10,
+      currentSlots: 10,
+      status: MatchStatus.MATCHED,
+      matchDeadline: new Date('2026-12-20T10:00:00.000Z'),
+      matchDate: new Date('2026-12-20T00:00:00.000Z'),
+    })
+    vi.mocked(teamMatchRepo.findMatchById).mockResolvedValueOnce(
+      makeMatchDetail({
+        status: MatchStatus.MATCHED,
+        hostSlots: 5,
+        targetSlots: 10,
+        currentSlots: 10,
+        members: [
+          {
+            id: 1,
+            teamMatchId: 10,
+            userId: 2,
+            slots: 5,
+            joinedAt: now,
+            user: { id: 2, fullName: 'Mem 2', avatarUrl: null },
+          },
+        ],
+      }),
+    )
+    vi.mocked(createBookingInTx).mockResolvedValueOnce({
+      booking: {
+        id: 50,
+        bookingCode: 'BK-20261220-11223344',
+        courtId: 101,
+        sportType: SportType.FOOTBALL,
+        finalAmount: 200_000n,
+        holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+        court: { venue: { ownerId: 2 } },
+      } as never,
+      venueId: 1,
+    })
+
+    await expect(
+      teamMatchService.attachBookingToMatch(
+        10,
+        1,
+        { courtId: 101, startTime: '19:00', endTime: '20:00' },
+        fakeReq,
+        now,
+      ),
+    ).rejects.toThrow(BadRequestError)
+    expect(teamMatchRepo.attachBookingConditional).not.toHaveBeenCalled()
   })
 
   it('markSplitSharePaidInTx: Host đóng kích hoạt gia hạn 2h; người cuối đóng confirmBookingPaidInTx', async () => {
