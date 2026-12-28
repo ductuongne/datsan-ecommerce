@@ -93,10 +93,17 @@ export const errorFilter = (
       message = 'Dữ liệu JSON gửi lên không đúng định dạng'
     }
   } else if (err instanceof ZodError) {
+    const flattened = z.flattenError(err)
+    const rootMessage = flattened.formErrors[0]
     statusCode = 422
     code = 'VALIDATION_ERROR'
-    message = 'Dữ liệu đầu vào không hợp lệ'
-    details = z.flattenError(err).fieldErrors
+    message = rootMessage || 'Dữ liệu đầu vào không hợp lệ'
+    details = {
+      ...flattened.fieldErrors,
+      ...(flattened.formErrors.length > 0
+        ? { _form: flattened.formErrors }
+        : {}),
+    }
   } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
     const { pgCode, pgMessage } = extractPgError(err)
 

@@ -30,11 +30,19 @@ export const validateRequest = (validators: RequestValidators) => {
       return next()
     } catch (error) {
       if (error instanceof ZodError) {
+        const flattened = z.flattenError(error)
+        const rootMessage = flattened.formErrors[0]
+        const details: Record<string, string[] | undefined> = {
+          ...flattened.fieldErrors,
+          ...(flattened.formErrors.length > 0
+            ? { _form: flattened.formErrors }
+            : {}),
+        }
         return res.status(422).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: 'Dữ liệu đầu vào không hợp lệ',
-            details: z.flattenError(error).fieldErrors,
+            message: rootMessage || 'Dữ liệu đầu vào không hợp lệ',
+            details,
           },
         })
       }

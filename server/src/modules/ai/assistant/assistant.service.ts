@@ -5,7 +5,10 @@ import {
   SenderType,
   SportType,
 } from '@/generated/prisma/client'
-import { normalizeLocationName } from '@/common/constants/districts'
+import {
+  normalizeLocationName,
+  VIETNAM_PROVINCES,
+} from '@/common/constants/districts'
 import {
   appendChatMessageAndEmit,
   getOrCreateAiAssistantChat,
@@ -101,6 +104,7 @@ export function detectDistrict(rawText: string): string | undefined {
   const numberedDistrict = /\b(?:quan|q\.?)\s*(\d{1,2})\b/.exec(text)
   if (numberedDistrict) {
     const num = Number(numberedDistrict[1])
+    if (num === 2 || num === 9) return 'TP. Thủ Đức'
     if (num >= 1 && num <= 12) {
       return `Quận ${num}`
     }
@@ -170,6 +174,60 @@ export function detectDistrict(rawText: string): string | undefined {
   return undefined
 }
 
+const PROVINCE_SHORT_PATTERNS: ReadonlyArray<{
+  pattern: RegExp
+  canonical: string
+}> = [
+  {
+    pattern:
+      /\b(tphcm|tp\.?\s*hcm|hcm|sai gon|ho chi minh|binh duong|ba ria[\s-]+vung tau)\b/,
+    canonical: 'TP. Hồ Chí Minh',
+  },
+  {
+    pattern:
+      /\bha noi\b|\b(?:(?:o|tai|khu vuc|thanh pho)\s+|tp\.?\s*)hn\b/,
+    canonical: 'TP. Hà Nội',
+  },
+  {
+    pattern:
+      /\b(?:da nang|quang nam)\b|\b(?:(?:o|tai|khu vuc|thanh pho)\s+|tp\.?\s*)dn\b/,
+    canonical: 'TP. Đà Nẵng',
+  },
+  { pattern: /\b(hai phong|hai duong)\b/, canonical: 'TP. Hải Phòng' },
+  { pattern: /\b(can tho|soc trang|hau giang)\b/, canonical: 'TP. Cần Thơ' },
+  { pattern: /\b(thua thien hue|tp\.?\s*hue|hue)\b/, canonical: 'TP. Huế' },
+]
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function detectProvince(rawText: string): string | undefined {
+  const text = normalizeVietnameseText(rawText)
+  const lowerRaw = rawText.toLowerCase()
+  for (const entry of PROVINCE_SHORT_PATTERNS) {
+    if (entry.pattern.test(text)) {
+      return entry.canonical
+    }
+  }
+  for (const province of VIETNAM_PROVINCES) {
+    const accentedName = province.name.replace(/^TP\.\s*/i, '').trim().toLowerCase()
+    const cleanName = normalizeVietnameseText(accentedName)
+    if (!cleanName) continue
+    const hasPreposition = new RegExp(
+      `\\b(?:o|tai|khu vuc|tinh|thanh pho|tp\\.?)\\s+${escapeRegex(cleanName)}\\b`,
+    ).test(text)
+    const hasAccentedMatch = new RegExp(
+      `(?<![\\p{L}\\p{N}])${escapeRegex(accentedName)}(?![\\p{L}\\p{N}])`,
+      'u',
+    ).test(lowerRaw)
+    if (hasPreposition || hasAccentedMatch) {
+      return province.name
+    }
+  }
+  return undefined
+}
+
 export function classifyIntent(rawText: string): AssistantIntent {
   const text = normalizeVietnameseText(rawText)
 
@@ -234,6 +292,7 @@ export async function askAssistant(
   const sportType = input.context?.sportType ?? detectSportType(input.message)
   const districtRaw = input.context?.district ?? detectDistrict(input.message)
   const district = districtRaw ? normalizeLocationName(districtRaw) : undefined
+  const province = !district ? detectProvince(input.message) : undefined
   const maxPrice = input.context?.maxPrice ?? detectBudgetVnd(input.message)
 
   let replyContent: string
@@ -243,6 +302,7 @@ export async function askAssistant(
   if (intent === 'FIND_VENUE') {
     const venues = await assistantRepo.findRecommendedVenues({
       sportType,
+      province,
       district,
       maxPricePerHour: maxPrice,
       limit: DEFAULT_SUGGESTION_LIMIT,
@@ -349,6 +409,7 @@ export async function askAssistant(
   } else if (intent === 'FIND_MATCH') {
     const matches = await assistantRepo.findOpenPublicMatches({
       sportType,
+      province,
       district,
       now: new Date(),
       limit: DEFAULT_SUGGESTION_LIMIT,
@@ -399,6 +460,7 @@ export async function askAssistant(
     intent,
     detectedFilters: {
       ...(sportType ? { sportType } : {}),
+      ...(province ? { province } : {}),
       ...(district ? { district } : {}),
       ...(maxPrice !== undefined ? { maxPrice: maxPrice.toString() } : {}),
     },

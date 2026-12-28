@@ -65,6 +65,10 @@ export function ProductDetailView({ slug }: { slug: string }) {
   }
 
   const coverUrl = product.thumbnailUrl || '/images/product-racket.png'
+  const canBuyOnline =
+    product.isSellOnline && product.shop?.allowDelivery !== false
+  const outOfStock =
+    product.status === 'OUT_OF_STOCK' || product.onlineStockQty <= 0
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
@@ -143,11 +147,7 @@ export function ProductDetailView({ slug }: { slug: string }) {
                 <Button
                   variant="shop"
                   size="cta"
-                  disabled={
-                    addToCartMutation.isPending ||
-                    product.onlineStockQty <= 0 ||
-                    product.shop?.allowDelivery === false
-                  }
+                  disabled={addToCartMutation.isPending || outOfStock || !canBuyOnline}
                   onClick={() =>
                     addToCartMutation.mutate({
                       productId: product.id,
@@ -158,11 +158,11 @@ export function ProductDetailView({ slug }: { slug: string }) {
                   }
                   leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
                 >
-                  {product.shop?.allowDelivery === false
+                  {!canBuyOnline
                     ? 'Chỉ bán tại cửa hàng/sân'
-                    : product.onlineStockQty > 0
-                      ? 'Thêm vào giỏ hàng'
-                      : 'Tạm hết hàng'}
+                    : outOfStock
+                      ? 'Tạm hết hàng'
+                      : 'Thêm vào giỏ hàng'}
                 </Button>
               </div>
             )}

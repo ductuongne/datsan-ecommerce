@@ -100,6 +100,7 @@ export async function runBookingHoldExpiryJob(
         if (didExpire) {
           expiredCount += 1
           safeEmit(`venue:${hold.court.venueId}:slots`, 'court_slot_updated', {
+            venueId: hold.court.venueId,
             courtId: hold.courtId,
             bookingDate: hold.bookingDate.toISOString().slice(0, 10),
             startTime: formatDateTimeToHHMM(hold.startTime),

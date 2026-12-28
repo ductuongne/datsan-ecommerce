@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Request, Response, NextFunction } from 'express'
+import { z } from 'zod'
 import { Prisma } from '@/generated/prisma/client'
 import { errorFilter } from './error.filter'
 
@@ -102,6 +103,29 @@ describe('error.filter - P2002 unique constraint', () => {
       error: {
         code: 'CONSTRAINT_VIOLATION',
         message: 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ',
+      },
+    })
+  })
+
+  it('trả về message gốc và details._form khi ZodError có formErrors', () => {
+    const schema = z
+      .object({ a: z.number(), b: z.number() })
+      .refine((v) => v.a < v.b, { message: 'a phải nhỏ hơn b' })
+    const parsed = schema.safeParse({ a: 10, b: 5 })
+    expect(parsed.success).toBe(false)
+    if (parsed.success) return
+
+    const { res, status, json } = makeRes()
+    errorFilter(parsed.error, req, res, next)
+
+    expect(status).toHaveBeenCalledWith(422)
+    expect(json).toHaveBeenCalledWith({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'a phải nhỏ hơn b',
+        details: {
+          _form: ['a phải nhỏ hơn b'],
+        },
       },
     })
   })

@@ -26,7 +26,9 @@ export function ProductCard({
   const thumb = product.thumbnailUrl || '/images/product-racket.png'
   const isRentalOnly = product.businessType === 'RENTAL_ONLY'
   const allowDelivery = shopAllowDelivery ?? product.shop?.allowDelivery ?? true
-  const outOfStock = product.onlineStockQty <= 0
+  const canBuyOnline = product.isSellOnline && allowDelivery
+  const outOfStock =
+    product.status === 'OUT_OF_STOCK' || product.onlineStockQty <= 0
 
   return (
     <article className="flex flex-col overflow-hidden rounded-lg bg-surface hover:bg-surface-subtle">
@@ -90,7 +92,7 @@ export function ProductCard({
             ) : (
               <Button
                 variant="shop"
-                disabled={addToCart.isPending || outOfStock || !allowDelivery}
+                disabled={addToCart.isPending || outOfStock || !canBuyOnline}
                 onClick={() =>
                   addToCart.mutate({
                     productId: product.id,
@@ -101,7 +103,11 @@ export function ProductCard({
                 }
                 leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
               >
-                {!allowDelivery ? 'Chỉ bán tại sân' : outOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}
+                {!canBuyOnline
+                  ? 'Chỉ bán tại sân'
+                  : outOfStock
+                    ? 'Hết hàng'
+                    : 'Thêm vào giỏ'}
               </Button>
             )
           ) : null}

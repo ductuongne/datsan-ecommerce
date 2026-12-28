@@ -192,7 +192,9 @@ function safeEmitCourtSlotUpdated(
   },
 ): void {
   try {
-    getIO().to(`venue:${venueId}:slots`).emit('court_slot_updated', payload)
+    getIO()
+      .to(`venue:${venueId}:slots`)
+      .emit('court_slot_updated', { venueId, ...payload })
   } catch {
     // WebSocket server might not be initialized in unit tests
   }
