@@ -52,6 +52,7 @@ import type {
   SepayWebhookBodyInput,
   VerifyDocumentBodyInput,
   WalletTopupBodyInput,
+  WalletTopupStatusQueryInput,
 } from './payment.schema'
 
 const logger = createLogger('PaymentService')
@@ -1447,6 +1448,41 @@ export async function simulateSandboxVietQrPayment(
     },
     req,
   )
+}
+
+export async function getWalletTopupStatus(
+  userId: number,
+  input: WalletTopupStatusQueryInput,
+  req?: Request,
+) {
+  const parsed = parseTransferContent(input.transferContent)
+  if (!parsed || parsed.kind !== 'WALLET_TOPUP') {
+    throw new BadRequestError('Nội dung chuyển khoản nạp ví không hợp lệ')
+  }
+  if (parsed.userId !== userId) {
+    if (req) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'User',
+        targetId: parsed.userId,
+        details: `User #${userId} attempted to check wallet topup status of User #${parsed.userId}`,
+        severity: SeverityLevel.WARNING,
+        userId,
+      })
+    }
+    throw new ForbiddenError('Bạn không có quyền kiểm tra giao dịch nạp ví này')
+  }
+  const txRecord = await paymentRepo.findPaidWalletTopupByContent(
+    userId,
+    input.transferContent,
+  )
+  return {
+    paid: Boolean(txRecord),
+    transactionId: txRecord?.id ?? null,
+    amount: txRecord?.amount ?? null,
+    paidAt: txRecord?.createdAt ?? null,
+  }
 }
 
 export function verifySignedDocument(input: VerifyDocumentBodyInput) {

@@ -38,6 +38,7 @@ const bookingDetailInclude = {
       },
     },
   },
+  review: { select: { id: true, rating: true } },
 } as const satisfies Prisma.BookingInclude
 
 export async function findCourtForBooking(courtId: number, db: DbClient = prisma) {
@@ -98,7 +99,23 @@ export async function listBookingsByUser(
   take: number,
 ) {
   const where: Prisma.BookingWhereInput = {
-    userId,
+    OR: [
+      { userId },
+      {
+        splitShares: {
+          some: {
+            userId,
+            status: {
+              in: [
+                PaymentStatus.PENDING,
+                PaymentStatus.PAID,
+                PaymentStatus.REFUNDED,
+              ],
+            },
+          },
+        },
+      },
+    ],
     ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.search
       ? { bookingCode: { contains: filter.search, mode: 'insensitive' } }
@@ -448,15 +465,28 @@ export async function findMatchParticipantSummaryByBookingId(
   bookingId: number,
   db: DbClient = prisma,
 ) {
-  return db.teamMatch.findUnique({
-    where: { bookingId },
-    select: {
-      id: true,
-      inviteCode: true,
-      hostUserId: true,
-      members: { select: { userId: true } },
-    },
-  })
+  const [match, shares] = await Promise.all([
+    db.teamMatch.findUnique({
+      where: { bookingId },
+      select: { id: true, inviteCode: true, hostUserId: true },
+    }),
+    db.splitPaymentShare.findMany({
+      where: { bookingId },
+      select: {
+        userId: true,
+        status: true,
+        teamMatch: { select: { id: true, inviteCode: true, hostUserId: true } },
+      },
+    }),
+  ])
+  const matchMeta = match ?? shares[0]?.teamMatch ?? null
+  if (!matchMeta && shares.length === 0) return null
+  return {
+    id: matchMeta?.id ?? 0,
+    inviteCode: matchMeta?.inviteCode ?? null,
+    hostUserId: matchMeta?.hostUserId ?? 0,
+    shares: shares.map((s) => ({ userId: s.userId, status: s.status })),
+  }
 }
 
 export async function findMatchAndSharesByBookingInTx(

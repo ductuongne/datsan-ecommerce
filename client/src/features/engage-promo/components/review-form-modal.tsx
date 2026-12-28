@@ -55,6 +55,8 @@ export function ReviewFormModal({
       void queryClient.invalidateQueries({ queryKey: ['venue', 'detail'] })
       void queryClient.invalidateQueries({ queryKey: ['marketplace', 'product'] })
       void queryClient.invalidateQueries({ queryKey: ['venues'] })
+      void queryClient.invalidateQueries({ queryKey: ['booking', 'detail'] })
+      void queryClient.invalidateQueries({ queryKey: ['order', 'detail'] })
       showToast('Cảm ơn bạn đã gửi đánh giá', 'success')
       setContent('')
       setMediaUrls([])

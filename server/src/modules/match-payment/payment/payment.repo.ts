@@ -471,6 +471,27 @@ export async function recordPartnerPayoutInTx(
   })
 }
 
+export async function findPaidWalletTopupByContent(
+  userId: number,
+  transferContent: string,
+  db: DbClient = prisma,
+) {
+  return db.paymentTransaction.findFirst({
+    where: {
+      userId,
+      transactionType: TransactionType.WALLET_TOPUP,
+      provider: PaymentProvider.VIETQR,
+      status: PaymentStatus.PAID,
+      rawWebhookPayload: {
+        contains: transferContent,
+        mode: 'insensitive',
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, amount: true, createdAt: true },
+  })
+}
+
 export async function findBookingAnalyticsMeta(bookingId: number) {
   return prisma.booking.findUnique({
     where: { id: bookingId },

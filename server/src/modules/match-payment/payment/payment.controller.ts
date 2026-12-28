@@ -13,6 +13,7 @@ import type {
   SepayWebhookBodyInput,
   VerifyDocumentBodyInput,
   WalletTopupBodyInput,
+  WalletTopupStatusQueryInput,
 } from './payment.schema'
 
 export async function payWithWallet(req: Request, res: Response) {
@@ -63,6 +64,18 @@ export async function getMyWallet(req: Request, res: Response) {
     throw new UnauthorizedError()
   }
   const data = await paymentService.getMyWallet(req.user.userId)
+  return sendSuccess(res, data)
+}
+
+export async function getWalletTopupStatus(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await paymentService.getWalletTopupStatus(
+    req.user.userId,
+    req.query as unknown as WalletTopupStatusQueryInput,
+    req,
+  )
   return sendSuccess(res, data)
 }
 

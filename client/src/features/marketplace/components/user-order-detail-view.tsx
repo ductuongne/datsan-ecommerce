@@ -180,19 +180,23 @@ export function UserOrderDetailView({ code }: { code: string }) {
               </div>
 
               {order.status === 'COMPLETED' ? (
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setReviewTarget({
-                      productId: item.productId,
-                      orderItemId: item.id,
-                      productName: item.productName,
-                    })
-                  }
-                  leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
-                >
-                  Đánh giá
-                </Button>
+                item.review ? (
+                  <Badge variant="success">Đã đánh giá ({item.review.rating}/5)</Badge>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      setReviewTarget({
+                        productId: item.productId,
+                        orderItemId: item.id,
+                        productName: item.productName,
+                      })
+                    }
+                    leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
+                  >
+                    Đánh giá
+                  </Button>
+                )
               ) : null}
             </div>
           ))}

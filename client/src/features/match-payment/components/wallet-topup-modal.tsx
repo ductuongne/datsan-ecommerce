@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
@@ -9,7 +9,7 @@ import { useToast } from '@/providers/toast-provider'
 import { AUTH_ME_QUERY_KEY } from '@/features/identity/hooks/use-auth'
 import { MY_PROFILE_QUERY_KEY } from '@/features/identity/hooks/use-profile'
 import { usePaymentPolling, type PaymentSuccessEventPayload } from '../hooks/use-payment-polling'
-import { createWalletTopup, getMyWallet } from '../services/payment.service'
+import { createWalletTopup, getWalletTopupStatus } from '../services/payment.service'
 import { SandboxVietQrButton } from './sandbox-vietqr-button'
 import { VietQrBox } from './viet-qr-box'
 import type { VietQrPaymentData } from '@/types/match'
@@ -19,23 +19,30 @@ const PRESET_AMOUNTS = ['50000', '100000', '200000', '500000', '1000000'] as con
 interface WalletTopupModalProps {
   open: boolean
   onClose: () => void
-  currentBalance: string
+  currentBalance?: string
 }
 
 export function WalletTopupModal({
   open,
   onClose,
-  currentBalance,
 }: WalletTopupModalProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [amountInput, setAmountInput] = useState('200000')
   const [qrData, setQrData] = useState<VietQrPaymentData | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  const completedRef = useRef(false)
+
+  useEffect(() => {
+    if (open) {
+      completedRef.current = false
+    }
+  }, [open])
 
   const topupMutation = useMutation({
     mutationFn: (amount: string) => createWalletTopup({ amount }),
     onSuccess: (data) => {
+      completedRef.current = false
       setQrData(data)
       setFormError(null)
     },
@@ -47,6 +54,8 @@ export function WalletTopupModal({
   })
 
   const handleTopupSuccess = () => {
+    if (completedRef.current) return
+    completedRef.current = true
     void queryClient.invalidateQueries({ queryKey: ['wallet'] })
     void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
@@ -62,8 +71,13 @@ export function WalletTopupModal({
       handleTopupSuccess()
     },
     onFallbackPoll: async () => {
-      const latest = await getMyWallet()
-      return BigInt(latest.walletBalance || '0') > BigInt(currentBalance || '0')
+      if (!qrData) return false
+      try {
+        const res = await getWalletTopupStatus(qrData.transferContent)
+        return res.paid
+      } catch {
+        return false
+      }
     },
   })
 

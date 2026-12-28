@@ -2140,6 +2140,44 @@ paths:
               schema:
                 $ref: '#/components/schemas/VietQrPaymentResponse'
 
+  /api/v1/match-payment/payments/wallet/topup/status:
+    get:
+      tags:
+        - Payments
+      summary: Check VietQR wallet top-up status by transfer content
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: transferContent
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^NAPVI\d+X[0-9A-F]{6}$'
+      responses:
+        '200':
+          description: Wallet top-up status retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      paid:
+                        type: boolean
+                      transactionId:
+                        type: integer
+                        nullable: true
+                      amount:
+                        type: string
+                        nullable: true
+                      paidAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+
   /api/v1/match-payment/payments/transactions:
     get:
       tags:

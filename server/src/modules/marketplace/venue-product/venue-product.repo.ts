@@ -158,11 +158,22 @@ export async function updateVenueProduct(
   })
 }
 
+export async function lockVenueProductForUpdate(
+  id: number,
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT "id" FROM "VenueProduct" WHERE "id" = ${id} FOR UPDATE
+  `
+  return rows.length > 0
+}
+
 export async function countActiveVenueOrdersForProduct(
   venueId: number,
   productId: number,
+  db: DbClient = prisma,
 ): Promise<number> {
-  return prisma.order.count({
+  return db.order.count({
     where: {
       venueId,
       fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
@@ -181,8 +192,8 @@ export async function countActiveVenueOrdersForProduct(
   })
 }
 
-export async function deleteVenueProduct(id: number) {
-  return prisma.venueProduct.delete({
+export async function deleteVenueProduct(id: number, db: DbClient = prisma) {
+  return db.venueProduct.delete({
     where: { id },
   })
 }
@@ -213,12 +224,11 @@ export async function incrementVenueSaleStock(
   quantity: number,
   tx: Prisma.TransactionClient,
 ) {
-  return tx.venueProduct.update({
-    where: { venueId_productId: { venueId, productId } },
+  return tx.venueProduct.updateMany({
+    where: { venueId, productId },
     data: {
       venueStockQty: { increment: quantity },
     },
-    select: { id: true, venueStockQty: true },
   })
 }
 
@@ -248,11 +258,10 @@ export async function incrementRentalStock(
   quantity: number,
   tx: Prisma.TransactionClient,
 ) {
-  return tx.venueProduct.update({
-    where: { venueId_productId: { venueId, productId } },
+  return tx.venueProduct.updateMany({
+    where: { venueId, productId },
     data: {
       rentalStockQty: { increment: quantity },
     },
-    select: { id: true, rentalStockQty: true },
   })
 }

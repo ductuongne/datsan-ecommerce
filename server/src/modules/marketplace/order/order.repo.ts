@@ -40,6 +40,7 @@ const orderDetailInclude = {
       product: {
         select: { id: true, name: true, slug: true, thumbnailUrl: true, specs: true },
       },
+      review: { select: { id: true, rating: true } },
     },
     orderBy: { id: 'asc' },
   },

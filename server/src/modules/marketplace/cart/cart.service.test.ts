@@ -113,6 +113,16 @@ describe('cart.service', () => {
       await expect(cartService.getCart({})).rejects.toThrow(BadRequestError)
     })
 
+    it('trả giỏ hàng rỗng mà không gọi createCart khi chưa có bản ghi', async () => {
+      vi.mocked(cartRepo.findCartBySessionId).mockResolvedValueOnce(null)
+
+      const result = await cartService.getCart({ sessionId: 'sess-empty-00000001' })
+
+      expect(result.cartId).toBe(0)
+      expect(result.items).toEqual([])
+      expect(cartRepo.createCart).not.toHaveBeenCalled()
+    })
+
     it('enrich đầy đủ thông tin, tính lineTotal BigInt cho cả SALE online và RENTAL tại sân, và gom nhóm theo Shop', async () => {
       const storedItems = [
         { productId: 100, type: OrderItemType.SALE, quantity: 2, rentalSlots: 1 },

@@ -8,6 +8,7 @@ import { Badge, Button, ConfirmDialog, EmptyState, Skeleton } from '@/components
 import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatSlotCategory, formatTimeRange, formatVnd } from '@/lib/format'
 import { ReviewFormModal } from '@/features/engage-promo/components/review-form-modal'
+import { useMe } from '@/features/identity/hooks/use-auth'
 import { SignedDocumentCard } from '@/features/match-payment/components/signed-document-card'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
@@ -42,6 +43,7 @@ async function resolveBookingByCodeOrId(codeOrId: string) {
 export function UserBookingDetailView({ code }: { code: string }) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const { data: me } = useMe()
   const [payOpen, setPayOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -114,6 +116,7 @@ export function UserBookingDetailView({ code }: { code: string }) {
     )
   }
 
+  const isBookingOwner = Boolean(me && booking.userId === me.id)
   const canPay =
     booking.status === 'PENDING_HOLD' &&
     booking.paymentMode === 'FULL_PAYMENT' &&
@@ -253,7 +256,11 @@ export function UserBookingDetailView({ code }: { code: string }) {
           </div>
           {BigInt(booking.voucherDiscount || '0') > BigInt(0) ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-booking">
-              <span>Giảm giá voucher ({booking.voucherCode})</span>
+              <span>
+                {booking.voucherCode
+                  ? `Giảm giá voucher (${booking.voucherCode})`
+                  : 'Giảm giá voucher thành viên'}
+              </span>
               <span className="font-mono font-bold tabular-nums">
                 -{formatVnd(booking.voucherDiscount)}
               </span>
@@ -274,11 +281,12 @@ export function UserBookingDetailView({ code }: { code: string }) {
             </Button>
           ) : null}
 
-          {booking.status === 'CONFIRMED' ||
-          booking.status === 'CHECKED_IN' ||
-          (booking.status === 'PENDING_HOLD' &&
-            booking.paymentMode === 'FULL_PAYMENT' &&
-            !countdown.isExpired) ? (
+          {isBookingOwner &&
+          (booking.status === 'CONFIRMED' ||
+            booking.status === 'CHECKED_IN' ||
+            (booking.status === 'PENDING_HOLD' &&
+              booking.paymentMode === 'FULL_PAYMENT' &&
+              !countdown.isExpired)) ? (
             <Link href={`/tai-khoan/bookings/${booking.bookingCode}/dich-vu`}>
               <Button
                 variant="shop"
@@ -299,15 +307,20 @@ export function UserBookingDetailView({ code }: { code: string }) {
             </Button>
           ) : null}
 
-          {(booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') &&
+          {isBookingOwner &&
+          (booking.status === 'CHECKED_IN' || booking.status === 'COMPLETED') &&
           booking.court?.venueId ? (
-            <Button
-              variant="secondary"
-              leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
-              onClick={() => setReviewOpen(true)}
-            >
-              Đánh giá cụm sân
-            </Button>
+            booking.review ? (
+              <Badge variant="success">Đã đánh giá ({booking.review.rating}/5)</Badge>
+            ) : (
+              <Button
+                variant="secondary"
+                leftIcon={<Star className="h-4 w-4" strokeWidth={1.75} />}
+                onClick={() => setReviewOpen(true)}
+              >
+                Đánh giá cụm sân
+              </Button>
+            )
           ) : null}
         </div>
       </section>
