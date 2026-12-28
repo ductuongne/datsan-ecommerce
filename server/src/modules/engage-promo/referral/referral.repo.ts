@@ -2,9 +2,11 @@ import {
   BookingStatus,
   DiscountType,
   OrderStatus,
+  PaymentMode,
   PaymentStatus,
   Prisma,
   ReferralStatus,
+  TransactionType,
   VoucherAppliesTo,
   VoucherCategory,
 } from '@/generated/prisma/client'
@@ -139,10 +141,11 @@ export async function hasOtherActivePaidTransactionInTx(
   exclude: { bookingId?: number; orderId?: number },
   tx: Prisma.TransactionClient,
 ): Promise<boolean> {
-  const [paidBooking, paidOrder, paidShare] = await Promise.all([
+  const [paidBooking, paidOrder, paidSplitPayment] = await Promise.all([
     tx.booking.findFirst({
       where: {
         userId,
+        paymentMode: PaymentMode.FULL_PAYMENT,
         paymentStatus: PaymentStatus.PAID,
         status: { not: BookingStatus.CANCELLED },
         ...(exclude.bookingId !== undefined
@@ -162,18 +165,30 @@ export async function hasOtherActivePaidTransactionInTx(
       },
       select: { id: true },
     }),
-    tx.splitPaymentShare.findFirst({
+    tx.paymentTransaction.findFirst({
       where: {
         userId,
+        transactionType: TransactionType.PAYMENT,
         status: PaymentStatus.PAID,
         ...(exclude.bookingId !== undefined
           ? { bookingId: { not: exclude.bookingId } }
           : {}),
+        OR: [
+          { splitShare: { status: PaymentStatus.PAID } },
+          {
+            splitShareId: null,
+            booking: {
+              paymentMode: PaymentMode.SPLIT_MATCH,
+              paymentStatus: PaymentStatus.PAID,
+              status: { not: BookingStatus.CANCELLED },
+            },
+          },
+        ],
       },
       select: { id: true },
     }),
   ])
-  return Boolean(paidBooking || paidOrder || paidShare)
+  return Boolean(paidBooking || paidOrder || paidSplitPayment)
 }
 
 export async function claimRecordForReward(

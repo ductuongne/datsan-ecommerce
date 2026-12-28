@@ -602,7 +602,11 @@ export async function markSharesPaidBatchInTx(
 ): Promise<number> {
   if (shareIds.length === 0) return 0
   const res = await tx.splitPaymentShare.updateMany({
-    where: { id: { in: shareIds }, status: PaymentStatus.PENDING },
+    where: {
+      id: { in: shareIds },
+      status: PaymentStatus.PENDING,
+      expiresAt: { gt: paidAt },
+    },
     data: { status: PaymentStatus.PAID, paidAt },
   })
   return res.count

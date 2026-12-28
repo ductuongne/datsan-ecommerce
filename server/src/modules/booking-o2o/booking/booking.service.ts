@@ -886,12 +886,23 @@ export async function completeBooking(
         req,
       })
       if (freshBooking.paymentMode === PaymentMode.SPLIT_MATCH) {
-        const { shares } = await bookingRepo.findMatchAndSharesByBookingInTx(
-          freshBooking.id,
-          tx,
-        )
+        const [{ shares }, paidBookingTxs] = await Promise.all([
+          bookingRepo.findMatchAndSharesByBookingInTx(freshBooking.id, tx),
+          bookingRepo.findPaidBookingPaymentsInTx(freshBooking.id, tx),
+        ])
+        const payerByShareId = new Map<number, number>()
+        let coverPayerUserId: number | null = null
+        for (const ptx of paidBookingTxs) {
+          if (ptx.splitShareId !== null) {
+            payerByShareId.set(ptx.splitShareId, ptx.userId)
+          } else if (coverPayerUserId === null) {
+            coverPayerUserId = ptx.userId
+          }
+        }
         for (const share of shares) {
           if (share.status !== PaymentStatus.PAID) continue
+          const payerUserId = payerByShareId.get(share.id) ?? coverPayerUserId
+          if (payerUserId !== share.userId) continue
           const netShare =
             share.shareAmount > share.discountAmount
               ? share.shareAmount - share.discountAmount

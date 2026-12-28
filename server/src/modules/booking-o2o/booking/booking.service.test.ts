@@ -1311,4 +1311,54 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
       }),
     )
   })
+
+  it('completeBooking SPLIT_MATCH chỉ thưởng referral cho thành viên tự thanh toán (chặn COVER_REMAINING farming)', async () => {
+    vi.mocked(processReferralRewardOnCompletion).mockClear()
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        id: 50,
+        userId: 20,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CHECKED_IN,
+        paymentStatus: PaymentStatus.PAID,
+      }),
+    )
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        id: 50,
+        userId: 20,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CHECKED_IN,
+        paymentStatus: PaymentStatus.PAID,
+      }),
+    )
+    vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+    vi.mocked(bookingRepo.findMatchAndSharesByBookingInTx).mockResolvedValueOnce({
+      match: { id: 77 },
+      shares: [
+        { id: 501, userId: 20, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID },
+        { id: 502, userId: 35, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID },
+        { id: 503, userId: 36, shareAmount: 100_000n, discountAmount: 0n, status: PaymentStatus.PAID },
+      ],
+    })
+    // 20 tự trả share 501, 35 tự trả share 502, 20 trả bù (splitShareId=null) cho 36 (share 503)
+    vi.mocked(bookingRepo.findPaidBookingPaymentsInTx).mockResolvedValueOnce([
+      { userId: 20, splitShareId: 501 },
+      { userId: 35, splitShareId: 502 },
+      { userId: 20, splitShareId: null },
+    ])
+
+    await bookingService.completeBooking(
+      50,
+      { userId: 10, role: UserRole.PARTNER },
+      fakeReq,
+    )
+
+    expect(processReferralRewardOnCompletion).toHaveBeenCalledTimes(2)
+    expect(processReferralRewardOnCompletion).toHaveBeenCalledWith(20, 100_000n, fakeTx)
+    expect(processReferralRewardOnCompletion).toHaveBeenCalledWith(35, 100_000n, fakeTx)
+    expect(processReferralRewardOnCompletion).not.toHaveBeenCalledWith(36, expect.anything(), expect.anything())
+  })
 })
