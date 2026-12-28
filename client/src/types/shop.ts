@@ -311,6 +311,7 @@ export interface OrderItemDto {
   unitPrice: string
   quantity: number
   rentalSlots: number
+  review?: { id: number; rating: number } | null
 }
 
 export interface OrderDetailItem {

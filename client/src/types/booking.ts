@@ -244,6 +244,7 @@ export interface BookingItem {
       fullAddress: string
     }
   }
+  review?: { id: number; rating: number } | null
 }
 
 export interface CreateBookingRequest {

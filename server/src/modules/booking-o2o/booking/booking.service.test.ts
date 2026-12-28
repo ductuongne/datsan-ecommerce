@@ -212,6 +212,7 @@ function makeBookingDetail(overrides: Partial<BookingDetail> = {}): BookingDetai
         fullAddress: '123 Nguyễn Thị Thập, Quận 7',
       },
     },
+    review: null,
     ...overrides,
   }
 }

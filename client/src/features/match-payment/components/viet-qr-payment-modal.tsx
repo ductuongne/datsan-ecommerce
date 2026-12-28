@@ -47,6 +47,7 @@ export function VietQrPaymentModal({
   const { showToast } = useToast()
   const queryClient = useQueryClient()
   const idempotencyKeyRef = useRef<string | null>(null)
+  const completedRef = useRef(false)
   const getSubmissionKey = () => {
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = createIdempotencyKey()
@@ -56,6 +57,9 @@ export function VietQrPaymentModal({
 
   useEffect(() => {
     idempotencyKeyRef.current = null
+    if (open) {
+      completedRef.current = false
+    }
   }, [
     open,
     target.bookingId,
@@ -89,6 +93,8 @@ export function VietQrPaymentModal({
   })
 
   const handlePaymentComplete = () => {
+    if (completedRef.current) return
+    completedRef.current = true
     idempotencyKeyRef.current = null
     void queryClient.invalidateQueries({ queryKey: ['wallet'] })
     void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })

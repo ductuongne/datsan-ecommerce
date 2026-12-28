@@ -38,6 +38,7 @@ const bookingDetailInclude = {
       },
     },
   },
+  review: { select: { id: true, rating: true } },
 } as const satisfies Prisma.BookingInclude
 
 export async function findCourtForBooking(courtId: number, db: DbClient = prisma) {
@@ -98,7 +99,7 @@ export async function listBookingsByUser(
   take: number,
 ) {
   const where: Prisma.BookingWhereInput = {
-    userId,
+    OR: [{ userId }, { splitShares: { some: { userId } } }],
     ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.search
       ? { bookingCode: { contains: filter.search, mode: 'insensitive' } }

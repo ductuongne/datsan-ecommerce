@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
@@ -32,6 +32,13 @@ export function WalletTopupModal({
   const [amountInput, setAmountInput] = useState('200000')
   const [qrData, setQrData] = useState<VietQrPaymentData | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  const completedRef = useRef(false)
+
+  useEffect(() => {
+    if (open) {
+      completedRef.current = false
+    }
+  }, [open, qrData?.transferContent])
 
   const topupMutation = useMutation({
     mutationFn: (amount: string) => createWalletTopup({ amount }),
@@ -47,6 +54,8 @@ export function WalletTopupModal({
   })
 
   const handleTopupSuccess = () => {
+    if (completedRef.current) return
+    completedRef.current = true
     void queryClient.invalidateQueries({ queryKey: ['wallet'] })
     void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
@@ -62,8 +71,11 @@ export function WalletTopupModal({
       handleTopupSuccess()
     },
     onFallbackPoll: async () => {
+      if (!qrData) return false
       const latest = await getMyWallet()
-      return BigInt(latest.walletBalance || '0') > BigInt(currentBalance || '0')
+      const expectedMin =
+        BigInt(currentBalance || '0') + BigInt(qrData.amount || '0')
+      return BigInt(latest.walletBalance || '0') >= expectedMin
     },
   })
 

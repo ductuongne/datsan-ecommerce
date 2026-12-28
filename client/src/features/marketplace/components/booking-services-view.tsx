@@ -83,6 +83,8 @@ export function BookingServicesView({ code }: { code: string }) {
   const venueId = booking?.court?.venueId
   const holdCountdown = useSlotHoldCountdown(
     booking?.status === 'PENDING_HOLD' ? booking.holdExpiresAt : null,
+    undefined,
+    booking?.id ? { bookingId: booking.id } : undefined,
   )
   const isHoldExpired =
     booking?.status === 'PENDING_HOLD' &&
