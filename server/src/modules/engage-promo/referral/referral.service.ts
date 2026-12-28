@@ -21,6 +21,7 @@ import type { GetMyReferralsQueryInput } from './referral.schema'
 const REFERRAL_REWARD_AMOUNT = 50_000n // 50.000đ thưởng cho người giới thiệu
 const REFERRAL_REWARD_MIN_ORDER = 150_000n
 const REFERRAL_VOUCHER_VALID_DAYS = 30
+export const REFERRAL_MIN_QUALIFYING_PAYMENT = 50_000n
 
 export interface RecordReferralOnRegisterParams {
   referralCode: string
@@ -200,30 +201,81 @@ export function notifyReferralRewardEarned(voucher: {
   })
 }
 
-/**
- * Cross-module hook: Gọi khi người được giới thiệu thanh toán thành công Booking hoặc Order đầu tiên.
- * Đảm bảo idempotent (chỉ thưởng đúng 1 lần duy nhất).
- */
-export async function processReferralRewardOnFirstPayment(
+export async function markReferralFirstPaymentInTx(
   referredUserId: number,
+  paidAmount: bigint,
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  if (paidAmount < REFERRAL_MIN_QUALIFYING_PAYMENT) {
+    return false
+  }
+  const record = await referralRepo.findRecordByReferredUserId(
+    referredUserId,
+    tx,
+  )
+  if (!record || record.status !== ReferralStatus.REGISTERED) {
+    return false
+  }
+  const updated = await referralRepo.markRecordFirstOrderPaidInTx(record.id, tx)
+  return updated === 1
+}
+
+export async function revertReferralFirstPaymentIfNeededInTx(
+  referredUserId: number,
+  exclude: { bookingId?: number; orderId?: number },
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  const record = await referralRepo.findRecordByReferredUserId(
+    referredUserId,
+    tx,
+  )
+  if (!record || record.status !== ReferralStatus.FIRST_ORDER_PAID) {
+    return false
+  }
+  const hasOther = await referralRepo.hasOtherActivePaidTransactionInTx(
+    referredUserId,
+    exclude,
+    tx,
+  )
+  if (hasOther) {
+    return false
+  }
+  const reverted = await referralRepo.revertFirstOrderPaidToRegisteredInTx(
+    referredUserId,
+    tx,
+  )
+  return reverted === 1
+}
+
+export async function processReferralRewardOnCompletion(
+  referredUserId: number,
+  completedAmount: bigint,
   tx?: Prisma.TransactionClient,
 ) {
+  if (completedAmount < REFERRAL_MIN_QUALIFYING_PAYMENT) {
+    return null
+  }
   const execute = async (client: Prisma.TransactionClient) => {
-    const record = await referralRepo.findRecordByReferredUserId(referredUserId, client)
-    if (!record || record.status !== ReferralStatus.REGISTERED) {
+    const record = await referralRepo.findRecordByReferredUserId(
+      referredUserId,
+      client,
+    )
+    if (
+      !record ||
+      record.rewardVoucherId !== null ||
+      (record.status !== ReferralStatus.REGISTERED &&
+        record.status !== ReferralStatus.FIRST_ORDER_PAID)
+    ) {
       return null
     }
-
     const claimed = await referralRepo.claimRecordForReward(record.id, client)
     if (claimed !== 1) {
       return null
     }
-
     const now = new Date()
     const endDate = new Date(
       now.getTime() + REFERRAL_VOUCHER_VALID_DAYS * 24 * 60 * 60 * 1000,
     )
-
     const voucher = await referralRepo.createRewardVoucherAndMarkRewarded(
       {
         recordId: record.id,
@@ -242,19 +294,12 @@ export async function processReferralRewardOnFirstPayment(
       },
       client,
     )
-
-    return {
-      referrerUserId: record.referralLink.userId,
-      voucher,
-    }
+    return { referrerUserId: record.referralLink.userId, voucher }
   }
-
   const rewardResult = tx ? await execute(tx) : await prisma.$transaction(execute)
-
   if (rewardResult && !tx) {
     notifyReferralRewardEarned(rewardResult.voucher)
   }
-
   return rewardResult?.voucher ?? null
 }
 

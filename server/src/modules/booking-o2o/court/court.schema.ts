@@ -26,21 +26,28 @@ export function isValidIsoDate(value: string): boolean {
   )
 }
 
-const nonNegativeBigIntSchema = z
+const positiveBigIntSchema = z
   .union([
     z.bigint(),
-    z.number().int('Giá trị phải là số nguyên').nonnegative('Giá trị không được âm'),
-    z.string().trim().regex(/^\d+$/, 'Giá trị tiền phải là số nguyên không âm'),
+    z.number().int('Giá trị phải là số nguyên').positive('Giá trị phải lớn hơn 0'),
+    z
+      .string()
+      .trim()
+      .regex(/^\d+$/, 'Giá trị tiền phải là số nguyên dương'),
   ])
   .transform((val) => BigInt(val))
-  .refine((val) => val >= 0n, 'Giá trị không được âm')
+  .refine((val) => val > 0n, 'Giá sân phải lớn hơn 0')
 
-const moneyStringSchema = z
+const positiveMoneyStringSchema = z
   .union([
-    z.number().int('Giá tiền phải là số nguyên').nonnegative('Giá tiền không được âm'),
-    z.string().trim().regex(/^\d+$/, 'Giá tiền phải là số nguyên không âm'),
+    z.number().int('Giá tiền phải là số nguyên').positive('Giá tiền phải lớn hơn 0'),
+    z
+      .string()
+      .trim()
+      .regex(/^\d+$/, 'Giá tiền phải là số nguyên dương'),
   ])
   .transform((val) => String(val))
+  .refine((val) => BigInt(val) > 0n, 'Giá tiền theo khung giờ phải lớn hơn 0')
 
 export const courtPricingRuleSchema = z.object({
   category: z.enum(TimeSlotCategory),
@@ -58,7 +65,7 @@ export const courtPricingRuleSchema = z.object({
     .string()
     .trim()
     .regex(HH_MM_REGEX, 'endTime phải có định dạng HH:mm'),
-  pricePerHour: moneyStringSchema,
+  pricePerHour: positiveMoneyStringSchema,
 })
 
 const ALL_WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6]
@@ -123,7 +130,7 @@ export const createCourtBodySchema = z.object({
     .min(1, 'Loại mặt sân không được để trống')
     .max(100, 'Loại mặt sân tối đa 100 ký tự'),
   isIndoor: z.boolean().optional().default(false),
-  basePricePerHour: nonNegativeBigIntSchema,
+  basePricePerHour: positiveBigIntSchema,
   pricingRules: pricingRulesSchema.optional().default([]),
 })
 
@@ -143,7 +150,7 @@ export const updateCourtBodySchema = z
       .max(100, 'Loại mặt sân tối đa 100 ký tự')
       .optional(),
     isIndoor: z.boolean().optional(),
-    basePricePerHour: nonNegativeBigIntSchema.optional(),
+    basePricePerHour: positiveBigIntSchema.optional(),
     pricingRules: pricingRulesSchema.optional(),
     status: z.enum(CourtStatus).optional(),
   })

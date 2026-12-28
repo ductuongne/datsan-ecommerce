@@ -190,6 +190,11 @@ export async function createReview(
         }
         return null
       }
+      if (booking.court.venue.ownerId === userId) {
+        throw new BadRequestError(
+          'Chủ cụm sân không thể tự đánh giá cụm sân của chính mình',
+        )
+      }
       if (booking.court.venueId !== input.venueId) {
         throw new BadRequestError('Lịch đặt sân không thuộc cụm sân bạn đang đánh giá')
       }
@@ -251,6 +256,11 @@ export async function createReview(
           details: `User #${userId} attempted to review OrderItem #${input.orderItemId} owned by User #${orderItem.order.userId}`,
         }
         return null
+      }
+      if (orderItem.product.shop.ownerId === userId) {
+        throw new BadRequestError(
+          'Chủ cửa hàng không thể tự đánh giá sản phẩm của chính mình',
+        )
       }
       if (orderItem.productId !== input.productId) {
         throw new BadRequestError('Dòng đơn hàng không khớp với sản phẩm bạn đang đánh giá')

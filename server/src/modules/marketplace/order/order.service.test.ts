@@ -73,6 +73,12 @@ vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))
 
+vi.mock('@/modules/engage-promo/referral/referral.service', () => ({
+  notifyReferralRewardEarned: vi.fn(),
+  processReferralRewardOnCompletion: vi.fn().mockResolvedValue(null),
+  revertReferralFirstPaymentIfNeededInTx: vi.fn().mockResolvedValue(false),
+}))
+
 vi.mock('@/common/helpers/pdf.helper', () => ({
   generateOrderInvoicePdf: vi.fn().mockResolvedValue({
     buffer: Buffer.from('%PDF-1.4'),
@@ -108,6 +114,11 @@ import {
   notifyShopOwner,
   notifyUser,
 } from '@/modules/engage-promo/notification/notification.service'
+import {
+  notifyReferralRewardEarned,
+  processReferralRewardOnCompletion,
+  revertReferralFirstPaymentIfNeededInTx,
+} from '@/modules/engage-promo/referral/referral.service'
 import * as orderRepo from './order.repo'
 import * as orderService from './order.service'
 
@@ -323,6 +334,34 @@ describe('order.service', () => {
         expect.objectContaining({ type: 'ORDER_STATUS_UPDATED' }),
       )
       expect(result).toEqual(created)
+    })
+
+    it('chặn chủ cửa hàng tự đặt đơn tại gian hàng của chính mình', async () => {
+      vi.mocked(orderRepo.findShopById).mockResolvedValueOnce({
+        id: 5,
+        ownerId: 50,
+        name: 'Shop A',
+        commissionRate: new Prisma.Decimal('10.00'),
+        allowDelivery: true,
+        status: ShopStatus.ACTIVE,
+      })
+
+      await expect(
+        orderService.createOrder(50, {
+          shopId: 5,
+          channel: OrderChannel.MARKETPLACE,
+          fulfillmentType: FulfillmentType.DELIVERY,
+          items: [{ productId: 100, itemType: OrderItemType.SALE, quantity: 1, rentalSlots: 1 }],
+          deliveryInfo: {
+            receiverName: 'Khách A',
+            phoneNumber: '0909111222',
+            province: 'TP. Hồ Chí Minh',
+            district: 'Quận 7',
+            fullAddress: '123 Nguyễn Thị Thập',
+          },
+          clearFromCart: false,
+        }),
+      ).rejects.toThrow(BadRequestError)
     })
 
     it('chặn thuê dụng cụ (RENTAL) khi booking chưa CONFIRMED/CHECKED_IN hoặc rentalSlots vượt thời lượng đặt sân', async () => {
@@ -689,6 +728,11 @@ describe('order.service', () => {
         },
         fakeTx,
       )
+      expect(revertReferralFirstPaymentIfNeededInTx).toHaveBeenCalledWith(
+        50,
+        { orderId: 2 },
+        fakeTx,
+      )
       expect(notifyUser).toHaveBeenCalledWith(
         50,
         expect.objectContaining({ type: 'ORDER_STATUS_UPDATED' }),
@@ -846,6 +890,8 @@ describe('order.service', () => {
         .mockResolvedValueOnce({ ...platformVoucherOrder, status: OrderStatus.COMPLETED })
       vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
       vi.mocked(orderRepo.findOrderVoucherShopId).mockResolvedValueOnce(null)
+      const mintedVoucher = { id: 888, code: 'REWARD-ORD31', ownerUserId: 99 }
+      vi.mocked(processReferralRewardOnCompletion).mockResolvedValueOnce(mintedVoucher as never)
 
       await orderService.updateOrderStatus(31, { status: OrderStatus.COMPLETED }, fakeReq)
       expect(incrementRentalStockInTx).toHaveBeenCalledWith(fakeTx, 20, 200, 2)
@@ -862,6 +908,12 @@ describe('order.service', () => {
         platformCommission: 18_000n,
         req: fakeReq,
       })
+      expect(processReferralRewardOnCompletion).toHaveBeenCalledWith(
+        platformVoucherOrder.userId,
+        platformVoucherOrder.finalTotal,
+        fakeTx,
+      )
+      expect(notifyReferralRewardEarned).toHaveBeenCalledWith(mintedVoucher)
 
       // 2. Voucher shop (voucherShopId = shopId)
       const shopVoucherOrder = makeOrder({

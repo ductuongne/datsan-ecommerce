@@ -550,6 +550,13 @@ export async function attachBookingToMatch(
     if (booking.sportType !== matchDetail.sportType) {
       throw new BadRequestError('Môn thể thao của sân không khớp với phòng ghép đội')
     }
+    if (
+      matchDetail.members.some((m) => m.userId === booking.court.venue.ownerId)
+    ) {
+      throw new BadRequestError(
+        'Không thể gắn cụm sân thuộc sở hữu của thành viên trong phòng ghép đội',
+      )
+    }
 
     const attached = await teamMatchRepo.attachBookingConditional(
       matchId,

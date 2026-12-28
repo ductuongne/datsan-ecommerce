@@ -47,6 +47,11 @@ import {
 } from '@/modules/engage-promo/voucher/voucher.service'
 import { creditOrderPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import {
+  notifyReferralRewardEarned,
+  processReferralRewardOnCompletion,
+  revertReferralFirstPaymentIfNeededInTx,
+} from '@/modules/engage-promo/referral/referral.service'
+import {
   notifyShopOwner,
   notifyUser,
 } from '@/modules/engage-promo/notification/notification.service'
@@ -237,6 +242,11 @@ export async function createOrder(
     if (!shop || shop.status !== ShopStatus.ACTIVE) {
       throw new NotFoundError('Cửa hàng không tồn tại hoặc đang tạm ngưng hoạt động')
     }
+    if (shop.ownerId === userId) {
+      throw new BadRequestError(
+        'Chủ cửa hàng không thể tự đặt đơn hàng tại gian hàng của chính mình',
+      )
+    }
 
     if (input.fulfillmentType === FulfillmentType.DELIVERY && !shop.allowDelivery) {
       throw new BadRequestError('Cửa hàng này hiện chưa hỗ trợ giao hàng tận nhà')
@@ -254,6 +264,11 @@ export async function createOrder(
       const venue = await orderRepo.findVenueById(venueId, tx)
       if (!venue || venue.status !== VenueStatus.ACTIVE) {
         throw new NotFoundError('Cụm sân nhận hàng không tồn tại hoặc đang tạm ngưng hoạt động')
+      }
+      if (venue.ownerId === userId) {
+        throw new BadRequestError(
+          'Chủ cụm sân không thể tự đặt dịch vụ tại cụm sân của chính mình',
+        )
       }
     }
 
@@ -762,6 +777,8 @@ export async function updateOrderStatus(
       )
     }
 
+    let mintedReward: { id: number; code: string; ownerUserId: number | null } | null = null
+
     if (isCancelling) {
       await restoreOrderStockAndVoucherInTx(tx, order)
       if (order.paymentStatus === PaymentStatus.PAID) {
@@ -786,6 +803,11 @@ export async function updateOrderStatus(
           },
           tx,
         )
+        await revertReferralFirstPaymentIfNeededInTx(
+          order.userId,
+          { orderId: order.id },
+          tx,
+        )
       }
     } else if (input.status === OrderStatus.COMPLETED) {
       await restoreRentalStockOnCompleteInTx(tx, order)
@@ -805,6 +827,11 @@ export async function updateOrderStatus(
         platformCommission: order.platformCommission,
         req,
       })
+      mintedReward = await processReferralRewardOnCompletion(
+        order.userId,
+        order.finalTotal,
+        tx,
+      )
     }
 
     const refreshed = await orderRepo.findOrderById(orderId, tx)
@@ -821,10 +848,13 @@ export async function updateOrderStatus(
               ? { paymentStatus: PaymentStatus.REFUNDED }
               : {}),
           }
-    return { order: updatedOrder, changed: true }
+    return { order: updatedOrder, changed: true, mintedReward }
   })
 
   if (result.changed) {
+    if (result.mintedReward) {
+      notifyReferralRewardEarned(result.mintedReward)
+    }
     notifyUser(result.order.userId, {
       type: 'ORDER_STATUS_UPDATED',
       title: 'Cập nhật trạng thái đơn hàng',
