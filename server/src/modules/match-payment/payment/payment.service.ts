@@ -36,10 +36,7 @@ import { getIO } from '@/common/websocket'
 import { envConfig } from '@/config/env.config'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
-import {
-  notifyReferralRewardEarned,
-  processReferralRewardOnFirstPayment,
-} from '@/modules/engage-promo/referral/referral.service'
+import { markReferralFirstPaymentInTx } from '@/modules/engage-promo/referral/referral.service'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
 import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import {
@@ -636,14 +633,13 @@ export async function payWithWallet(
       tx,
     )
 
-    const rewardVoucher = await processReferralRewardOnFirstPayment(userId, tx)
+    await markReferralFirstPaymentInTx(userId, target.amount, tx)
 
     return {
       transaction: txRecord,
       target,
       extendedHoldUntil,
       bookingConfirmed,
-      rewardVoucher,
       participantIds,
     }
   })
@@ -713,9 +709,6 @@ export async function payWithWallet(
         })
       }
     }
-  }
-  if (result.rewardVoucher) {
-    notifyReferralRewardEarned(result.rewardVoucher)
   }
   void notifyPaymentConfirmationEmails({
     bookingId: result.target.bookingId,
@@ -1013,7 +1006,6 @@ export async function handleSepayWebhook(
     transaction: Awaited<ReturnType<typeof paymentRepo.createPaymentTransaction>>
     extendedHoldUntil: Date | null
     bookingConfirmed: boolean
-    rewardVoucher: Awaited<ReturnType<typeof processReferralRewardOnFirstPayment>>
     overpaidRefundAmount: bigint
     participantIds: number[]
   }
@@ -1043,9 +1035,6 @@ export async function handleSepayWebhook(
       let extendedHoldUntil: Date | null = null
       let bookingConfirmed = false
       let participantIds: number[] = []
-      let rewardVoucher: Awaited<
-        ReturnType<typeof processReferralRewardOnFirstPayment>
-      > = null
       let overpaidRefundAmount = 0n
       let effectiveExpectedAmount = expectedAmount
 
@@ -1156,14 +1145,13 @@ export async function handleSepayWebhook(
             tx,
           )
         }
-        rewardVoucher = await processReferralRewardOnFirstPayment(userId, tx)
+        await markReferralFirstPaymentInTx(userId, expectedAmount, tx)
       }
 
       return {
         transaction: txRecord,
         extendedHoldUntil,
         bookingConfirmed,
-        rewardVoucher,
         overpaidRefundAmount,
         participantIds,
       }
@@ -1263,9 +1251,6 @@ export async function handleSepayWebhook(
         })
       }
     }
-  }
-  if (txResult.rewardVoucher) {
-    notifyReferralRewardEarned(txResult.rewardVoucher)
   }
   if (parsed.kind !== 'WALLET_TOPUP') {
     void notifyPaymentConfirmationEmails({

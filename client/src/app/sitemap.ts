@@ -37,7 +37,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/keo',
     '/shop',
     '/blog',
-    '/xac-thuc-chung-tu',
     '/chinh-sach-bao-mat',
   ]
 

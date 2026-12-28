@@ -19,6 +19,7 @@ const POLICY_SECTIONS = [
     items: [
       'Thông tin tài khoản và liên hệ (họ tên, email, số điện thoại, sổ địa chỉ): phục vụ đăng ký xác thực OTP, tạo vé đặt sân QR, giao hàng dụng cụ và hỗ trợ khách hàng.',
       'Dữ liệu vị trí GPS: chỉ được truy cập khi bạn chủ động bấm tính năng "Gần tôi" hoặc lọc theo bán kính trên bản đồ tìm sân và chọn Đồng ý. Tọa độ dùng để tính khoảng cách đến các cụm sân gần bạn và lọc sân theo bán kính.',
+      'Địa chỉ IP định vị sơ bộ: khi bạn mở trang chủ hoặc bản đồ tìm sân trước khi bật GPS, máy chủ có thể tra cứu tỉnh/thành gần đúng từ địa chỉ IP qua dịch vụ bên thứ ba (ipwho.is, lưu bộ nhớ đệm tối đa 24 giờ) để gợi ý khu vực phù hợp.',
       'Cookie kỹ thuật (access_token, refresh_token, csrf_token): phục vụ duy trì phiên đăng nhập an toàn (HttpOnly) và bảo vệ chống giả mạo yêu cầu CSRF.',
       'Nhật ký giao dịch và an toàn hệ thống: phục vụ đối soát thanh toán VietQR/Ví nội bộ, phát hiện truy cập trái phép và phòng chống gian lận click ảo.',
     ],
@@ -116,7 +117,7 @@ export default function PrivacyPolicyPage() {
 
         <div className="flex flex-col gap-3 rounded-lg bg-booking-soft p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-micro font-bold text-booking">
-            Cần kiểm tra chứng từ PDF hoặc quay lại tìm sân theo khu vực thủ công?
+            Cần quay lại tìm sân theo khu vực thủ công?
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Link
@@ -127,15 +128,6 @@ export default function PrivacyPolicyPage() {
               })}
             >
               Mở bản đồ sân
-            </Link>
-            <Link
-              href="/xac-thuc-chung-tu"
-              className={getButtonClassName({
-                variant: 'secondary',
-                className: 'w-full sm:w-auto',
-              })}
-            >
-              Xác thực chứng từ
             </Link>
           </div>
         </div>

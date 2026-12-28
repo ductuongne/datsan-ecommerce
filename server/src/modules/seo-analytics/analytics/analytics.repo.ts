@@ -87,6 +87,13 @@ export async function findVenueOwnerById(venueId: number) {
   })
 }
 
+export async function findUserPrivacyPreferencesById(userId: number) {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { privacyPreferences: true },
+  })
+}
+
 export async function findLatestDeviceTypeBySessionId(
   sessionId: string,
 ): Promise<string | null> {

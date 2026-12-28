@@ -42,6 +42,7 @@ import { incrWithTtl } from '@/database/redis'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
 import * as analyticsRepo from './analytics.repo'
+import { dashboardFilterQuerySchema } from './analytics.schema'
 import * as analyticsService from './analytics.service'
 
 const fakeReq = {
@@ -130,6 +131,32 @@ describe('analytics.service', () => {
         }),
       )
       expect(result.isSuspiciousClick).toBe(false)
+    })
+
+    it('bỏ qua ghi nhận TrafficEventLog khi user đã tắt analyticsTracking', async () => {
+      vi.mocked(analyticsRepo.findUserPrivacyPreferencesById).mockResolvedValueOnce({
+        privacyPreferences: {
+          gpsLocation: false,
+          abandonedCartEmail: true,
+          analyticsTracking: false,
+        },
+      })
+      vi.mocked(analyticsRepo.createTrafficEventLog).mockClear()
+
+      const result = await analyticsService.trackEvent(
+        { sessionId: 'sess-optout', eventType: EventType.PAGE_VIEW, pageUrl: '/san' },
+        fakeReq,
+        50,
+      )
+
+      expect(analyticsRepo.createTrafficEventLog).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        id: null,
+        sessionId: 'sess-optout',
+        eventType: EventType.PAGE_VIEW,
+        isSuspiciousClick: false,
+        skipped: true,
+      })
     })
   })
 
@@ -702,6 +729,22 @@ describe('analytics.service', () => {
       expect(analyticsRepo.createTrafficEventLog).toHaveBeenCalledWith(
         expect.objectContaining({ deviceType: null }),
       )
+    })
+  })
+
+  describe('analytics.schema - date range guard', () => {
+    it('từ chối khoảng ngày thống kê vượt quá 366 ngày', () => {
+      const tooWide = dashboardFilterQuerySchema.safeParse({
+        from: '2025-01-01',
+        to: '2026-06-01',
+      })
+      expect(tooWide.success).toBe(false)
+
+      const valid = dashboardFilterQuerySchema.safeParse({
+        from: '2026-01-01',
+        to: '2026-12-31',
+      })
+      expect(valid.success).toBe(true)
     })
   })
 })

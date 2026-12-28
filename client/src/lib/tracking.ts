@@ -36,9 +36,24 @@ const UTM_STORAGE_KEY = 'datsan_analytics_utm'
 let inMemorySessionId: string | null = null
 let inMemoryUtm: UtmAttribution = {}
 let analyticsTrackingEnabled = true
+let analyticsConsentResolved = false
+const pendingTrackQueue: TrackEventPayload[] = []
 
-export function setAnalyticsTrackingEnabled(enabled: boolean): void {
+export function setAnalyticsTrackingEnabled(
+  enabled: boolean,
+  resolved = true,
+): void {
   analyticsTrackingEnabled = enabled
+  if (!resolved) return
+  analyticsConsentResolved = true
+  if (!enabled) {
+    pendingTrackQueue.length = 0
+    return
+  }
+  while (pendingTrackQueue.length > 0) {
+    const queued = pendingTrackQueue.shift()
+    if (queued) void sendTrackEventNow(queued)
+  }
 }
 
 function detectDeviceType(): TrackingDeviceType {
@@ -141,7 +156,7 @@ export function getUtmAttribution(): UtmAttribution {
   return inMemoryUtm
 }
 
-export async function trackEvent(payload: TrackEventPayload): Promise<void> {
+async function sendTrackEventNow(payload: TrackEventPayload): Promise<void> {
   if (typeof window === 'undefined' || !analyticsTrackingEnabled) return
   try {
     const utm = getUtmAttribution()
@@ -158,4 +173,14 @@ export async function trackEvent(payload: TrackEventPayload): Promise<void> {
   } catch {
     // Non-blocking analytics call
   }
+}
+
+export async function trackEvent(payload: TrackEventPayload): Promise<void> {
+  if (typeof window === 'undefined') return
+  if (!analyticsConsentResolved) {
+    if (pendingTrackQueue.length < 10) pendingTrackQueue.push(payload)
+    return
+  }
+  if (!analyticsTrackingEnabled) return
+  await sendTrackEventNow(payload)
 }

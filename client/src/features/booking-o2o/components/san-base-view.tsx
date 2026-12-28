@@ -440,27 +440,29 @@ function SanBaseViewInner() {
     setGpsConsentOpen(true)
   }
 
-  const handleAcceptGpsConsent = () => {
+  const handleAcceptGpsConsent = async () => {
+    if (updatePrivacyMutation.isPending) return
     const nextRadius = pendingGpsRadiusRef.current
-    pendingGpsRadiusRef.current = undefined
-    setGpsConsentOpen(false)
-    if (me) {
-      if (!me.privacyPreferences?.gpsLocation) {
-        updatePrivacyMutation.mutate(
-          { gpsLocation: true },
-          {
-            onError: (err) => {
-              showToast(
-                getApiErrorMessage(err, 'Không thể lưu tùy chọn quyền GPS vào tài khoản'),
-                'error',
-              )
-            },
-          },
+
+    if (me && !me.privacyPreferences?.gpsLocation) {
+      try {
+        await updatePrivacyMutation.mutateAsync({ gpsLocation: true })
+      } catch (err) {
+        showToast(
+          getApiErrorMessage(
+            err,
+            'Không thể lưu tùy chọn quyền GPS vào tài khoản',
+          ),
+          'error',
         )
+        return
       }
-    } else {
+    } else if (!me) {
       setGuestGpsConsentAccepted(true)
     }
+
+    pendingGpsRadiusRef.current = undefined
+    setGpsConsentOpen(false)
     handleLocateGps(nextRadius)
   }
 
@@ -1288,7 +1290,9 @@ function SanBaseViewInner() {
 
       <Modal
         open={gpsConsentOpen}
-        onClose={handleDeclineGpsConsent}
+        onClose={() => {
+          if (!updatePrivacyMutation.isPending) handleDeclineGpsConsent()
+        }}
         title="Cho phép truy cập vị trí GPS"
         description="Giải thích quyền riêng tư trước khi sử dụng tính năng Tìm sân gần tôi."
         maxWidthClassName="max-w-[30rem]"
@@ -1297,6 +1301,7 @@ function SanBaseViewInner() {
             <Button
               type="button"
               variant="secondary"
+              disabled={updatePrivacyMutation.isPending}
               onClick={handleDeclineGpsConsent}
               className="w-full sm:w-auto"
             >
@@ -1305,7 +1310,9 @@ function SanBaseViewInner() {
             <Button
               type="button"
               variant="booking"
-              onClick={handleAcceptGpsConsent}
+              isLoading={updatePrivacyMutation.isPending}
+              loadingText="Đang lưu quyền..."
+              onClick={() => void handleAcceptGpsConsent()}
               leftIcon={<LocateFixed className="h-4 w-4" strokeWidth={1.75} />}
               className="w-full sm:w-auto"
             >

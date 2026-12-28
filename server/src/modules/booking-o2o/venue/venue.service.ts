@@ -526,10 +526,32 @@ function intersectBounds(
   return { empty: false, minLat, maxLat, minLng, maxLng }
 }
 
+const MAP_CACHE_TTL_SECONDS = 30
+
 export async function getMapMeta(query: MapMetaQueryInput) {
   const province = query.province
     ? assertValidProvince(query.province)
     : undefined
+  const cacheKey = `map:meta:${province ?? 'ALL'}:${query.sportType ?? 'ALL'}`
+  try {
+    const cached = await getJson<{
+      defaultCenter: typeof VIETNAM_DEFAULT_CENTER
+      totalActiveVenues: number
+      totalNationwide: number
+      totalInSelectedProvince: number
+      provinces: Array<{
+        slug: string
+        name: string
+        lat: number
+        lng: number
+        venueCount: number
+      }>
+      sports: Array<{ sportType: SportType; venueCount: number }>
+    }>(cacheKey)
+    if (cached?.data) return cached.data
+  } catch {
+    // Redis unavailable; fall back to DB query
+  }
 
   const {
     totalActiveVenues,
@@ -566,7 +588,7 @@ export async function getMapMeta(query: MapMetaQueryInput) {
     }))
     .sort((a, b) => b.venueCount - a.venueCount)
 
-  return {
+  const result = {
     defaultCenter: VIETNAM_DEFAULT_CENTER,
     totalActiveVenues,
     totalNationwide,
@@ -574,6 +596,8 @@ export async function getMapMeta(query: MapMetaQueryInput) {
     provinces,
     sports,
   }
+  await setJsonWithTtl(cacheKey, result, MAP_CACHE_TTL_SECONDS).catch(() => {})
+  return result
 }
 
 function isSlotInPastVn(

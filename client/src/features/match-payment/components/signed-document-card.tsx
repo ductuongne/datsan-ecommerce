@@ -1,9 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
-import { Copy, FileDown, ShieldCheck } from 'lucide-react'
-import { Badge, Button, getButtonClassName } from '@/components/ui'
+import { Copy, FileDown } from 'lucide-react'
+import { Badge, Button } from '@/components/ui'
 import {
   getApiErrorMessage,
   triggerBlobDownload,
@@ -27,10 +26,6 @@ interface SignedDocumentCardProps {
 }
 
 export function SignedDocumentCard({
-  docType,
-  code,
-  amount,
-  paymentStatus,
   accent = 'booking',
   title,
   description,
@@ -67,17 +62,6 @@ export function SignedDocumentCard({
     }
   }
 
-  const verifyHref = lastIssued
-    ? `/xac-thuc-chung-tu?${new URLSearchParams({
-        docType,
-        code,
-        amount,
-        paymentStatus,
-        issuedAt: lastIssued.issuedAt,
-        signature: lastIssued.signature,
-      }).toString()}`
-    : '/xac-thuc-chung-tu'
-
   return (
     <section className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -103,13 +87,6 @@ export function SignedDocumentCard({
           >
             {buttonLabel}
           </Button>
-          <Link
-            href={verifyHref}
-            className={getButtonClassName({ variant: 'secondary' })}
-          >
-            <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
-            <span>Xác thực chứng từ</span>
-          </Link>
         </div>
       </div>
 
@@ -138,7 +115,7 @@ export function SignedDocumentCard({
             </Button>
           </div>
           <p className="text-micro text-secondary">
-            Bấm &quot;Xác thực chứng từ&quot; để kiểm tra tính toàn vẹn chữ ký trên hệ thống.
+            Lưu chữ ký này để đối soát tính toàn vẹn chứng từ PDF khi cần.
           </p>
         </div>
       ) : (

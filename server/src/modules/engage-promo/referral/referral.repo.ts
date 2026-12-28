@@ -1,5 +1,8 @@
 import {
+  BookingStatus,
   DiscountType,
+  OrderStatus,
+  PaymentStatus,
   Prisma,
   ReferralStatus,
   VoucherAppliesTo,
@@ -101,6 +104,78 @@ export async function listRecordsByLinkId(
   return { totalItems, records, statusGroups }
 }
 
+export async function markRecordFirstOrderPaidInTx(
+  recordId: number,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  const updated = await tx.referralRecord.updateMany({
+    where: {
+      id: recordId,
+      status: ReferralStatus.REGISTERED,
+      rewardVoucherId: null,
+    },
+    data: { status: ReferralStatus.FIRST_ORDER_PAID },
+  })
+  return updated.count
+}
+
+export async function revertFirstOrderPaidToRegisteredInTx(
+  referredUserId: number,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  const updated = await tx.referralRecord.updateMany({
+    where: {
+      referredUserId,
+      status: ReferralStatus.FIRST_ORDER_PAID,
+      rewardVoucherId: null,
+    },
+    data: { status: ReferralStatus.REGISTERED },
+  })
+  return updated.count
+}
+
+export async function hasOtherActivePaidTransactionInTx(
+  userId: number,
+  exclude: { bookingId?: number; orderId?: number },
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  const [paidBooking, paidOrder, paidShare] = await Promise.all([
+    tx.booking.findFirst({
+      where: {
+        userId,
+        paymentStatus: PaymentStatus.PAID,
+        status: { not: BookingStatus.CANCELLED },
+        ...(exclude.bookingId !== undefined
+          ? { id: { not: exclude.bookingId } }
+          : {}),
+      },
+      select: { id: true },
+    }),
+    tx.order.findFirst({
+      where: {
+        userId,
+        paymentStatus: PaymentStatus.PAID,
+        status: { not: OrderStatus.CANCELLED },
+        ...(exclude.orderId !== undefined
+          ? { id: { not: exclude.orderId } }
+          : {}),
+      },
+      select: { id: true },
+    }),
+    tx.splitPaymentShare.findFirst({
+      where: {
+        userId,
+        status: PaymentStatus.PAID,
+        ...(exclude.bookingId !== undefined
+          ? { bookingId: { not: exclude.bookingId } }
+          : {}),
+      },
+      select: { id: true },
+    }),
+  ])
+  return Boolean(paidBooking || paidOrder || paidShare)
+}
+
 export async function claimRecordForReward(
   recordId: number,
   tx: Prisma.TransactionClient,
@@ -108,7 +183,9 @@ export async function claimRecordForReward(
   const updated = await tx.referralRecord.updateMany({
     where: {
       id: recordId,
-      status: ReferralStatus.REGISTERED,
+      status: {
+        in: [ReferralStatus.REGISTERED, ReferralStatus.FIRST_ORDER_PAID],
+      },
       rewardVoucherId: null,
     },
     data: {

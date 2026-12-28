@@ -14,6 +14,7 @@ import { extractClientIp } from '@/common/helpers'
 import { createLogger } from '@/common/logger'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
+import { normalizePrivacyPreferences } from '@/modules/identity/user/user.schema'
 import * as analyticsRepo from './analytics.repo'
 import type {
   DashboardFilterQueryInput,
@@ -93,6 +94,21 @@ export async function trackEvent(
   req: Request,
   userId?: number,
 ) {
+  if (userId !== undefined) {
+    const userPrefRow = await analyticsRepo.findUserPrivacyPreferencesById(userId)
+    const prefs = normalizePrivacyPreferences(userPrefRow?.privacyPreferences)
+    if (!prefs.analyticsTracking) {
+      return {
+        id: null,
+        sessionId: input.sessionId,
+        eventType: input.eventType,
+        isSuspiciousClick: false,
+        skipped: true,
+        createdAt: new Date(),
+      }
+    }
+  }
+
   const ipAddress = extractClientIp(req.headers['x-forwarded-for'], req.ip).slice(0, 45)
   let isSuspiciousClick = false
 

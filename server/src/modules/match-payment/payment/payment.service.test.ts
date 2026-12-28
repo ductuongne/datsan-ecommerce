@@ -48,8 +48,7 @@ vi.mock('@/modules/booking-o2o/booking/booking.service', () => ({
 }))
 
 vi.mock('@/modules/engage-promo/referral/referral.service', () => ({
-  notifyReferralRewardEarned: vi.fn(),
-  processReferralRewardOnFirstPayment: vi.fn().mockResolvedValue(null),
+  markReferralFirstPaymentInTx: vi.fn().mockResolvedValue(false),
 }))
 
 vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
@@ -81,7 +80,7 @@ import { verifyDocumentSignature } from '@/common/helpers/pdf.helper'
 import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { confirmBookingPaidInTx } from '@/modules/booking-o2o/booking/booking.service'
-import { processReferralRewardOnFirstPayment } from '@/modules/engage-promo/referral/referral.service'
+import { markReferralFirstPaymentInTx } from '@/modules/engage-promo/referral/referral.service'
 import {
   markRemainingSharesPaidByHostInTx,
   markSplitSharePaidInTx,
@@ -178,7 +177,7 @@ describe('payment.service - payWithWallet', () => {
 
     expect(paymentRepo.deductWalletAtomic).toHaveBeenCalledWith(20, 100_000n, fakeTx)
     expect(confirmBookingPaidInTx).toHaveBeenCalledWith(fakeTx, 50, now)
-    expect(processReferralRewardOnFirstPayment).toHaveBeenCalledWith(20, fakeTx)
+    expect(markReferralFirstPaymentInTx).toHaveBeenCalledWith(20, 100_000n, fakeTx)
     expect(recordSecurityAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ actionType: SecurityActionType.WALLET_DEDUCT }),
     )

@@ -76,6 +76,12 @@ vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))
 
+vi.mock('@/modules/engage-promo/referral/referral.service', () => ({
+  notifyReferralRewardEarned: vi.fn(),
+  processReferralRewardOnCompletion: vi.fn().mockResolvedValue(null),
+  revertReferralFirstPaymentIfNeededInTx: vi.fn().mockResolvedValue(false),
+}))
+
 vi.mock('@/common/helpers/pdf.helper', () => ({
   generateBookingTicketPdf: vi.fn().mockResolvedValue({
     buffer: Buffer.from('%PDF-1.4'),
@@ -100,6 +106,11 @@ import {
 import { creditBookingPartnerPayoutInTx } from '@/modules/match-payment/payment/partner-payout.service'
 import { expireAttachedPendingOrdersInTx } from '@/modules/marketplace/order/order.service'
 import { notifyUser } from '@/modules/engage-promo/notification/notification.service'
+import {
+  notifyReferralRewardEarned,
+  processReferralRewardOnCompletion,
+  revertReferralFirstPaymentIfNeededInTx,
+} from '@/modules/engage-promo/referral/referral.service'
 import * as bookingRepo from './booking.repo'
 import * as bookingService from './booking.service'
 
@@ -278,6 +289,28 @@ describe('booking.service - createBooking', () => {
       }),
     )
     expect(res).toEqual(created)
+  })
+
+  it('chặn chủ cụm sân tự đặt lịch trên cụm sân của chính mình', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(bookingRepo.findCourtForBooking).mockResolvedValueOnce(
+      makeCourtForBooking({}, { ownerId: 20 }),
+    )
+
+    await expect(
+      bookingService.createBooking(
+        20,
+        {
+          courtId: 101,
+          bookingDate: '2026-12-18',
+          startTime: '17:00',
+          endTime: '18:00',
+        },
+        fakeReq,
+        now,
+      ),
+    ).rejects.toThrow(BadRequestError)
+    expect(bookingRepo.createBooking).not.toHaveBeenCalled()
   })
 
   it('áp dụng voucher truyền đủ slotStartTime và slotEndTime', async () => {
@@ -516,6 +549,11 @@ describe('booking.service - cancelBooking', () => {
       fakeTx,
     )
     expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { bookingId: 50 })
+    expect(revertReferralFirstPaymentIfNeededInTx).toHaveBeenCalledWith(
+      20,
+      { bookingId: 50 },
+      fakeTx,
+    )
     expect(bookingRepo.refundBookingToWalletInTx).toHaveBeenCalledWith(
       {
         bookingId: 50,
@@ -722,6 +760,8 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
       )
     vi.mocked(bookingRepo.lockBookingForUpdate).mockResolvedValueOnce(true)
     vi.mocked(bookingRepo.updateBookingStatusConditional).mockResolvedValueOnce(1)
+    const mintedVoucher = { id: 777, code: 'REWARD-BK50', ownerUserId: 99 }
+    vi.mocked(processReferralRewardOnCompletion).mockResolvedValueOnce(mintedVoucher as never)
 
     const completed = await bookingService.completeBooking(
       50,
@@ -738,6 +778,8 @@ describe('booking.service - checkInBooking, completeBooking & getBookingDetail',
       platformCommission: 10_000n,
       req: fakeReq,
     })
+    expect(processReferralRewardOnCompletion).toHaveBeenCalledWith(20, 80_000n, fakeTx)
+    expect(notifyReferralRewardEarned).toHaveBeenCalledWith(mintedVoucher)
   })
 
   it('completeBooking không cộng ví khi chưa PAID và ném ConflictError khi xung đột trạng thái', async () => {
@@ -1005,6 +1047,11 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
     expect(res.status).toBe(BookingStatus.CANCELLED)
     expect(res.paymentStatus).toBe(PaymentStatus.REFUNDED)
     expect(releaseVoucherInTx).toHaveBeenCalledWith(fakeTx, { bookingId: 50 })
+    expect(revertReferralFirstPaymentIfNeededInTx).toHaveBeenCalledWith(
+      20,
+      { bookingId: 50 },
+      fakeTx,
+    )
     expect(bookingRepo.refundBookingToWalletInTx).toHaveBeenCalledWith(
       expect.objectContaining({ bookingId: 50, userId: 20, refundAmount: 250_000n }),
       fakeTx,

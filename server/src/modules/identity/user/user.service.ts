@@ -132,6 +132,9 @@ export async function updateMyPrivacyPreferences(
       abandonedCartEmail:
         input.abandonedCartEmail ?? current.abandonedCartEmail,
       analyticsTracking: input.analyticsTracking ?? current.analyticsTracking,
+      ...(current.policyAcceptedAt
+        ? { policyAcceptedAt: current.policyAcceptedAt }
+        : {}),
       updatedAt: new Date().toISOString(),
     }
     return userRepo.updateUserPrivacyPreferences(tx, userId, nextPrefs)

@@ -76,8 +76,8 @@ export function ReferralView() {
           <div>
             <h1 className="text-h2 font-bold text-primary">Giới thiệu bạn bè</h1>
             <p className="text-micro text-secondary">
-              Nhận ngay voucher 50.000 đ khi bạn bè đăng ký qua link và hoàn tất thanh toán đầu
-              tiên.
+              Nhận ngay voucher 50.000 đ khi bạn bè đăng ký qua link và hoàn tất ca sân hoặc
+              đơn hàng đầu tiên từ 50.000 đ.
             </p>
           </div>
         </div>
@@ -182,7 +182,7 @@ export function ReferralView() {
                         {record.status === 'REWARDED'
                           ? 'Đã thưởng'
                           : record.status === 'FIRST_ORDER_PAID'
-                            ? 'Đã thanh toán'
+                            ? 'Đã thanh toán (chờ hoàn tất)'
                             : 'Đã đăng ký'}
                       </Badge>
                     </TableCell>
