@@ -132,6 +132,16 @@ export function AdminProductsView() {
 
       {productsQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : productsQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh sách sản phẩm"
+          description={getApiErrorMessage(productsQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="shop" onClick={() => void productsQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : products.length === 0 ? (
         <EmptyState title="Không có sản phẩm nào" description="Không có sản phẩm khớp bộ lọc." />
       ) : (

@@ -5,8 +5,8 @@ import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
-import { Badge, Button, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
-import { getApiErrorMessage } from '@/lib/api'
+import { Badge, Button, EmptyState, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
+import { ApiClientError, getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
 import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
@@ -79,6 +79,17 @@ export function PartnerShopView() {
       return createShop(payload)
     },
     onSuccess: () => {
+      setName(null)
+      setPhoneNumber(null)
+      setProvince(null)
+      setDistrict(null)
+      setFullAddress(null)
+      setLatitude(null)
+      setLongitude(null)
+      setOpenTime(null)
+      setCloseTime(null)
+      setLogoUrl(null)
+      setAllowDelivery(null)
       void queryClient.invalidateQueries({ queryKey: ['partner', 'shop'] })
       showToast(shop ? 'Đã cập nhật thông tin gian hàng' : 'Đã tạo gian hàng mới', 'success')
     },
@@ -106,6 +117,20 @@ export function PartnerShopView() {
 
   if (shopQuery.isLoading) {
     return <Skeleton className="h-96 w-full" rounded="lg" />
+  }
+
+  if (shopQuery.isError) {
+    return (
+      <EmptyState
+        title="Không thể tải thông tin gian hàng"
+        description={getApiErrorMessage(shopQuery.error, 'Vui lòng thử lại sau.')}
+        action={
+          <Button variant="shop" onClick={() => void shopQuery.refetch()}>
+            Thử lại
+          </Button>
+        }
+      />
+    )
   }
 
   const isSuspended = shop?.status === 'SUSPENDED'
@@ -186,7 +211,17 @@ export function PartnerShopView() {
           <Select
             label="Tỉnh / Thành phố"
             value={resolvedProvince}
-            onChange={(e) => setProvince(e.target.value)}
+            onChange={(e) => {
+              const nextProv = e.target.value
+              setProvince(nextProv)
+              if (!shop && latitude === null && longitude === null) {
+                const found = VIETNAM_PROVINCES.find((p) => p.name === nextProv)
+                if (found) {
+                  setLatitude(found.lat)
+                  setLongitude(found.lng)
+                }
+              }
+            }}
             options={VIETNAM_PROVINCES.map((p) => ({ value: p.name, label: p.name }))}
           />
           <Input

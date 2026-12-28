@@ -31,10 +31,15 @@ function readFileAsBase64(file: File): Promise<string> {
   })
 }
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
 export async function uploadMediaFile(
   file: File,
   folder: UploadFolder = 'general',
 ): Promise<UploadResult> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Kích thước tập tin vượt quá giới hạn 10MB')
+  }
   const base64 = await readFileAsBase64(file)
   const response = await apiFetch<UploadResult>('/common/upload', {
     method: 'POST',

@@ -138,7 +138,12 @@ export async function listBookingsByUser(
 
 export async function listBookingsByVenue(
   venueId: number,
-  filter: { bookingDate?: Date; status?: BookingStatus; courtId?: number },
+  filter: {
+    bookingDate?: Date
+    status?: BookingStatus
+    courtId?: number
+    search?: string
+  },
   skip: number,
   take: number,
 ) {
@@ -147,6 +152,23 @@ export async function listBookingsByVenue(
     ...(filter.bookingDate !== undefined ? { bookingDate: filter.bookingDate } : {}),
     ...(filter.status !== undefined ? { status: filter.status } : {}),
     ...(filter.courtId !== undefined ? { courtId: filter.courtId } : {}),
+    ...(filter.search
+      ? {
+          OR: [
+            { bookingCode: { contains: filter.search, mode: 'insensitive' } },
+            {
+              user: {
+                fullName: { contains: filter.search, mode: 'insensitive' },
+              },
+            },
+            {
+              user: {
+                phoneNumber: { contains: filter.search, mode: 'insensitive' },
+              },
+            },
+          ],
+        }
+      : {}),
   }
 
   const [totalItems, items] = await Promise.all([

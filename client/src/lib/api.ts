@@ -74,9 +74,14 @@ const CSRF_EXEMPT_PATHS = new Set([
 ])
 
 const REFERRAL_CLICK_REGEX = /^\/engage-promo\/referrals\/[^/]+\/click$/
+const ARTICLE_VIEW_REGEX = /^\/seo-analytics\/articles\/slug\/[^/]+\/view$/
 
 function isCsrfExemptPath(basePath: string): boolean {
-  return CSRF_EXEMPT_PATHS.has(basePath) || REFERRAL_CLICK_REGEX.test(basePath)
+  return (
+    CSRF_EXEMPT_PATHS.has(basePath) ||
+    REFERRAL_CLICK_REGEX.test(basePath) ||
+    ARTICLE_VIEW_REGEX.test(basePath)
+  )
 }
 
 const REFRESH_PROBED_KEY = 'datsan_refresh_probed'

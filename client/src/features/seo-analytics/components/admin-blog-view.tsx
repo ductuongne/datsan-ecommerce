@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import {
@@ -60,8 +60,10 @@ export function AdminBlogView() {
   const [metaDescription, setMetaDescription] = useState('')
   const [metaKeywords, setMetaKeywords] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(false)
+  const editRequestIdRef = useRef(0)
 
   const resetForm = () => {
+    editRequestIdRef.current += 1
     setEditing(null)
     setTitle('')
     setTargetDistrict('')
@@ -81,6 +83,7 @@ export function AdminBlogView() {
   }
 
   const openEdit = async (article: SeoArticleItem) => {
+    const reqId = ++editRequestIdRef.current
     setEditing(article)
     setTitle(article.title)
     setTargetDistrict(article.targetDistrict)
@@ -95,15 +98,19 @@ export function AdminBlogView() {
     setLoadingDetail(true)
     try {
       const full = await getArticleById(article.id)
+      if (reqId !== editRequestIdRef.current) return
       setContent(full.content ?? '')
       setMetaTitle(full.seoMetadata?.metaTitle ?? '')
       setMetaDescription(full.seoMetadata?.metaDescription ?? '')
       setMetaKeywords((full.seoMetadata?.keywords ?? []).join(', '))
     } catch (err) {
+      if (reqId !== editRequestIdRef.current) return
       showToast(getApiErrorMessage(err, 'Không thể tải nội dung bài viết'), 'error')
       setModalOpen(false)
     } finally {
-      setLoadingDetail(false)
+      if (reqId === editRequestIdRef.current) {
+        setLoadingDetail(false)
+      }
     }
   }
 
@@ -239,6 +246,16 @@ export function AdminBlogView() {
 
       {articlesQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : articlesQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh sách bài viết"
+          description={getApiErrorMessage(articlesQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="booking" onClick={() => void articlesQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : articles.length === 0 ? (
         <EmptyState title="Chưa có bài viết nào" description="Tạo bài viết đầu tiên." />
       ) : (

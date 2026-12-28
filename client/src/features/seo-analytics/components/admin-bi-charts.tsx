@@ -649,7 +649,7 @@ export function OperationalSafetyEChart({
             data: [
               { value: p.paidCount, name: 'Thành công', itemStyle: { color: '#047857' } },
               { value: p.pendingCount, name: 'Đang chờ', itemStyle: { color: '#475569' } },
-              { value: p.failedCount, name: 'Thất bại', itemStyle: { color: '#DC2626' } },
+              { value: p.failedCount, name: 'Thất bại', itemStyle: { color: '#B91C1C' } },
               { value: p.refundedCount, name: 'Hoàn tiền', itemStyle: { color: '#C2410C' } },
             ],
           },

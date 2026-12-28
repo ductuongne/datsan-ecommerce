@@ -34,7 +34,12 @@ import {
   TableRow,
 } from '@/components/ui'
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
-import { formatDateTimeVi, formatDisplayIp, formatVnd } from '@/lib/format'
+import {
+  formatDateTimeVi,
+  formatDisplayIp,
+  formatVnd,
+  getVietnamTodayIso,
+} from '@/lib/format'
 import { SPORT_LABELS, SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
 import { listVenues } from '@/features/booking-o2o/services/venue.service'
 import { listShops } from '@/features/marketplace/services/shop.service'
@@ -254,10 +259,13 @@ export function AdminDashboardView() {
       const month = Number(periodIso.slice(5, 7))
       const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
       const mm = String(month).padStart(2, '0')
+      const todayIso = getVietnamTodayIso()
+      const monthEnd = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`
+      const toDate = monthEnd > todayIso ? todayIso : monthEnd
       setDateRange({
         preset: 'custom',
         fromDate: `${year}-${mm}-01`,
-        toDate: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+        toDate,
       })
       return
     }

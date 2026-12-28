@@ -147,27 +147,32 @@ export function ReviewFormModal({
           </label>
 
           {mediaUrls.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3">
               {mediaUrls.map((url) => (
                 <div
                   key={url}
-                  className="relative h-16 w-16 overflow-hidden rounded-md bg-surface-muted"
+                  className="flex flex-col gap-1.5 rounded-lg bg-surface-subtle p-2"
                 >
-                  <Image
-                    src={url}
-                    alt="Ảnh đánh giá"
-                    fill
-                    unoptimized={url.startsWith('http')}
-                    className="object-cover"
-                  />
-                  <button
+                  <div className="relative h-20 w-20 overflow-hidden rounded-md bg-surface-muted">
+                    <Image
+                      src={url}
+                      alt="Ảnh đánh giá"
+                      fill
+                      unoptimized={url.startsWith('http')}
+                      sizes="80px"
+                      className="object-cover"
+                    />
+                  </div>
+                  <Button
                     type="button"
+                    variant="secondary"
                     aria-label="Xóa ảnh"
                     onClick={() => setMediaUrls((prev) => prev.filter((u) => u !== url))}
-                    className="absolute top-0.5 right-0.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-primary text-on-brand"
+                    leftIcon={<X className="h-4 w-4" strokeWidth={1.75} />}
+                    className="w-full"
                   >
-                    <X className="h-3 w-3" />
-                  </button>
+                    Xóa
+                  </Button>
                 </div>
               ))}
             </div>

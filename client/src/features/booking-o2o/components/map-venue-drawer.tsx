@@ -99,7 +99,8 @@ export function MapVenueDrawer({
     },
     onError: (err) => {
       if (err instanceof ApiClientError && err.statusCode === 401) {
-        router.push(`/login?next=${encodeURIComponent('/san')}`)
+        const nextPath = detailQuery.data ? `/san/${detailQuery.data.slug}` : '/san'
+        router.push(`/login?next=${encodeURIComponent(nextPath)}`)
         return
       }
       showToast(getApiErrorMessage(err, 'Không thể đặt sân lúc này'), 'error')
@@ -137,7 +138,8 @@ export function MapVenueDrawer({
 
   const handleConfirmQuickBooking = async () => {
     if (!me) {
-      router.push(`/login?next=${encodeURIComponent('/san')}`)
+      const nextPath = detail ? `/san/${detail.slug}` : '/san'
+      router.push(`/login?next=${encodeURIComponent(nextPath)}`)
       return
     }
     if (validSelectedSlots.length !== selectedSlots.length) {

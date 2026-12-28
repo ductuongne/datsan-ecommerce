@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  EmptyState,
   Input,
   Modal,
   Select,
@@ -132,6 +133,21 @@ export function AdminCategoriesView() {
 
       {categoriesQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
+      ) : categoriesQuery.isError ? (
+        <EmptyState
+          title="Không thể tải danh mục"
+          description={getApiErrorMessage(categoriesQuery.error, 'Vui lòng thử lại sau.')}
+          action={
+            <Button variant="booking" onClick={() => void categoriesQuery.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
+      ) : categories.length === 0 ? (
+        <EmptyState
+          title="Chưa có danh mục nào"
+          description="Hãy thêm danh mục đầu tiên cho sàn dụng cụ thể thao."
+        />
       ) : (
         <section className="rounded-lg bg-surface p-6">
           <Table>

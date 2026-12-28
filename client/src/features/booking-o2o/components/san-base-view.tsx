@@ -593,7 +593,7 @@ function SanBaseViewInner() {
                     handleGpsTriggerClick()
                   }}
                   className={cn(
-                    'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-2.5 text-micro font-bold text-on-brand hover:bg-booking-hover sm:px-3 md:h-9',
+                    'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-2.5 text-micro font-bold text-on-brand hover:bg-booking-hover sm:px-3',
                     isLocating ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                   )}
                 >
@@ -617,7 +617,7 @@ function SanBaseViewInner() {
                       setViewportBounds(null)
                     }
                   }}
-                  className="h-9 min-w-0 flex-1 cursor-pointer rounded-xl border border-surface-muted bg-surface-subtle px-2 text-micro font-bold text-primary outline-none hover:bg-surface-muted md:w-auto md:flex-none md:px-2.5"
+                  className="h-11 min-w-0 flex-1 cursor-pointer rounded-xl border border-surface-muted bg-surface-subtle px-2 text-micro font-bold text-primary outline-none hover:bg-surface-muted md:w-auto md:flex-none md:px-2.5"
                 >
                   {RADIUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -631,7 +631,7 @@ function SanBaseViewInner() {
                   aria-label="Lọc sân trống theo giờ"
                   onClick={() => setFilterAvailableSlot((prev) => !prev)}
                   className={cn(
-                    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-micro font-bold sm:px-3',
+                    'inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-micro font-bold sm:px-3',
                     filterAvailableSlot
                       ? 'bg-booking text-on-brand hover:bg-booking-hover'
                       : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
@@ -646,7 +646,7 @@ function SanBaseViewInner() {
                   aria-label="Lọc theo bộ môn"
                   onClick={() => setSportsPanelPref((prev) => !prev)}
                   className={cn(
-                    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-micro font-bold lg:hidden',
+                    'inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-micro font-bold lg:hidden',
                     selectedSport !== 'ALL' || isMobileSportsOpen
                       ? 'bg-booking text-on-brand hover:bg-booking-hover'
                       : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
@@ -662,7 +662,7 @@ function SanBaseViewInner() {
                   type="button"
                   onClick={() => setListPanelPref((prev) => !(prev ?? true))}
                   className={cn(
-                    'hidden h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold md:inline-flex',
+                    'hidden h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-micro font-bold md:inline-flex',
                     isDesktopListOpen
                       ? 'bg-booking text-on-brand hover:bg-booking-hover'
                       : 'bg-surface-muted text-primary hover:bg-surface-muted-hover',
@@ -684,7 +684,7 @@ function SanBaseViewInner() {
                 type="button"
                 onClick={() => handleSelectProvince('ALL')}
                 className={cn(
-                  'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
+                  'inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
                   province === 'ALL'
                     ? 'bg-booking text-on-brand'
                     : 'bg-primary text-on-brand hover:bg-primary/90',
@@ -702,7 +702,7 @@ function SanBaseViewInner() {
                   type="button"
                   onClick={() => handleSelectProvince(p.name)}
                   className={cn(
-                    'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
+                    'inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold shadow-md',
                     province === p.name
                       ? 'bg-booking text-on-brand'
                       : 'bg-primary text-on-brand hover:bg-primary/90',
@@ -719,7 +719,7 @@ function SanBaseViewInner() {
                 aria-label="Chọn tỉnh thành"
                 value={province}
                 onChange={(e) => handleSelectProvince(e.target.value)}
-                className="h-8 w-auto max-w-[130px] shrink-0 cursor-pointer truncate rounded-full bg-primary px-2.5 text-micro font-bold text-on-brand shadow-md outline-none hover:bg-primary/90"
+                className="h-11 w-auto max-w-[130px] shrink-0 cursor-pointer truncate rounded-full bg-primary px-2.5 text-micro font-bold text-on-brand shadow-md outline-none hover:bg-primary/90"
               >
                 <option value="ALL">Tỉnh khác</option>
                 {(metaQuery.data?.provinces ?? []).map((p) => (
@@ -777,7 +777,7 @@ function SanBaseViewInner() {
               <button
                 type="button"
                 onClick={() => setCommitRequestId((prev) => prev + 1)}
-                className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-surface-muted bg-surface px-3.5 text-micro font-bold text-primary shadow-md hover:bg-surface-subtle"
+                className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-surface-muted bg-surface px-3.5 text-micro font-bold text-primary shadow-md hover:bg-surface-subtle"
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0 text-booking" strokeWidth={2} />
                 <span>Tìm sân trong khu vực này</span>
@@ -788,7 +788,7 @@ function SanBaseViewInner() {
               <button
                 type="button"
                 onClick={() => setViewportBounds(null)}
-                className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
+                className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
               >
                 <span>Đang lọc trong khung bản đồ</span>
                 <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
@@ -799,7 +799,7 @@ function SanBaseViewInner() {
               <button
                 type="button"
                 onClick={() => setDistrict('')}
-                className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
+                className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-booking/30 bg-booking-soft px-3.5 text-micro font-bold text-booking shadow-md hover:bg-surface"
               >
                 <span>Khu vực: {district}</span>
                 <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
@@ -1004,7 +1004,7 @@ function SanBaseViewInner() {
                               rel="noreferrer"
                               aria-label={`Mở ${venue.name} trên Google Maps`}
                               onClick={(e) => e.stopPropagation()}
-                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary"
+                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-secondary hover:bg-surface-muted hover:text-primary"
                             >
                               <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
                             </a>
@@ -1018,7 +1018,7 @@ function SanBaseViewInner() {
                           <Button
                             type="button"
                             variant="booking"
-                            className="h-9 shrink-0 rounded-lg px-3.5 text-micro"
+                            className="h-11 shrink-0 rounded-lg px-3.5 text-micro"
                             onClick={(e) => {
                               e.stopPropagation()
                               if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -1041,7 +1041,7 @@ function SanBaseViewInner() {
                       <Button
                         type="button"
                         variant="secondary"
-                        className="h-9 px-3 text-micro"
+                        className="h-11 px-3 text-micro"
                         onClick={() => void pinsInfiniteQuery.fetchNextPage()}
                       >
                         Tải thêm sân
@@ -1076,7 +1076,7 @@ function SanBaseViewInner() {
                 <button
                   type="button"
                   onClick={() => setSportsPanelPref(true)}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold"
+                  className="inline-flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-micro font-bold"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   <span>
@@ -1088,7 +1088,7 @@ function SanBaseViewInner() {
                     type="button"
                     aria-label="Bỏ lọc môn thể thao"
                     onClick={() => setSelectedSport('ALL')}
-                    className="mr-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-surface/20"
+                    className="mr-1.5 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-surface/20"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={2} />
                   </button>
@@ -1133,7 +1133,7 @@ function SanBaseViewInner() {
                     type="button"
                     aria-label="Thu gọn bảng bộ môn"
                     onClick={() => setSportsPanelPref(false)}
-                    className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-secondary hover:bg-surface-muted hover:text-primary lg:h-9 lg:w-9"
+                    className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-secondary hover:bg-surface-muted hover:text-primary"
                   >
                     <PanelRightClose className="hidden h-4 w-4 lg:block" strokeWidth={1.75} />
                     <X className="h-4 w-4 lg:hidden" strokeWidth={1.75} />
@@ -1150,7 +1150,7 @@ function SanBaseViewInner() {
                       }
                     }}
                     className={cn(
-                      'flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                      'flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
                       selectedSport === 'ALL'
                         ? 'bg-booking text-on-brand'
                         : 'text-primary hover:bg-surface-subtle',
@@ -1192,7 +1192,7 @@ function SanBaseViewInner() {
                             }
                           }}
                           className={cn(
-                            'flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                            'flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
                             isActive
                               ? 'bg-booking text-on-brand'
                               : 'text-primary hover:bg-surface-subtle',
@@ -1223,7 +1223,7 @@ function SanBaseViewInner() {
                     aria-checked={onlyOpenNow}
                     onClick={() => setOnlyOpenNow((prev) => !prev)}
                     className={cn(
-                      'flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                      'flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
                       onlyOpenNow
                         ? 'bg-booking-soft text-booking'
                         : 'text-secondary hover:bg-surface-subtle hover:text-primary',
@@ -1247,7 +1247,7 @@ function SanBaseViewInner() {
                     aria-checked={onlyWithProducts}
                     onClick={() => setOnlyWithProducts((prev) => !prev)}
                     className={cn(
-                      'mt-1 flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:h-8 lg:px-2.5',
+                      'mt-1 flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
                       onlyWithProducts
                         ? 'bg-shop-soft text-shop'
                         : 'text-secondary hover:bg-surface-subtle hover:text-primary',
@@ -1277,7 +1277,7 @@ function SanBaseViewInner() {
         <button
           type="button"
           onClick={() => setListPanelPref(true)}
-          className="fixed bottom-6 left-1/2 z-[1000] inline-flex h-10 -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 text-micro font-bold text-on-brand shadow-xl hover:bg-primary/90 md:hidden"
+          className="fixed bottom-6 left-1/2 z-[1000] inline-flex h-11 -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 text-micro font-bold text-on-brand shadow-xl hover:bg-primary/90 md:hidden"
         >
           <List className="h-4 w-4 shrink-0" strokeWidth={2} />
           <span>

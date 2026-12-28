@@ -13,9 +13,23 @@ import { useLogin, useRegister, useVerifyRegisterOtp } from '../hooks/use-auth'
 
 const REF_STORAGE_KEY = 'datsan_ref_code'
 
+function getSafeNextPath(nextParam: string | null): string | null {
+  if (!nextParam) return null
+  if (
+    !nextParam.startsWith('/') ||
+    nextParam.startsWith('//') ||
+    nextParam.startsWith('/\\') ||
+    /[\r\n]/.test(nextParam)
+  ) {
+    return null
+  }
+  return nextParam
+}
+
 export function RegisterForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const safeNext = getSafeNextPath(searchParams.get('next'))
   const { showToast } = useToast()
 
   const registerMutation = useRegister()
@@ -165,10 +179,12 @@ export function RegisterForm() {
           password,
         })
         showToast('Đăng ký tài khoản thành công', 'success')
-        router.push('/tai-khoan')
+        router.push(safeNext ?? '/tai-khoan')
       } catch {
         showToast('Tài khoản đã được tạo. Vui lòng đăng nhập.', 'success')
-        router.push('/login')
+        router.push(
+          safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : '/login',
+        )
       }
       return
     } catch (err) {
@@ -348,7 +364,10 @@ export function RegisterForm() {
 
       <p className="mt-6 text-center text-micro text-secondary">
         Đã có tài khoản?{' '}
-        <Link href="/login" className="font-bold text-booking hover:underline">
+        <Link
+          href={safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : '/login'}
+          className="font-bold text-booking hover:underline"
+        >
           Đăng nhập
         </Link>
       </p>

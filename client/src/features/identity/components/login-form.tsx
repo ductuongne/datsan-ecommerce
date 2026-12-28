@@ -35,6 +35,7 @@ function getSafeNextPath(nextParam: string | null): string | null {
 export function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const safeNext = getSafeNextPath(searchParams.get('next'))
   const { showToast } = useToast()
   const loginMutation = useLogin()
 
@@ -84,7 +85,6 @@ export function LoginForm() {
     try {
       const user = await loginMutation.mutateAsync(parsed.data)
       showToast('Đăng nhập thành công', 'success')
-      const safeNext = getSafeNextPath(searchParams.get('next'))
       if (safeNext) {
         router.push(safeNext)
         return
@@ -230,7 +230,10 @@ export function LoginForm() {
 
       <p className="mt-6 text-center text-micro text-secondary">
         Chưa có tài khoản?{' '}
-        <Link href="/register" className="font-bold text-booking hover:underline">
+        <Link
+          href={safeNext ? `/register?next=${encodeURIComponent(safeNext)}` : '/register'}
+          className="font-bold text-booking hover:underline"
+        >
           Đăng ký ngay
         </Link>
       </p>

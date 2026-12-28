@@ -46,6 +46,15 @@ export async function getBySlug(req: Request, res: Response) {
   return sendSuccess(res, data)
 }
 
+export async function recordView(req: Request, res: Response) {
+  const data = await seoArticleService.recordArticleViewBySlug(
+    String(req.params.slug),
+    req,
+    req.user?.role,
+  )
+  return sendSuccess(res, data)
+}
+
 export async function getById(req: Request, res: Response) {
   const data = await seoArticleService.getArticleById(
     Number(req.params.articleId),

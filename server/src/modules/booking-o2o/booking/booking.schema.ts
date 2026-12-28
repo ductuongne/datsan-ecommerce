@@ -112,6 +112,7 @@ export const listVenueBookingsQuerySchema = z.object({
     .optional(),
   status: z.enum(BookingStatus).optional(),
   courtId: z.coerce.number().int().positive('courtId không hợp lệ').optional(),
+  search: z.string().trim().max(100).optional(),
 })
 
 export type BookingIdParamInput = z.infer<typeof bookingIdParamSchema>
