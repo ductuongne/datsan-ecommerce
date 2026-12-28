@@ -9,6 +9,7 @@ import {
 import { prisma } from '@/database/prisma'
 import { CART_CONSTANTS } from '@/common/constants'
 import { BadRequestError, NotFoundError } from '@/common/errors'
+import { normalizePrivacyPreferences } from '@/modules/identity/user/user.schema'
 import * as cartRepo from './cart.repo'
 import type {
   AddCartItemBodyInput,
@@ -689,6 +690,8 @@ export async function findAbandonedCartsForReminder(
   return carts
     .map((cart) => {
       if (!cart.user) return null
+      const prefs = normalizePrivacyPreferences(cart.user.privacyPreferences)
+      if (!prefs.abandonedCartEmail) return null
       const items = parseStoredCartItems(cart.items)
       if (items.length === 0) return null
       const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0)

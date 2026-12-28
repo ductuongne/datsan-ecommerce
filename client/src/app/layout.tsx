@@ -30,6 +30,13 @@ export const metadata: Metadata = {
   },
   description:
     'Nền tảng tìm và đặt sân thể thao theo bán kính bản đồ GPS toàn Việt Nam, ghép kèo chia tiền VietQR và mua, thuê dụng cụ thể thao.',
+  alternates: {
+    types: {
+      'application/rss+xml': [
+        { url: '/blog/rss.xml', title: 'Cẩm nang thể thao DatSanVN (RSS 2.0)' },
+      ],
+    },
+  },
   openGraph: {
     type: 'website',
     locale: 'vi_VN',

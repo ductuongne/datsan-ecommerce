@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
@@ -26,9 +27,11 @@ import {
   Button,
   EmptyState,
   Input,
+  Modal,
   Select,
   Skeleton,
 } from '@/components/ui'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
 import {
@@ -38,6 +41,8 @@ import {
 } from '@/lib/geo'
 import { trackEvent } from '@/lib/tracking'
 import { useDebounce } from '@/hooks/use-debounce'
+import { useMe } from '@/features/identity/hooks/use-auth'
+import { useUpdatePrivacyPreferences } from '@/features/identity/hooks/use-profile'
 import { useToast } from '@/providers/toast-provider'
 import {
   getIpLocation,
@@ -109,6 +114,26 @@ function SanBaseViewInner() {
   const [locationLabel, setLocationLabel] = useState<string>('')
   const [isGpsExact, setIsGpsExact] = useState<boolean>(false)
   const [isLocating, setIsLocating] = useState<boolean>(false)
+  const { data: me } = useMe()
+  const updatePrivacyMutation = useUpdatePrivacyPreferences()
+  const [gpsConsentOpen, setGpsConsentOpen] = useState<boolean>(false)
+  const [guestGpsConsentAccepted, setGuestGpsConsentAccepted] = useState<boolean>(false)
+  const pendingGpsRadiusRef = useRef<string | undefined>(undefined)
+
+  const effectiveGpsConsent = me
+    ? Boolean(me.privacyPreferences?.gpsLocation)
+    : guestGpsConsentAccepted
+
+  useEffect(() => {
+    if (me && !me.privacyPreferences?.gpsLocation && isGpsExact) {
+      queueMicrotask(() => {
+        setCoords(null)
+        setIsGpsExact(false)
+        setLocationLabel('')
+        setRadiusMeters('0')
+      })
+    }
+  }, [me, isGpsExact])
 
   const [filterAvailableSlot, setFilterAvailableSlot] = useState<boolean>(false)
   const [defaultSlot] = useState(() => {
@@ -405,6 +430,49 @@ function SanBaseViewInner() {
     )
   }, [radiusMeters, showToast])
 
+  const handleGpsTriggerClick = (overrideRadius?: string) => {
+    if (isLocating) return
+    if (effectiveGpsConsent) {
+      handleLocateGps(overrideRadius)
+      return
+    }
+    pendingGpsRadiusRef.current = overrideRadius
+    setGpsConsentOpen(true)
+  }
+
+  const handleAcceptGpsConsent = () => {
+    const nextRadius = pendingGpsRadiusRef.current
+    pendingGpsRadiusRef.current = undefined
+    setGpsConsentOpen(false)
+    if (me) {
+      if (!me.privacyPreferences?.gpsLocation) {
+        updatePrivacyMutation.mutate(
+          { gpsLocation: true },
+          {
+            onError: (err) => {
+              showToast(
+                getApiErrorMessage(err, 'Không thể lưu tùy chọn quyền GPS vào tài khoản'),
+                'error',
+              )
+            },
+          },
+        )
+      }
+    } else {
+      setGuestGpsConsentAccepted(true)
+    }
+    handleLocateGps(nextRadius)
+  }
+
+  const handleDeclineGpsConsent = () => {
+    pendingGpsRadiusRef.current = undefined
+    setGpsConsentOpen(false)
+    showToast(
+      'Bạn đã không đồng ý chia sẻ vị trí GPS. Vui lòng chọn tỉnh/thành hoặc khu vực thủ công.',
+      'neutral',
+    )
+  }
+
   const handleSelectProvince = (nextProvince: string) => {
     setProvince(nextProvince)
     setDistrict('')
@@ -515,9 +583,9 @@ function SanBaseViewInner() {
                 <button
                   type="button"
                   disabled={isLocating}
-                  onClick={() => handleLocateGps()}
+                  onClick={() => handleGpsTriggerClick()}
                   className={cn(
-                    'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-2.5 text-micro font-bold text-on-brand hover:bg-booking-hover sm:px-3',
+                    'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-booking px-2.5 text-micro font-bold text-on-brand hover:bg-booking-hover sm:px-3 md:h-9',
                     isLocating ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                   )}
                 >
@@ -531,7 +599,7 @@ function SanBaseViewInner() {
                   onChange={(e) => {
                     const val = e.target.value
                     if (val !== '0' && !coords) {
-                      handleLocateGps(val)
+                      handleGpsTriggerClick(val)
                       return
                     }
                     setRadiusMeters(val)
@@ -1217,6 +1285,62 @@ function SanBaseViewInner() {
         initialDate={slotDate}
         onClose={() => setActiveVenueId(null)}
       />
+
+      <Modal
+        open={gpsConsentOpen}
+        onClose={handleDeclineGpsConsent}
+        title="Cho phép truy cập vị trí GPS"
+        description="Giải thích quyền riêng tư trước khi sử dụng tính năng Tìm sân gần tôi."
+        maxWidthClassName="max-w-[30rem]"
+        footer={
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleDeclineGpsConsent}
+              className="w-full sm:w-auto"
+            >
+              Không đồng ý
+            </Button>
+            <Button
+              type="button"
+              variant="booking"
+              onClick={handleAcceptGpsConsent}
+              leftIcon={<LocateFixed className="h-4 w-4" strokeWidth={1.75} />}
+              className="w-full sm:w-auto"
+            >
+              Đồng ý &amp; Định vị
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3 text-body text-primary">
+          <p>
+            DatSanVN sử dụng tọa độ GPS từ thiết bị của bạn để xác định vị trí hiện
+            tại, tính khoảng cách chính xác đến từng cụm sân và lọc sân theo bán kính
+            bạn chọn.
+          </p>
+          <div className="rounded-lg bg-surface-subtle p-4 text-micro text-secondary">
+            <p>
+              Nếu chọn <strong className="text-primary">Không đồng ý</strong>, hệ
+              thống sẽ không kích hoạt định vị GPS. Bạn vẫn có thể chọn Tỉnh/Thành
+              phố, nhập từ khóa khu vực hoặc di chuyển bản đồ thủ công.
+            </p>
+          </div>
+          <p className="text-micro text-secondary">
+            Xem chi tiết cách xử lý dữ liệu tại{' '}
+            <Link
+              href="/chinh-sach-bao-mat"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-booking underline hover:text-booking-hover"
+            >
+              Chính sách bảo mật (Luật 91/2025/QH15)
+            </Link>
+            .
+          </p>
+        </div>
+      </Modal>
     </main>
   )
 }

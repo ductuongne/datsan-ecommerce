@@ -4,7 +4,8 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
+import { Rss } from 'lucide-react'
+import { Badge, Button, EmptyState, Pagination, Skeleton, getButtonClassName } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi } from '@/lib/format'
 import { useDebounce } from '@/hooks/use-debounce'
@@ -71,6 +72,18 @@ export function BlogListView() {
               </option>
             ))}
           </select>
+          <a
+            href="/blog/rss.xml"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={getButtonClassName({
+              variant: 'secondary',
+              className: 'w-full sm:w-auto',
+            })}
+          >
+            <Rss className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span>RSS Feed</span>
+          </a>
         </div>
       </section>
 

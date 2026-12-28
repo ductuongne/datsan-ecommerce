@@ -101,6 +101,11 @@ vi.mock('./auth.repo', () => ({
     avatarUrl: user.avatarUrl,
     walletBalance: user.walletBalance.toString(),
     addresses: user.addresses,
+    privacyPreferences: {
+      gpsLocation: false,
+      abandonedCartEmail: true,
+      analyticsTracking: true,
+    },
     status: user.status,
     createdAt: user.createdAt,
   })),
@@ -159,6 +164,7 @@ const makeUserForAuth = (
   avatarUrl: null,
   walletBalance: BigInt(0),
   addresses: [],
+  privacyPreferences: {},
   tokenVersion: 1,
   failedLoginCount: 0,
   lockedUntil: null,
@@ -270,6 +276,11 @@ describe('auth.service', () => {
         avatarUrl: null,
         walletBalance: '0',
         addresses: [],
+        privacyPreferences: {
+          gpsLocation: false,
+          abandonedCartEmail: true,
+          analyticsTracking: true,
+        },
         status: UserStatus.ACTIVE,
         createdAt: new Date(),
       }

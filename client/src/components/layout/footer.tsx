@@ -29,6 +29,20 @@ export function Footer() {
           >
             Xác thực chứng từ PDF
           </Link>
+          <a
+            href="/blog/rss.xml"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-micro text-secondary hover:text-primary"
+          >
+            RSS Cẩm nang (XML)
+          </a>
+          <Link
+            href="/chinh-sach-bao-mat"
+            className="text-micro text-secondary hover:text-primary"
+          >
+            Chính sách bảo mật
+          </Link>
         </div>
 
         <div className="flex flex-col gap-2">

@@ -2,14 +2,27 @@
 
 import { Suspense, useEffect, useRef } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { captureUtmParams, trackEvent } from '@/lib/tracking'
+import { useMe } from '@/features/identity/hooks/use-auth'
+import {
+  captureUtmParams,
+  setAnalyticsTrackingEnabled,
+  trackEvent,
+} from '@/lib/tracking'
 
 function RouteTracker() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const { data: me, isLoading } = useMe()
   const lastTrackedRef = useRef<{ url: string; at: number } | null>(null)
 
+  const allowAnalytics = me?.privacyPreferences?.analyticsTracking ?? true
+
   useEffect(() => {
+    setAnalyticsTrackingEnabled(allowAnalytics)
+  }, [allowAnalytics])
+
+  useEffect(() => {
+    if (isLoading || !allowAnalytics) return
     if (pathname.startsWith('/admin') || pathname.startsWith('/partner')) return
     const query = searchParams.toString()
     captureUtmParams(new URLSearchParams(query))
@@ -27,7 +40,7 @@ function RouteTracker() {
       eventType: 'PAGE_VIEW',
       pageUrl,
     })
-  }, [pathname, searchParams])
+  }, [pathname, searchParams, isLoading, allowAnalytics])
 
   return null
 }

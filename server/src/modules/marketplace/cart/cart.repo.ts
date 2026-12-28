@@ -220,6 +220,7 @@ export async function findAbandonedCartsBefore(cutoffDate: Date, take = 100) {
           id: true,
           email: true,
           fullName: true,
+          privacyPreferences: true,
         },
       },
     },

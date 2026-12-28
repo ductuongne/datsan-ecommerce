@@ -14,6 +14,20 @@ export interface UserAddress {
   isDefault: boolean
 }
 
+export interface UserPrivacyPreferences {
+  gpsLocation: boolean
+  abandonedCartEmail: boolean
+  analyticsTracking: boolean
+  updatedAt?: string
+}
+
+export type UpdatePrivacyPreferencesRequest = Partial<
+  Pick<
+    UserPrivacyPreferences,
+    'gpsLocation' | 'abandonedCartEmail' | 'analyticsTracking'
+  >
+>
+
 export interface UserProfile {
   id: number
   role: UserRole
@@ -23,6 +37,7 @@ export interface UserProfile {
   avatarUrl: string | null
   walletBalance: string
   addresses: UserAddress[]
+  privacyPreferences?: UserPrivacyPreferences
   status: UserStatus
   createdAt: string
 }

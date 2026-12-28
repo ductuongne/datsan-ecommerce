@@ -374,7 +374,7 @@ describe('cart.service', () => {
       expect(result.items[0].quantity).toBe(1)
     })
 
-    it('findAbandonedCartsForReminder lọc bỏ giỏ rỗng và cộng đúng tổng số lượng sản phẩm', async () => {
+    it('findAbandonedCartsForReminder lọc bỏ giỏ rỗng, bỏ qua user tắt abandonedCartEmail và cộng đúng tổng số lượng sản phẩm', async () => {
       vi.mocked(cartRepo.findAbandonedCartsBefore).mockResolvedValue([
         {
           id: 1,
@@ -386,7 +386,12 @@ describe('cart.service', () => {
           ],
           abandonedReminderSentAt: null,
           updatedAt: new Date('2026-12-14T08:00:00.000Z'),
-          user: { id: 10, email: 'a@example.com', fullName: 'Nguyễn Văn A' },
+          user: {
+            id: 10,
+            email: 'a@example.com',
+            fullName: 'Nguyễn Văn A',
+            privacyPreferences: {},
+          },
         },
         {
           id: 2,
@@ -395,7 +400,28 @@ describe('cart.service', () => {
           items: [],
           abandonedReminderSentAt: null,
           updatedAt: new Date('2026-12-14T08:00:00.000Z'),
-          user: { id: 11, email: 'b@example.com', fullName: 'Trần Văn B' },
+          user: {
+            id: 11,
+            email: 'b@example.com',
+            fullName: 'Trần Văn B',
+            privacyPreferences: {},
+          },
+        },
+        {
+          id: 3,
+          userId: 12,
+          sessionId: null,
+          items: [
+            { productId: 100, type: OrderItemType.SALE, quantity: 1, rentalSlots: 1 },
+          ],
+          abandonedReminderSentAt: null,
+          updatedAt: new Date('2026-12-14T08:00:00.000Z'),
+          user: {
+            id: 12,
+            email: 'c@example.com',
+            fullName: 'Lê Văn C',
+            privacyPreferences: { abandonedCartEmail: false },
+          },
         },
       ])
 

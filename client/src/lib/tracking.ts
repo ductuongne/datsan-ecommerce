@@ -35,6 +35,11 @@ const UTM_STORAGE_KEY = 'datsan_analytics_utm'
 
 let inMemorySessionId: string | null = null
 let inMemoryUtm: UtmAttribution = {}
+let analyticsTrackingEnabled = true
+
+export function setAnalyticsTrackingEnabled(enabled: boolean): void {
+  analyticsTrackingEnabled = enabled
+}
 
 function detectDeviceType(): TrackingDeviceType {
   if (typeof window === 'undefined') return 'other'
@@ -137,7 +142,7 @@ export function getUtmAttribution(): UtmAttribution {
 }
 
 export async function trackEvent(payload: TrackEventPayload): Promise<void> {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || !analyticsTrackingEnabled) return
   try {
     const utm = getUtmAttribution()
     await apiFetch('/seo-analytics/analytics/events', {

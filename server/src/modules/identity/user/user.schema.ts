@@ -35,6 +35,61 @@ export const updateProfileSchema = z
     { message: 'Cần cung cấp ít nhất một trường để cập nhật' },
   )
 
+export const DEFAULT_PRIVACY_PREFERENCES = {
+  gpsLocation: false,
+  abandonedCartEmail: true,
+  analyticsTracking: true,
+} as const
+
+export interface UserPrivacyPreferences {
+  gpsLocation: boolean
+  abandonedCartEmail: boolean
+  analyticsTracking: boolean
+  updatedAt?: string
+}
+
+export function normalizePrivacyPreferences(
+  raw: unknown,
+): UserPrivacyPreferences {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_PRIVACY_PREFERENCES }
+  }
+  const obj = raw as Record<string, unknown>
+  return {
+    gpsLocation:
+      typeof obj.gpsLocation === 'boolean'
+        ? obj.gpsLocation
+        : DEFAULT_PRIVACY_PREFERENCES.gpsLocation,
+    abandonedCartEmail:
+      typeof obj.abandonedCartEmail === 'boolean'
+        ? obj.abandonedCartEmail
+        : DEFAULT_PRIVACY_PREFERENCES.abandonedCartEmail,
+    analyticsTracking:
+      typeof obj.analyticsTracking === 'boolean'
+        ? obj.analyticsTracking
+        : DEFAULT_PRIVACY_PREFERENCES.analyticsTracking,
+    ...(typeof obj.updatedAt === 'string' && obj.updatedAt.trim().length > 0
+      ? { updatedAt: obj.updatedAt }
+      : {}),
+  }
+}
+
+export const updatePrivacyPreferencesSchema = z
+  .object({
+    gpsLocation: z.boolean().optional(),
+    abandonedCartEmail: z.boolean().optional(),
+    analyticsTracking: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (data) => Object.values(data).some((value) => value !== undefined),
+    { message: 'Cần cung cấp ít nhất một tùy chọn quyền riêng tư để cập nhật' },
+  )
+
+export type UpdatePrivacyPreferencesInput = z.infer<
+  typeof updatePrivacyPreferencesSchema
+>
+
 const addressBaseFields = {
   label: z
     .string()

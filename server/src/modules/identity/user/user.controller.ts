@@ -10,6 +10,7 @@ import type {
   CreateAddressInput,
   ListUsersQuery,
   UpdateAddressInput,
+  UpdatePrivacyPreferencesInput,
   UpdateProfileInput,
   UpdateUserRoleInput,
   UpdateUserStatusInput,
@@ -31,6 +32,17 @@ export async function updateMe(req: Request, res: Response) {
   const user = await userService.updateMyProfile(
     req.user.userId,
     req.body as UpdateProfileInput,
+  )
+  return sendSuccess(res, user)
+}
+
+export async function updateMyPrivacyPreferences(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const user = await userService.updateMyPrivacyPreferences(
+    req.user.userId,
+    req.body as UpdatePrivacyPreferencesInput,
   )
   return sendSuccess(res, user)
 }

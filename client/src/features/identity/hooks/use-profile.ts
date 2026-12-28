@@ -1,11 +1,13 @@
 'use client'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { setAnalyticsTrackingEnabled } from '@/lib/tracking'
 import * as userService from '../services/user.service'
 import { AUTH_ME_QUERY_KEY } from './use-auth'
 import type {
   CreateAddressRequest,
   UpdateAddressRequest,
+  UpdatePrivacyPreferencesRequest,
   UpdateProfileRequest,
 } from '@/types/auth'
 
@@ -82,6 +84,21 @@ export function useDeleteAddress() {
       queryClient.setQueryData(MY_ADDRESSES_QUERY_KEY, addresses)
       void queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
+    },
+  })
+}
+
+export function useUpdatePrivacyPreferences() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: UpdatePrivacyPreferencesRequest) =>
+      userService.updateMyPrivacyPreferences(payload),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(MY_PROFILE_QUERY_KEY, updated)
+      queryClient.setQueryData(AUTH_ME_QUERY_KEY, updated)
+      if (updated.privacyPreferences) {
+        setAnalyticsTrackingEnabled(updated.privacyPreferences.analyticsTracking)
+      }
     },
   })
 }

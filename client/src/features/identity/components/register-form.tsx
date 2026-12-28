@@ -41,6 +41,7 @@ export function RegisterForm() {
     return ''
   })
   const [otp, setOtp] = useState('')
+  const [acceptedPolicy, setAcceptedPolicy] = useState(false)
   const [cooldown, setCooldown] = useState(0)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [serverError, setServerError] = useState<string | null>(null)
@@ -89,6 +90,14 @@ export function RegisterForm() {
         if (key && !nextErrors[key]) nextErrors[key] = issue.message
       }
       setFieldErrors(nextErrors)
+      return
+    }
+
+    if (!acceptedPolicy) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        policy: 'Vui lòng đồng ý với Chính sách bảo mật trước khi đăng ký',
+      }))
       return
     }
 
@@ -240,6 +249,41 @@ export function RegisterForm() {
             error={fieldErrors.referralCode}
             microText="Nhập mã từ bạn bè để nhận ưu đãi sau giao dịch đầu tiên."
           />
+
+          <div className="flex flex-col gap-1">
+            <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-md bg-surface-subtle p-3 text-micro text-primary">
+              <input
+                type="checkbox"
+                checked={acceptedPolicy}
+                onChange={(e) => {
+                  setAcceptedPolicy(e.target.checked)
+                  if (fieldErrors.policy) {
+                    setFieldErrors((prev) => {
+                      const next = { ...prev }
+                      delete next.policy
+                      return next
+                    })
+                  }
+                }}
+                className="mt-0.5 h-5 w-5 shrink-0"
+              />
+              <span>
+                Tôi đồng ý với{' '}
+                <Link
+                  href="/chinh-sach-bao-mat"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-booking underline hover:text-booking-hover"
+                >
+                  Chính sách bảo mật &amp; Quyền riêng tư
+                </Link>{' '}
+                (Luật BVDLCN 91/2025/QH15).
+              </span>
+            </label>
+            {fieldErrors.policy ? (
+              <p className="text-micro font-bold text-error">{fieldErrors.policy}</p>
+            ) : null}
+          </div>
 
           <Button
             type="submit"
