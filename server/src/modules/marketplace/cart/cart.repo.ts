@@ -262,3 +262,15 @@ export async function revertAbandonedReminderClaim(
       AND "abandonedReminderSentAt" = ${claimedAt}
   `
 }
+
+export async function deleteStaleGuestCartsBefore(
+  cutoffDate: Date,
+): Promise<number> {
+  const result = await prisma.cart.deleteMany({
+    where: {
+      userId: null,
+      updatedAt: { lt: cutoffDate },
+    },
+  })
+  return result.count
+}

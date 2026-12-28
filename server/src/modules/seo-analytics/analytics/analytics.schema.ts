@@ -2,6 +2,29 @@ import { z } from 'zod'
 import { EventType, SportType } from '@/generated/prisma/client'
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+const MAX_ANALYTICS_RANGE_MS = 366 * 24 * 60 * 60 * 1000
+
+function validateAnalyticsDateRange(
+  data: { from?: Date; to?: Date },
+  ctx: z.RefinementCtx,
+): void {
+  if (!data.from || !data.to) return
+  if (data.from > data.to) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: 'Ngày kết thúc (to) phải lớn hơn hoặc bằng ngày bắt đầu (from)',
+    })
+    return
+  }
+  if (data.to.getTime() - data.from.getTime() > MAX_ANALYTICS_RANGE_MS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: 'Khoảng thời gian thống kê tối đa là 366 ngày',
+    })
+  }
+}
 
 const createAnalyticsDateSchema = (boundary: 'start' | 'end') =>
   z.preprocess(
@@ -84,15 +107,7 @@ export const dashboardFilterQuerySchema = z
     sportType: z.enum(SportType).optional(),
     utmSource: z.string().trim().max(100).optional(),
   })
-  .superRefine((data, ctx) => {
-    if (data.from && data.to && data.from > data.to) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['to'],
-        message: 'Ngày kết thúc (to) phải lớn hơn hoặc bằng ngày bắt đầu (from)',
-      })
-    }
-  })
+  .superRefine(validateAnalyticsDateRange)
 
 export const revenueBreakdownQuerySchema = dashboardFilterQuerySchema.and(
   z.object({
@@ -114,30 +129,14 @@ export const funnelQuerySchema = z
     deviceType: z.string().trim().max(50).optional(),
     district: z.string().trim().max(100).optional(),
   })
-  .superRefine((data, ctx) => {
-    if (data.from && data.to && data.from > data.to) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['to'],
-        message: 'Ngày kết thúc (to) phải lớn hơn hoặc bằng ngày bắt đầu (from)',
-      })
-    }
-  })
+  .superRefine(validateAnalyticsDateRange)
 
 export const safetyFilterQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
   })
-  .superRefine((data, ctx) => {
-    if (data.from && data.to && data.from > data.to) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['to'],
-        message: 'Ngày kết thúc (to) phải lớn hơn hoặc bằng ngày bắt đầu (from)',
-      })
-    }
-  })
+  .superRefine(validateAnalyticsDateRange)
 
 export type TrackEventBodyInput = z.infer<typeof trackEventBodySchema>
 export type DashboardFilterQueryInput = z.infer<typeof dashboardFilterQuerySchema>

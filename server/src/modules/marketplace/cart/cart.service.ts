@@ -124,16 +124,30 @@ function serializeCartItems(items: StoredCartItem[]): Prisma.InputJsonArray {
   }))
 }
 
+const GUEST_SESSION_ID_REGEX = /^[A-Za-z0-9_-]{16,120}$/
+export const GUEST_CART_RETENTION_DAYS = 14
+
+function assertValidSessionId(sessionId: string): void {
+  if (!GUEST_SESSION_ID_REGEX.test(sessionId)) {
+    throw new BadRequestError(
+      'Header x-session-id không hợp lệ (cần 16-120 ký tự chữ, số, - hoặc _)',
+    )
+  }
+}
+
 function assertCartOwner(owner: CartOwnerContext): void {
   if (!owner.userId && !owner.sessionId) {
     throw new BadRequestError('Cần đăng nhập hoặc cung cấp header x-session-id để sử dụng giỏ hàng')
+  }
+  if (!owner.userId && owner.sessionId) {
+    assertValidSessionId(owner.sessionId)
   }
 }
 
 async function resolveOrCreateCart(owner: CartOwnerContext, db: DbClient) {
   assertCartOwner(owner)
 
-  if (owner.userId && owner.sessionId) {
+  if (owner.userId && owner.sessionId && GUEST_SESSION_ID_REGEX.test(owner.sessionId)) {
     return mergeGuestCartRecords(owner.userId, owner.sessionId, db)
   }
 
@@ -636,6 +650,7 @@ export async function mergeGuestCart(
   if (!sessionId) {
     throw new BadRequestError('Thiếu header x-session-id để thực hiện gộp giỏ hàng')
   }
+  assertValidSessionId(sessionId)
 
   return prisma.$transaction(async (tx) => {
     const mergedCart = await mergeGuestCartRecords(userId, sessionId, tx)
@@ -724,4 +739,12 @@ export async function revertAbandonedCartReminder(
   claimedAt: Date,
 ): Promise<void> {
   await cartRepo.revertAbandonedReminderClaim(cartId, claimedAt)
+}
+
+export async function cleanupStaleGuestCarts(
+  retentionDays: number = GUEST_CART_RETENTION_DAYS,
+  now: Date = new Date(),
+): Promise<number> {
+  const cutoffDate = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000)
+  return cartRepo.deleteStaleGuestCartsBefore(cutoffDate)
 }
