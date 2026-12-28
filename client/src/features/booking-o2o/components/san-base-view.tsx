@@ -31,6 +31,7 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui'
+import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatVnd, getVietnamTodayIso } from '@/lib/format'
 import {
@@ -40,6 +41,8 @@ import {
 } from '@/lib/geo'
 import { trackEvent } from '@/lib/tracking'
 import { useDebounce } from '@/hooks/use-debounce'
+import { useMe } from '@/features/identity/hooks/use-auth'
+import { useUpdatePrivacyPreferences } from '@/features/identity/hooks/use-profile'
 import { useToast } from '@/providers/toast-provider'
 import {
   getIpLocation,
@@ -111,9 +114,26 @@ function SanBaseViewInner() {
   const [locationLabel, setLocationLabel] = useState<string>('')
   const [isGpsExact, setIsGpsExact] = useState<boolean>(false)
   const [isLocating, setIsLocating] = useState<boolean>(false)
+  const { data: me } = useMe()
+  const updatePrivacyMutation = useUpdatePrivacyPreferences()
   const [gpsConsentOpen, setGpsConsentOpen] = useState<boolean>(false)
-  const [gpsConsentAccepted, setGpsConsentAccepted] = useState<boolean>(false)
+  const [guestGpsConsentAccepted, setGuestGpsConsentAccepted] = useState<boolean>(false)
   const pendingGpsRadiusRef = useRef<string | undefined>(undefined)
+
+  const effectiveGpsConsent = me
+    ? Boolean(me.privacyPreferences?.gpsLocation)
+    : guestGpsConsentAccepted
+
+  useEffect(() => {
+    if (me && !me.privacyPreferences?.gpsLocation && isGpsExact) {
+      queueMicrotask(() => {
+        setCoords(null)
+        setIsGpsExact(false)
+        setLocationLabel('')
+        setRadiusMeters('0')
+      })
+    }
+  }, [me, isGpsExact])
 
   const [filterAvailableSlot, setFilterAvailableSlot] = useState<boolean>(false)
   const [defaultSlot] = useState(() => {
@@ -412,7 +432,7 @@ function SanBaseViewInner() {
 
   const handleGpsTriggerClick = (overrideRadius?: string) => {
     if (isLocating) return
-    if (gpsConsentAccepted) {
+    if (effectiveGpsConsent) {
       handleLocateGps(overrideRadius)
       return
     }
@@ -423,8 +443,24 @@ function SanBaseViewInner() {
   const handleAcceptGpsConsent = () => {
     const nextRadius = pendingGpsRadiusRef.current
     pendingGpsRadiusRef.current = undefined
-    setGpsConsentAccepted(true)
     setGpsConsentOpen(false)
+    if (me) {
+      if (!me.privacyPreferences?.gpsLocation) {
+        updatePrivacyMutation.mutate(
+          { gpsLocation: true },
+          {
+            onError: (err) => {
+              showToast(
+                getApiErrorMessage(err, 'Không thể lưu tùy chọn quyền GPS vào tài khoản'),
+                'error',
+              )
+            },
+          },
+        )
+      }
+    } else {
+      setGuestGpsConsentAccepted(true)
+    }
     handleLocateGps(nextRadius)
   }
 

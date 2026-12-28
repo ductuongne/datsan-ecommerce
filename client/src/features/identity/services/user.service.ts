@@ -2,6 +2,7 @@ import { apiFetch } from '@/lib/api'
 import type {
   CreateAddressRequest,
   UpdateAddressRequest,
+  UpdatePrivacyPreferencesRequest,
   UpdateProfileRequest,
   UserAddress,
   UserProfile,
@@ -64,5 +65,15 @@ export async function deleteAddress(addressId: string): Promise<UserAddress[]> {
       method: 'DELETE',
     },
   )
+  return res.data
+}
+
+export async function updateMyPrivacyPreferences(
+  payload: UpdatePrivacyPreferencesRequest,
+): Promise<UserProfile> {
+  const res = await apiFetch<UserProfile>('/identity/users/me/privacy', {
+    method: 'PATCH',
+    body: payload,
+  })
   return res.data
 }

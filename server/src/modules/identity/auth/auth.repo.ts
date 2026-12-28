@@ -1,5 +1,9 @@
 import { Prisma, UserRole, UserStatus } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import {
+  normalizePrivacyPreferences,
+  type UserPrivacyPreferences,
+} from '../user/user.schema'
 
 export const SAFE_USER_SELECT = {
   id: true,
@@ -10,6 +14,7 @@ export const SAFE_USER_SELECT = {
   avatarUrl: true,
   walletBalance: true,
   addresses: true,
+  privacyPreferences: true,
   status: true,
   createdAt: true,
 } as const satisfies Prisma.UserSelect
@@ -25,6 +30,7 @@ export interface SafeUserProfile {
   avatarUrl: string | null
   walletBalance: string
   addresses: Prisma.JsonValue
+  privacyPreferences: UserPrivacyPreferences
   status: UserStatus
   createdAt: Date
 }
@@ -39,6 +45,7 @@ export interface UserForAuth {
   avatarUrl: string | null
   walletBalance: bigint
   addresses: Prisma.JsonValue
+  privacyPreferences: Prisma.JsonValue
   tokenVersion: number
   failedLoginCount: number
   lockedUntil: Date | null
@@ -56,6 +63,7 @@ export function toSafeUserProfile(user: SafeUserRow): SafeUserProfile {
     avatarUrl: user.avatarUrl,
     walletBalance: user.walletBalance.toString(),
     addresses: user.addresses,
+    privacyPreferences: normalizePrivacyPreferences(user.privacyPreferences),
     status: user.status,
     createdAt: user.createdAt,
   }
@@ -90,6 +98,7 @@ export async function findUserForAuthByEmail(email: string): Promise<UserForAuth
       avatarUrl: true,
       walletBalance: true,
       addresses: true,
+      privacyPreferences: true,
       tokenVersion: true,
       failedLoginCount: true,
       lockedUntil: true,

@@ -9,6 +9,7 @@ import {
   createAddressSchema,
   listUsersQuerySchema,
   updateAddressSchema,
+  updatePrivacyPreferencesSchema,
   updateProfileSchema,
   updateUserRoleSchema,
   updateUserStatusSchema,
@@ -25,6 +26,14 @@ userRouter.patch(
   requireAuth,
   validateRequest({ body: updateProfileSchema }),
   userController.updateMe,
+)
+
+userRouter.patch(
+  '/me/privacy',
+  generalApiLimiter,
+  requireAuth,
+  validateRequest({ body: updatePrivacyPreferencesSchema }),
+  userController.updateMyPrivacyPreferences,
 )
 
 userRouter.get(

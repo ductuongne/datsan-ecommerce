@@ -28,7 +28,7 @@ const POLICY_SECTIONS = [
     items: [
       'Hệ thống luôn giải thích rõ mục đích trước khi kích hoạt yêu cầu định vị của trình duyệt.',
       'Bạn hoàn toàn có quyền chọn "Không đồng ý". Khi từ chối, tính năng định vị GPS sẽ không được thực thi; bạn vẫn có thể chọn Tỉnh/Thành phố, nhập tên quận hoặc kéo bản đồ thủ công để tìm và đặt sân bình thường.',
-      'Bạn có thể thu hồi quyền vị trí bất kỳ lúc nào trong phần Cài đặt quyền trang web của trình duyệt.',
+      'Bạn có thể thu hồi quyền vị trí bất kỳ lúc nào trong phần Cài đặt quyền trang web của trình duyệt hoặc bật/tắt trực tiếp tại trang Tài khoản (/tai-khoan).',
     ],
   },
   {
@@ -37,6 +37,7 @@ const POLICY_SECTIONS = [
       'Quyền được biết và đồng ý hoặc từ chối trước khi hệ thống xử lý dữ liệu vị trí cá nhân.',
       'Quyền truy cập, xem lại và tự chỉnh sửa thông tin hồ sơ, sổ địa chỉ giao hàng trực tiếp tại trang Tài khoản.',
       'Quyền yêu cầu hạn chế xử lý, cung cấp hoặc xóa dữ liệu cá nhân thông qua kênh hỗ trợ của nền tảng (trừ dữ liệu giao dịch bắt buộc lưu trữ theo quy định kế toán và đối soát thanh toán).',
+      'Bạn có thể chủ động bật hoặc tắt quyền sử dụng vị trí GPS, email nhắc giỏ hàng bỏ quên và ghi nhận hành vi duyệt trang bất kỳ lúc nào trong mục Quyền riêng tư & Đồng ý chính sách tại /tai-khoan.',
     ],
   },
   {

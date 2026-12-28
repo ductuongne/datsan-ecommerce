@@ -22,14 +22,17 @@ import type {
   SafeUserProfile,
   UpdateUserProfileRepoData,
 } from './user.repo'
-import type {
-  CreateAddressInput,
-  ListUsersQuery,
-  UpdateAddressInput,
-  UpdateProfileInput,
-  UpdateUserRoleInput,
-  UpdateUserStatusInput,
-  UserAddress,
+import {
+  normalizePrivacyPreferences,
+  type CreateAddressInput,
+  type ListUsersQuery,
+  type UpdateAddressInput,
+  type UpdatePrivacyPreferencesInput,
+  type UpdateProfileInput,
+  type UpdateUserRoleInput,
+  type UpdateUserStatusInput,
+  type UserAddress,
+  type UserPrivacyPreferences,
 } from './user.schema'
 
 export const MAX_USER_ADDRESSES = 20
@@ -112,6 +115,27 @@ export async function updateMyProfile(
     }
     throw error
   }
+}
+
+export async function updateMyPrivacyPreferences(
+  userId: number,
+  input: UpdatePrivacyPreferencesInput,
+): Promise<SafeUserProfile> {
+  return prisma.$transaction(async (tx) => {
+    const row = await userRepo.lockAndGetUserPrivacyPreferences(tx, userId)
+    if (!row) {
+      throw new NotFoundError('Không tìm thấy người dùng')
+    }
+    const current = normalizePrivacyPreferences(row.privacyPreferences)
+    const nextPrefs: UserPrivacyPreferences = {
+      gpsLocation: input.gpsLocation ?? current.gpsLocation,
+      abandonedCartEmail:
+        input.abandonedCartEmail ?? current.abandonedCartEmail,
+      analyticsTracking: input.analyticsTracking ?? current.analyticsTracking,
+      updatedAt: new Date().toISOString(),
+    }
+    return userRepo.updateUserPrivacyPreferences(tx, userId, nextPrefs)
+  })
 }
 
 export async function getMyAddresses(userId: number): Promise<UserAddress[]> {

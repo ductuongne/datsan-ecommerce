@@ -2,8 +2,9 @@
 
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { MapPin, Pencil, Plus, QrCode, Star, Trash2, Upload, Wallet } from 'lucide-react'
+import { MapPin, Pencil, Plus, QrCode, ShieldCheck, Star, Trash2, Upload, Wallet } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -40,6 +41,7 @@ import {
   useMyProfile,
   useSetDefaultAddress,
   useUpdateAddress,
+  useUpdatePrivacyPreferences,
   useUpdateProfile,
 } from '../hooks/use-profile'
 import type { UserAddress } from '@/types/auth'
@@ -75,6 +77,7 @@ export function ProfileAccountView() {
   })
 
   const updateProfileMutation = useUpdateProfile()
+  const updatePrivacyMutation = useUpdatePrivacyPreferences()
   const changePasswordMutation = useChangePassword()
   const addAddressMutation = useAddAddress()
   const updateAddressMutation = useUpdateAddress()
@@ -106,8 +109,42 @@ export function ProfileAccountView() {
   const [addrErrors, setAddrErrors] = useState<Record<string, string>>({})
 
   const [deletingAddrId, setDeletingAddrId] = useState<string | null>(null)
+  const [gpsDraft, setGpsDraft] = useState<boolean | null>(null)
+  const [cartEmailDraft, setCartEmailDraft] = useState<boolean | null>(null)
+  const [analyticsDraft, setAnalyticsDraft] = useState<boolean | null>(null)
 
   const profile = profileQuery.data
+  const savedPrivacy = profile?.privacyPreferences
+  const effectiveGps = gpsDraft ?? savedPrivacy?.gpsLocation ?? false
+  const effectiveCartEmail =
+    cartEmailDraft ?? savedPrivacy?.abandonedCartEmail ?? true
+  const effectiveAnalytics =
+    analyticsDraft ?? savedPrivacy?.analyticsTracking ?? true
+
+  const hasPrivacyChanges =
+    effectiveGps !== (savedPrivacy?.gpsLocation ?? false) ||
+    effectiveCartEmail !== (savedPrivacy?.abandonedCartEmail ?? true) ||
+    effectiveAnalytics !== (savedPrivacy?.analyticsTracking ?? true)
+
+  const handleSavePrivacy = async (event: FormEvent) => {
+    event.preventDefault()
+    try {
+      await updatePrivacyMutation.mutateAsync({
+        gpsLocation: effectiveGps,
+        abandonedCartEmail: effectiveCartEmail,
+        analyticsTracking: effectiveAnalytics,
+      })
+      setGpsDraft(null)
+      setCartEmailDraft(null)
+      setAnalyticsDraft(null)
+      showToast('Đã lưu cài đặt quyền riêng tư và đồng ý chính sách', 'success')
+    } catch (err) {
+      showToast(
+        getApiErrorMessage(err, 'Không thể lưu cài đặt quyền riêng tư'),
+        'error',
+      )
+    }
+  }
   const currentBalance = walletQuery.data?.walletBalance ?? profile?.walletBalance ?? '0'
   const effectiveFullName = fullNameInput ?? profile?.fullName ?? ''
   const effectivePhone = phoneInput ?? profile?.phoneNumber ?? ''
@@ -488,6 +525,130 @@ export function ProfileAccountView() {
             )}
           </div>
         </div>
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-booking-soft text-booking">
+              <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-h2 font-bold text-primary">
+                  Quyền riêng tư &amp; Đồng ý chính sách
+                </h2>
+                <Badge variant="success">Luật 91/2025/QH15</Badge>
+              </div>
+              <p className="mt-1 text-micro text-secondary">
+                Quản lý các hạng mục đồng ý xử lý dữ liệu cá nhân. Bạn có thể bật hoặc
+                tắt bất kỳ lúc nào.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/chinh-sach-bao-mat"
+            className="inline-flex h-11 shrink-0 items-center text-label font-bold text-booking underline hover:text-booking-hover"
+          >
+            Xem Chính sách bảo mật
+          </Link>
+        </div>
+
+        <form onSubmit={handleSavePrivacy} className="flex flex-col gap-3">
+          <label className="flex min-h-11 cursor-not-allowed items-start gap-3 rounded-lg bg-surface-subtle p-4 opacity-80">
+            <input
+              type="checkbox"
+              checked
+              disabled
+              className="mt-1 h-5 w-5 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-body-bold font-bold text-primary">
+                  Xử lý dữ liệu thiết yếu để vận hành dịch vụ
+                </span>
+                <Badge variant="neutral">Bắt buộc</Badge>
+              </div>
+              <p className="mt-1 text-micro text-secondary">
+                Bao gồm thông tin tài khoản, giữ chỗ ca sân, thanh toán VietQR/Ví nội
+                bộ, địa chỉ giao hàng và phát hành chứng từ PDF có chữ ký số.
+              </p>
+            </div>
+          </label>
+
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg bg-surface-subtle p-4 hover:bg-surface-muted">
+            <input
+              type="checkbox"
+              checked={effectiveGps}
+              onChange={(e) => setGpsDraft(e.target.checked)}
+              className="mt-1 h-5 w-5 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="text-body-bold font-bold text-primary">
+                Cho phép sử dụng vị trí GPS tìm sân gần tôi
+              </span>
+              <p className="mt-1 text-micro text-secondary">
+                Đồng ý cho bản đồ Tìm sân lấy tọa độ GPS để tính khoảng cách và lọc
+                theo bán kính. Khi bỏ chọn, tính năng Gần tôi sẽ không tự định vị.
+              </p>
+            </div>
+          </label>
+
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg bg-surface-subtle p-4 hover:bg-surface-muted">
+            <input
+              type="checkbox"
+              checked={effectiveCartEmail}
+              onChange={(e) => setCartEmailDraft(e.target.checked)}
+              className="mt-1 h-5 w-5 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="text-body-bold font-bold text-primary">
+                Nhận email nhắc giỏ hàng bỏ quên
+              </span>
+              <p className="mt-1 text-micro text-secondary">
+                Gửi email nhắc nhở nếu bạn còn dụng cụ thể thao chưa thanh toán trong
+                giỏ hàng quá 60 phút.
+              </p>
+            </div>
+          </label>
+
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg bg-surface-subtle p-4 hover:bg-surface-muted">
+            <input
+              type="checkbox"
+              checked={effectiveAnalytics}
+              onChange={(e) => setAnalyticsDraft(e.target.checked)}
+              className="mt-1 h-5 w-5 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="text-body-bold font-bold text-primary">
+                Cho phép ghi nhận hành vi duyệt trang để phân tích &amp; cải thiện gợi ý
+              </span>
+              <p className="mt-1 text-micro text-secondary">
+                Ghi nhận lượt xem trang, xem cụm sân và sản phẩm nhằm tối ưu trải
+                nghiệm tìm kiếm. Khi bỏ chọn, trình duyệt ngừng gửi log duyệt trang.
+              </p>
+            </div>
+          </label>
+
+          <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-micro text-secondary">
+              {savedPrivacy?.updatedAt
+                ? `Cập nhật lần cuối: ${formatDateTimeVi(savedPrivacy.updatedAt)}`
+                : 'Đang sử dụng thiết lập mặc định của hệ thống.'}
+            </p>
+            <Button
+              type="submit"
+              variant="booking"
+              size="cta"
+              disabled={!hasPrivacyChanges}
+              isLoading={updatePrivacyMutation.isPending}
+              loadingText="Đang lưu..."
+              className="w-full sm:w-auto"
+            >
+              Lưu tùy chọn chính sách
+            </Button>
+          </div>
+        </form>
       </section>
 
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">

@@ -22,6 +22,7 @@ import {
   setDefaultAddress,
   unlockUser,
   updateAddress,
+  updateMyPrivacyPreferences,
   updateMyProfile,
   updateUserRole,
   updateUserStatus,
@@ -29,7 +30,9 @@ import {
 import {
   createAddressSchema,
   listUsersQuerySchema,
+  normalizePrivacyPreferences,
   updateAddressSchema,
+  updatePrivacyPreferencesSchema,
   updateProfileSchema,
   updateUserRoleSchema,
   updateUserStatusSchema,
@@ -54,6 +57,8 @@ vi.mock('./user.repo', () => ({
   findUserAddressesById: vi.fn(),
   lockAndGetUserAddresses: vi.fn(),
   updateUserAddresses: vi.fn(),
+  lockAndGetUserPrivacyPreferences: vi.fn(),
+  updateUserPrivacyPreferences: vi.fn(),
   findUsersPaginated: vi.fn(),
   findAdminUserById: vi.fn(),
   updateUserRoleAndRevokeTokens: vi.fn(),
@@ -87,6 +92,11 @@ const makeProfile = (
   avatarUrl: null,
   walletBalance: '150000',
   addresses: [],
+  privacyPreferences: {
+    gpsLocation: false,
+    abandonedCartEmail: true,
+    analyticsTracking: true,
+  },
   status: UserStatus.ACTIVE,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   ...overrides,
@@ -237,6 +247,74 @@ describe('user.service - profile', () => {
     await expect(
       updateMyProfile(1, { phoneNumber: '0901234567' }),
     ).rejects.toThrow(ConflictError)
+  })
+
+  it('updatePrivacyPreferencesSchema and normalizePrivacyPreferences handle defaults and validation', () => {
+    expect(updatePrivacyPreferencesSchema.safeParse({}).success).toBe(false)
+    expect(
+      updatePrivacyPreferencesSchema.safeParse({ gpsLocation: true, extra: 1 }).success,
+    ).toBe(false)
+    expect(
+      updatePrivacyPreferencesSchema.safeParse({ abandonedCartEmail: false }).success,
+    ).toBe(true)
+
+    expect(normalizePrivacyPreferences({})).toEqual({
+      gpsLocation: false,
+      abandonedCartEmail: true,
+      analyticsTracking: true,
+    })
+    expect(
+      normalizePrivacyPreferences({
+        gpsLocation: true,
+        abandonedCartEmail: 'invalid',
+        updatedAt: '2026-12-28T09:00:00.000Z',
+      }),
+    ).toEqual({
+      gpsLocation: true,
+      abandonedCartEmail: true,
+      analyticsTracking: true,
+      updatedAt: '2026-12-28T09:00:00.000Z',
+    })
+  })
+
+  it('updateMyPrivacyPreferences merges partial update inside tx and throws NotFoundError if missing', async () => {
+    vi.mocked(userRepo.lockAndGetUserPrivacyPreferences).mockResolvedValueOnce(null)
+    await expect(
+      updateMyPrivacyPreferences(999, { gpsLocation: true }),
+    ).rejects.toThrow(NotFoundError)
+
+    vi.mocked(userRepo.lockAndGetUserPrivacyPreferences).mockResolvedValueOnce({
+      id: 1,
+      privacyPreferences: {
+        gpsLocation: false,
+        abandonedCartEmail: false,
+        analyticsTracking: true,
+      },
+    })
+    const expectedProfile = makeProfile({
+      privacyPreferences: {
+        gpsLocation: true,
+        abandonedCartEmail: false,
+        analyticsTracking: true,
+        updatedAt: '2026-12-28T09:00:00.000Z',
+      },
+    })
+    vi.mocked(userRepo.updateUserPrivacyPreferences).mockResolvedValueOnce(
+      expectedProfile,
+    )
+
+    const result = await updateMyPrivacyPreferences(1, { gpsLocation: true })
+    expect(result).toEqual(expectedProfile)
+    expect(userRepo.updateUserPrivacyPreferences).toHaveBeenCalledWith(
+      mockTx,
+      1,
+      expect.objectContaining({
+        gpsLocation: true,
+        abandonedCartEmail: false,
+        analyticsTracking: true,
+        updatedAt: expect.any(String),
+      }),
+    )
   })
 })
 

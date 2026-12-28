@@ -6,7 +6,7 @@ import {
   type SafeUserProfile,
   toSafeUserProfile,
 } from '../auth/auth.repo'
-import type { UserAddress } from './user.schema'
+import type { UserAddress, UserPrivacyPreferences } from './user.schema'
 
 export type { SafeUserProfile }
 
@@ -101,6 +101,36 @@ export async function updateUserAddresses(
     },
     select: { id: true },
   })
+}
+
+export async function lockAndGetUserPrivacyPreferences(
+  tx: Prisma.TransactionClient,
+  userId: number,
+): Promise<{ id: number; privacyPreferences: Prisma.JsonValue } | null> {
+  const rows = await tx.$queryRaw<
+    Array<{ id: number; privacyPreferences: Prisma.JsonValue }>
+  >`
+    SELECT "id", "privacyPreferences"
+    FROM "User"
+    WHERE "id" = ${userId}
+    FOR NO KEY UPDATE
+  `
+  return rows[0] ?? null
+}
+
+export async function updateUserPrivacyPreferences(
+  tx: Prisma.TransactionClient,
+  userId: number,
+  privacyPreferences: UserPrivacyPreferences,
+): Promise<SafeUserProfile> {
+  const user = await tx.user.update({
+    where: { id: userId },
+    data: {
+      privacyPreferences: privacyPreferences as unknown as Prisma.InputJsonValue,
+    },
+    select: SAFE_USER_SELECT,
+  })
+  return toSafeUserProfile(user)
 }
 
 export async function findUsersPaginated(params: {
