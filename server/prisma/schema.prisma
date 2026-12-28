@@ -247,6 +247,7 @@ model User {
   lockedUntil      DateTime?
   status           UserStatus @default(ACTIVE)
   createdAt        DateTime   @default(now())
+  privacyPreferences Json @default("{}")
 
   securityAuditLogs   SecurityAuditLog[]
   chats               Chat[]

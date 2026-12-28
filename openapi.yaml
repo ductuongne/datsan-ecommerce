@@ -621,6 +621,38 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
+  /api/v1/identity/users/me/privacy:
+    patch:
+      tags:
+        - Users
+      summary: Update current user privacy preferences
+      description: Updates privacy consent toggles (gpsLocation, abandonedCartEmail, analyticsTracking) for the authenticated user using row-level locking and stamps updatedAt.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePrivacyPreferencesRequest'
+      responses:
+        '200':
+          description: Updated user profile with normalized privacyPreferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
   /api/v1/identity/users/me/addresses:
     get:
       tags:
@@ -5927,6 +5959,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserAddress'
+        privacyPreferences:
+          $ref: '#/components/schemas/UserPrivacyPreferences'
         status:
           $ref: '#/components/schemas/UserStatus'
         createdAt:
@@ -6075,6 +6109,35 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserAddress'
+
+    UserPrivacyPreferences:
+      type: object
+      required:
+        - gpsLocation
+        - abandonedCartEmail
+        - analyticsTracking
+      properties:
+        gpsLocation:
+          type: boolean
+        abandonedCartEmail:
+          type: boolean
+        analyticsTracking:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpdatePrivacyPreferencesRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        gpsLocation:
+          type: boolean
+        abandonedCartEmail:
+          type: boolean
+        analyticsTracking:
+          type: boolean
 
     UpdateProfileRequest:
       type: object
