@@ -13,6 +13,7 @@ import {
 } from '@/features/booking-o2o/components/slot-picker'
 import { useVenueAvailability } from '@/features/booking-o2o/hooks/use-venue-availability'
 import { listVenues } from '@/features/booking-o2o/services/venue.service'
+import { VoucherPickerInput } from '@/features/engage-promo/components/voucher-picker-input'
 import { useToast } from '@/providers/toast-provider'
 import { attachMatchBooking } from '../services/match.service'
 import type { AvailabilitySlot, CourtAvailabilityItem, VenueSummaryItem } from '@/types/booking'
@@ -103,6 +104,18 @@ export function AttachMatchBookingModal({
     (sum, s) => sum + BigInt(Math.round(Number(s.price || 0))),
     BigInt(0),
   )
+
+  const estimatedHostShare = (() => {
+    const target = BigInt(Math.max(1, match.targetSlots))
+    const guestMembers = (match.members ?? []).filter(
+      (m) => m.userId !== match.hostUserId,
+    )
+    const guestSum = guestMembers.reduce(
+      (sum, m) => sum + (subtotal * BigInt(m.slots)) / target,
+      BigInt(0),
+    )
+    return subtotal > guestSum ? subtotal - guestSum : BigInt(0)
+  })()
 
   return (
     <Modal
@@ -209,11 +222,17 @@ export function AttachMatchBookingModal({
               </span>
             </div>
 
-            <Input
+            <VoucherPickerInput
               label="Mã voucher của chủ phòng (tùy chọn)"
+              placeholder="Chọn hoặc nhập mã voucher chia kèo"
               value={hostVoucherCode}
-              onChange={(e) => setHostVoucherCode(e.target.value.toUpperCase())}
-              placeholder="Nhập mã voucher nếu có"
+              onChange={setHostVoucherCode}
+              accent="booking"
+              targetType="SPLIT_SHARE"
+              orderAmount={estimatedHostShare.toString()}
+              slotStartTime={validSelectedSlots[0]?.startTime}
+              slotEndTime={validSelectedSlots[validSelectedSlots.length - 1]?.endTime}
+              dropdownPlacement="top"
             />
           </div>
         ) : null}

@@ -107,6 +107,63 @@ export async function findPersonalVouchers(userId: number, now: Date) {
   })
 }
 
+export async function findEligibleVoucherCandidates(params: {
+  userId?: number
+  targetType: 'BOOKING' | 'ORDER' | 'SPLIT_SHARE'
+  shopId?: number
+  now: Date
+}) {
+  const isOrder = params.targetType === 'ORDER'
+  const allowedAppliesTo = isOrder
+    ? [VoucherAppliesTo.ORDER, VoucherAppliesTo.BOTH]
+    : [VoucherAppliesTo.BOOKING, VoucherAppliesTo.BOTH]
+
+  const shopClause: Prisma.VoucherWhereInput = isOrder
+    ? params.shopId !== undefined
+      ? { OR: [{ shopId: null }, { shopId: params.shopId }] }
+      : { shopId: null }
+    : { shopId: null }
+
+  const ownerClause: Prisma.VoucherWhereInput =
+    params.userId !== undefined
+      ? { OR: [{ ownerUserId: null }, { ownerUserId: params.userId }] }
+      : { ownerUserId: null }
+
+  return prisma.voucher.findMany({
+    where: {
+      isActive: true,
+      startDate: { lte: params.now },
+      endDate: { gte: params.now },
+      usedCount: { lt: prisma.voucher.fields.totalUsageLimit },
+      appliesTo: { in: allowedAppliesTo },
+      ...(params.targetType !== 'SPLIT_SHARE'
+        ? { voucherCategory: { not: VoucherCategory.MATCH_INVITE } }
+        : {}),
+      AND: [shopClause, ownerClause],
+    },
+    include: voucherDetailInclude,
+    orderBy: [{ endDate: 'asc' }, { id: 'desc' }],
+    take: 50,
+  })
+}
+
+export async function countActiveUserRedemptionsByVoucherIds(
+  voucherIds: number[],
+  userId: number,
+): Promise<Map<number, number>> {
+  if (voucherIds.length === 0) return new Map()
+  const groups = await prisma.voucherRedemption.groupBy({
+    by: ['voucherId'],
+    where: {
+      userId,
+      releasedAt: null,
+      voucherId: { in: voucherIds },
+    },
+    _count: { _all: true },
+  })
+  return new Map(groups.map((g) => [g.voucherId, g._count._all]))
+}
+
 export async function findVoucherById(id: number, db: DbClient = prisma) {
   return db.voucher.findUnique({
     where: { id },

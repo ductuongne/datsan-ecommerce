@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Ticket } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft } from 'lucide-react'
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard'
 import { Button, EmptyState, Input, Select, Skeleton, Textarea } from '@/components/ui'
 import { ApiClientError, createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
@@ -13,11 +13,13 @@ import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useMyAddresses } from '@/features/identity/hooks/use-profile'
 import { validateVoucher } from '@/features/engage-promo/services/voucher.service'
+import { VoucherPickerInput } from '@/features/engage-promo/components/voucher-picker-input'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
 import { useCart } from '../hooks/use-cart'
 import { deliveryInfoSchema } from '../schemas/shop.schema'
 import { createOrder } from '../services/order.service'
+import { getProductBySlug } from '../services/product.service'
 import type { UserRole } from '@/types/auth'
 import type { VoucherValidationData } from '@/types/promo'
 import type { OrderDetailItem } from '@/types/shop'
@@ -46,12 +48,38 @@ function CheckoutViewInner() {
     return idempotencyKeyRef.current
   }
 
+  const buyNowSlug = searchParams.get('buyNowSlug')?.trim() || ''
+  const isBuyNow = Boolean(buyNowSlug)
+  const rawBuyNowQty = Number(searchParams.get('qty') || 1)
+  const buyNowQty = Math.min(
+    50,
+    Math.max(1, Number.isFinite(rawBuyNowQty) ? Math.floor(rawBuyNowQty) : 1),
+  )
+
   const shopIdParam = Number(searchParams.get('shopId') || 0)
-  const cartQuery = useCart({ alwaysFetch: true })
+  const productIdsParam = searchParams.get('productIds') || ''
+  const selectedProductIds = useMemo(
+    () =>
+      new Set(
+        productIdsParam
+          .split(',')
+          .map((s) => Number(s.trim()))
+          .filter((n) => Number.isInteger(n) && n > 0),
+      ),
+    [productIdsParam],
+  )
+
+  const cartQuery = useCart({ alwaysFetch: !isBuyNow })
+  const buyNowProductQuery = useQuery({
+    queryKey: ['marketplace', 'product', buyNowSlug],
+    queryFn: () => getProductBySlug(buyNowSlug),
+    enabled: isBuyNow,
+  })
   const addressesQuery = useMyAddresses()
 
+  const buyNowProduct = buyNowProductQuery.data
   const shopGroups = cartQuery.data?.shopGroups ?? []
-  const group =
+  const cartGroup =
     shopIdParam > 0
       ? (shopGroups.find((g) => g.shopId === shopIdParam) ?? null)
       : (shopGroups.find(
@@ -63,6 +91,52 @@ function CheckoutViewInner() {
         ) ??
         shopGroups[0] ??
         null)
+
+  const checkoutShopId = isBuyNow
+    ? (buyNowProduct?.shopId ?? 0)
+    : (cartGroup?.shopId ?? 0)
+  const checkoutShopName = isBuyNow
+    ? (buyNowProduct?.shop?.name ?? `Shop #${buyNowProduct?.shopId ?? ''}`)
+    : (cartGroup?.shopName ?? '')
+  const checkoutAllowDelivery = isBuyNow
+    ? Boolean(
+        buyNowProduct &&
+          buyNowProduct.businessType !== 'RENTAL_ONLY' &&
+          buyNowProduct.isSellOnline &&
+          buyNowProduct.shop?.allowDelivery !== false &&
+          buyNowProduct.status === 'ACTIVE' &&
+          buyNowProduct.onlineStockQty >= buyNowQty,
+      )
+    : Boolean(cartGroup?.allowDelivery)
+
+  const checkoutItems = isBuyNow
+    ? buyNowProduct
+      ? [
+          {
+            productId: buyNowProduct.id,
+            type: 'SALE' as const,
+            venueId: undefined,
+            productName: buyNowProduct.name,
+            quantity: buyNowQty,
+            rentalSlots: 1,
+            lineTotal: (
+              BigInt(buyNowProduct.salePrice || '0') * BigInt(buyNowQty)
+            ).toString(),
+          },
+        ]
+      : []
+    : (cartGroup?.items ?? []).filter(
+        (item) =>
+          item.type === 'SALE' &&
+          !item.venueId &&
+          item.isValid &&
+          (selectedProductIds.size === 0 || selectedProductIds.has(item.productId)),
+      )
+
+  const deliverySubTotal = checkoutItems.reduce(
+    (sum, item) => sum + BigInt(item.lineTotal || '0'),
+    BigInt(0),
+  )
 
   const savedAddresses = addressesQuery.data ?? []
   const defaultAddr =
@@ -83,26 +157,18 @@ function CheckoutViewInner() {
   const [payOpen, setPayOpen] = useState(false)
 
   useEffect(() => {
-    if (!group || trackedCheckoutRef.current) return
+    if (!checkoutShopId || trackedCheckoutRef.current) return
     trackedCheckoutRef.current = true
     void trackEvent({
       eventType: 'BEGIN_CHECKOUT',
       pageUrl: '/shop/checkout',
       targetEntityType: 'Shop',
-      targetEntityId: group.shopId,
+      targetEntityId: checkoutShopId,
     })
-  }, [group])
+  }, [checkoutShopId])
 
   const formatFullStreet = (addr: { street: string; ward?: string } | null) =>
     addr ? [addr.street, addr.ward].filter(Boolean).join(', ') : ''
-
-  const deliveryItems = (group?.items ?? []).filter(
-    (item) => item.type === 'SALE' && !item.venueId && item.isValid,
-  )
-  const deliverySubTotal = deliveryItems.reduce(
-    (sum, item) => sum + BigInt(item.lineTotal || '0'),
-    BigInt(0),
-  )
 
   const applySavedAddress = (addrId: string) => {
     const found = savedAddresses.find((a) => a.id === addrId)
@@ -118,13 +184,15 @@ function CheckoutViewInner() {
   }
 
   const validateVoucherMutation = useMutation({
-    mutationFn: () =>
-      validateVoucher({
-        code: voucherCode.trim().toUpperCase(),
+    mutationFn: (codeOverride?: string) => {
+      const codeToCheck = (codeOverride ?? voucherCode).trim().toUpperCase()
+      return validateVoucher({
+        code: codeToCheck,
         targetType: 'ORDER',
         orderAmount: deliverySubTotal.toString(),
-        shopId: group!.shopId,
-      }),
+        shopId: checkoutShopId,
+      })
+    },
     onSuccess: (data) => {
       setVoucherPreview(data)
       showToast(`Áp dụng mã ${data.code} thành công`, 'success')
@@ -160,7 +228,7 @@ function CheckoutViewInner() {
     },
   })
 
-  if (cartQuery.isLoading) {
+  if (isBuyNow ? buyNowProductQuery.isLoading : cartQuery.isLoading) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
         <Skeleton className="h-96 w-full" rounded="lg" />
@@ -202,15 +270,21 @@ function CheckoutViewInner() {
     )
   }
 
-  if (!group) {
+  if (checkoutShopId === 0 || checkoutItems.length === 0) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
         <EmptyState
           title="Không có sản phẩm để thanh toán"
-          description="Vui lòng chọn sản phẩm vào giỏ hàng trước khi thanh toán."
+          description={
+            isBuyNow
+              ? 'Sản phẩm không tồn tại hoặc hiện không khả dụng để mua online.'
+              : 'Vui lòng chọn sản phẩm vào giỏ hàng trước khi thanh toán.'
+          }
           action={
-            <Link href="/shop">
-              <Button variant="shop">Về cửa hàng</Button>
+            <Link href={isBuyNow ? '/shop' : '/shop/cart'}>
+              <Button variant="shop">
+                {isBuyNow ? 'Về cửa hàng' : 'Quay lại giỏ hàng'}
+              </Button>
             </Link>
           }
         />
@@ -231,7 +305,14 @@ function CheckoutViewInner() {
     event.preventDefault()
     setFormError(null)
 
-    if (!group.allowDelivery || deliveryItems.length === 0) {
+    if (isBuyNow && buyNowProduct && buyNowQty > buyNowProduct.onlineStockQty) {
+      setFormError(
+        `Chỉ còn tối đa ${buyNowProduct.onlineStockQty} sản phẩm trong kho online`,
+      )
+      return
+    }
+
+    if (!checkoutAllowDelivery || checkoutItems.length === 0) {
       setFormError('Cửa hàng không hỗ trợ giao hàng hoặc không có sản phẩm giao tận nhà hợp lệ')
       return
     }
@@ -251,10 +332,10 @@ function CheckoutViewInner() {
 
     const utm = getUtmAttribution()
     createOrderMutation.mutate({
-      shopId: group.shopId,
+      shopId: checkoutShopId,
       channel: 'MARKETPLACE',
       fulfillmentType: 'DELIVERY',
-      items: deliveryItems.map((item) => ({
+      items: checkoutItems.map((item) => ({
         productId: item.productId,
         itemType: item.type,
         quantity: item.quantity,
@@ -265,7 +346,7 @@ function CheckoutViewInner() {
       customerNote: customerNote.trim() || undefined,
       sessionId: getAnalyticsSessionId(),
       ...utm,
-      clearFromCart: true,
+      clearFromCart: !isBuyNow,
     })
   }
 
@@ -273,17 +354,17 @@ function CheckoutViewInner() {
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
       <div>
         <Link
-          href="/shop/cart"
+          href={isBuyNow ? `/shop/product/${buyNowSlug}` : '/shop/cart'}
           className="inline-flex items-center gap-1.5 text-label font-bold text-secondary hover:text-primary"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-          <span>Quay lại giỏ hàng</span>
+          <span>{isBuyNow ? 'Quay lại sản phẩm' : 'Quay lại giỏ hàng'}</span>
         </Link>
       </div>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="flex flex-col gap-4 rounded-lg bg-surface p-6 lg:col-span-7">
-          <h1 className="text-h2 font-bold text-primary">Thông tin giao hàng ({group.shopName})</h1>
+          <h1 className="text-h2 font-bold text-primary">Thông tin giao hàng ({checkoutShopName})</h1>
 
           {savedAddresses.length > 0 ? (
             <div className="flex flex-wrap gap-2">
@@ -373,7 +454,7 @@ function CheckoutViewInner() {
           <h2 className="text-h2 font-bold text-primary">Tóm tắt đơn hàng</h2>
 
           <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
-            {deliveryItems.map((item) => (
+            {checkoutItems.map((item) => (
               <div
                 key={`${item.productId}-${item.type}-${item.venueId ?? 'online'}`}
                 className="flex justify-between gap-2"
@@ -388,34 +469,31 @@ function CheckoutViewInner() {
             ))}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="text"
-              aria-label="Mã giảm giá của Shop"
-              value={voucherCode}
-              onChange={(e) => {
-                idempotencyKeyRef.current = null
-                setVoucherCode(e.target.value.toUpperCase())
-                if (voucherPreview) setVoucherPreview(null)
-              }}
-              placeholder="Mã giảm giá của Shop"
-              className="h-11 min-w-0 flex-1 rounded-md border border-outline bg-surface px-3 font-mono text-body uppercase text-primary placeholder:text-secondary"
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!voucherCode.trim() || validateVoucherMutation.isPending}
-              onClick={() => validateVoucherMutation.mutate()}
-              leftIcon={<Ticket className="h-4 w-4" strokeWidth={1.75} />}
-            >
-              Áp mã
-            </Button>
-          </div>
-          {voucherCode.trim() && !voucherPreview ? (
-            <p className="-mt-2 text-micro text-secondary">
-              Nhấn &quot;Áp mã&quot; để áp dụng mã giảm giá trước khi đặt.
-            </p>
-          ) : null}
+          <VoucherPickerInput
+            ariaLabel="Mã giảm giá của Shop"
+            placeholder="Chọn hoặc nhập mã giảm giá"
+            value={voucherCode}
+            onChange={(next) => {
+              idempotencyKeyRef.current = null
+              setVoucherCode(next)
+              if (voucherPreview) setVoucherPreview(null)
+            }}
+            onSelectVoucher={(code) => validateVoucherMutation.mutate(code)}
+            actionLabel="Áp mã"
+            onAction={() => validateVoucherMutation.mutate(undefined)}
+            actionDisabled={!voucherCode.trim()}
+            isActionPending={validateVoucherMutation.isPending}
+            appliedCode={voucherPreview?.code}
+            accent="shop"
+            targetType="ORDER"
+            orderAmount={deliverySubTotal.toString()}
+            shopId={checkoutShopId}
+            helperText={
+              voucherCode.trim() && !voucherPreview
+                ? 'Nhấn "Áp mã" để áp dụng mã giảm giá trước khi đặt.'
+                : undefined
+            }
+          />
 
           <div className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-4 text-micro">
             <div className="flex justify-between">
@@ -453,6 +531,12 @@ function CheckoutViewInner() {
             </div>
           </div>
 
+          {isBuyNow && buyNowProduct && buyNowQty > buyNowProduct.onlineStockQty ? (
+            <p className="text-micro font-bold text-error">
+              Chỉ còn tối đa {buyNowProduct.onlineStockQty} sản phẩm trong kho online
+            </p>
+          ) : null}
+
           {formError ? <p className="text-micro font-bold text-error">{formError}</p> : null}
 
           <Button
@@ -461,8 +545,8 @@ function CheckoutViewInner() {
             size="cta"
             disabled={
               createOrderMutation.isPending ||
-              !group.allowDelivery ||
-              deliveryItems.length === 0
+              !checkoutAllowDelivery ||
+              checkoutItems.length === 0
             }
             className="w-full"
           >

@@ -1060,4 +1060,149 @@ describe('voucher.service', () => {
       expect(voucherRepo.lockUserForVoucherClaimInTx).toHaveBeenCalledWith(99, fakeTx)
     })
   })
+
+  describe('listEligibleVouchers', () => {
+    const fixedNow = new Date('2026-12-15T10:00:00.000Z')
+
+    it('trả về mảng rỗng khi không có ứng viên voucher nào', async () => {
+      vi.mocked(voucherRepo.findEligibleVoucherCandidates).mockResolvedValueOnce([])
+
+      const result = await voucherService.listEligibleVouchers(
+        { targetType: 'BOOKING', orderAmount: 200_000n },
+        5,
+        fixedNow,
+      )
+
+      expect(result).toEqual([])
+      expect(voucherRepo.countActiveUserRedemptionsByVoucherIds).not.toHaveBeenCalled()
+    })
+
+    it('đánh dấu lý do chưa đủ điều kiện, tính estimatedDiscount và sắp xếp đúng thứ tự', async () => {
+      const highDiscount = makeVoucher({
+        id: 1,
+        code: 'BIG50',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 50_000n,
+        minOrderValue: 100_000n,
+        endDate: new Date('2026-12-30T00:00:00.000Z'),
+      })
+      const personalSmall = makeVoucher({
+        id: 2,
+        code: 'MY20',
+        ownerUserId: 5,
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 20_000n,
+        minOrderValue: 0n,
+        endDate: new Date('2026-12-20T00:00:00.000Z'),
+      })
+      const minOrderFail = makeVoucher({
+        id: 3,
+        code: 'MIN500',
+        minOrderValue: 500_000n,
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 100_000n,
+      })
+      const exhaustedUserLimit = makeVoucher({
+        id: 4,
+        code: 'USEDUP',
+        userUsageLimit: 1,
+        minOrderValue: 0n,
+      })
+      const newUserBlocked = makeVoucher({
+        id: 5,
+        code: 'NEWUSER',
+        voucherCategory: VoucherCategory.NEW_USER,
+        minOrderValue: 0n,
+      })
+      const offPeakFail = makeVoucher({
+        id: 6,
+        code: 'MORNING',
+        voucherCategory: VoucherCategory.OFF_PEAK,
+        applicableStartTime: new Date('1970-01-01T06:00:00.000Z'),
+        applicableEndTime: new Date('1970-01-01T11:00:00.000Z'),
+        minOrderValue: 0n,
+      })
+
+      vi.mocked(voucherRepo.findEligibleVoucherCandidates).mockResolvedValueOnce([
+        personalSmall,
+        minOrderFail,
+        exhaustedUserLimit,
+        newUserBlocked,
+        offPeakFail,
+        highDiscount,
+      ])
+      vi.mocked(voucherRepo.countActiveUserRedemptionsByVoucherIds).mockResolvedValueOnce(
+        new Map([[4, 1]]),
+      )
+      vi.mocked(voucherRepo.hasUserCompletedAnyPaidTransaction).mockResolvedValueOnce(true)
+      vi.mocked(voucherRepo.hasUserActiveNewUserRedemption).mockResolvedValueOnce(false)
+
+      const result = await voucherService.listEligibleVouchers(
+        {
+          targetType: 'BOOKING',
+          orderAmount: 200_000n,
+          slotStartTime: '18:00',
+          slotEndTime: '19:00',
+        },
+        5,
+        fixedNow,
+      )
+
+      expect(result.map((item) => item.voucher.code).slice(0, 2)).toEqual([
+        'BIG50',
+        'MY20',
+      ])
+      expect(result[0]).toMatchObject({
+        eligible: true,
+        ineligibleReason: null,
+        estimatedDiscount: '50000',
+        isPersonal: false,
+      })
+      expect(result[1]).toMatchObject({
+        eligible: true,
+        ineligibleReason: null,
+        estimatedDiscount: '20000',
+        isPersonal: true,
+      })
+
+      const byCode = new Map(result.map((item) => [item.voucher.code, item]))
+      expect(byCode.get('MIN500')?.eligible).toBe(false)
+      expect(byCode.get('MIN500')?.ineligibleReason).toBe('Đơn tối thiểu 500.000 đ')
+      expect(byCode.get('USEDUP')?.ineligibleReason).toBe('Bạn đã dùng hết lượt của mã này')
+      expect(byCode.get('NEWUSER')?.ineligibleReason).toBe(
+        'Chỉ dành cho giao dịch đầu tiên của thành viên mới',
+      )
+      expect(byCode.get('MORNING')?.eligible).toBe(false)
+      expect(byCode.get('MORNING')?.estimatedDiscount).toBe('0')
+    })
+
+    it('không truy vấn lịch sử user khi khách chưa đăng nhập (userId = undefined)', async () => {
+      const publicVoucher = makeVoucher({
+        id: 10,
+        code: 'GUEST10',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 10_000n,
+        minOrderValue: 100_000n,
+      })
+      vi.mocked(voucherRepo.findEligibleVoucherCandidates).mockResolvedValueOnce([
+        publicVoucher,
+      ])
+
+      const result = await voucherService.listEligibleVouchers(
+        { targetType: 'BOOKING', orderAmount: 0n },
+        undefined,
+        fixedNow,
+      )
+
+      expect(voucherRepo.countActiveUserRedemptionsByVoucherIds).not.toHaveBeenCalled()
+      expect(voucherRepo.hasUserCompletedAnyPaidTransaction).not.toHaveBeenCalled()
+      expect(result).toHaveLength(1)
+      expect(result[0]).toMatchObject({
+        eligible: true,
+        ineligibleReason: null,
+        estimatedDiscount: '0',
+        isPersonal: false,
+      })
+    })
+  })
 })

@@ -7,6 +7,7 @@ import {
 import * as voucherService from './voucher.service'
 import type {
   CreateVoucherBodyInput,
+  ListEligibleVouchersQueryInput,
   ListVouchersQueryInput,
   UpdateVoucherBodyInput,
   ValidateVoucherBodyInput,
@@ -26,6 +27,14 @@ export async function listMyVouchers(req: Request, res: Response) {
     throw new UnauthorizedError()
   }
   const data = await voucherService.listMyPersonalVouchers(req.user.userId)
+  return sendSuccess(res, data)
+}
+
+export async function listEligible(req: Request, res: Response) {
+  const data = await voucherService.listEligibleVouchers(
+    req.query as unknown as ListEligibleVouchersQueryInput,
+    req.user?.userId,
+  )
   return sendSuccess(res, data)
 }
 

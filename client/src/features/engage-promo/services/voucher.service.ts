@@ -2,6 +2,8 @@ import { apiFetch } from '@/lib/api'
 import type { ApiSuccessResponse } from '@/types/api'
 import type {
   CreateVoucherRequest,
+  EligibleVoucherOption,
+  EligibleVouchersQuery,
   ListVouchersQuery,
   UpdateVoucherRequest,
   ValidateVoucherRequest,
@@ -27,6 +29,21 @@ export async function listPublicVouchers(
 
 export async function listMyVouchers(): Promise<VoucherItem[]> {
   const res = await apiFetch<VoucherItem[]>('/engage-promo/vouchers/my')
+  return res.data
+}
+
+export async function listEligibleVouchers(
+  query: EligibleVouchersQuery,
+): Promise<EligibleVoucherOption[]> {
+  const params = new URLSearchParams()
+  params.set('targetType', query.targetType)
+  if (query.orderAmount) params.set('orderAmount', query.orderAmount)
+  if (query.shopId) params.set('shopId', String(query.shopId))
+  if (query.slotStartTime) params.set('slotStartTime', query.slotStartTime)
+  if (query.slotEndTime) params.set('slotEndTime', query.slotEndTime)
+  const res = await apiFetch<EligibleVoucherOption[]>(
+    `/engage-promo/vouchers/eligible?${params.toString()}`,
+  )
   return res.data
 }
 

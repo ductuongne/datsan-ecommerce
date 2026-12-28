@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -16,6 +17,33 @@ export function CartView() {
   const cartQuery = useCart({ alwaysFetch: true })
   const updateMutation = useUpdateCartItem()
   const removeMutation = useRemoveCartItem()
+  const [deselectedKeys, setDeselectedKeys] = useState<Set<string>>(
+    () => new Set(),
+  )
+
+  const itemKey = (shopId: number, productId: number) => `${shopId}:${productId}`
+
+  const toggleItem = (shopId: number, productId: number) => {
+    const key = itemKey(shopId, productId)
+    setDeselectedKeys((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const toggleShopAll = (shopId: number, productIds: number[], allSelected: boolean) => {
+    setDeselectedKeys((prev) => {
+      const next = new Set(prev)
+      for (const pid of productIds) {
+        const key = itemKey(shopId, pid)
+        if (allSelected) next.add(key)
+        else next.delete(key)
+      }
+      return next
+    })
+  }
 
   if (cartQuery.isLoading) {
     return (
@@ -30,9 +58,7 @@ export function CartView() {
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
         <EmptyState
           title="Không thể tải giỏ hàng"
-          description={
-            getApiErrorMessage(cartQuery.error, 'Vui lòng thử lại sau.')
-          }
+          description={getApiErrorMessage(cartQuery.error, 'Vui lòng thử lại sau.')}
           action={
             <Button variant="shop" onClick={() => void cartQuery.refetch()}>
               Thử lại
@@ -54,7 +80,10 @@ export function CartView() {
           description="Hãy chọn vợt, giày hoặc phụ kiện thể thao từ cửa hàng."
           action={
             <Link href="/shop">
-              <Button variant="shop" leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}>
+              <Button
+                variant="shop"
+                leftIcon={<ShoppingBag className="h-4 w-4" strokeWidth={1.75} />}
+              >
                 Khám phá cửa hàng
               </Button>
             </Link>
@@ -68,9 +97,11 @@ export function CartView() {
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface p-4 sm:p-6">
         <div>
-          <h1 className="text-h2 font-bold text-primary md:text-h1">Giỏ hàng của bạn</h1>
+          <h1 className="text-h2 font-bold text-primary md:text-h1">
+            Giỏ hàng của bạn
+          </h1>
           <p className="mt-1 text-micro text-secondary">
-            Sản phẩm được gom theo từng Shop để tính phí giao và áp dụng voucher riêng.
+            Tick chọn những sản phẩm bạn muốn thanh toán theo từng Shop; các sản phẩm chưa chọn sẽ được giữ lại trong giỏ.
           </p>
         </div>
         <span className="font-mono text-h2 font-bold tabular-nums text-shop">
@@ -80,28 +111,59 @@ export function CartView() {
 
       <div className="flex flex-col gap-6">
         {shopGroups.map((group) => {
-          const hasInvalid = group.items.some((item) => !item.isValid)
-          const deliveryItems = group.items.filter(
-            (item) => item.type === 'SALE' && !item.venueId && item.isValid,
+          const deliveryItems = group.allowDelivery
+            ? group.items.filter(
+                (item) => item.type === 'SALE' && !item.venueId && item.isValid,
+              )
+            : []
+          const deliveryProductIds = deliveryItems.map((i) => i.productId)
+          const selectedItems = deliveryItems.filter(
+            (item) => !deselectedKeys.has(itemKey(group.shopId, item.productId)),
           )
-          const deliverySubTotal = deliveryItems.reduce(
+          const allSelected =
+            deliveryItems.length > 0 &&
+            selectedItems.length === deliveryItems.length
+          const selectedSubTotal = selectedItems.reduce(
             (sum, item) => sum + BigInt(item.lineTotal || '0'),
             BigInt(0),
           )
+          const selectedQty = selectedItems.reduce(
+            (sum, item) => sum + item.quantity,
+            0,
+          )
           const hasVenueItems = group.items.some((item) => Boolean(item.venueId))
           const canCheckoutDelivery =
-            group.allowDelivery && deliveryItems.length > 0 && !hasInvalid
-          const checkoutHref = `/shop/checkout?shopId=${group.shopId}`
+            group.allowDelivery && selectedItems.length > 0
+          const selectedIdsParam = selectedItems.map((i) => i.productId).join(',')
+          const checkoutHref = `/shop/checkout?shopId=${group.shopId}&productIds=${selectedIdsParam}`
 
           return (
-            <section key={group.shopId} className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6">
+            <section
+              key={group.shopId}
+              className="flex flex-col gap-4 rounded-lg bg-surface p-4 sm:p-6"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link
-                  href={`/cua-hang/${group.shopSlug}`}
-                  className="text-h2 font-bold text-primary hover:underline"
-                >
-                  {group.shopName}
-                </Link>
+                <div className="flex items-center gap-3">
+                  {deliveryItems.length > 0 ? (
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={() =>
+                          toggleShopAll(group.shopId, deliveryProductIds, allSelected)
+                        }
+                        aria-label={`Chọn tất cả sản phẩm của ${group.shopName}`}
+                        className="h-5 w-5 cursor-pointer accent-shop"
+                      />
+                    </label>
+                  ) : null}
+                  <Link
+                    href={`/cua-hang/${group.shopSlug}`}
+                    className="text-h2 font-bold text-primary hover:underline"
+                  >
+                    {group.shopName}
+                  </Link>
+                </div>
                 <Badge variant={group.allowDelivery ? 'shop' : 'neutral'}>
                   {group.allowDelivery ? 'Hỗ trợ giao hàng' : 'Nhận tại cửa hàng'}
                 </Badge>
@@ -110,12 +172,29 @@ export function CartView() {
               <div className="flex flex-col gap-3">
                 {group.items.map((item) => {
                   const thumb = item.thumbnailUrl || '/images/product-racket.png'
+                  const isSelectable =
+                    group.allowDelivery &&
+                    item.type === 'SALE' &&
+                    !item.venueId &&
+                    item.isValid
+                  const isChecked =
+                    isSelectable &&
+                    !deselectedKeys.has(itemKey(group.shopId, item.productId))
+
                   return (
                     <div
                       key={`${item.productId}-${item.type}-${item.venueId ?? 'online'}`}
                       className="flex flex-col justify-between gap-4 rounded-lg bg-surface-subtle p-4 sm:flex-row sm:items-center"
                     >
                       <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={!isSelectable}
+                          onChange={() => toggleItem(group.shopId, item.productId)}
+                          aria-label={`Chọn ${item.productName}`}
+                          className="h-5 w-5 shrink-0 cursor-pointer accent-shop disabled:cursor-not-allowed disabled:opacity-40"
+                        />
                         <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-surface-muted">
                           <Image
                             src={thumb}
@@ -145,7 +224,9 @@ export function CartView() {
                             </div>
                           ) : null}
                           {!item.isValid && item.invalidReason ? (
-                            <p className="text-micro font-bold text-error">{item.invalidReason}</p>
+                            <p className="text-micro font-bold text-error">
+                              {item.invalidReason}
+                            </p>
                           ) : null}
                         </div>
                       </div>
@@ -220,16 +301,10 @@ export function CartView() {
               <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                 <div>
                   <p className="text-micro text-secondary">
-                    {deliveryItems.length > 0 && hasVenueItems
-                      ? 'Tạm tính giao tận nơi'
-                      : 'Tạm tính Shop'}
+                    Đã chọn {selectedItems.length}/{deliveryItems.length} mặt hàng ({selectedQty} sp)
                   </p>
                   <p className="font-mono text-h2 font-bold tabular-nums text-shop">
-                    {formatVnd(
-                      deliveryItems.length > 0 && hasVenueItems
-                        ? deliverySubTotal.toString()
-                        : group.subTotal,
-                    )}
+                    {formatVnd(selectedSubTotal.toString())}
                   </p>
                   {hasVenueItems ? (
                     <p className="text-micro text-secondary">
@@ -254,7 +329,9 @@ export function CartView() {
                     ? 'Shop chỉ bán tại sân'
                     : deliveryItems.length === 0
                       ? 'Đặt đồ tại sân ở mục Lịch đặt'
-                      : 'Thanh toán Shop này'}
+                      : selectedItems.length === 0
+                        ? 'Chọn sản phẩm để thanh toán'
+                        : `Thanh toán (${selectedQty} sp)`}
                 </Button>
               </div>
             </section>

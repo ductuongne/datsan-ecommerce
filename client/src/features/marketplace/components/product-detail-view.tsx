@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ShoppingBag, Star, Store } from 'lucide-react'
+import { ArrowLeft, ShoppingBag, Star, Store, Zap } from 'lucide-react'
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { trackEvent } from '@/lib/tracking'
+import { useMe } from '@/features/identity/hooks/use-auth'
 import { ReviewSection } from '@/features/engage-promo/components/review-section'
 import { SupportChatButton } from '@/features/engage-promo/components/support-chat-button'
 import { useAddToCart } from '../hooks/use-cart'
@@ -16,6 +18,8 @@ import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
 import { getProductBySlug } from '../services/product.service'
 
 export function ProductDetailView({ slug }: { slug: string }) {
+  const router = useRouter()
+  const { data: me } = useMe()
   const trackedIdRef = useRef<number | null>(null)
   const [quantity, setQuantity] = useState(1)
   const [selectedImgIdx, setSelectedImgIdx] = useState(0)
@@ -77,6 +81,20 @@ export function ProductDetailView({ slug }: { slug: string }) {
     product.isSellOnline && product.shop?.allowDelivery !== false
   const outOfStock =
     product.status === 'OUT_OF_STOCK' || product.onlineStockQty <= 0
+
+  const handleBuyNow = () => {
+    if (outOfStock || !canBuyOnline) return
+    const safeQty = Math.min(
+      50,
+      Math.max(1, Math.min(quantity, product.onlineStockQty)),
+    )
+    const checkoutUrl = `/shop/checkout?buyNowSlug=${encodeURIComponent(product.slug)}&qty=${safeQty}`
+    if (!me) {
+      router.push(`/login?next=${encodeURIComponent(checkoutUrl)}`)
+      return
+    }
+    router.push(checkoutUrl)
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
@@ -182,7 +200,7 @@ export function ProductDetailView({ slug }: { slug: string }) {
                 </label>
 
                 <Button
-                  variant="shop"
+                  variant="secondary"
                   size="cta"
                   disabled={addToCartMutation.isPending || outOfStock || !canBuyOnline}
                   onClick={() =>
@@ -200,6 +218,16 @@ export function ProductDetailView({ slug }: { slug: string }) {
                     : outOfStock
                       ? 'Tạm hết hàng'
                       : 'Thêm vào giỏ hàng'}
+                </Button>
+
+                <Button
+                  variant="shop"
+                  size="cta"
+                  disabled={outOfStock || !canBuyOnline}
+                  onClick={handleBuyNow}
+                  leftIcon={<Zap className="h-4 w-4" strokeWidth={1.75} />}
+                >
+                  Mua ngay
                 </Button>
               </div>
             )}
