@@ -4,6 +4,7 @@ import { requireAdmin } from '@/middlewares/guards/role.guard'
 import { vietQrWebhookGuard } from '@/middlewares/guards/vietqr-webhook.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter, webhookLimiter } from '@/middlewares/rate-limit.middleware'
+import { idempotencyMiddleware } from '@/middlewares/idempotency.middleware'
 import * as paymentController from './payment.controller'
 import {
   createVietQrBodySchema,
@@ -36,6 +37,7 @@ paymentRouter.post(
   '/wallet',
   requireAuth,
   validateRequest({ body: payWithWalletBodySchema }),
+  idempotencyMiddleware,
   paymentController.payWithWallet,
 )
 

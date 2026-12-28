@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, ShoppingBag, Ticket, Trash2 } from 'lucide-react'
 import { Badge, Button, EmptyState, Input, Skeleton } from '@/components/ui'
-import { getApiErrorMessage } from '@/lib/api'
+import { createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
 import { useSlotHoldCountdown } from '@/features/booking-o2o/hooks/use-slot-hold-countdown'
@@ -56,6 +56,13 @@ export function BookingServicesView({ code }: { code: string }) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const { data: me } = useMe()
+  const idempotencyKeyRef = useRef<string | null>(null)
+  const getSubmissionKey = () => {
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey()
+    }
+    return idempotencyKeyRef.current
+  }
 
   const [lines, setLines] = useState<SelectedServiceLine[]>([])
   const [receiverName, setReceiverName] = useState<string | null>(null)
@@ -116,6 +123,7 @@ export function BookingServicesView({ code }: { code: string }) {
         searchDistrict: booking?.district,
       })
     }
+    idempotencyKeyRef.current = null
     setVoucherPreview(null)
     if (idx >= 0) {
       const next = [...lines]
@@ -127,8 +135,10 @@ export function BookingServicesView({ code }: { code: string }) {
   }
 
   const createOrderMutation = useMutation({
-    mutationFn: createOrder,
+    mutationFn: (payload: Parameters<typeof createOrder>[0]) =>
+      createOrder(payload, getSubmissionKey()),
     onSuccess: (order) => {
+      idempotencyKeyRef.current = null
       setCreatedOrder(order)
       const canCombine =
         booking?.status === 'PENDING_HOLD' &&
@@ -225,6 +235,7 @@ export function BookingServicesView({ code }: { code: string }) {
         : target.venueProduct.venueStockQty
     const nextQty = target.quantity + delta
     if (nextQty <= 0) {
+      idempotencyKeyRef.current = null
       setVoucherPreview(null)
       setLines(lines.filter((_, i) => i !== index))
       return
@@ -233,6 +244,7 @@ export function BookingServicesView({ code }: { code: string }) {
       showToast(`Chỉ còn tối đa ${maxStock} sản phẩm`, 'error')
       return
     }
+    idempotencyKeyRef.current = null
     setVoucherPreview(null)
     const next = [...lines]
     next[index] = { ...target, quantity: nextQty }
@@ -243,6 +255,7 @@ export function BookingServicesView({ code }: { code: string }) {
     const target = lines[index]
     if (!target) return
     const clamped = Math.min(Math.max(1, slots), maxRentalSlots)
+    idempotencyKeyRef.current = null
     setVoucherPreview(null)
     const next = [...lines]
     next[index] = { ...target, rentalSlots: clamped }
@@ -423,6 +436,7 @@ export function BookingServicesView({ code }: { code: string }) {
                       type="button"
                       aria-label="Xóa món"
                       onClick={() => {
+                        idempotencyKeyRef.current = null
                         setVoucherPreview(null)
                         setLines((prev) => prev.filter((_, i) => i !== index))
                       }}
@@ -485,19 +499,28 @@ export function BookingServicesView({ code }: { code: string }) {
           <Input
             label="Người nhận tại sân"
             value={resolvedName}
-            onChange={(e) => setReceiverName(e.target.value)}
+            onChange={(e) => {
+              idempotencyKeyRef.current = null
+              setReceiverName(e.target.value)
+            }}
             required
           />
           <Input
             label="Số điện thoại"
             value={resolvedPhone}
-            onChange={(e) => setPhoneNumber(e.target.value)}
+            onChange={(e) => {
+              idempotencyKeyRef.current = null
+              setPhoneNumber(e.target.value)
+            }}
             required
           />
           <Input
             label="Ghi chú nhận đồ"
             value={pickupNote}
-            onChange={(e) => setPickupNote(e.target.value)}
+            onChange={(e) => {
+              idempotencyKeyRef.current = null
+              setPickupNote(e.target.value)
+            }}
             placeholder="Ví dụ: Giao trước giờ đá 10 phút"
           />
 
@@ -508,6 +531,7 @@ export function BookingServicesView({ code }: { code: string }) {
                 aria-label="Mã giảm giá dịch vụ tại sân"
                 value={voucherCode}
                 onChange={(e) => {
+                  idempotencyKeyRef.current = null
                   setVoucherCode(e.target.value.toUpperCase())
                   if (voucherPreview) setVoucherPreview(null)
                 }}

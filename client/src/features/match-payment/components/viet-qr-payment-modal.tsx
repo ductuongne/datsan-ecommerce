@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, QrCode, Wallet } from 'lucide-react'
 import { Button, Modal, Skeleton } from '@/components/ui'
-import { getApiErrorMessage } from '@/lib/api'
+import { createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatVnd } from '@/lib/format'
 import { useToast } from '@/providers/toast-provider'
@@ -46,6 +46,23 @@ export function VietQrPaymentModal({
   const method = isZeroAmount ? 'INTERNAL_WALLET' : selectedMethod
   const { showToast } = useToast()
   const queryClient = useQueryClient()
+  const idempotencyKeyRef = useRef<string | null>(null)
+  const getSubmissionKey = () => {
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey()
+    }
+    return idempotencyKeyRef.current
+  }
+
+  useEffect(() => {
+    idempotencyKeyRef.current = null
+  }, [
+    open,
+    target.bookingId,
+    target.orderId,
+    target.splitShareId,
+    target.coverRemainingMatchId,
+  ])
 
   const countdown = useSlotHoldCountdown(open ? expiresAt : null, undefined, {
     bookingId: target.bookingId,
@@ -72,6 +89,7 @@ export function VietQrPaymentModal({
   })
 
   const handlePaymentComplete = () => {
+    idempotencyKeyRef.current = null
     void queryClient.invalidateQueries({ queryKey: ['wallet'] })
     void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
     showToast('Thanh toán thành công', 'success')
@@ -140,7 +158,7 @@ export function VietQrPaymentModal({
   })
 
   const walletPayMutation = useMutation({
-    mutationFn: () => payWithWallet(target),
+    mutationFn: () => payWithWallet(target, getSubmissionKey()),
     onSuccess: () => {
       handlePaymentComplete()
     },

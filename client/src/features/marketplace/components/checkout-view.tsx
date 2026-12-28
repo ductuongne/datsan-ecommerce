@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Ticket } from 'lucide-react'
 import { PortalRoleGuard } from '@/components/layout/portal-role-guard'
 import { Button, EmptyState, Input, Select, Skeleton, Textarea } from '@/components/ui'
-import { getApiErrorMessage } from '@/lib/api'
+import { ApiClientError, createIdempotencyKey, getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { getAnalyticsSessionId, getUtmAttribution, trackEvent } from '@/lib/tracking'
@@ -30,6 +30,13 @@ export function CheckoutView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const trackedCheckoutRef = useRef(false)
+  const idempotencyKeyRef = useRef<string | null>(null)
+  const getSubmissionKey = () => {
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey()
+    }
+    return idempotencyKeyRef.current
+  }
 
   const shopIdParam = Number(searchParams.get('shopId') || 0)
   const cartQuery = useCart({ alwaysFetch: true })
@@ -92,6 +99,7 @@ export function CheckoutView() {
   const applySavedAddress = (addrId: string) => {
     const found = savedAddresses.find((a) => a.id === addrId)
     if (!found) return
+    idempotencyKeyRef.current = null
     setReceiverName(found.recipientName)
     setPhoneNumber(found.phoneNumber)
     setProvince(
@@ -121,14 +129,24 @@ export function CheckoutView() {
   })
 
   const createOrderMutation = useMutation({
-    mutationFn: createOrder,
+    mutationFn: (payload: Parameters<typeof createOrder>[0]) =>
+      createOrder(payload, getSubmissionKey()),
     onSuccess: (order) => {
+      idempotencyKeyRef.current = null
       void queryClient.invalidateQueries({ queryKey: ['cart'] })
       setCreatedOrder(order)
       setPayOpen(true)
       showToast(`Đã tạo đơn hàng ${order.orderCode}`, 'success')
     },
     onError: (err) => {
+      if (
+        err instanceof ApiClientError &&
+        err.statusCode >= 400 &&
+        err.statusCode < 500 &&
+        err.statusCode !== 409
+      ) {
+        idempotencyKeyRef.current = null
+      }
       const msg = getApiErrorMessage(err, 'Không thể tạo đơn hàng')
       setFormError(msg)
     },
@@ -286,13 +304,19 @@ export function CheckoutView() {
             <Input
               label="Người nhận"
               value={resolvedReceiverName}
-              onChange={(e) => setReceiverName(e.target.value)}
+              onChange={(e) => {
+                idempotencyKeyRef.current = null
+                setReceiverName(e.target.value)
+              }}
               required
             />
             <Input
               label="Số điện thoại"
               value={resolvedPhone}
-              onChange={(e) => setPhoneNumber(e.target.value)}
+              onChange={(e) => {
+                idempotencyKeyRef.current = null
+                setPhoneNumber(e.target.value)
+              }}
               required
             />
           </div>
@@ -301,13 +325,19 @@ export function CheckoutView() {
             <Select
               label="Tỉnh / Thành phố"
               value={resolvedProvince}
-              onChange={(e) => setProvince(e.target.value)}
+              onChange={(e) => {
+                idempotencyKeyRef.current = null
+                setProvince(e.target.value)
+              }}
               options={VIETNAM_PROVINCES.map((p) => ({ value: p.name, label: p.name }))}
             />
             <Input
               label="Quận / Huyện"
               value={resolvedDistrict}
-              onChange={(e) => setDistrict(e.target.value)}
+              onChange={(e) => {
+                idempotencyKeyRef.current = null
+                setDistrict(e.target.value)
+              }}
               required
             />
           </div>
@@ -315,7 +345,10 @@ export function CheckoutView() {
           <Input
             label="Địa chỉ chi tiết"
             value={resolvedAddress}
-            onChange={(e) => setFullAddress(e.target.value)}
+            onChange={(e) => {
+              idempotencyKeyRef.current = null
+              setFullAddress(e.target.value)
+            }}
             required
           />
 
@@ -323,7 +356,10 @@ export function CheckoutView() {
             label="Ghi chú đơn hàng"
             rows={2}
             value={customerNote}
-            onChange={(e) => setCustomerNote(e.target.value)}
+            onChange={(e) => {
+              idempotencyKeyRef.current = null
+              setCustomerNote(e.target.value)
+            }}
             placeholder="Ví dụ: Giao giờ hành chính..."
           />
         </section>
@@ -353,6 +389,7 @@ export function CheckoutView() {
               aria-label="Mã giảm giá của Shop"
               value={voucherCode}
               onChange={(e) => {
+                idempotencyKeyRef.current = null
                 setVoucherCode(e.target.value.toUpperCase())
                 if (voucherPreview) setVoucherPreview(null)
               }}

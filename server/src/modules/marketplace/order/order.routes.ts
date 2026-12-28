@@ -4,6 +4,7 @@ import { requireOwnership } from '@/middlewares/guards/abac.guard'
 import { requirePartnerOrAdmin } from '@/middlewares/guards/role.guard'
 import { validateRequest } from '@/middlewares/pipes/validate.pipe'
 import { generalApiLimiter } from '@/middlewares/rate-limit.middleware'
+import { idempotencyMiddleware } from '@/middlewares/idempotency.middleware'
 import * as orderController from './order.controller'
 import {
   cancelOrderBodySchema,
@@ -25,6 +26,7 @@ orderRouter.get(
 orderRouter.post(
   '/',
   validateRequest({ body: createOrderBodySchema }),
+  idempotencyMiddleware,
   orderController.create,
 )
 orderRouter.get(

@@ -28,10 +28,14 @@ export async function createWalletTopup(payload: WalletTopupRequest): Promise<Vi
   return res.data
 }
 
-export async function payWithWallet(payload: PaymentTargetRequest): Promise<unknown> {
+export async function payWithWallet(
+  payload: PaymentTargetRequest,
+  idempotencyKey?: string,
+): Promise<unknown> {
   const res = await apiFetch<unknown>('/match-payment/payments/wallet', {
     method: 'POST',
     body: payload,
+    idempotencyKey,
   })
   return res.data
 }

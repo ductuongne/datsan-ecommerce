@@ -37,10 +37,19 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
   /** Forwarded Cookie header when calling from Next.js Server Components */
   cookie?: string
+  /** Optional Idempotency-Key header for safe retries on mutating endpoints */
+  idempotencyKey?: string
   /** Skip automatic 401 token refresh retry */
   skipAuthRefresh?: boolean
   /** Skip automatic 403 CSRF token refresh retry */
   skipCsrfRetry?: boolean
+}
+
+export function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `idem_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`
 }
 
 const SKIP_REFRESH_PATHS = new Set([
@@ -180,6 +189,7 @@ export async function apiFetch<T>(
     body,
     cookie,
     headers,
+    idempotencyKey,
     skipAuthRefresh = false,
     skipCsrfRetry = false,
     ...rest
@@ -194,6 +204,9 @@ export async function apiFetch<T>(
   }
   if (cookie) {
     requestHeaders.set('Cookie', cookie)
+  }
+  if (idempotencyKey && !requestHeaders.has('Idempotency-Key')) {
+    requestHeaders.set('Idempotency-Key', idempotencyKey)
   }
 
   const method = (rest.method ?? 'GET').toUpperCase()
