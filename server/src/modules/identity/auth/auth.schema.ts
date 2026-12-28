@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { vietnamPhoneSchema } from '@/common/schemas'
 
 const emailSchema = z
   .string()
@@ -21,8 +22,6 @@ const otpSchema = z
   .trim()
   .regex(/^\d{6}$/, 'Mã OTP phải gồm đúng 6 chữ số')
 
-const vietnamPhoneRegex = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
-
 export const registerSchema = z.object({
   fullName: z
     .string()
@@ -30,10 +29,7 @@ export const registerSchema = z.object({
     .min(2, 'Họ tên phải có ít nhất 2 ký tự')
     .max(150, 'Họ tên tối đa 150 ký tự'),
   email: emailSchema,
-  phoneNumber: z
-    .string()
-    .trim()
-    .regex(vietnamPhoneRegex, 'Số điện thoại Việt Nam không hợp lệ'),
+  phoneNumber: vietnamPhoneSchema,
   password: passwordSchema,
   referralCode: z
     .string()

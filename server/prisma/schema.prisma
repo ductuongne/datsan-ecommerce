@@ -237,7 +237,7 @@ model User {
   role             UserRole   @default(USER)
   fullName         String     @db.VarChar(150)
   email            String     @unique @db.VarChar(255)
-  phoneNumber      String     @db.VarChar(20)
+  phoneNumber      String     @unique @db.VarChar(20)
   passwordHash     String     @db.VarChar(255)
   avatarUrl        String?    @db.VarChar(500)
   walletBalance    BigInt     @default(0) @db.BigInt

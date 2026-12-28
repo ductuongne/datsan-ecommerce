@@ -74,6 +74,7 @@ vi.mock('@/common/helpers/pdf.helper', () => ({
 
 vi.mock('./payment.repo')
 
+import { envConfig } from '@/config/env.config'
 import { prisma } from '@/database/prisma'
 import { verifyDocumentSignature } from '@/common/helpers/pdf.helper'
 import { recordServerAnalyticsEvent } from '@/modules/seo-analytics/analytics/analytics.service'
@@ -600,5 +601,80 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
       algorithm: 'HMAC-SHA256',
     })
     expect(paymentService.verifySignedDocument(input).valid).toBe(false)
+  })
+
+  it('handleSepayWebhook cho SPLIT_SHARE hoàn tiền thừa theo netPayableAmount mới nhất sau khi áp voucher', async () => {
+    const now = new Date('2026-12-18T08:00:00.000Z')
+    vi.mocked(paymentRepo.findTransactionByProviderTransId).mockResolvedValueOnce(null)
+    vi.mocked(paymentRepo.findShareByTransferContent).mockResolvedValueOnce({
+      id: 501,
+      userId: 20,
+      bookingId: 50,
+      shareAmount: 100_000n,
+      discountAmount: 0n,
+      transferContent: 'SPS50U20AAAA',
+      status: PaymentStatus.PENDING,
+      expiresAt: new Date(now.getTime() + 10 * 60_000),
+      booking: {
+        id: 50,
+        courtId: 101,
+        status: BookingStatus.PENDING_HOLD,
+        holdExpiresAt: new Date(now.getTime() + 10 * 60_000),
+        court: { venueId: 1 },
+      },
+    } as never)
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(paymentRepo.createPaymentTransaction).mockResolvedValueOnce({ id: 920 } as never)
+    vi.mocked(markSplitSharePaidInTx).mockResolvedValueOnce({
+      updated: true,
+      bookingConfirmed: false,
+      extendedHoldUntil: null,
+      participantIds: [20],
+      netPayableAmount: 80_000n,
+    } as never)
+
+    const res = await paymentService.handleSepayWebhook(
+      { id: 'wh-share-overpay', transferType: 'in', transferAmount: 100_000n, content: 'SPS50U20AAAA' },
+      fakeReq,
+      now,
+    )
+
+    expect(res).toEqual({
+      processed: true,
+      status: PaymentStatus.PAID,
+      transactionId: 920,
+    })
+    expect(paymentRepo.creditWallet).toHaveBeenCalledWith(20, 20_000n, fakeTx)
+    expect(processReferralRewardOnFirstPayment).toHaveBeenCalledWith(20, fakeTx)
+  })
+
+  it('simulateSandboxVietQrPayment chặn cả ADMIN khi NODE_ENV=production hoặc ENABLE_SANDBOX_PAYMENT=false', async () => {
+    const mutableEnv = envConfig as { NODE_ENV: string; ENABLE_SANDBOX_PAYMENT?: boolean }
+    const origEnv = mutableEnv.NODE_ENV
+    const origFlag = mutableEnv.ENABLE_SANDBOX_PAYMENT
+
+    try {
+      mutableEnv.NODE_ENV = 'production'
+      await expect(
+        paymentService.simulateSandboxVietQrPayment(
+          { userId: 1, role: UserRole.ADMIN },
+          { transferContent: 'NAPVI1XABCDEF', amount: 50_000n },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
+
+      mutableEnv.NODE_ENV = 'development'
+      mutableEnv.ENABLE_SANDBOX_PAYMENT = false
+      await expect(
+        paymentService.simulateSandboxVietQrPayment(
+          { userId: 1, role: UserRole.ADMIN },
+          { transferContent: 'NAPVI1XABCDEF', amount: 50_000n },
+          fakeReq,
+        ),
+      ).rejects.toThrow(ForbiddenError)
+    } finally {
+      mutableEnv.NODE_ENV = origEnv
+      mutableEnv.ENABLE_SANDBOX_PAYMENT = origFlag
+    }
   })
 })

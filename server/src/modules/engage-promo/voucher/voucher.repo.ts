@@ -152,6 +152,30 @@ export async function hasUserCompletedAnyPaidTransaction(
   return Boolean(paidBooking || paidOrder || paidShare)
 }
 
+export async function hasUserActiveNewUserRedemption(
+  userId: number,
+  db: DbClient = prisma,
+): Promise<boolean> {
+  const existing = await db.voucherRedemption.findFirst({
+    where: {
+      userId,
+      releasedAt: null,
+      voucher: { voucherCategory: VoucherCategory.NEW_USER },
+    },
+    select: { id: true },
+  })
+  return Boolean(existing)
+}
+
+export async function lockUserForVoucherClaimInTx(
+  userId: number,
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.$queryRaw`
+    SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE
+  `
+}
+
 export async function createVoucher(data: {
   shopId: number | null
   ownerUserId: number | null

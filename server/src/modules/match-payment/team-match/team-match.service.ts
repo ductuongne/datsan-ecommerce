@@ -885,6 +885,13 @@ export async function markSplitSharePaidInTx(
   }
 
   const allShares = await teamMatchRepo.findSharesByBooking(share.bookingId, tx)
+  const freshShare = allShares.find((s) => s.id === shareId)
+  const netPayableAmount =
+    freshShare && freshShare.shareAmount !== undefined
+      ? freshShare.shareAmount > (freshShare.discountAmount ?? 0n)
+        ? freshShare.shareAmount - (freshShare.discountAmount ?? 0n)
+        : 0n
+      : undefined
   const participantIds = Array.from(new Set(allShares.map((s) => s.userId)))
   const allPaid = allShares.every(
     (s) => s.id === shareId || s.status === PaymentStatus.PAID,
@@ -912,6 +919,7 @@ export async function markSplitSharePaidInTx(
       bookingConfirmed: true,
       extendedHoldUntil: null as Date | null,
       participantIds,
+      netPayableAmount,
     }
   }
 
@@ -937,7 +945,13 @@ export async function markSplitSharePaidInTx(
       }
     }
   }
-  return { updated: true, bookingConfirmed: false, extendedHoldUntil, participantIds }
+  return {
+    updated: true,
+    bookingConfirmed: false,
+    extendedHoldUntil,
+    participantIds,
+    netPayableAmount,
+  }
 }
 
 export async function markRemainingSharesPaidByHostInTx(

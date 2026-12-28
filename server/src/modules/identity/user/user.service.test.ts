@@ -116,14 +116,19 @@ const makeAddress = (overrides: Partial<UserAddress> = {}): UserAddress => ({
 })
 
 describe('user.schema', () => {
-  it('updateProfileSchema accepts valid partial fields and avatarUrl null', () => {
+  it('updateProfileSchema accepts valid partial fields, normalizes +84 phone, and accepts avatarUrl null', () => {
     const res = updateProfileSchema.safeParse({
       fullName: '  Tran Van B  ',
+      phoneNumber: '+84901234567',
       avatarUrl: null,
     })
     expect(res.success).toBe(true)
     if (res.success) {
-      expect(res.data).toEqual({ fullName: 'Tran Van B', avatarUrl: null })
+      expect(res.data).toEqual({
+        fullName: 'Tran Van B',
+        phoneNumber: '0901234567',
+        avatarUrl: null,
+      })
     }
   })
 
