@@ -3,15 +3,16 @@
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
 import { Badge, Button, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
-import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatTimeShort } from '@/lib/format'
 import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
-import { createShop, getMyShop, updateShop } from '../services/shop.service'
+import { useMyPartnerShop } from '../hooks/use-partner-shop'
+import { createShop, updateShop } from '../services/shop.service'
 
 const VenuePinPicker = dynamic(
   () =>
@@ -25,19 +26,7 @@ export function PartnerShopView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
 
-  const shopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me'],
-    queryFn: async () => {
-      try {
-        return await getMyShop()
-      } catch (err) {
-        if (err instanceof ApiClientError && err.statusCode === 404) {
-          return null
-        }
-        throw err
-      }
-    },
-  })
+  const shopQuery = useMyPartnerShop({ staleTime: 0 })
 
   const shop = shopQuery.data
 

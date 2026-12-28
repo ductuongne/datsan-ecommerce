@@ -29,7 +29,7 @@ import {
   formatVnd,
   getVietnamTodayIso,
 } from '@/lib/format'
-import { getMyShop } from '@/features/marketplace/services/shop.service'
+import { useMyPartnerShop } from '@/features/marketplace/hooks/use-partner-shop'
 import { useToast } from '@/providers/toast-provider'
 import {
   createVoucher,
@@ -101,18 +101,7 @@ export function VoucherManagementView({ mode }: VoucherManagementViewProps) {
     getVietnamTodayIso(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
   )
 
-  const shopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me'],
-    queryFn: async () => {
-      try {
-        return await getMyShop()
-      } catch (err) {
-        if (err instanceof ApiClientError && err.statusCode === 404) return null
-        throw err
-      }
-    },
-    enabled: !isAdmin,
-  })
+  const shopQuery = useMyPartnerShop({ enabled: !isAdmin })
   const shop = shopQuery.data
   const queryKey = isAdmin
     ? (['admin', 'vouchers', page, debouncedSearch, categoryFilter] as const)

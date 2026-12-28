@@ -23,7 +23,7 @@ import { formatTimeShort, formatVnd } from '@/lib/format'
 import { resolveVietnamProvinceName, VIETNAM_PROVINCES } from '@/lib/geo'
 import { uploadMediaFile } from '@/lib/upload'
 import { useToast } from '@/providers/toast-provider'
-import { getMyShop } from '@/features/marketplace/services/shop.service'
+import { useMyPartnerShop } from '@/features/marketplace/hooks/use-partner-shop'
 import { SPORT_LABELS, SPORT_OPTIONS } from '../schemas/booking.schema'
 import { createCourt, listVenueCourts, updateCourt } from '../services/court.service'
 import { createVenue, listMyVenues, updateVenue } from '../services/venue.service'
@@ -76,12 +76,7 @@ export function PartnerVenuesView() {
     queryFn: () => listMyVenues({ page, limit: 10 }),
   })
 
-  const myShopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me'],
-    queryFn: getMyShop,
-    retry: false,
-    staleTime: 60_000,
-  })
+  const myShopQuery = useMyPartnerShop()
   const hasPartnerShop = Boolean(myShopQuery.data)
 
   const courtsQuery = useQuery({

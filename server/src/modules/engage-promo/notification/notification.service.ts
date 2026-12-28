@@ -71,11 +71,13 @@ export async function sendAbandonedCartNotification(params: {
       mailResult.skipped,
   )
 
-  notifyUser(params.userId, {
-    type: 'ABANDONED_CART_REMINDER',
-    title: 'Giỏ hàng của bạn đang chờ!',
-    message: `Bạn còn ${params.itemCount} sản phẩm trong giỏ hàng. Hoàn tất đơn ngay nhé.`,
-    data: { itemCount: params.itemCount },
-  })
+  if (!skipped) {
+    notifyUser(params.userId, {
+      type: 'ABANDONED_CART_REMINDER',
+      title: 'Giỏ hàng của bạn đang chờ!',
+      message: `Bạn còn ${params.itemCount} sản phẩm trong giỏ hàng. Hoàn tất đơn ngay nhé.`,
+      data: { itemCount: params.itemCount },
+    })
+  }
   return { emailSent: !skipped }
 }

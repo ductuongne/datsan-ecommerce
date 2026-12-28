@@ -278,12 +278,13 @@ export async function updateProduct(
     )
   }
 
+  if (input.slug !== undefined && !input.slug.trim()) {
+    throw new BadRequestError('Slug sản phẩm không hợp lệ')
+  }
   const nextSlug =
     input.slug !== undefined
       ? await resolveProductSlug(existing.name, input.slug.trim(), id)
-      : input.name !== undefined && input.name !== existing.name
-        ? await resolveProductSlug(input.name, undefined, id)
-        : undefined
+      : undefined
 
   const needCheckCategory =
     input.categoryId !== undefined && input.categoryId !== existing.categoryId

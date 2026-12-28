@@ -24,7 +24,7 @@ import {
   TableRow,
   Textarea,
 } from '@/components/ui'
-import { ApiClientError, getApiErrorMessage } from '@/lib/api'
+import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
 import { useDebounce } from '@/hooks/use-debounce'
 import { SPORT_OPTIONS } from '@/features/booking-o2o/schemas/booking.schema'
@@ -32,7 +32,7 @@ import { useToast } from '@/providers/toast-provider'
 import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
 import { listCategories } from '../services/category.service'
 import { createProduct, deleteProduct, listProducts, updateProduct } from '../services/product.service'
-import { getMyShop } from '../services/shop.service'
+import { useMyPartnerShop } from '../hooks/use-partner-shop'
 import type { SportType } from '@/types/booking'
 import type { ProductBusinessType, ProductItem, ProductStatus } from '@/types/shop'
 
@@ -62,17 +62,7 @@ export function PartnerProductsView() {
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [status, setStatus] = useState<ProductStatus>('ACTIVE')
 
-  const shopQuery = useQuery({
-    queryKey: ['partner', 'shop', 'me'],
-    queryFn: async () => {
-      try {
-        return await getMyShop()
-      } catch (err) {
-        if (err instanceof ApiClientError && err.statusCode === 404) return null
-        throw err
-      }
-    },
-  })
+  const shopQuery = useMyPartnerShop()
 
   const shop = shopQuery.data
 

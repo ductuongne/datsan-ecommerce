@@ -5,7 +5,7 @@ const logger = createLogger('MailService')
 
 async function sendViaBrevo(to: string, subject: string, htmlContent: string) {
   if (!mailConfig.brevoApiKey || !mailConfig.senderEmail) {
-    logger.warn({ to, subject }, 'Chưa cấu hình Brevo API Key/Sender Email — bỏ qua gửi mail thực')
+    logger.warn({ to, subject }, 'Chưa cấu hình Brevo API Key/Sender Email - bỏ qua gửi mail thực')
     return { skipped: true }
   }
 
@@ -45,7 +45,7 @@ export const sendVerificationEmail = async (to: string, code: string) => {
       <p style="color:#64748b;font-size:13px">Mã có hiệu lực trong <strong>10 phút</strong>. Không chia sẻ mã này cho bất kỳ ai.</p>
     </div>
   `
-  return sendViaBrevo(to, `Mã xác thực OTP – ${mailConfig.senderName}`, html)
+  return sendViaBrevo(to, `Mã xác thực OTP - ${mailConfig.senderName}`, html)
 }
 
 function escapeHtml(value: string): string {
@@ -84,7 +84,7 @@ export const sendAbandonedCartReminderEmail = async (
       <p style="color:#64748b;font-size:13px">Đừng bỏ lỡ ưu đãi khung giờ thấp điểm và mã giới thiệu đội bạn nhé!</p>
     </div>
   `
-  return sendViaBrevo(to, `Giỏ hàng của bạn đang chờ – ${mailConfig.senderName}`, html)
+  return sendViaBrevo(to, `Giỏ hàng của bạn đang chờ - ${mailConfig.senderName}`, html)
 }
 
 function formatVndMail(amount: bigint): string {
@@ -116,7 +116,7 @@ export const sendBookingConfirmationEmail = async (params: {
       <p style="color:#334155">Xin chào <strong>${safeName}</strong>, lịch đặt sân của bạn đã được thanh toán và xác nhận.</p>
       <div style="background:#f8fafc;padding:16px;border-radius:6px;margin:16px 0;font-size:14px;color:#0f172a">
         <p style="margin:4px 0"><strong>Mã đặt sân:</strong> ${safeCode}</p>
-        <p style="margin:4px 0"><strong>Cụm sân:</strong> ${safeVenue} — ${safeCourt}</p>
+        <p style="margin:4px 0"><strong>Cụm sân:</strong> ${safeVenue} - ${safeCourt}</p>
         <p style="margin:4px 0"><strong>Thời gian:</strong> ${safeDate} | ${safeTime}</p>
         <p style="margin:4px 0"><strong>Đã thanh toán:</strong> ${formatVndMail(params.finalAmount)}</p>
       </div>
@@ -130,7 +130,7 @@ export const sendBookingConfirmationEmail = async (params: {
   `
   return sendViaBrevo(
     params.to,
-    `Xác nhận đặt sân ${params.bookingCode} – ${mailConfig.senderName}`,
+    `Xác nhận đặt sân ${params.bookingCode} - ${mailConfig.senderName}`,
     html,
   )
 }
@@ -161,7 +161,7 @@ export const sendOrderConfirmationEmail = async (params: {
   `
   return sendViaBrevo(
     params.to,
-    `Xác nhận đơn hàng ${params.orderCode} – ${mailConfig.senderName}`,
+    `Xác nhận đơn hàng ${params.orderCode} - ${mailConfig.senderName}`,
     html,
   )
 }

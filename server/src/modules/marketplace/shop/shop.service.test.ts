@@ -350,11 +350,10 @@ describe('shop.service', () => {
       )
     })
 
-    it('updateShop cập nhật thành công và chặn tên không tạo được slug hợp lệ', async () => {
+    it('updateShop giữ nguyên slug khi chỉ sửa tên và chặn slug rỗng', async () => {
       const existing = makeShop({ id: 1, name: 'Shop Cũ', slug: 'shop-cu' })
-      const updated = makeShop({ id: 1, name: 'Shop Mới', slug: 'shop-moi', district: 'Quận 1' })
+      const updated = makeShop({ id: 1, name: 'Shop Mới', slug: 'shop-cu', district: 'Quận 1' })
       vi.mocked(shopRepo.findShopById).mockResolvedValueOnce(existing)
-      vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValueOnce(null)
       vi.mocked(shopRepo.updateShop).mockResolvedValueOnce(updated)
 
       const res = await shopService.updateShop(1, {
@@ -366,14 +365,17 @@ describe('shop.service', () => {
         1,
         expect.objectContaining({
           name: 'Shop Mới',
-          slug: 'shop-moi',
           district: 'Quận 1',
         }),
+      )
+      expect(shopRepo.updateShop).toHaveBeenCalledWith(
+        1,
+        expect.not.objectContaining({ slug: expect.anything() }),
       )
       expect(res).toEqual(updated)
 
       vi.mocked(shopRepo.findShopById).mockResolvedValueOnce(existing)
-      await expect(shopService.updateShop(1, { name: '!!!' })).rejects.toThrow(BadRequestError)
+      await expect(shopService.updateShop(1, { slug: '   ' })).rejects.toThrow(BadRequestError)
     })
 
     it('duyệt và đình chỉ shop kèm ghi đúng SecurityAuditLog (APPROVE_SHOP / SUSPEND_SHOP)', async () => {

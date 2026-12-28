@@ -86,8 +86,8 @@ export async function seedVenues(
         averageRating: 5.0,
         reviewCount: 1,
         seoMetadata: {
-          title: 'Sân bóng Thảo Điền Arena - Đặt sân 5 & 7 người TP. Thủ Đức',
-          description: 'Đặt sân bóng đá cỏ nhân tạo Thảo Điền Arena nhanh chóng, giữ chỗ 10 phút, thanh toán VietQR.',
+          metaTitle: 'Sân bóng Thảo Điền Arena - Đặt sân 5 & 7 người TP. Thủ Đức',
+          metaDescription: 'Đặt sân bóng đá cỏ nhân tạo Thảo Điền Arena nhanh chóng, giữ chỗ 10 phút, thanh toán VietQR.',
         },
         status: VenueStatus.ACTIVE,
       },
@@ -113,8 +113,8 @@ export async function seedVenues(
         averageRating: 5.0,
         reviewCount: 1,
         seoMetadata: {
-          title: 'CLB Cầu Lông Bình Thạnh Pro - Sân thảm chuẩn thi đấu',
-          description: 'Đặt sân cầu lông Bình Thạnh Pro với giá ưu đãi giờ vàng và dịch vụ thuê vợt chuyên nghiệp.',
+          metaTitle: 'CLB Cầu Lông Bình Thạnh Pro - Sân thảm chuẩn thi đấu',
+          metaDescription: 'Đặt sân cầu lông Bình Thạnh Pro với giá ưu đãi giờ vàng và dịch vụ thuê vợt chuyên nghiệp.',
         },
         status: VenueStatus.ACTIVE,
       },
@@ -140,8 +140,8 @@ export async function seedVenues(
         averageRating: 0,
         reviewCount: 0,
         seoMetadata: {
-          title: 'Hà Nội Pickleball Club Cầu Giấy - Đặt sân Pickleball mái che',
-          description: 'Đặt sân Pickleball tại Cầu Giấy, Hà Nội. Hỗ trợ ghép kèo và thuê vợt tại sân.',
+          metaTitle: 'Hà Nội Pickleball Club Cầu Giấy - Đặt sân Pickleball mái che',
+          metaDescription: 'Đặt sân Pickleball tại Cầu Giấy, Hà Nội. Hỗ trợ ghép kèo và thuê vợt tại sân.',
         },
         status: VenueStatus.ACTIVE,
       },
@@ -167,8 +167,8 @@ export async function seedVenues(
         averageRating: 0,
         reviewCount: 0,
         seoMetadata: {
-          title: 'Đà Nẵng Sports Hub Hải Châu - Sân Pickleball & Bóng rổ',
-          description: 'Đặt sân Pickleball và bóng rổ tại trung tâm Hải Châu, Đà Nẵng.',
+          metaTitle: 'Đà Nẵng Sports Hub Hải Châu - Sân Pickleball & Bóng rổ',
+          metaDescription: 'Đặt sân Pickleball và bóng rổ tại trung tâm Hải Châu, Đà Nẵng.',
         },
         status: VenueStatus.ACTIVE,
       },

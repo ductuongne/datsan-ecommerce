@@ -287,12 +287,9 @@ export async function updateShop(
     throw new NotFoundError('Cửa hàng không tồn tại')
   }
 
-  let nextSlug: string | undefined = input.slug?.trim()
-  if (!nextSlug && input.name && input.name !== existing.name) {
-    nextSlug = toSlug(input.name)
-  }
-  if (nextSlug !== undefined && !nextSlug) {
-    throw new BadRequestError('Không thể tạo slug hợp lệ từ tên cửa hàng')
+  const nextSlug = input.slug?.trim()
+  if (input.slug !== undefined && !nextSlug) {
+    throw new BadRequestError('Slug cửa hàng không hợp lệ')
   }
 
   if (nextSlug && nextSlug !== existing.slug) {
