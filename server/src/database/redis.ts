@@ -104,3 +104,38 @@ export async function releaseLockIfMatch(
   const deleted = await redisClient.eval(RELEASE_LOCK_SCRIPT, 1, key, token)
   return Number(deleted) === 1
 }
+
+const ROTATE_KEY_VALUE_SCRIPT = `
+local current = redis.call('GET', KEYS[1])
+if not current then
+  return -1
+end
+if current == ARGV[1] then
+  redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+  return 1
+end
+return 0
+`
+
+export type RotateKeyResult = 'ROTATED' | 'MISMATCH' | 'MISSING'
+
+export async function rotateKeyValueWithTtl(
+  key: string,
+  expectedValue: string,
+  nextValue: string,
+  ttlSeconds: number,
+): Promise<RotateKeyResult> {
+  const result = Number(
+    await redisClient.eval(
+      ROTATE_KEY_VALUE_SCRIPT,
+      1,
+      key,
+      expectedValue,
+      nextValue,
+      String(ttlSeconds),
+    ),
+  )
+  if (result === 1) return 'ROTATED'
+  if (result === 0) return 'MISMATCH'
+  return 'MISSING'
+}

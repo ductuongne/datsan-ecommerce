@@ -44,8 +44,10 @@ import {
   isSessionRevoked,
   issueAuthTokens,
   type RefreshTokenPayload,
+  registerRefreshSession,
   type ResetTokenPayload,
   revokeSession,
+  rotateRefreshSession,
   signResetToken,
   verifyAccessJwt,
   verifyRefreshJwt,
@@ -275,6 +277,11 @@ export async function login(input: LoginInput, req: Request): Promise<LoginResul
     await authRepo.resetLoginAttempts(user.id)
   }
   const tokens = issueAuthTokens(user)
+  await registerRefreshSession(
+    tokens.sid,
+    tokens.refreshJti,
+    tokens.refreshTtlSeconds,
+  )
 
   await recordSecurityAuditLog({
     req,
@@ -288,11 +295,15 @@ export async function login(input: LoginInput, req: Request): Promise<LoginResul
 
   return {
     user: authRepo.toSafeUserProfile(user),
-    ...tokens,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
   }
 }
 
-export async function refreshToken(token: string | undefined): Promise<AuthTokens> {
+export async function refreshToken(
+  token: string | undefined,
+  req?: Request,
+): Promise<AuthTokens> {
   if (!token) {
     throw new UnauthorizedError('Thiếu refresh token')
   }
@@ -307,12 +318,24 @@ export async function refreshToken(token: string | undefined): Promise<AuthToken
   if (
     typeof payload.userId !== 'number' ||
     typeof payload.tokenVersion !== 'number' ||
-    payload.type !== 'refresh'
+    payload.type !== 'refresh' ||
+    typeof payload.sid !== 'string' ||
+    !payload.sid ||
+    typeof payload.jti !== 'string' ||
+    !payload.jti
   ) {
     throw new UnauthorizedError('Refresh token không đúng định dạng')
   }
 
-  if (payload.sid && (await isSessionRevoked(payload.sid))) {
+  const nowSec = Math.floor(Date.now() / 1000)
+  if (typeof payload.absExp === 'number' && payload.absExp <= nowSec) {
+    await revokeSession(payload.sid)
+    throw new UnauthorizedError(
+      'Phiên đăng nhập đã hết thời hạn tối đa. Vui lòng đăng nhập lại',
+    )
+  }
+
+  if (await isSessionRevoked(payload.sid)) {
     throw new UnauthorizedError('Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi')
   }
 
@@ -321,7 +344,39 @@ export async function refreshToken(token: string | undefined): Promise<AuthToken
     throw new UnauthorizedError('Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi')
   }
 
-  return issueAuthTokens(user, payload.sid)
+  const nextTokens = issueAuthTokens(user, payload.sid, payload.absExp)
+  const rotated = await rotateRefreshSession(
+    payload.sid,
+    payload.jti,
+    nextTokens.refreshJti,
+    nextTokens.refreshTtlSeconds,
+  )
+  if (rotated === 'MISMATCH') {
+    await revokeSession(payload.sid)
+    disconnectUserSockets(user.id)
+    if (req) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'User',
+        targetId: user.id,
+        details: `[REFRESH_TOKEN_REUSE] Detected reused refresh token for sid=${payload.sid}; session revoked`,
+        severity: SeverityLevel.CRITICAL,
+        userId: user.id,
+      })
+    }
+    throw new UnauthorizedError(
+      'Phát hiện bất thường phiên đăng nhập. Vui lòng đăng nhập lại',
+    )
+  }
+  if (rotated === 'MISSING') {
+    throw new UnauthorizedError('Phiên đăng nhập đã hết hạn hoặc bị thu hồi')
+  }
+
+  return {
+    accessToken: nextTokens.accessToken,
+    refreshToken: nextTokens.refreshToken,
+  }
 }
 
 export async function logout(
@@ -333,7 +388,7 @@ export async function logout(
       const payload = verifyRefreshJwt(refreshTokenValue)
       if (typeof payload.userId === 'number' && payload.type === 'refresh') {
         if (typeof payload.sid === 'string' && payload.sid) {
-          await revokeSession(payload.sid, payload.exp)
+          await revokeSession(payload.sid)
         } else {
           await authRepo.incrementTokenVersionIfMatches(
             payload.userId,
@@ -543,5 +598,14 @@ export async function changePassword(
     userId: user.id,
   })
 
-  return issueAuthTokens(updatedUser)
+  const tokens = issueAuthTokens(updatedUser)
+  await registerRefreshSession(
+    tokens.sid,
+    tokens.refreshJti,
+    tokens.refreshTtlSeconds,
+  )
+  return {
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+  }
 }

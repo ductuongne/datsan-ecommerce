@@ -46,7 +46,7 @@ export async function refresh(req: Request, res: Response) {
       : undefined
 
   try {
-    const tokens = await authService.refreshToken(token)
+    const tokens = await authService.refreshToken(token, req)
     res.cookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, getAccessCookieOptions())
     res.cookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, getRefreshCookieOptions())
     return sendSuccess(res, { refreshed: true })

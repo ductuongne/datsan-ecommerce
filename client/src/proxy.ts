@@ -9,23 +9,8 @@ interface DecodedTokenPayload {
   exp?: number
 }
 
-function decodeJwtPayload(token: string): DecodedTokenPayload | null {
-  try {
-    const parts = token.split('.')
-    if (parts.length !== 3) return null
-
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
-    const payload = JSON.parse(atob(padded)) as DecodedTokenPayload
-
-    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
-      return null
-    }
-    return payload
-  } catch {
-    return null
-  }
-}
+const VALID_ROLES = new Set<UserRole>(['USER', 'PARTNER', 'ADMIN'])
+let warnedMissingSecret = false
 
 function base64UrlToUint8Array(input: string): Uint8Array<ArrayBuffer> {
   const base64 = input.replace(/-/g, '+').replace(/_/g, '/')
@@ -39,16 +24,50 @@ function base64UrlToUint8Array(input: string): Uint8Array<ArrayBuffer> {
   return bytes
 }
 
-async function verifyJwtPayload(token: string): Promise<DecodedTokenPayload | null> {
-  const payload = decodeJwtPayload(token)
-  if (!payload) return null
-  const secret = process.env.ACCESS_TOKEN_SECRET
-  if (!secret) {
-    return payload
-  }
+function parseBase64UrlJson<T>(segment: string): T | null {
   try {
-    const parts = token.split('.')
-    if (parts.length !== 3) return null
+    const bytes = base64UrlToUint8Array(segment)
+    const text = new TextDecoder().decode(bytes)
+    return JSON.parse(text) as T
+  } catch {
+    return null
+  }
+}
+
+async function verifyJwtPayload(token: string): Promise<DecodedTokenPayload | null> {
+  const secret = process.env.ACCESS_TOKEN_SECRET?.trim()
+  if (!secret) {
+    if (!warnedMissingSecret) {
+      warnedMissingSecret = true
+      console.error(
+        '[proxy] ACCESS_TOKEN_SECRET chưa được cấu hình; từ chối xác thực access_token (fail-closed).',
+      )
+    }
+    return null
+  }
+
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+
+  const header = parseBase64UrlJson<{ alg?: unknown; typ?: unknown }>(parts[0])
+  if (!header || header.alg !== 'HS256') return null
+
+  const payload = parseBase64UrlJson<DecodedTokenPayload>(parts[1])
+  if (
+    !payload ||
+    typeof payload.userId !== 'number' ||
+    !Number.isInteger(payload.userId) ||
+    payload.userId <= 0 ||
+    typeof payload.exp !== 'number' ||
+    !Number.isFinite(payload.exp) ||
+    payload.exp * 1000 <= Date.now() ||
+    !payload.role ||
+    !VALID_ROLES.has(payload.role)
+  ) {
+    return null
+  }
+
+  try {
     const key = await crypto.subtle.importKey(
       'raw',
       new TextEncoder().encode(secret),
