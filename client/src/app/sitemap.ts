@@ -31,7 +31,15 @@ async function fetchFullSitemap(): Promise<SitemapFullResponse | null> {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date()
-  const staticPaths = ['', '/san', '/keo', '/shop', '/blog', '/xac-thuc-chung-tu']
+  const staticPaths = [
+    '',
+    '/san',
+    '/keo',
+    '/shop',
+    '/blog',
+    '/xac-thuc-chung-tu',
+    '/chinh-sach-bao-mat',
+  ]
 
   const full = await fetchFullSitemap()
 
