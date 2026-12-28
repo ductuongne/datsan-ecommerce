@@ -216,9 +216,9 @@ export async function findRemainingSharesOfMatchForHost(
           holdExpiresAt: true,
           court: { select: { venueId: true } },
           splitShares: {
-            where: { status: PaymentStatus.PENDING },
             select: {
               id: true,
+              status: true,
               shareAmount: true,
               discountAmount: true,
               expiresAt: true,
@@ -248,9 +248,9 @@ export async function findRemainingSharesByBookingId(
           holdExpiresAt: true,
           court: { select: { venueId: true } },
           splitShares: {
-            where: { status: PaymentStatus.PENDING },
             select: {
               id: true,
+              status: true,
               shareAmount: true,
               discountAmount: true,
               expiresAt: true,

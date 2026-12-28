@@ -981,6 +981,19 @@ export async function markRemainingSharesPaidByHostInTx(
   }
 
   const allShares = await teamMatchRepo.findSharesByBooking(match.bookingId, tx)
+  if (allShares.length === 0) {
+    throw new ConflictError('Không tìm thấy phần chia tiền của lịch giữ sân')
+  }
+  const hasInvalidShare = allShares.some(
+    (s) =>
+      (s.status !== PaymentStatus.PAID && s.status !== PaymentStatus.PENDING) ||
+      (s.status === PaymentStatus.PENDING && s.expiresAt <= now),
+  )
+  if (hasInvalidShare) {
+    throw new ConflictError(
+      'Có phần chia tiền đã hết hạn hoặc bị hủy, không thể trả bù để xác nhận sân',
+    )
+  }
   const pendingShares = allShares.filter(
     (s) => s.status === PaymentStatus.PENDING,
   )
@@ -1168,6 +1181,17 @@ export async function expireSplitShareInTx(
   shareId: number,
   now: Date = new Date(),
 ) {
+  const share = await teamMatchRepo.findShareById(shareId, tx)
+  if (!share || share.status !== PaymentStatus.PENDING) {
+    return { expired: false }
+  }
+  const lockedBooking = await teamMatchRepo.lockBookingForUpdate(
+    share.bookingId,
+    tx,
+  )
+  if (!lockedBooking || lockedBooking.status !== BookingStatus.PENDING_HOLD) {
+    return { expired: false }
+  }
   const count = await teamMatchRepo.updateShareConditional(
     shareId,
     { status: PaymentStatus.PENDING, expiresAt: { lt: now } },
