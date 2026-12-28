@@ -356,5 +356,18 @@ describe('assistant.service', () => {
       expect(voucherEmpty.assistantMessage.content).toContain('Hiện tại chưa có mã khuyến mãi công khai nào đang mở')
       expect(matchEmpty.assistantMessage.content).toContain('Hiện chưa có kèo ghép đội')
     })
+
+    it('detectProvince tránh false positive từ chuỗi tiếng Việt thường và giữ các tỉnh sáp nhập', () => {
+      expect(assistantService.detectProvince('Tìm sân bóng đá hn')).toBeUndefined()
+      expect(assistantService.detectProvince('Hướng dẫn dn')).toBeUndefined()
+      expect(assistantService.detectProvince('Tất cả màu áo đấu')).toBeUndefined()
+      expect(assistantService.detectProvince('Mình làm đồng đội nhé')).toBeUndefined()
+      expect(assistantService.detectProvince('Sơn lại vạch sân')).toBeUndefined()
+      expect(assistantService.detectProvince('Tìm sân ở HN')).toBe('TP. Hà Nội')
+      expect(assistantService.detectProvince('Tìm kèo tại DN')).toBe('TP. Đà Nẵng')
+      expect(assistantService.detectProvince('Sân bóng đá Bà Rịa Vũng Tàu')).toBe(
+        'TP. Hồ Chí Minh',
+      )
+    })
   })
 })

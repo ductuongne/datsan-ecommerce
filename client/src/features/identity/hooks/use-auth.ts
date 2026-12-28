@@ -1,6 +1,7 @@
 'use client'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { markRefreshProbed } from '@/lib/api'
 import { connectSocket, disconnectSocket } from '@/lib/socket'
 import * as authService from '../services/auth.service'
 import type {
@@ -33,6 +34,7 @@ export function useLogin() {
       return user
     },
     onSuccess: (user) => {
+      markRefreshProbed(false)
       queryClient.clear()
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, user)
       connectSocket()
@@ -57,6 +59,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => authService.logout(),
     onSuccess: () => {
+      markRefreshProbed(true)
       disconnectSocket()
       queryClient.clear()
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, null)

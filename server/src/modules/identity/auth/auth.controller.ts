@@ -1,5 +1,5 @@
 import { Request, Response } from 'express'
-import { UnauthorizedError } from '@/common/errors'
+import { ForbiddenError, UnauthorizedError } from '@/common/errors'
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -56,9 +56,14 @@ export async function refresh(req: Request, res: Response) {
     res.cookie(SESSION_HINT_COOKIE, '1', getSessionHintCookieOptions())
     return sendSuccess(res, { refreshed: true })
   } catch (error) {
-    res.clearCookie(ACCESS_TOKEN_COOKIE, getClearCookieOptions())
-    res.clearCookie(REFRESH_TOKEN_COOKIE, getClearCookieOptions())
-    res.clearCookie(SESSION_HINT_COOKIE, getClearSessionHintCookieOptions())
+    if (
+      error instanceof UnauthorizedError ||
+      error instanceof ForbiddenError
+    ) {
+      res.clearCookie(ACCESS_TOKEN_COOKIE, getClearCookieOptions())
+      res.clearCookie(REFRESH_TOKEN_COOKIE, getClearCookieOptions())
+      res.clearCookie(SESSION_HINT_COOKIE, getClearSessionHintCookieOptions())
+    }
     throw error
   }
 }
@@ -86,6 +91,10 @@ export async function logout(req: Request, res: Response) {
 export async function me(req: Request, res: Response) {
   if (!req.user) {
     throw new UnauthorizedError()
+  }
+  const cookies = req.cookies as Record<string, unknown> | undefined
+  if (cookies?.[SESSION_HINT_COOKIE] !== '1') {
+    res.cookie(SESSION_HINT_COOKIE, '1', getSessionHintCookieOptions())
   }
   const user = await authService.getMe(req.user.userId)
   return sendSuccess(res, user)

@@ -98,7 +98,17 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  return NextResponse.next()
+  const response = NextResponse.next()
+  if (hasRefreshCookie && request.cookies.get('has_session')?.value !== '1') {
+    response.cookies.set('has_session', '1', {
+      httpOnly: false,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60,
+    })
+  }
+  return response
 }
 
 export const config = {

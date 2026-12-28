@@ -179,28 +179,49 @@ const PROVINCE_SHORT_PATTERNS: ReadonlyArray<{
   canonical: string
 }> = [
   {
-    pattern: /\b(tphcm|tp\.?\s*hcm|hcm|sai gon|ho chi minh|binh duong|ba ria vung tau)\b/,
+    pattern:
+      /\b(tphcm|tp\.?\s*hcm|hcm|sai gon|ho chi minh|binh duong|ba ria[\s-]+vung tau)\b/,
     canonical: 'TP. Hồ Chí Minh',
   },
-  { pattern: /\b(ha noi|hn)\b/, canonical: 'TP. Hà Nội' },
-  { pattern: /\b(da nang|dn|quang nam)\b/, canonical: 'TP. Đà Nẵng' },
+  {
+    pattern:
+      /\bha noi\b|\b(?:(?:o|tai|khu vuc|thanh pho)\s+|tp\.?\s*)hn\b/,
+    canonical: 'TP. Hà Nội',
+  },
+  {
+    pattern:
+      /\b(?:da nang|quang nam)\b|\b(?:(?:o|tai|khu vuc|thanh pho)\s+|tp\.?\s*)dn\b/,
+    canonical: 'TP. Đà Nẵng',
+  },
   { pattern: /\b(hai phong|hai duong)\b/, canonical: 'TP. Hải Phòng' },
   { pattern: /\b(can tho|soc trang|hau giang)\b/, canonical: 'TP. Cần Thơ' },
-  { pattern: /\b(thua thien hue|hue)\b/, canonical: 'TP. Huế' },
+  { pattern: /\b(thua thien hue|tp\.?\s*hue|hue)\b/, canonical: 'TP. Huế' },
 ]
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
 
 export function detectProvince(rawText: string): string | undefined {
   const text = normalizeVietnameseText(rawText)
+  const lowerRaw = rawText.toLowerCase()
   for (const entry of PROVINCE_SHORT_PATTERNS) {
     if (entry.pattern.test(text)) {
       return entry.canonical
     }
   }
   for (const province of VIETNAM_PROVINCES) {
-    const normalizedName = normalizeVietnameseText(
-      province.name.replace(/^TP\.\s*/i, ''),
-    )
-    if (normalizedName && text.includes(normalizedName)) {
+    const accentedName = province.name.replace(/^TP\.\s*/i, '').trim().toLowerCase()
+    const cleanName = normalizeVietnameseText(accentedName)
+    if (!cleanName) continue
+    const hasPreposition = new RegExp(
+      `\\b(?:o|tai|khu vuc|tinh|thanh pho|tp\\.?)\\s+${escapeRegex(cleanName)}\\b`,
+    ).test(text)
+    const hasAccentedMatch = new RegExp(
+      `(?<![\\p{L}\\p{N}])${escapeRegex(accentedName)}(?![\\p{L}\\p{N}])`,
+      'u',
+    ).test(lowerRaw)
+    if (hasPreposition || hasAccentedMatch) {
       return province.name
     }
   }
