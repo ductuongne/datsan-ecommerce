@@ -39,6 +39,13 @@ const envSchema = z
     BREVO_API_KEY: z.string().optional(),
     BREVO_SENDER_EMAIL: z.string().optional(),
     BREVO_SENDER_NAME: z.string().default('DatSanVN'),
+    ENABLE_SANDBOX_PAYMENT: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z
+        .enum(['true', 'false'])
+        .optional()
+        .transform((v) => (v === undefined ? undefined : v === 'true')),
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
@@ -68,6 +75,13 @@ const envSchema = z
           code: 'custom',
           path: ['SEPAY_ACCOUNT_NUMBER'],
           message: 'Bắt buộc cấu hình SEPAY_ACCOUNT_NUMBER và SEPAY_BANK_CODE trên production',
+        })
+      }
+      if (data.ENABLE_SANDBOX_PAYMENT === true) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ENABLE_SANDBOX_PAYMENT'],
+          message: 'Cấm bật ENABLE_SANDBOX_PAYMENT trên môi trường production',
         })
       }
     }

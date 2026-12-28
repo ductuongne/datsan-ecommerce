@@ -251,14 +251,20 @@ export async function evaluateVoucherForUser(
 
   assertTimeWindowValid(voucher, params, now)
 
-  const [hasPriorPaid, activeUserUsage] = await Promise.all([
+  const [hasPriorPaid, hasActiveNewUser, activeUserUsage] = await Promise.all([
     voucher.voucherCategory === VoucherCategory.NEW_USER
       ? voucherRepo.hasUserCompletedAnyPaidTransaction(params.userId, db)
+      : Promise.resolve(false),
+    voucher.voucherCategory === VoucherCategory.NEW_USER
+      ? voucherRepo.hasUserActiveNewUserRedemption(params.userId, db)
       : Promise.resolve(false),
     voucherRepo.countActiveUserRedemptions(voucher.id, params.userId, db),
   ])
 
-  if (voucher.voucherCategory === VoucherCategory.NEW_USER && hasPriorPaid) {
+  if (
+    voucher.voucherCategory === VoucherCategory.NEW_USER &&
+    (hasPriorPaid || hasActiveNewUser)
+  ) {
     throw new BadRequestError(
       'Mã voucher này chỉ dành cho giao dịch đầu tiên của thành viên mới',
     )
@@ -330,6 +336,19 @@ export async function applyVoucherInTx(
   req?: Request,
 ) {
   const evaluation = await evaluateVoucherForUser(params, tx, req)
+
+  if (evaluation.voucher.voucherCategory === VoucherCategory.NEW_USER) {
+    await voucherRepo.lockUserForVoucherClaimInTx(params.userId, tx)
+    const alreadyClaimed = await voucherRepo.hasUserActiveNewUserRedemption(
+      params.userId,
+      tx,
+    )
+    if (alreadyClaimed) {
+      throw new BadRequestError(
+        'Bạn đã có giao dịch đang sử dụng mã ưu đãi thành viên mới',
+      )
+    }
+  }
 
   const updatedCount = await voucherRepo.incrementVoucherUsageOptimistic(
     evaluation.voucher.id,

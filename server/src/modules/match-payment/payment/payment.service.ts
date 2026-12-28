@@ -567,6 +567,14 @@ export async function payWithWallet(
           'Phần chia tiền đã được thanh toán hoặc lịch giữ sân đã hết hạn',
         )
       }
+      if (
+        shareRes.netPayableAmount !== undefined &&
+        shareRes.netPayableAmount !== target.amount
+      ) {
+        throw new ConflictError(
+          'Số tiền phần chia vừa thay đổi do áp dụng mã giảm giá, vui lòng thử lại',
+        )
+      }
       extendedHoldUntil = shareRes.extendedHoldUntil
       bookingConfirmed = shareRes.bookingConfirmed
       participantIds = shareRes.participantIds ?? []
@@ -1039,6 +1047,7 @@ export async function handleSepayWebhook(
         ReturnType<typeof processReferralRewardOnFirstPayment>
       > = null
       let overpaidRefundAmount = 0n
+      let effectiveExpectedAmount = expectedAmount
 
       if (parsed.kind === 'WALLET_TOPUP') {
         await paymentRepo.creditWallet(userId, payload.transferAmount, tx)
@@ -1095,6 +1104,12 @@ export async function handleSepayWebhook(
           if (!shareRes.updated) {
             throw new WebhookTargetConflictError('SHARE_STATE_CONFLICT')
           }
+          if (shareRes.netPayableAmount !== undefined) {
+            effectiveExpectedAmount = shareRes.netPayableAmount
+            if (effectiveExpectedAmount > payload.transferAmount) {
+              throw new WebhookTargetConflictError('UNDERPAID_AMOUNT')
+            }
+          }
           extendedHoldUntil = shareRes.extendedHoldUntil
           bookingConfirmed = shareRes.bookingConfirmed
           participantIds = shareRes.participantIds ?? []
@@ -1116,8 +1131,8 @@ export async function handleSepayWebhook(
             }
           }
         }
-        if (coverMatchId === null && payload.transferAmount > expectedAmount) {
-          overpaidRefundAmount = payload.transferAmount - expectedAmount
+        if (coverMatchId === null && payload.transferAmount > effectiveExpectedAmount) {
+          overpaidRefundAmount = payload.transferAmount - effectiveExpectedAmount
           await paymentRepo.creditWallet(userId, overpaidRefundAmount, tx)
           await paymentRepo.createPaymentTransaction(
             {
@@ -1133,7 +1148,7 @@ export async function handleSepayWebhook(
               rawWebhookPayload: safeJsonStringify({
                 reason: 'Hoàn tiền dư do chuyển khoản vượt số tiền cần thanh toán',
                 originalTransId: payload.id,
-                expectedAmount: expectedAmount.toString(),
+                expectedAmount: effectiveExpectedAmount.toString(),
                 transferAmount: payload.transferAmount.toString(),
               }),
               status: PaymentStatus.PAID,
@@ -1403,9 +1418,12 @@ export async function simulateSandboxVietQrPayment(
   input: SandboxVietQrBodyInput,
   req: Request,
 ) {
-  if (envConfig.NODE_ENV === 'production' && actor.role !== UserRole.ADMIN) {
+  if (
+    envConfig.NODE_ENV === 'production' ||
+    envConfig.ENABLE_SANDBOX_PAYMENT === false
+  ) {
     throw new ForbiddenError(
-      'Chức năng giả lập Sandbox không khả dụng trên môi trường production',
+      'Chức năng giả lập Sandbox không khả dụng trên môi trường này',
     )
   }
   await assertSandboxOwnership(actor, input.transferContent, req)

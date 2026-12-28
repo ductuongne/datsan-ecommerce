@@ -1,4 +1,5 @@
 import express, { Router } from 'express'
+import { envConfig } from '@/config/env.config'
 import { requireAuth } from '@/middlewares/guards/auth.guard'
 import { requireAdmin } from '@/middlewares/guards/role.guard'
 import { vietQrWebhookGuard } from '@/middlewares/guards/vietqr-webhook.guard'
@@ -72,12 +73,18 @@ paymentRouter.get(
   paymentController.listAdminTransactions,
 )
 
-paymentRouter.post(
-  '/vietqr/sandbox-confirm',
-  requireAuth,
-  validateRequest({ body: sandboxVietQrBodySchema }),
-  paymentController.simulateSandboxVietQr,
-)
+const isSandboxRouteEnabled =
+  envConfig.NODE_ENV !== 'production' &&
+  envConfig.ENABLE_SANDBOX_PAYMENT !== false
+
+if (isSandboxRouteEnabled) {
+  paymentRouter.post(
+    '/vietqr/sandbox-confirm',
+    requireAuth,
+    validateRequest({ body: sandboxVietQrBodySchema }),
+    paymentController.simulateSandboxVietQr,
+  )
+}
 
 paymentRouter.post(
   '/documents/verify',

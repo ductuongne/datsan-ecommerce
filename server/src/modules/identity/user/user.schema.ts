@@ -1,13 +1,11 @@
 import { z } from 'zod'
 import { UserRole, UserStatus } from '@/generated/prisma/client'
 import { PAGINATION_DEFAULT } from '@/common/constants'
-import { httpUrlSchema } from '@/common/schemas'
+import { httpUrlSchema, vietnamPhoneSchema } from '@/common/schemas'
 import {
   normalizeLocationName,
   resolveVietnamProvince,
 } from '@/common/constants/districts'
-
-const VIETNAM_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
 
 const avatarUrlSchema = httpUrlSchema(
   'URL ảnh đại diện phải sử dụng giao thức http, https hoặc /images/...',
@@ -22,11 +20,7 @@ export const updateProfileSchema = z
       .min(2, 'Họ tên phải có ít nhất 2 ký tự')
       .max(150, 'Họ tên tối đa 150 ký tự')
       .optional(),
-    phoneNumber: z
-      .string()
-      .trim()
-      .regex(VIETNAM_PHONE_REGEX, 'Số điện thoại Việt Nam không hợp lệ')
-      .optional(),
+    phoneNumber: vietnamPhoneSchema.optional(),
     avatarUrl: avatarUrlSchema.nullable().optional(),
   })
   .strict()
@@ -102,10 +96,7 @@ const addressBaseFields = {
     .trim()
     .min(2, 'Tên người nhận phải có ít nhất 2 ký tự')
     .max(150, 'Tên người nhận tối đa 150 ký tự'),
-  phoneNumber: z
-    .string()
-    .trim()
-    .regex(VIETNAM_PHONE_REGEX, 'Số điện thoại Việt Nam không hợp lệ'),
+  phoneNumber: vietnamPhoneSchema,
   street: z
     .string()
     .trim()

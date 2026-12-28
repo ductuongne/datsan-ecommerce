@@ -4,7 +4,6 @@ import { useMutation } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { useMe } from '@/features/identity/hooks/use-auth'
 import { useToast } from '@/providers/toast-provider'
 import { simulateSandboxVietQr } from '../services/payment.service'
 
@@ -16,9 +15,8 @@ interface SandboxVietQrButtonProps {
 }
 
 const SANDBOX_ENABLED =
-  process.env.NEXT_PUBLIC_ENABLE_SANDBOX_PAYMENT === 'true' ||
-  (process.env.NEXT_PUBLIC_ENABLE_SANDBOX_PAYMENT !== 'false' &&
-    process.env.NODE_ENV !== 'production')
+  process.env.NODE_ENV !== 'production' &&
+  process.env.NEXT_PUBLIC_ENABLE_SANDBOX_PAYMENT !== 'false'
 
 export function SandboxVietQrButton({
   transferContent,
@@ -26,10 +24,7 @@ export function SandboxVietQrButton({
   disabled = false,
   onConfirmed,
 }: SandboxVietQrButtonProps) {
-  const { data: me } = useMe()
   const { showToast } = useToast()
-
-  const canUseSandbox = SANDBOX_ENABLED || me?.role === 'ADMIN'
 
   const sandboxMutation = useMutation({
     mutationFn: () =>
@@ -63,7 +58,7 @@ export function SandboxVietQrButton({
     },
   })
 
-  if (!canUseSandbox || !transferContent) return null
+  if (!SANDBOX_ENABLED || !transferContent) return null
 
   return (
     <div className="flex flex-col gap-1.5 rounded-md bg-booking-soft p-3">

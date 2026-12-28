@@ -969,5 +969,60 @@ describe('voucher.service', () => {
         ),
       ).rejects.toThrow(BadRequestError)
     })
+
+    it('chặn voucher NEW_USER khi user đã giữ 1 mã NEW_USER khác ở đơn PENDING và khóa User trong applyVoucherInTx', async () => {
+      vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValueOnce(
+        makeVoucher({
+          id: 50,
+          code: 'NEWBIE50',
+          voucherCategory: VoucherCategory.NEW_USER,
+          appliesTo: VoucherAppliesTo.BOTH,
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: 50_000n,
+          minOrderValue: 100_000n,
+        }),
+      )
+      vi.mocked(voucherRepo.hasUserCompletedAnyPaidTransaction).mockResolvedValueOnce(false)
+      vi.mocked(voucherRepo.hasUserActiveNewUserRedemption).mockResolvedValueOnce(true)
+      vi.mocked(voucherRepo.countActiveUserRedemptions).mockResolvedValueOnce(0)
+
+      await expect(
+        voucherService.evaluateVoucherForUser({
+          userId: 99,
+          code: 'NEWBIE50',
+          targetType: 'BOOKING',
+          orderAmount: 200_000n,
+        }),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(voucherRepo.findVoucherByCode).mockResolvedValueOnce(
+        makeVoucher({
+          id: 51,
+          code: 'NEWBIE2',
+          voucherCategory: VoucherCategory.NEW_USER,
+          appliesTo: VoucherAppliesTo.BOTH,
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: 30_000n,
+          minOrderValue: 100_000n,
+        }),
+      )
+      vi.mocked(voucherRepo.hasUserCompletedAnyPaidTransaction).mockResolvedValueOnce(false)
+      vi.mocked(voucherRepo.hasUserActiveNewUserRedemption)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true)
+      vi.mocked(voucherRepo.countActiveUserRedemptions).mockResolvedValueOnce(0)
+      vi.mocked(voucherRepo.lockUserForVoucherClaimInTx).mockResolvedValueOnce(undefined)
+
+      await expect(
+        voucherService.applyVoucherInTx(fakeTx, {
+          userId: 99,
+          code: 'NEWBIE2',
+          targetType: 'BOOKING',
+          orderAmount: 200_000n,
+          target: { bookingId: 123 },
+        }),
+      ).rejects.toThrow(BadRequestError)
+      expect(voucherRepo.lockUserForVoucherClaimInTx).toHaveBeenCalledWith(99, fakeTx)
+    })
   })
 })
