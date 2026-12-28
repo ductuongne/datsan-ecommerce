@@ -316,17 +316,33 @@ export async function listAllBookings(
   skip: number,
   take: number,
 ) {
-  const utmWhere: Prisma.BookingWhereInput = filter.utmSource
-    ? filter.utmSource.trim().toLowerCase() === 'direct'
-      ? {
-          OR: [
-            { utmSource: null },
-            { utmSource: '' },
-            { utmSource: { equals: 'direct', mode: 'insensitive' } },
-          ],
-        }
-      : { utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' } }
-    : {}
+  const andConditions: Prisma.BookingWhereInput[] = []
+
+  if (filter.utmSource) {
+    if (filter.utmSource.trim().toLowerCase() === 'direct') {
+      andConditions.push({
+        OR: [
+          { utmSource: null },
+          { utmSource: '' },
+          { utmSource: { equals: 'direct', mode: 'insensitive' } },
+        ],
+      })
+    } else {
+      andConditions.push({
+        utmSource: { equals: filter.utmSource.trim(), mode: 'insensitive' },
+      })
+    }
+  }
+
+  if (filter.search) {
+    andConditions.push({
+      OR: [
+        { bookingCode: { contains: filter.search, mode: 'insensitive' } },
+        { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
+        { user: { email: { contains: filter.search, mode: 'insensitive' } } },
+      ],
+    })
+  }
 
   const where: Prisma.BookingWhereInput = {
     ...(filter.status !== undefined ? { status: filter.status } : {}),
@@ -346,16 +362,7 @@ export async function listAllBookings(
           },
         }
       : {}),
-    ...utmWhere,
-    ...(filter.search
-      ? {
-          OR: [
-            { bookingCode: { contains: filter.search, mode: 'insensitive' } },
-            { user: { fullName: { contains: filter.search, mode: 'insensitive' } } },
-            { user: { email: { contains: filter.search, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
   }
 
   const [totalItems, items] = await Promise.all([
