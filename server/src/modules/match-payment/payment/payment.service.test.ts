@@ -677,4 +677,55 @@ describe('payment.service - Sandbox ABAC, Verify Document & PURCHASE UTM trackin
       mutableEnv.ENABLE_SANDBOX_PAYMENT = origFlag
     }
   })
+
+  it('getWalletTopupStatus chặn ABAC khi sai userId và trả đúng trạng thái giao dịch', async () => {
+    await expect(
+      paymentService.getWalletTopupStatus(
+        20,
+        { transferContent: 'NAPVI99XA1B2C3' },
+        fakeReq,
+      ),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'User',
+        targetId: 99,
+        userId: 20,
+      }),
+    )
+
+    const paidAt = new Date('2026-12-28T10:00:00.000Z')
+    vi.mocked(paymentRepo.findPaidWalletTopupByContent).mockResolvedValueOnce({
+      id: 777,
+      amount: 200_000n,
+      createdAt: paidAt,
+    })
+    await expect(
+      paymentService.getWalletTopupStatus(
+        20,
+        { transferContent: 'NAPVI20XA1B2C3' },
+        fakeReq,
+      ),
+    ).resolves.toEqual({
+      paid: true,
+      transactionId: 777,
+      amount: 200_000n,
+      paidAt,
+    })
+
+    vi.mocked(paymentRepo.findPaidWalletTopupByContent).mockResolvedValueOnce(null)
+    await expect(
+      paymentService.getWalletTopupStatus(
+        20,
+        { transferContent: 'NAPVI20XA1B2C3' },
+        fakeReq,
+      ),
+    ).resolves.toEqual({
+      paid: false,
+      transactionId: null,
+      amount: null,
+      paidAt: null,
+    })
+  })
 })

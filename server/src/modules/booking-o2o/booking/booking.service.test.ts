@@ -1236,7 +1236,7 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
     )
   })
 
-  it('cho phép thành viên phòng ghép kèo SPLIT_MATCH xem ticketInfo và tải vé PDF, chặn người ngoài phòng', async () => {
+  it('cho phép thành viên phòng ghép kèo SPLIT_MATCH xem ticketInfo và tải vé PDF khi share PAID, chặn người ngoài phòng', async () => {
     vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
       makeBookingDetail({
         userId: 20,
@@ -1250,7 +1250,10 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
       id: 77,
       inviteCode: 'KEO-TEST77',
       hostUserId: 20,
-      members: [{ userId: 20 }, { userId: 35 }],
+      shares: [
+        { userId: 20, status: PaymentStatus.PAID },
+        { userId: 35, status: PaymentStatus.PAID },
+      ],
     })
 
     const detail = await bookingService.getBookingDetail(
@@ -1260,6 +1263,8 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
     )
     expect(detail.ticketInfo).toEqual({ qrToken: 'match-qr-token' })
     expect(detail.matchInviteCode).toBe('KEO-TEST77')
+    expect(detail.user?.phoneNumber).toBeNull()
+    expect(detail.platformCommission).toBe(0n)
 
     vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
       makeBookingDetail({
@@ -1274,7 +1279,10 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
       id: 77,
       inviteCode: 'KEO-TEST77',
       hostUserId: 20,
-      members: [{ userId: 20 }, { userId: 35 }],
+      shares: [
+        { userId: 20, status: PaymentStatus.PAID },
+        { userId: 35, status: PaymentStatus.PAID },
+      ],
     })
 
     const pdf = await bookingService.getBookingTicketPdf(
@@ -1297,7 +1305,10 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
       id: 77,
       inviteCode: 'KEO-TEST77',
       hostUserId: 20,
-      members: [{ userId: 20 }, { userId: 35 }],
+      shares: [
+        { userId: 20, status: PaymentStatus.PAID },
+        { userId: 35, status: PaymentStatus.PAID },
+      ],
     })
 
     await expect(
@@ -1309,6 +1320,114 @@ describe('booking.service - forceCancelBooking (Partner/Admin)', () => {
         targetEntity: 'Booking',
         targetId: 50,
         userId: 999,
+      }),
+    )
+  })
+
+  it('getMyBookings ẩn ticketInfo và mask PII/tracking của chủ booking cho thành viên SPLIT_MATCH', async () => {
+    vi.mocked(bookingRepo.listBookingsByUser).mockResolvedValueOnce({
+      totalItems: 2,
+      items: [
+        makeBookingDetail({
+          id: 50,
+          userId: 20,
+          status: BookingStatus.CONFIRMED,
+          ticketInfo: { qrToken: 'secret-owner-qr' },
+          voucherCode: 'HOSTVOUCHER',
+          sessionId: 'sess-owner',
+          utmSource: 'facebook',
+          customerNote: 'Ghi chu chu phong',
+        }),
+        makeBookingDetail({
+          id: 51,
+          userId: 99,
+          status: BookingStatus.CONFIRMED,
+          ticketInfo: { qrToken: 'secret-other-qr' },
+          voucherCode: 'OTHERVOUCHER',
+          platformCommission: 15_000n,
+          sessionId: 'sess-other',
+          utmSource: 'google',
+          utmMedium: 'cpc',
+          utmCampaign: 'summer',
+          customerNote: 'Ghi chu rieng tu',
+        }),
+      ],
+    })
+
+    const res = await bookingService.getMyBookings(20, { page: 1, limit: 10 })
+    expect(bookingRepo.listBookingsByUser).toHaveBeenCalledWith(
+      20,
+      { status: undefined, search: undefined },
+      0,
+      10,
+    )
+    expect(res.items[0].ticketInfo).toBeNull()
+    expect(res.items[0].voucherCode).toBe('HOSTVOUCHER')
+    expect(res.items[1].ticketInfo).toBeNull()
+    expect(res.items[1].user?.phoneNumber).toBeNull()
+    expect(res.items[1].voucherCode).toBeNull()
+    expect(res.items[1].platformCommission).toBe(0n)
+    expect(res.items[1].sessionId).toBeNull()
+    expect(res.items[1].utmSource).toBeNull()
+    expect(res.items[1].utmMedium).toBeNull()
+    expect(res.items[1].utmCampaign).toBeNull()
+    expect(res.items[1].customerNote).toBeNull()
+  })
+
+  it('getBookingDetail cho thành viên REFUNDED xem chi tiết không kèm qrToken và chặn thành viên FAILED', async () => {
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        userId: 20,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CANCELLED,
+        paymentStatus: PaymentStatus.REFUNDED,
+        ticketInfo: { qrToken: 'old-qr-token' },
+        voucherCode: 'PRIVATE',
+        sessionId: 'sess-private',
+      }),
+    )
+    vi.mocked(bookingRepo.findMatchParticipantSummaryByBookingId).mockResolvedValueOnce({
+      id: 77,
+      inviteCode: 'KEO-TEST77',
+      hostUserId: 20,
+      shares: [{ userId: 35, status: PaymentStatus.REFUNDED }],
+    })
+
+    const refundedDetail = await bookingService.getBookingDetail(
+      50,
+      { userId: 35, role: UserRole.USER },
+      fakeReq,
+    )
+    expect(refundedDetail.ticketInfo).toBeNull()
+    expect(refundedDetail.user?.phoneNumber).toBeNull()
+    expect(refundedDetail.voucherCode).toBeNull()
+    expect(refundedDetail.sessionId).toBeNull()
+
+    vi.mocked(bookingRepo.findBookingById).mockResolvedValueOnce(
+      makeBookingDetail({
+        userId: 20,
+        paymentMode: PaymentMode.SPLIT_MATCH,
+        status: BookingStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        ticketInfo: { qrToken: 'secret-qr-token' },
+      }),
+    )
+    vi.mocked(bookingRepo.findMatchParticipantSummaryByBookingId).mockResolvedValueOnce({
+      id: 77,
+      inviteCode: 'KEO-TEST77',
+      hostUserId: 20,
+      shares: [{ userId: 35, status: PaymentStatus.FAILED }],
+    })
+
+    await expect(
+      bookingService.getBookingDetail(50, { userId: 35, role: UserRole.USER }, fakeReq),
+    ).rejects.toThrow(ForbiddenError)
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Booking',
+        targetId: 50,
+        userId: 35,
       }),
     )
   })

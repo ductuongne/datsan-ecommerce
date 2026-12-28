@@ -91,6 +91,19 @@ export const listMyTransactionsQuerySchema = z.object({
 
 export type PaymentTargetInput = z.infer<typeof paymentTargetSchema>
 export type WalletTopupBodyInput = z.infer<typeof walletTopupBodySchema>
+export const walletTopupStatusQuerySchema = z.object({
+  transferContent: z
+    .string()
+    .trim()
+    .regex(
+      /^NAPVI\d+X[0-9A-F]{6}$/i,
+      'Nội dung chuyển khoản nạp ví không đúng định dạng',
+    )
+    .transform((val) => val.toUpperCase()),
+})
+export type WalletTopupStatusQueryInput = z.infer<
+  typeof walletTopupStatusQuerySchema
+>
 export type SepayWebhookBodyInput = z.infer<typeof sepayWebhookBodySchema>
 export type ListMyTransactionsQueryInput = z.infer<typeof listMyTransactionsQuerySchema>
 

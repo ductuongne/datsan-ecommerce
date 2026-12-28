@@ -9,7 +9,7 @@ import { useToast } from '@/providers/toast-provider'
 import { AUTH_ME_QUERY_KEY } from '@/features/identity/hooks/use-auth'
 import { MY_PROFILE_QUERY_KEY } from '@/features/identity/hooks/use-profile'
 import { usePaymentPolling, type PaymentSuccessEventPayload } from '../hooks/use-payment-polling'
-import { createWalletTopup, getMyWallet } from '../services/payment.service'
+import { createWalletTopup, getWalletTopupStatus } from '../services/payment.service'
 import { SandboxVietQrButton } from './sandbox-vietqr-button'
 import { VietQrBox } from './viet-qr-box'
 import type { VietQrPaymentData } from '@/types/match'
@@ -19,13 +19,12 @@ const PRESET_AMOUNTS = ['50000', '100000', '200000', '500000', '1000000'] as con
 interface WalletTopupModalProps {
   open: boolean
   onClose: () => void
-  currentBalance: string
+  currentBalance?: string
 }
 
 export function WalletTopupModal({
   open,
   onClose,
-  currentBalance,
 }: WalletTopupModalProps) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
@@ -38,11 +37,12 @@ export function WalletTopupModal({
     if (open) {
       completedRef.current = false
     }
-  }, [open, qrData?.transferContent])
+  }, [open])
 
   const topupMutation = useMutation({
     mutationFn: (amount: string) => createWalletTopup({ amount }),
     onSuccess: (data) => {
+      completedRef.current = false
       setQrData(data)
       setFormError(null)
     },
@@ -72,10 +72,12 @@ export function WalletTopupModal({
     },
     onFallbackPoll: async () => {
       if (!qrData) return false
-      const latest = await getMyWallet()
-      const expectedMin =
-        BigInt(currentBalance || '0') + BigInt(qrData.amount || '0')
-      return BigInt(latest.walletBalance || '0') >= expectedMin
+      try {
+        const res = await getWalletTopupStatus(qrData.transferContent)
+        return res.paid
+      } catch {
+        return false
+      }
     },
   })
 

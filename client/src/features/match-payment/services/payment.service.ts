@@ -13,10 +13,20 @@ import type {
   VietQrPaymentData,
   WalletBalanceData,
   WalletTopupRequest,
+  WalletTopupStatusData,
 } from '@/types/match'
 
 export async function getMyWallet(): Promise<WalletBalanceData> {
   const res = await apiFetch<WalletBalanceData>('/match-payment/payments/wallet')
+  return res.data
+}
+
+export async function getWalletTopupStatus(
+  transferContent: string,
+): Promise<WalletTopupStatusData> {
+  const res = await apiFetch<WalletTopupStatusData>(
+    `/match-payment/payments/wallet/topup/status?transferContent=${encodeURIComponent(transferContent)}`,
+  )
   return res.data
 }
 
