@@ -216,11 +216,11 @@ export function PartnerOrdersView() {
                   order.status === 'PREPARING'
                 return (
                   <TableRow key={order.id}>
-                    <TableCell className="font-mono font-bold tabular-nums">
+                    <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums">
                       {order.orderCode}
                     </TableCell>
                     <TableCell>{FULFILLMENT_LABELS[order.fulfillmentType]}</TableCell>
-                    <TableCell className="font-mono font-bold tabular-nums text-shop">
+                    <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-shop">
                       {formatVnd(order.finalTotal)}
                     </TableCell>
                     <TableCell>
@@ -233,17 +233,22 @@ export function PartnerOrdersView() {
                         </Badge>
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono tabular-nums text-secondary">
+                    <TableCell className="whitespace-nowrap font-mono tabular-nums text-secondary">
                       {formatDateTimeVi(order.createdAt)}
                     </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-2">
-                        <Button variant="secondary" onClick={() => setDetailOrder(order)}>
+                    <TableCell className="whitespace-nowrap">
+                      <div className="flex items-center gap-2 whitespace-nowrap">
+                        <Button
+                          variant="secondary"
+                          className="shrink-0"
+                          onClick={() => setDetailOrder(order)}
+                        >
                           Chi tiết
                         </Button>
                         {next ? (
                           <Button
                             variant="shop"
+                            className="shrink-0"
                             disabled={updateStatusMutation.isPending}
                             onClick={() =>
                               updateStatusMutation.mutate({
@@ -258,13 +263,14 @@ export function PartnerOrdersView() {
                         {!next &&
                         order.status === 'PENDING' &&
                         order.paymentStatus !== 'PAID' ? (
-                          <span className="self-center text-micro text-secondary">
+                          <span className="shrink-0 text-micro text-secondary">
                             Chờ thanh toán
                           </span>
                         ) : null}
                         {canCancel ? (
                           <Button
                             variant="danger"
+                            className="shrink-0"
                             onClick={() => setCancelTarget(order)}
                           >
                             Hủy

@@ -535,7 +535,7 @@ function SanBaseViewInner() {
   return (
     <main className="relative h-[calc(100dvh-64px)] min-h-[520px] w-full overflow-hidden bg-surface-muted">
       {/* Bản đồ toàn màn hình */}
-      <div className="absolute inset-0">
+      <div className="absolute inset-0 z-0 isolate">
         <VenueMap
           nodes={clustersQuery.data?.nodes ?? []}
           selectedVenueId={activeVenueId}
@@ -554,7 +554,7 @@ function SanBaseViewInner() {
       </div>
 
       {/* Overlay bố cục flex để các bảng không bao giờ đè lên thanh tìm kiếm */}
-      <div className="pointer-events-none absolute inset-0 z-[950] flex flex-col">
+      <div className="pointer-events-none absolute inset-0 z-[1010] flex flex-col">
         {/* Cụm tìm kiếm & chip lọc nổi phía trên giữa */}
         <div className="flex shrink-0 flex-col items-center gap-1.5 px-2.5 pt-2.5 sm:px-3 md:px-4">
           <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-1.5">
@@ -1062,7 +1062,7 @@ function SanBaseViewInner() {
 
           {/* Bảng lọc bộ môn nổi bên phải (desktop >= lg) & bottom sheet (mobile/tablet < lg) */}
           {activeVenueId === null ? (
-            <div className="pointer-events-none flex flex-col items-end">
+            <div className="pointer-events-none flex min-h-0 max-h-full flex-col items-end self-stretch lg:pb-0">
               {/* Pill mở lại bảng bộ môn khi bị thu gọn trên desktop >= lg */}
               <div
                 className={cn(
@@ -1107,7 +1107,7 @@ function SanBaseViewInner() {
               <aside
                 aria-label="Lọc theo môn thể thao"
                 className={cn(
-                  'pointer-events-auto flex-col overflow-hidden bg-surface shadow-2xl lg:static lg:z-auto lg:max-h-full lg:w-[220px] lg:rounded-2xl lg:border lg:border-surface-muted/80 lg:bg-surface/95 lg:shadow-xl lg:backdrop-blur-md',
+                  'pointer-events-auto min-h-0 flex-col overflow-hidden bg-surface shadow-2xl lg:static lg:z-auto lg:max-h-full lg:w-[220px] lg:rounded-2xl lg:border lg:border-surface-muted/80 lg:bg-surface/95 lg:shadow-xl lg:backdrop-blur-md',
                   isMobileSportsOpen
                     ? 'fixed inset-x-0 bottom-0 z-[1180] flex max-h-[75dvh] rounded-t-2xl lg:flex'
                     : sportsPanelPref === false
@@ -1115,11 +1115,11 @@ function SanBaseViewInner() {
                       : 'hidden lg:flex',
                 )}
               >
-                <div className="flex justify-center pt-2 pb-1 lg:hidden">
+                <div className="flex shrink-0 justify-center pt-2 pb-1 lg:hidden">
                   <span className="h-1 w-10 rounded-full bg-surface-muted" />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 bg-surface-subtle px-4 py-2.5 lg:px-3.5">
+                <div className="flex shrink-0 items-center justify-between gap-2 bg-surface-subtle px-4 py-2.5 lg:px-3.5">
                   <div className="flex items-center gap-1.5">
                     <SlidersHorizontal
                       className="h-3.5 w-3.5 text-booking"
@@ -1140,7 +1140,7 @@ function SanBaseViewInner() {
                   </button>
                 </div>
 
-                <div className="flex flex-1 flex-col gap-1 overflow-y-auto p-3 lg:p-2">
+                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-3 [scrollbar-width:thin] lg:p-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1150,7 +1150,7 @@ function SanBaseViewInner() {
                       }
                     }}
                     className={cn(
-                      'flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
+                      'flex h-11 w-full shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
                       selectedSport === 'ALL'
                         ? 'bg-booking text-on-brand'
                         : 'text-primary hover:bg-surface-subtle',
@@ -1172,7 +1172,7 @@ function SanBaseViewInner() {
                   </button>
 
                   {metaQuery.isLoading ? (
-                    <div className="flex flex-col gap-1 py-0.5">
+                    <div className="flex shrink-0 flex-col gap-1 py-0.5">
                       <Skeleton className="h-9 w-full lg:h-8" rounded="lg" />
                       <Skeleton className="h-9 w-full lg:h-8" rounded="lg" />
                       <Skeleton className="h-9 w-full lg:h-8" rounded="lg" />
@@ -1192,7 +1192,7 @@ function SanBaseViewInner() {
                             }
                           }}
                           className={cn(
-                            'flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
+                            'flex h-11 w-full shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-micro font-bold lg:px-2.5',
                             isActive
                               ? 'bg-booking text-on-brand'
                               : 'text-primary hover:bg-surface-subtle',
@@ -1216,7 +1216,7 @@ function SanBaseViewInner() {
                   )}
                 </div>
 
-                <div className="bg-surface-subtle p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:p-2">
+                <div className="shrink-0 bg-surface-subtle p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:p-2">
                   <button
                     type="button"
                     role="switch"
