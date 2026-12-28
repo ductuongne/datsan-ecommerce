@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { NextFunction, Request, Response } from 'express'
 import { BadRequestError, ConflictError } from '@/common/errors'
 import { createLogger } from '@/common/logger'
 import {
-  deleteKeys,
   getJson,
+  releaseLockIfMatch,
   setJsonWithTtl,
   setNxWithTtl,
 } from '@/database/redis'
@@ -19,6 +19,7 @@ const COMPLETED_TTL_SECONDS = 10 * 60
 interface IdempotencyRecord {
   status: 'IN_PROGRESS' | 'COMPLETED'
   payloadHash: string
+  lockToken?: string
   statusCode?: number
   body?: unknown
 }
@@ -77,16 +78,19 @@ export async function idempotencyMiddleware(
 
   const redisKey = buildRedisKey(req, key)
   const payloadHash = hashPayload(req.body)
+  const lockToken = randomUUID()
   const inProgressRecord: IdempotencyRecord = {
     status: 'IN_PROGRESS',
     payloadHash,
+    lockToken,
   }
+  const inProgressValue = JSON.stringify(inProgressRecord)
 
   let acquired: boolean
   try {
     acquired = await setNxWithTtl(
       redisKey,
-      JSON.stringify(inProgressRecord),
+      inProgressValue,
       IN_PROGRESS_TTL_SECONDS,
     )
   } catch (err) {
@@ -120,36 +124,55 @@ export async function idempotencyMiddleware(
   }
 
   const originalJson = res.json.bind(res)
-  let finalized = false
+  let lockReleased = false
+  let jsonIntercepted = false
+
+  const releaseOwnLock = async () => {
+    if (lockReleased) return
+    lockReleased = true
+    await releaseLockIfMatch(redisKey, inProgressValue).catch((err) => {
+      logger.warn({ err, redisKey }, 'Failed to release idempotency lock')
+    })
+  }
 
   res.json = ((body: unknown) => {
-    finalized = true
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      try {
-        const completedRecord: IdempotencyRecord = {
-          status: 'COMPLETED',
-          payloadHash,
-          statusCode: res.statusCode,
-          body: toJsonSafe(body),
-        }
-        void setJsonWithTtl(redisKey, completedRecord, COMPLETED_TTL_SECONDS).catch(
-          (err) => {
-            logger.warn({ err, redisKey }, 'Failed to cache idempotent response')
-          },
-        )
-      } catch (err) {
-        logger.warn({ err, redisKey }, 'Failed to serialize idempotent response')
-        void deleteKeys(redisKey).catch(() => undefined)
-      }
-    } else {
-      void deleteKeys(redisKey).catch(() => undefined)
+    if (jsonIntercepted) {
+      return originalJson(body)
     }
-    return originalJson(body)
+    jsonIntercepted = true
+    const statusCode = res.statusCode
+    const shouldCache = statusCode >= 200 && statusCode < 300
+
+    void (async () => {
+      try {
+        if (shouldCache) {
+          const completedRecord: IdempotencyRecord = {
+            status: 'COMPLETED',
+            payloadHash,
+            statusCode,
+            body: toJsonSafe(body),
+          }
+          await setJsonWithTtl(redisKey, completedRecord, COMPLETED_TTL_SECONDS)
+          lockReleased = true
+        } else {
+          await releaseOwnLock()
+        }
+      } catch (err) {
+        logger.warn({ err, redisKey }, 'Failed to persist idempotent response')
+        await releaseOwnLock()
+      } finally {
+        if (!res.writableEnded && !res.destroyed) {
+          originalJson(body)
+        }
+      }
+    })()
+
+    return res
   }) as Response['json']
 
-  res.on('close', () => {
-    if (!finalized) {
-      void deleteKeys(redisKey).catch(() => undefined)
+  res.on('finish', () => {
+    if (!jsonIntercepted) {
+      void releaseOwnLock()
     }
   })
 

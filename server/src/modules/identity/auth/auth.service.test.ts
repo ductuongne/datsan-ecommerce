@@ -35,7 +35,9 @@ import {
 import {
   isSessionRevoked,
   issueAuthTokens,
+  registerRefreshSession,
   revokeSession,
+  rotateRefreshSession,
   signResetToken,
   verifyRefreshJwt,
   verifyResetJwt,
@@ -140,6 +142,8 @@ vi.mock('./helpers/password', () => ({
 
 vi.mock('./helpers/token', () => ({
   issueAuthTokens: vi.fn(),
+  registerRefreshSession: vi.fn().mockResolvedValue(undefined),
+  rotateRefreshSession: vi.fn().mockResolvedValue('ROTATED'),
   verifyRefreshJwt: vi.fn(),
   verifyResetJwt: vi.fn(),
   signResetToken: vi.fn(),
@@ -420,9 +424,13 @@ describe('auth.service', () => {
       vi.mocked(issueAuthTokens).mockReturnValue({
         accessToken: 'acc',
         refreshToken: 'ref',
+        sid: 'sid-login',
+        refreshJti: 'jti-login',
+        refreshTtlSeconds: 604800,
       })
 
       const res = await login({ email: user.email, password: 'pw' }, mockReq)
+      expect(registerRefreshSession).toHaveBeenCalledWith('sid-login', 'jti-login', 604800)
       expect(authRepo.resetLoginAttempts).toHaveBeenCalledWith(user.id)
       expect(res.accessToken).toBe('acc')
       expect(res.refreshToken).toBe('ref')
@@ -437,7 +445,7 @@ describe('auth.service', () => {
   })
 
   describe('refreshToken & logout & getMe', () => {
-    it('refreshToken rejects missing/revoked/mismatched tokens and reissues valid ones', async () => {
+    it('refreshToken rejects missing/revoked/reused/expired tokens and rotates valid ones', async () => {
       await expect(refreshToken(undefined)).rejects.toThrow(UnauthorizedError)
 
       vi.mocked(verifyRefreshJwt).mockReturnValue({
@@ -445,9 +453,10 @@ describe('auth.service', () => {
         tokenVersion: 1,
         type: 'refresh',
         sid: 'sid-1',
+        jti: 'jti-1',
       })
       vi.mocked(isSessionRevoked).mockResolvedValue(true)
-      await expect(refreshToken('tok')).rejects.toThrow(UnauthorizedError)
+      await expect(refreshToken('tok', mockReq)).rejects.toThrow(UnauthorizedError)
 
       vi.mocked(isSessionRevoked).mockResolvedValue(false)
       vi.mocked(authRepo.findUserForRefreshById).mockResolvedValue({
@@ -460,17 +469,51 @@ describe('auth.service', () => {
       vi.mocked(issueAuthTokens).mockReturnValue({
         accessToken: 'new-acc',
         refreshToken: 'new-ref',
+        sid: 'sid-1',
+        refreshJti: 'jti-new',
+        refreshTtlSeconds: 604800,
       })
+      vi.mocked(rotateRefreshSession).mockResolvedValueOnce('ROTATED')
 
-      const tokens = await refreshToken('tok')
+      const tokens = await refreshToken('tok', mockReq)
       expect(issueAuthTokens).toHaveBeenCalledWith(
         expect.objectContaining({ id: 1 }),
         'sid-1',
+        undefined,
       )
+      expect(rotateRefreshSession).toHaveBeenCalledWith('sid-1', 'jti-1', 'jti-new', 604800)
       expect(tokens).toEqual({ accessToken: 'new-acc', refreshToken: 'new-ref' })
+
+      // Reuse detection: MISMATCH -> revoke session, disconnect sockets, CRITICAL audit
+      vi.mocked(rotateRefreshSession).mockResolvedValueOnce('MISMATCH')
+      await expect(refreshToken('reused-tok', mockReq)).rejects.toThrow(UnauthorizedError)
+      expect(revokeSession).toHaveBeenCalledWith('sid-1')
+      expect(disconnectUserSockets).toHaveBeenCalledWith(1)
+      expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: SecurityActionType.ABAC_DENIED,
+          severity: SeverityLevel.CRITICAL,
+          userId: 1,
+          details: expect.stringContaining('[REFRESH_TOKEN_REUSE]'),
+        }),
+      )
+
+      // absExp expired -> revoke session & throw
+      vi.mocked(revokeSession).mockClear()
+      vi.mocked(verifyRefreshJwt).mockReturnValue({
+        userId: 1,
+        tokenVersion: 1,
+        type: 'refresh',
+        sid: 'sid-expired',
+        jti: 'jti-expired',
+        absExp: Math.floor(Date.now() / 1000) - 10,
+      })
+      await expect(refreshToken('expired-abs-tok', mockReq)).rejects.toThrow(UnauthorizedError)
+      expect(revokeSession).toHaveBeenCalledWith('sid-expired')
     })
 
     it('logout revokes sid or falls back to incrementing tokenVersion', async () => {
+      vi.mocked(revokeSession).mockClear()
       await logout(undefined)
       expect(revokeSession).not.toHaveBeenCalled()
 
@@ -482,7 +525,7 @@ describe('auth.service', () => {
         exp: 9999999999,
       })
       await logout('tok')
-      expect(revokeSession).toHaveBeenCalledWith('sid-1', 9999999999)
+      expect(revokeSession).toHaveBeenCalledWith('sid-1')
       expect(disconnectUserSockets).toHaveBeenCalledWith(1)
 
       vi.mocked(verifyRefreshJwt).mockReturnValue({
@@ -595,6 +638,9 @@ describe('auth.service', () => {
       vi.mocked(issueAuthTokens).mockReturnValue({
         accessToken: 'acc2',
         refreshToken: 'ref2',
+        sid: 'sid-pw',
+        refreshJti: 'jti-pw',
+        refreshTtlSeconds: 604800,
       })
 
       const tokens = await changePassword(

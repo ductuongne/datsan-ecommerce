@@ -9,16 +9,18 @@ vi.mock('@/database/redis', () => ({
   setNxWithTtl: vi.fn(),
   getJson: vi.fn(),
   setJsonWithTtl: vi.fn().mockResolvedValue(undefined),
-  deleteKeys: vi.fn().mockResolvedValue(undefined),
+  releaseLockIfMatch: vi.fn().mockResolvedValue(true),
 }))
 
 import {
-  deleteKeys,
   getJson,
+  releaseLockIfMatch,
   setJsonWithTtl,
   setNxWithTtl,
 } from '@/database/redis'
 import { idempotencyMiddleware } from './idempotency.middleware'
+
+const flushAsync = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 function makeReq(overrides: Partial<Request> = {}): Request {
   return {
@@ -43,6 +45,8 @@ function makeRes() {
   })
   const res = {
     statusCode: 201,
+    writableEnded: false,
+    destroyed: false,
     status: vi.fn(function (this: { statusCode: number }, code: number) {
       this.statusCode = code
       return this
@@ -76,9 +80,9 @@ describe('idempotencyMiddleware', () => {
     ).rejects.toThrow(BadRequestError)
   })
 
-  it('lưu cache 10 phút khi response 2xx và xóa khóa khi response lỗi 4xx/5xx', async () => {
+  it('chờ lưu cache 10 phút xong mới gửi response 2xx và giải phóng khóa bằng releaseLockIfMatch khi 4xx/5xx', async () => {
     vi.mocked(setNxWithTtl).mockResolvedValue(true)
-    const { res } = makeRes()
+    const { res, jsonImpl } = makeRes()
     await idempotencyMiddleware(
       makeReq({ headers: { 'idempotency-key': 'idem-order-12345' } }),
       res,
@@ -87,6 +91,7 @@ describe('idempotencyMiddleware', () => {
     expect(next).toHaveBeenCalledTimes(1)
 
     res.status(201).json({ data: { id: 1, finalTotal: 200_000n } })
+    await flushAsync()
     expect(setJsonWithTtl).toHaveBeenCalledWith(
       'idemp:20:POST:/api/v1/marketplace/orders:idem-order-12345',
       expect.objectContaining({
@@ -96,6 +101,9 @@ describe('idempotencyMiddleware', () => {
       }),
       600,
     )
+    const setOrder = vi.mocked(setJsonWithTtl).mock.invocationCallOrder[0]
+    const sendOrder = jsonImpl.mock.invocationCallOrder[0]
+    expect(setOrder).toBeLessThan(sendOrder)
 
     const { res: errRes } = makeRes()
     await idempotencyMiddleware(
@@ -103,9 +111,12 @@ describe('idempotencyMiddleware', () => {
       errRes,
       next,
     )
+    const errLockValue = vi.mocked(setNxWithTtl).mock.calls[1][1]
     errRes.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Lỗi' } })
-    expect(deleteKeys).toHaveBeenCalledWith(
+    await flushAsync()
+    expect(releaseLockIfMatch).toHaveBeenCalledWith(
       'idemp:20:POST:/api/v1/marketplace/orders:idem-order-99999',
+      errLockValue,
     )
   })
 
@@ -118,6 +129,7 @@ describe('idempotencyMiddleware', () => {
       next,
     )
     firstRes.status(201).json({ data: { orderCode: 'ORD-01' } })
+    await flushAsync()
     const savedRecord = vi.mocked(setJsonWithTtl).mock.calls[0][1]
 
     vi.mocked(setNxWithTtl).mockResolvedValue(false)
@@ -159,7 +171,7 @@ describe('idempotencyMiddleware', () => {
     ).rejects.toThrow(ConflictError)
   })
 
-  it('xóa khóa khi kết nối đóng trước khi finalize và vẫn trả response khi body không serialize được', async () => {
+  it('không mở khóa khi client phát close giữa chừng, chỉ mở ở finish và vẫn trả response khi body circular', async () => {
     vi.mocked(setNxWithTtl).mockResolvedValue(true)
     const { res: abortRes, listeners } = makeRes()
     await idempotencyMiddleware(
@@ -167,9 +179,16 @@ describe('idempotencyMiddleware', () => {
       abortRes,
       next,
     )
+    const abortLockValue = vi.mocked(setNxWithTtl).mock.calls[0][1]
     listeners.get('close')?.()
-    expect(deleteKeys).toHaveBeenCalledWith(
+    await flushAsync()
+    expect(releaseLockIfMatch).not.toHaveBeenCalled()
+
+    listeners.get('finish')?.()
+    await flushAsync()
+    expect(releaseLockIfMatch).toHaveBeenCalledWith(
       'idemp:20:POST:/api/v1/marketplace/orders:idem-abort-12345',
+      abortLockValue,
     )
 
     const { res: circularRes, jsonImpl } = makeRes()
@@ -178,12 +197,15 @@ describe('idempotencyMiddleware', () => {
       circularRes,
       next,
     )
+    const circLockValue = vi.mocked(setNxWithTtl).mock.calls[1][1]
     const circular: Record<string, unknown> = {}
     circular.self = circular
     circularRes.status(200).json(circular)
+    await flushAsync()
     expect(jsonImpl).toHaveBeenCalledWith(circular)
-    expect(deleteKeys).toHaveBeenCalledWith(
+    expect(releaseLockIfMatch).toHaveBeenCalledWith(
       'idemp:20:POST:/api/v1/marketplace/orders:idem-circ-12345',
+      circLockValue,
     )
   })
 })
