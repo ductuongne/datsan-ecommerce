@@ -136,7 +136,7 @@ export function ShareButton({
             className="flex h-11 w-full cursor-pointer items-center gap-2 rounded-md px-3 text-left text-label font-bold text-primary hover:bg-surface-subtle"
           >
             <Copy className="h-4 w-4 shrink-0 text-booking" strokeWidth={1.75} />
-            <span>Sao chép link (gắn UTM)</span>
+            <span>Sao chép link</span>
           </button>
           <a
             role="menuitem"
