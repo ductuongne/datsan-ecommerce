@@ -257,11 +257,18 @@ export async function getRevenueBreakdown(
   for (const o of orders) {
     const bucket = getBucket(toVnPeriodKey(o.createdAt, query.granularity))
     bucket.orderCount += 1
+    const refundedTotal = o.items.reduce(
+      (sum, it) =>
+        sum +
+        (it.returnRequests ?? []).reduce((s, r) => s + r.refundAmount, 0n),
+      0n,
+    )
+    const netOrderFinal = o.finalTotal > refundedTotal ? o.finalTotal - refundedTotal : 0n
     if (o.venueId === null) {
-      bucket.marketplaceRevenue += o.finalTotal
+      bucket.marketplaceRevenue += netOrderFinal
       continue
     }
-    bucket.auxRevenue += o.finalTotal
+    bucket.auxRevenue += netOrderFinal
     let rentalGross = 0n
     for (const it of o.items) {
       if (it.itemType === 'RENTAL') {
@@ -272,8 +279,9 @@ export async function getRevenueBreakdown(
       o.itemsSubTotal > 0n
         ? (o.finalTotal * rentalGross + o.itemsSubTotal / 2n) / o.itemsSubTotal
         : 0n
-    bucket.auxRentalRevenue += auxRentalNet
-    bucket.auxSaleRevenue += o.finalTotal - auxRentalNet
+    const cappedRentalNet = auxRentalNet > netOrderFinal ? netOrderFinal : auxRentalNet
+    bucket.auxRentalRevenue += cappedRentalNet
+    bucket.auxSaleRevenue += netOrderFinal - cappedRentalNet
   }
 
   const series = Array.from(buckets.entries())

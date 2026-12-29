@@ -105,6 +105,36 @@ describe('error.filter - P2002 unique constraint', () => {
         message: 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ',
       },
     })
+
+    const { res: r3, status: s3, json: j3 } = makeRes()
+    errorFilter({ code: '23514', message: 'RETURN_QTY_EXCEEDED: too many' }, req, r3, next)
+    expect(s3).toHaveBeenCalledWith(400)
+    expect(j3).toHaveBeenCalledWith({
+      error: {
+        code: 'CONSTRAINT_VIOLATION',
+        message: 'Tổng số lượng trả hàng vượt quá số lượng sản phẩm đã mua',
+      },
+    })
+
+    const { res: r4, status: s4, json: j4 } = makeRes()
+    errorFilter({ code: '23514', message: 'RETURN_INVALID_TYPE: rental' }, req, r4, next)
+    expect(s4).toHaveBeenCalledWith(400)
+    expect(j4).toHaveBeenCalledWith({
+      error: {
+        code: 'CONSTRAINT_VIOLATION',
+        message: 'Chỉ hỗ trợ trả hàng cho sản phẩm mua (SALE), không áp dụng cho đồ thuê',
+      },
+    })
+
+    const { res: r5, status: s5, json: j5 } = makeRes()
+    errorFilter({ code: '23514', message: 'RETURN_ORDER_NOT_DELIVERED: not delivered' }, req, r5, next)
+    expect(s5).toHaveBeenCalledWith(400)
+    expect(j5).toHaveBeenCalledWith({
+      error: {
+        code: 'CONSTRAINT_VIOLATION',
+        message: 'Đơn hàng phải ở trạng thái đã giao (DELIVERED) để tạo yêu cầu trả hàng',
+      },
+    })
   })
 
   it('trả về message gốc và details._form khi ZodError có formErrors', () => {

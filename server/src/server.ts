@@ -10,6 +10,7 @@ import { startBookingHoldExpiryCron } from './queues/booking-hold-expiry.queue'
 import { startMatchAutoCancelCron } from './queues/match-auto-cancel.queue'
 import { startSplitShareExpiryCron } from './queues/split-share-expiry.queue'
 import { startOrderExpiryCron } from './queues/order-expiry.queue'
+import { startOrderAutoCompleteCron } from './queues/order-auto-complete.queue'
 
 async function bootstrap() {
   const app = createApp()
@@ -25,6 +26,7 @@ async function bootstrap() {
     startMatchAutoCancelCron(),
     startSplitShareExpiryCron(),
     startOrderExpiryCron(),
+    startOrderAutoCompleteCron(),
   ]
 
   const server = httpServer.listen(envConfig.PORT, () => {

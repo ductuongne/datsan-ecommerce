@@ -100,12 +100,20 @@ export async function findBookingForReview(bookingId: number, db: DbClient = pri
   })
 }
 
+export async function lockOrderForReviewInTx(
+  orderId: number,
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`
+}
+
 export async function findOrderItemForReview(orderItemId: number, db: DbClient = prisma) {
   return db.orderItem.findUnique({
     where: { id: orderItemId },
     select: {
       id: true,
       productId: true,
+      quantity: true,
       order: {
         select: { id: true, userId: true, status: true, shopId: true },
       },

@@ -16,6 +16,7 @@ import {
   VenueStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
+import { ORDER_CONSTANTS } from '@/common/constants'
 import {
   normalizeLocationName,
   resolveVietnamProvince,
@@ -40,6 +41,10 @@ import {
   incrementVenueSaleStockInTx,
 } from '@/modules/marketplace/venue-product/venue-product.service'
 import { removeItemsFromUserCartInTx } from '@/modules/marketplace/cart/cart.service'
+import {
+  countPendingReturnsByOrderId,
+  findRefundedReturnsByOrderId,
+} from '@/modules/marketplace/return/return.service'
 import {
   applyVoucherInTx,
   evaluateVoucherForUser,
@@ -74,15 +79,18 @@ const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = 
   [OrderStatus.PENDING]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
   [OrderStatus.CONFIRMED]: [
     OrderStatus.PREPARING,
+    OrderStatus.DELIVERED,
     OrderStatus.COMPLETED,
     OrderStatus.CANCELLED,
   ],
   [OrderStatus.PREPARING]: [
     OrderStatus.SHIPPING,
+    OrderStatus.DELIVERED,
     OrderStatus.COMPLETED,
     OrderStatus.CANCELLED,
   ],
-  [OrderStatus.SHIPPING]: [OrderStatus.COMPLETED],
+  [OrderStatus.SHIPPING]: [OrderStatus.DELIVERED],
+  [OrderStatus.DELIVERED]: [OrderStatus.COMPLETED],
   [OrderStatus.COMPLETED]: [],
   [OrderStatus.CANCELLED]: [],
 }
@@ -708,12 +716,78 @@ async function restoreRentalStockOnCompleteInTx(
   }
 }
 
+async function settleOrderCompletionInTx(
+  tx: Prisma.TransactionClient,
+  order: NonNullable<Awaited<ReturnType<typeof orderRepo.findOrderById>>>,
+  req?: Request,
+) {
+  const pendingReturnCount = await countPendingReturnsByOrderId(order.id, tx)
+  if (pendingReturnCount > 0) {
+    throw new BadRequestError(
+      'Đơn hàng đang có yêu cầu trả hàng chờ duyệt (PENDING), không thể hoàn tất giải ngân lúc này',
+    )
+  }
+
+  const refundedReturns = await findRefundedReturnsByOrderId(order.id, tx)
+  const returnedGrossTotal = refundedReturns.reduce(
+    (sum, r) => sum + r.orderItem.unitPrice * BigInt(r.quantity),
+    0n,
+  )
+  const refundedTotal = refundedReturns.reduce((sum, r) => sum + r.refundAmount, 0n)
+
+  const remainingItemsSubTotal =
+    order.itemsSubTotal > returnedGrossTotal ? order.itemsSubTotal - returnedGrossTotal : 0n
+  const netItemsOriginal =
+    order.itemsSubTotal > order.voucherDiscount ? order.itemsSubTotal - order.voucherDiscount : 0n
+  const remainingNetItems =
+    netItemsOriginal > refundedTotal ? netItemsOriginal - refundedTotal : 0n
+  const returnedVoucherShare =
+    returnedGrossTotal > refundedTotal ? returnedGrossTotal - refundedTotal : 0n
+  const effectiveVoucherDiscount =
+    order.voucherDiscount > returnedVoucherShare
+      ? order.voucherDiscount - returnedVoucherShare
+      : 0n
+  const effectiveCommission = calculatePlatformCommission(
+    remainingNetItems,
+    order.shop.commissionRate,
+  )
+
+  if (effectiveCommission !== order.platformCommission) {
+    await orderRepo.updateOrderPlatformCommissionInTx(order.id, effectiveCommission, tx)
+  }
+
+  const voucherShopId =
+    effectiveVoucherDiscount > 0n
+      ? await orderRepo.findOrderVoucherShopId(order.id, order.voucherCode, tx)
+      : null
+
+  await creditOrderPartnerPayoutInTx(tx, {
+    orderId: order.id,
+    orderCode: order.orderCode,
+    shopId: order.shopId,
+    partnerUserId: order.shop.ownerId,
+    itemsSubTotal: remainingItemsSubTotal,
+    shippingFee: order.shippingFee,
+    voucherDiscount: effectiveVoucherDiscount,
+    voucherShopId,
+    platformCommission: effectiveCommission,
+    req,
+  })
+
+  const effectiveFinalPaid =
+    order.finalTotal > refundedTotal ? order.finalTotal - refundedTotal : 0n
+  return processReferralRewardOnCompletion(order.userId, effectiveFinalPaid, tx)
+}
+
 export async function updateOrderStatus(
   orderId: number,
   input: UpdateOrderStatusBodyInput,
   req?: Request,
+  actor?: OrderActor,
 ) {
+  const actorRole = actor?.role ?? req?.user?.role
   const result = await prisma.$transaction(async (tx) => {
+    await orderRepo.lockOrderForUpdateInTx(orderId, tx)
     const order = await orderRepo.findOrderById(orderId, tx)
     if (!order) {
       throw new NotFoundError('Đơn hàng không tồn tại')
@@ -736,14 +810,39 @@ export async function updateOrderStatus(
         'Đơn nhận tại sân (PICKUP_AT_VENUE) không có trạng thái SHIPPING',
       )
     }
-    if (
-      input.status === OrderStatus.COMPLETED &&
-      order.fulfillmentType === FulfillmentType.DELIVERY &&
-      order.status !== OrderStatus.SHIPPING
-    ) {
-      throw new BadRequestError(
-        'Đơn giao tận nơi (DELIVERY) phải chuyển sang trạng thái đang giao (SHIPPING) trước khi hoàn thành',
-      )
+    if (input.status === OrderStatus.DELIVERED) {
+      const hasSaleItem = order.items.some((it) => it.itemType === OrderItemType.SALE)
+      if (!hasSaleItem) {
+        throw new BadRequestError(
+          'Đơn chỉ gồm đồ thuê (RENTAL) không có trạng thái DELIVERED, vui lòng chuyển trực tiếp sang COMPLETED',
+        )
+      }
+      if (
+        order.fulfillmentType === FulfillmentType.DELIVERY &&
+        order.status !== OrderStatus.SHIPPING
+      ) {
+        throw new BadRequestError(
+          'Đơn giao tận nơi phải chuyển sang trạng thái đang giao (SHIPPING) trước khi xác nhận đã giao (DELIVERED)',
+        )
+      }
+    }
+    if (input.status === OrderStatus.COMPLETED) {
+      const hasSaleItem = order.items.some((it) => it.itemType === OrderItemType.SALE)
+      if (hasSaleItem && order.status !== OrderStatus.DELIVERED) {
+        throw new BadRequestError(
+          `Đơn hàng có sản phẩm mua (SALE) phải chuyển sang trạng thái đã giao (DELIVERED) để mở cửa sổ trả hàng ${ORDER_CONSTANTS.RETURN_WINDOW_DAYS} ngày trước khi hoàn tất`,
+        )
+      }
+      if (order.status === OrderStatus.DELIVERED) {
+        const deadlineMs =
+          (order.deliveredAt?.getTime() ?? 0) +
+          ORDER_CONSTANTS.RETURN_WINDOW_DAYS * 86_400_000
+        if (actorRole !== UserRole.ADMIN && Date.now() < deadlineMs) {
+          throw new BadRequestError(
+            `Đơn hàng đang trong thời hạn trả hàng ${ORDER_CONSTANTS.RETURN_WINDOW_DAYS} ngày. Chỉ khách hàng xác nhận hài lòng hoặc hệ thống tự chốt sau hạn mới có thể hoàn tất`,
+          )
+        }
+      }
     }
 
     const isCancelling = input.status === OrderStatus.CANCELLED
@@ -762,6 +861,14 @@ export async function updateOrderStatus(
     const requirePaid =
       !isCancelling || order.paymentStatus === PaymentStatus.PAID
 
+    const transitionNow = new Date()
+    const timestamps =
+      input.status === OrderStatus.DELIVERED
+        ? { deliveredAt: transitionNow }
+        : input.status === OrderStatus.COMPLETED
+          ? { completedAt: transitionNow }
+          : undefined
+
     const claimed = await orderRepo.claimOrderStatusTransition(
       orderId,
       [order.status],
@@ -770,6 +877,7 @@ export async function updateOrderStatus(
       tx,
       requireUnpaid,
       requirePaid,
+      timestamps,
     )
     if (claimed !== 1) {
       throw new ConflictError(
@@ -809,29 +917,13 @@ export async function updateOrderStatus(
           tx,
         )
       }
-    } else if (input.status === OrderStatus.COMPLETED) {
+    } else if (input.status === OrderStatus.DELIVERED) {
       await restoreRentalStockOnCompleteInTx(tx, order)
-      const voucherShopId =
-        order.voucherDiscount > 0n
-          ? await orderRepo.findOrderVoucherShopId(order.id, order.voucherCode, tx)
-          : null
-      await creditOrderPartnerPayoutInTx(tx, {
-        orderId: order.id,
-        orderCode: order.orderCode,
-        shopId: order.shopId,
-        partnerUserId: order.shop.ownerId,
-        itemsSubTotal: order.itemsSubTotal,
-        shippingFee: order.shippingFee,
-        voucherDiscount: order.voucherDiscount,
-        voucherShopId,
-        platformCommission: order.platformCommission,
-        req,
-      })
-      mintedReward = await processReferralRewardOnCompletion(
-        order.userId,
-        order.finalTotal,
-        tx,
-      )
+    } else if (input.status === OrderStatus.COMPLETED) {
+      if (order.status !== OrderStatus.DELIVERED) {
+        await restoreRentalStockOnCompleteInTx(tx, order)
+      }
+      mintedReward = await settleOrderCompletionInTx(tx, order, req)
     }
 
     const refreshed = await orderRepo.findOrderById(orderId, tx)
@@ -843,6 +935,12 @@ export async function updateOrderStatus(
             status: input.status,
             ...(nextCancelReason !== undefined
               ? { cancelReason: nextCancelReason }
+              : {}),
+            ...(timestamps?.deliveredAt !== undefined
+              ? { deliveredAt: timestamps.deliveredAt }
+              : {}),
+            ...(timestamps?.completedAt !== undefined
+              ? { completedAt: timestamps.completedAt }
               : {}),
             ...(isCancelling && order.paymentStatus === PaymentStatus.PAID
               ? { paymentStatus: PaymentStatus.REFUNDED }
@@ -863,6 +961,119 @@ export async function updateOrderStatus(
     })
   }
   return result.order
+}
+
+export async function confirmOrderReceivedByCustomer(
+  orderId: number,
+  actor: OrderActor,
+  req?: Request,
+) {
+  let abacDenied = false
+  const result = await prisma.$transaction(async (tx) => {
+    await orderRepo.lockOrderForUpdateInTx(orderId, tx)
+    const order = await orderRepo.findOrderById(orderId, tx)
+    if (!order) {
+      throw new NotFoundError('Đơn hàng không tồn tại')
+    }
+    if (actor.role !== UserRole.ADMIN && order.userId !== actor.userId) {
+      abacDenied = true
+      return null
+    }
+    if (order.status !== OrderStatus.DELIVERED || order.paymentStatus !== PaymentStatus.PAID) {
+      throw new BadRequestError('Chỉ có thể xác nhận hoàn tất cho đơn hàng đang ở trạng thái đã giao (DELIVERED)')
+    }
+
+    const now = new Date()
+    const claimed = await orderRepo.claimOrderStatusTransition(
+      orderId,
+      [OrderStatus.DELIVERED],
+      OrderStatus.COMPLETED,
+      undefined,
+      tx,
+      false,
+      true,
+      { completedAt: now },
+    )
+    if (claimed !== 1) {
+      throw new ConflictError('Trạng thái đơn hàng vừa thay đổi, vui lòng thử lại')
+    }
+
+    const mintedReward = await settleOrderCompletionInTx(tx, order, req)
+    const refreshed = await orderRepo.findOrderById(orderId, tx)
+    return {
+      order: refreshed ?? { ...order, status: OrderStatus.COMPLETED, completedAt: now },
+      mintedReward,
+    }
+  })
+
+  if (abacDenied) {
+    if (req) {
+      await recordSecurityAuditLog({
+        req,
+        actionType: SecurityActionType.ABAC_DENIED,
+        targetEntity: 'Order',
+        targetId: orderId,
+        details: `User #${actor.userId} attempted unauthorized confirm-received on Order #${orderId}`,
+        severity: SeverityLevel.WARNING,
+        userId: actor.userId,
+      })
+    }
+    throw new ForbiddenError('Bạn không có quyền xác nhận hoàn tất đơn hàng này')
+  }
+
+  if (!result) throw new NotFoundError('Đơn hàng không tồn tại')
+
+  if (result.mintedReward) {
+    notifyReferralRewardEarned(result.mintedReward)
+  }
+  notifyShopOwner(result.order.shopId, {
+    type: 'ORDER_STATUS_UPDATED',
+    title: 'Đơn hàng đã hoàn tất & giải ngân',
+    message: `Khách hàng đã xác nhận hài lòng đơn ${result.order.orderCode}. Tiền hàng đã được chuyển vào ví của bạn.`,
+    data: { orderId: result.order.id, status: OrderStatus.COMPLETED },
+  })
+  return result.order
+}
+
+export async function autoCompleteDeliveredOrderInTx(
+  tx: Prisma.TransactionClient,
+  orderId: number,
+  cutoffDate: Date,
+  now: Date = new Date(),
+) {
+  await orderRepo.lockOrderForUpdateInTx(orderId, tx)
+  const order = await orderRepo.findOrderById(orderId, tx)
+  if (
+    !order ||
+    order.status !== OrderStatus.DELIVERED ||
+    order.paymentStatus !== PaymentStatus.PAID ||
+    !order.deliveredAt ||
+    order.deliveredAt > cutoffDate
+  ) {
+    return { completed: false as const, mintedReward: null }
+  }
+
+  const pendingReturns = await countPendingReturnsByOrderId(order.id, tx)
+  if (pendingReturns > 0) {
+    return { completed: false as const, mintedReward: null }
+  }
+
+  const claimed = await orderRepo.claimOrderStatusTransition(
+    order.id,
+    [OrderStatus.DELIVERED],
+    OrderStatus.COMPLETED,
+    undefined,
+    tx,
+    false,
+    true,
+    { completedAt: now },
+  )
+  if (claimed !== 1) {
+    return { completed: false as const, mintedReward: null }
+  }
+
+  const mintedReward = await settleOrderCompletionInTx(tx, order)
+  return { completed: true as const, order, mintedReward }
 }
 
 export async function expireUnpaidOrderInTx(

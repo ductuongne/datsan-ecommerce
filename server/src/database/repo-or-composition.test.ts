@@ -9,6 +9,7 @@ const {
   orderCount,
   orderFindMany,
   orderAggregate,
+  returnRequestAggregate,
 } = vi.hoisted(() => ({
   paymentTransactionCount: vi.fn(),
   paymentTransactionFindMany: vi.fn(),
@@ -17,6 +18,7 @@ const {
   orderCount: vi.fn(),
   orderFindMany: vi.fn(),
   orderAggregate: vi.fn(),
+  returnRequestAggregate: vi.fn(),
 }))
 
 vi.mock('@/database/prisma', () => ({
@@ -33,6 +35,9 @@ vi.mock('@/database/prisma', () => ({
       count: orderCount,
       findMany: orderFindMany,
       aggregate: orderAggregate,
+    },
+    returnRequest: {
+      aggregate: returnRequestAggregate,
     },
   },
 }))
@@ -54,6 +59,9 @@ describe('Prisma where OR composition (AND grouping)', () => {
     orderAggregate.mockResolvedValue({
       _count: { _all: 0 },
       _sum: { finalTotal: null, platformCommission: null },
+    })
+    returnRequestAggregate.mockResolvedValue({
+      _sum: { refundAmount: null },
     })
   })
 

@@ -21,6 +21,7 @@ import {
   notifyUser,
   notifyVenueOwner,
 } from '@/modules/engage-promo/notification/notification.service'
+import { sumActiveReturnQtyByOrderItemId } from '@/modules/marketplace/return/return.service'
 import * as reviewRepo from './review.repo'
 import type { ReviewRatingTarget } from './review.repo'
 import type {
@@ -265,9 +266,20 @@ export async function createReview(
       if (orderItem.productId !== input.productId) {
         throw new BadRequestError('Dòng đơn hàng không khớp với sản phẩm bạn đang đánh giá')
       }
-      if (orderItem.order.status !== OrderStatus.COMPLETED) {
+      if (
+        orderItem.order.status !== OrderStatus.DELIVERED &&
+        orderItem.order.status !== OrderStatus.COMPLETED
+      ) {
         throw new BadRequestError(
-          'Chỉ có thể đánh giá sản phẩm sau khi đơn hàng đã hoàn tất (COMPLETED)',
+          'Chỉ có thể đánh giá sản phẩm sau khi đơn hàng đã được giao (DELIVERED) hoặc hoàn tất (COMPLETED)',
+        )
+      }
+
+      await reviewRepo.lockOrderForReviewInTx(orderItem.order.id, tx)
+      const activeReturnQty = await sumActiveReturnQtyByOrderItemId(orderItem.id, tx)
+      if (activeReturnQty >= orderItem.quantity) {
+        throw new BadRequestError(
+          'Không thể đánh giá sản phẩm đang có yêu cầu trả hàng hoặc đã hoàn trả toàn bộ',
         )
       }
 

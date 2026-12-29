@@ -25,6 +25,8 @@ export {
   OrderChannel,
   OrderStatus,
   OrderItemType,
+  ReturnStatus,
+  ReturnMediaType,
   VoucherCategory,
   VoucherAppliesTo,
   DiscountType,

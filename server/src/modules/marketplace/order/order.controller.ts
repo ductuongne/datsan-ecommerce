@@ -60,11 +60,27 @@ export async function cancel(req: Request, res: Response) {
   return sendSuccess(res, data)
 }
 
+export async function confirmReceived(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
+  const data = await orderService.confirmOrderReceivedByCustomer(
+    Number(req.params.orderId),
+    { userId: req.user.userId, role: req.user.role },
+    req,
+  )
+  return sendSuccess(res, data)
+}
+
 export async function updateStatus(req: Request, res: Response) {
+  if (!req.user) {
+    throw new UnauthorizedError()
+  }
   const data = await orderService.updateOrderStatus(
     Number(req.params.orderId),
     req.body as UpdateOrderStatusBodyInput,
     req,
+    { userId: req.user.userId, role: req.user.role },
   )
   return sendSuccess(res, data)
 }

@@ -4,6 +4,7 @@ import {
   OrderStatus,
   PaymentStatus,
   Prisma,
+  ReturnStatus,
   SecurityActionType,
   SeverityLevel,
   SportType,
@@ -238,14 +239,33 @@ export async function findBookingSummary(filter: AnalyticsScopeFilter) {
 }
 
 export async function findOrderSummary(filter: AnalyticsScopeFilter) {
-  return prisma.order.aggregate({
-    where: buildPaidOrderWhere(filter),
-    _count: { _all: true },
+  const orderWhere = buildPaidOrderWhere(filter)
+  const [summary, refundedAgg] = await Promise.all([
+    prisma.order.aggregate({
+      where: orderWhere,
+      _count: { _all: true },
+      _sum: {
+        finalTotal: true,
+        platformCommission: true,
+      },
+    }),
+    prisma.returnRequest.aggregate({
+      where: {
+        status: ReturnStatus.REFUNDED,
+        orderItem: { order: orderWhere },
+      },
+      _sum: { refundAmount: true },
+    }),
+  ])
+  const grossFinalTotal = summary._sum.finalTotal ?? 0n
+  const refundedTotal = refundedAgg._sum.refundAmount ?? 0n
+  return {
+    ...summary,
     _sum: {
-      finalTotal: true,
-      platformCommission: true,
+      ...summary._sum,
+      finalTotal: grossFinalTotal > refundedTotal ? grossFinalTotal - refundedTotal : 0n,
     },
-  })
+  }
 }
 
 export async function findTrafficSummary(
@@ -284,7 +304,16 @@ export async function findRevenueSourceRecords(filter: AnalyticsScopeFilter) {
         finalTotal: true,
         itemsSubTotal: true,
         items: {
-          select: { itemType: true, unitPrice: true, quantity: true, rentalSlots: true },
+          select: {
+            itemType: true,
+            unitPrice: true,
+            quantity: true,
+            rentalSlots: true,
+            returnRequests: {
+              where: { status: ReturnStatus.REFUNDED },
+              select: { refundAmount: true },
+            },
+          },
         },
       },
     }),
@@ -411,7 +440,21 @@ export async function findDistrictDensityAggregates(
           )
         ) AS "province",
         COUNT(*)::int AS "orderCount",
-        COALESCE(SUM(o."finalTotal"), 0)::bigint::text AS "orderRevenue",
+        COALESCE(
+          SUM(
+            GREATEST(
+              o."finalTotal" - COALESCE(
+                (SELECT SUM(rr."refundAmount")
+                 FROM "ReturnRequest" rr
+                 JOIN "OrderItem" oi ON oi."id" = rr."orderItemId"
+                 WHERE oi."orderId" = o."id" AND rr."status" = 'REFUNDED'),
+                0
+              ),
+              0
+            )
+          ),
+          0
+        )::bigint::text AS "orderRevenue",
         COALESCE(SUM(ov."latitude"::float8), 0)::float8 AS "sumLat",
         COALESCE(SUM(ov."longitude"::float8), 0)::float8 AS "sumLng",
         COUNT(ov."id")::int AS "coordCount"
@@ -680,7 +723,21 @@ export async function findUtmOrderAttribution(
   return prisma.$queryRaw<UtmOrderRow[]>`
     SELECT COALESCE(NULLIF(LOWER(TRIM(o."utmSource")), ''), 'direct') AS source,
            COUNT(*)::int AS orders,
-           COALESCE(SUM(o."finalTotal"), 0)::bigint::text AS revenue
+           COALESCE(
+             SUM(
+               GREATEST(
+                 o."finalTotal" - COALESCE(
+                   (SELECT SUM(rr."refundAmount")
+                    FROM "ReturnRequest" rr
+                    JOIN "OrderItem" oi ON oi."id" = rr."orderItemId"
+                    WHERE oi."orderId" = o."id" AND rr."status" = 'REFUNDED'),
+                   0
+                 ),
+                 0
+               )
+             ),
+             0
+           )::bigint::text AS revenue
     FROM "Order" o
     JOIN "Shop" s ON s."id" = o."shopId"
     LEFT JOIN "Venue" ov ON ov."id" = o."venueId"
@@ -694,7 +751,18 @@ export async function findUtmOrderAttribution(
       ${sportClause}
       ${utmClause}
     GROUP BY 1
-    ORDER BY SUM(o."finalTotal") DESC
+    ORDER BY SUM(
+      GREATEST(
+        o."finalTotal" - COALESCE(
+          (SELECT SUM(rr."refundAmount")
+           FROM "ReturnRequest" rr
+           JOIN "OrderItem" oi ON oi."id" = rr."orderItemId"
+           WHERE oi."orderId" = o."id" AND rr."status" = 'REFUNDED'),
+          0
+        ),
+        0
+      )
+    ) DESC
   `
 }
 

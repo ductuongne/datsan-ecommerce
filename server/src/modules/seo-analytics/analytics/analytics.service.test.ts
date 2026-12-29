@@ -247,8 +247,8 @@ describe('analytics.service', () => {
             finalTotal: 500_000n,
             itemsSubTotal: 500_000n,
             items: [
-              { itemType: 'RENTAL' as never, unitPrice: 300_000n, quantity: 1, rentalSlots: 1 },
-              { itemType: 'SALE' as never, unitPrice: 200_000n, quantity: 1, rentalSlots: 1 },
+              { itemType: 'RENTAL' as never, unitPrice: 300_000n, quantity: 1, rentalSlots: 1, returnRequests: [] },
+              { itemType: 'SALE' as never, unitPrice: 200_000n, quantity: 1, rentalSlots: 1, returnRequests: [] },
             ],
           },
           {
