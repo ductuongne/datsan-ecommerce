@@ -4,10 +4,12 @@ import type {
   AnalyticsOverviewData,
   BookingHeatmapData,
   ConversionFunnelData,
+  CustomerAnalyticsData,
   DistrictDensityData,
   OperationalSafetyData,
   RevenueBreakdownData,
   SeoPerformanceResponse,
+  TrafficDailyData,
   UtmAttributionData,
 } from '@/types/analytics'
 
@@ -110,6 +112,24 @@ export async function getSeoPerformance(
 ): Promise<SeoPerformanceResponse> {
   const res = await apiFetch<SeoPerformanceResponse>(
     `/seo-analytics/analytics/seo-performance?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getTrafficDaily(
+  params: Pick<AnalyticsRangeParams, 'from' | 'to' | 'utmSource' | 'deviceType'>,
+): Promise<TrafficDailyData> {
+  const res = await apiFetch<TrafficDailyData>(
+    `/seo-analytics/analytics/traffic-daily?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getCustomerAnalytics(
+  params: Pick<AnalyticsRangeParams, 'from' | 'to'>,
+): Promise<CustomerAnalyticsData> {
+  const res = await apiFetch<CustomerAnalyticsData>(
+    `/seo-analytics/analytics/customers?${buildRangeQs(params)}`,
   )
   return res.data
 }

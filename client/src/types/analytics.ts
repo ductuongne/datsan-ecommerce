@@ -369,6 +369,62 @@ export interface SeoLandingResponse {
   }>
 }
 
+export interface TrafficDailyPoint {
+  date: string
+  estimatedUniqueVisitors: number
+  sessions: number
+  pageViews: number
+}
+
+export interface TrafficDailyData {
+  period: {
+    from: string
+    to: string
+  }
+  summary: {
+    estimatedUniqueVisitors: number
+    sessions: number
+    pageViews: number
+  }
+  series: TrafficDailyPoint[]
+}
+
+export interface NewBuyerDailyPoint {
+  date: string
+  newBuyers: number
+}
+
+export interface CustomerTopSpenderItem {
+  userId: number
+  fullName: string
+  email: string
+  phoneNumber: string
+  purchaseCount: number
+  bookingCount: number
+  orderCount: number
+  bookingSpent: string
+  orderSpent: string
+  totalSpent: string
+  isNewBuyer: boolean
+  isRepeatBuyer: boolean
+  lastPurchaseAt: string
+}
+
+export interface CustomerAnalyticsData {
+  period: {
+    from: string
+    to: string
+  }
+  summary: {
+    totalBuyers: number
+    newBuyers: number
+    repeatBuyers: number
+    repeatRatePercent: number
+  }
+  newBuyersSeries: NewBuyerDailyPoint[]
+  topSpenders: CustomerTopSpenderItem[]
+}
+
 export interface SeoPerformanceResponse {
   period: { from: string; to: string }
   totalArticles: number
