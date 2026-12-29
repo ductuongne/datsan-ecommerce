@@ -1,6 +1,5 @@
 'use client'
 
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, FileText, Gift } from 'lucide-react'
@@ -23,11 +22,6 @@ import { formatVnd } from '@/lib/format'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { getAdminReferralOverview } from '@/features/engage-promo/services/referral.service'
 import { getSeoPerformance } from '../services/analytics.service'
-
-const SeoPerformanceEChart = dynamic(
-  () => import('./admin-bi-charts').then((m) => m.SeoPerformanceEChart),
-  { ssr: false, loading: () => <Skeleton className="h-64 w-full" rounded="lg" /> },
-)
 
 interface AdminMarketingPanelsProps {
   from: string
@@ -125,8 +119,6 @@ export function AdminMarketingPanels({
               />
             </div>
 
-            <SeoPerformanceEChart articles={seo.articles} />
-
             <Table>
               <TableHead>
                 <TableRow>
@@ -205,77 +197,35 @@ export function AdminMarketingPanels({
             }
           />
         ) : !referral ? null : (
-          <div className="flex flex-col gap-5">
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-              <StatCard
-                surface="subtle"
-                label="Tổng mã giới thiệu"
-                value={referral.summary.totalLinks}
-              />
-              <StatCard
-                surface="subtle"
-                label="Tổng lượt nhấp"
-                value={referral.summary.totalClicks}
-              />
-              <StatCard
-                surface="subtle"
-                label="Đăng ký mới"
-                value={referral.summary.totalRegistered}
-                tone="booking"
-              />
-              <StatCard
-                surface="subtle"
-                label="Đã nhận voucher"
-                value={referral.summary.totalRewarded}
-                tone="shop"
-              />
-              <StatCard
-                surface="subtle"
-                label="Tỷ lệ chuyển đổi"
-                value={`${referral.summary.conversionRatePercent}%`}
-                tone="booking"
-              />
-            </div>
-
-            {referral.topReferrers.length === 0 ? (
-              <p className="text-micro text-secondary">
-                Chưa có người dùng nào phát sinh lượt giới thiệu.
-              </p>
-            ) : (
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell>Mã giới thiệu</TableHeaderCell>
-                    <TableHeaderCell>Người giới thiệu</TableHeaderCell>
-                    <TableHeaderCell>Lượt nhấp</TableHeaderCell>
-                    <TableHeaderCell>Đăng ký</TableHeaderCell>
-                    <TableHeaderCell>Đã nhận thưởng</TableHeaderCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {referral.topReferrers.map((item) => (
-                    <TableRow key={item.linkId}>
-                      <TableCell className="whitespace-nowrap font-mono font-bold text-booking">
-                        {item.code}
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-bold text-primary">{item.user.fullName}</p>
-                        <p className="text-micro text-secondary">{item.user.email}</p>
-                      </TableCell>
-                      <TableCell className="font-mono tabular-nums">
-                        {item.clickCount}
-                      </TableCell>
-                      <TableCell className="font-mono font-bold tabular-nums text-primary">
-                        {item.registeredCount}
-                      </TableCell>
-                      <TableCell className="font-mono font-bold tabular-nums text-shop">
-                        {item.rewardedCount}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <StatCard
+              surface="subtle"
+              label="Tổng mã giới thiệu"
+              value={referral.summary.totalLinks}
+            />
+            <StatCard
+              surface="subtle"
+              label="Tổng lượt nhấp"
+              value={referral.summary.totalClicks}
+            />
+            <StatCard
+              surface="subtle"
+              label="Đăng ký mới"
+              value={referral.summary.totalRegistered}
+              tone="booking"
+            />
+            <StatCard
+              surface="subtle"
+              label="Đã nhận voucher"
+              value={referral.summary.totalRewarded}
+              tone="shop"
+            />
+            <StatCard
+              surface="subtle"
+              label="Tỷ lệ chuyển đổi"
+              value={`${referral.summary.conversionRatePercent}%`}
+              tone="booking"
+            />
           </div>
         )}
       </SectionCard>
