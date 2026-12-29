@@ -39,6 +39,7 @@ import {
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
 import { getSportLabelSafe } from './admin-bi-charts'
+import { Chapter3KpiGrid } from './chapter3-kpi-grid'
 import type { AnalyticsGranularity } from '@/types/analytics'
 import type { SportType, VenueSummaryItem } from '@/types/booking'
 import type { OrderDetailItem } from '@/types/shop'
@@ -190,60 +191,63 @@ export function PartnerDashboardView() {
           }
         />
       ) : (
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">Doanh thu đặt sân</p>
-              <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
-            </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
-              {formatVnd(kpis?.courtRevenue ?? '0')}
-            </p>
-            <p className="mt-1 text-micro text-secondary">{label}</p>
-          </div>
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">
-                Doanh thu Shop & Thuê đồ
+        <>
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-lg bg-surface p-6">
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">Doanh thu đặt sân</p>
+                <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
+                {formatVnd(kpis?.courtRevenue ?? '0')}
               </p>
-              <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
+              <p className="mt-1 text-micro text-secondary">{label}</p>
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-shop">
-              {formatVnd(kpis?.orderRevenue ?? '0')}
-            </p>
-            <p className="mt-1 text-micro text-secondary">
-              Gồm đơn online và đơn tại sân
-            </p>
-          </div>
-          <Link
-            href="/partner/bookings"
-            className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">Tổng lượt đặt sân</p>
-              <CalendarDays className="h-5 w-5 text-booking" strokeWidth={1.75} />
+            <div className="rounded-lg bg-surface p-6">
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">
+                  Doanh thu Shop & Thuê đồ
+                </p>
+                <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-shop">
+                {formatVnd(kpis?.orderRevenue ?? '0')}
+              </p>
+              <p className="mt-1 text-micro text-secondary">
+                Gồm đơn online và đơn tại sân
+              </p>
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
-              {kpis?.totalBookings ?? 0}
-            </p>
-            <p className="mt-1 text-micro text-booking">Đã thanh toán thành công</p>
-          </Link>
-          <Link
-            href="/partner/orders"
-            className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">Tổng đơn hàng</p>
-              <TrendingUp className="h-5 w-5 text-primary" strokeWidth={1.75} />
-            </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
-              {kpis?.totalOrders ?? 0}
-            </p>
-            <p className="mt-1 text-micro text-secondary">
-              Tổng doanh thu: {formatVnd(kpis?.totalRevenue ?? '0')}
-            </p>
-          </Link>
-        </section>
+            <Link
+              href="/partner/bookings"
+              className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">Tổng lượt đặt sân</p>
+                <CalendarDays className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+                {kpis?.totalBookings ?? 0}
+              </p>
+              <p className="mt-1 text-micro text-booking">Đã thanh toán thành công</p>
+            </Link>
+            <Link
+              href="/partner/orders"
+              className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">Tổng đơn hàng</p>
+                <TrendingUp className="h-5 w-5 text-primary" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+                {kpis?.totalOrders ?? 0}
+              </p>
+              <p className="mt-1 text-micro text-secondary">
+                Tổng doanh thu: {formatVnd(kpis?.totalRevenue ?? '0')}
+              </p>
+            </Link>
+          </section>
+          <Chapter3KpiGrid kpis={kpis} showCartAbandonment={false} />
+        </>
       )}
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">

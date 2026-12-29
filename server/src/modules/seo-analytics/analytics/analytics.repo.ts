@@ -268,6 +268,150 @@ export async function findOrderSummary(filter: AnalyticsScopeFilter) {
   }
 }
 
+function buildVisibleReviewWhere(filter: AnalyticsScopeFilter): Prisma.ReviewWhereInput {
+  const andConditions: Prisma.ReviewWhereInput[] = []
+  if (filter.ownerId) {
+    andConditions.push({
+      OR: [
+        { venue: { ownerId: filter.ownerId } },
+        { product: { shop: { ownerId: filter.ownerId } } },
+      ],
+    })
+  }
+  if (filter.venueId) {
+    andConditions.push({
+      OR: [
+        { venueId: filter.venueId },
+        { orderItem: { order: { venueId: filter.venueId } } },
+      ],
+    })
+  }
+  if (filter.district) {
+    andConditions.push({
+      OR: [
+        { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
+        {
+          orderItem: {
+            order: {
+              OR: [
+                { shippingDistrict: { equals: filter.district, mode: 'insensitive' } },
+                { venue: { district: { equals: filter.district, mode: 'insensitive' } } },
+              ],
+            },
+          },
+        },
+      ],
+    })
+  }
+  if (filter.sportType) {
+    andConditions.push({
+      OR: [
+        { booking: { sportType: filter.sportType } },
+        { product: { sportType: filter.sportType } },
+      ],
+    })
+  }
+  const utmWhere = buildUtmPrismaWhere(filter.utmSource)
+  if (Object.keys(utmWhere).length > 0) {
+    andConditions.push({
+      OR: [{ booking: utmWhere }, { orderItem: { order: utmWhere } }],
+    })
+  }
+  return {
+    isHidden: false,
+    createdAt: { gte: filter.from, lte: filter.to },
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
+  }
+}
+
+export async function findReturnRateSummary(filter: AnalyticsScopeFilter) {
+  const deliveredWhere: Prisma.OrderWhereInput = {
+    ...buildPaidOrderWhere(filter),
+    status: { in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED] },
+  }
+  const [deliveredOrders, returnedOrders] = await Promise.all([
+    prisma.order.count({ where: deliveredWhere }),
+    prisma.order.count({
+      where: {
+        ...deliveredWhere,
+        items: {
+          some: {
+            returnRequests: {
+              some: { status: ReturnStatus.REFUNDED },
+            },
+          },
+        },
+      },
+    }),
+  ])
+  return { deliveredOrders, returnedOrders }
+}
+
+export async function findCsatSummary(filter: AnalyticsScopeFilter) {
+  const reviewWhere = buildVisibleReviewWhere(filter)
+  const [totalReviews, positiveReviews] = await Promise.all([
+    prisma.review.count({ where: reviewWhere }),
+    prisma.review.count({
+      where: {
+        ...reviewWhere,
+        rating: { gte: 4 },
+      },
+    }),
+  ])
+  return { totalReviews, positiveReviews }
+}
+
+export async function findRepeatPurchaseSummary(filter: AnalyticsScopeFilter) {
+  const [bookingGroups, orderGroups] = await Promise.all([
+    prisma.booking.groupBy({
+      by: ['userId'],
+      where: buildPaidBookingWhere(filter, 'createdAt'),
+      _count: { _all: true },
+    }),
+    prisma.order.groupBy({
+      by: ['userId'],
+      where: buildPaidOrderWhere(filter),
+      _count: { _all: true },
+    }),
+  ])
+  const countByUser = new Map<number, number>()
+  for (const row of bookingGroups) {
+    countByUser.set(row.userId, (countByUser.get(row.userId) ?? 0) + row._count._all)
+  }
+  for (const row of orderGroups) {
+    countByUser.set(row.userId, (countByUser.get(row.userId) ?? 0) + row._count._all)
+  }
+  let repeatCustomers = 0
+  for (const count of countByUser.values()) {
+    if (count >= 2) repeatCustomers += 1
+  }
+  return { uniqueCustomers: countByUser.size, repeatCustomers }
+}
+
+export async function findOrderCycleTimeSummary(filter: AnalyticsScopeFilter) {
+  const rows = await prisma.order.findMany({
+    where: {
+      ...buildPaidOrderWhere(filter),
+      status: { in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED] },
+      deliveredAt: { not: null },
+    },
+    select: { createdAt: true, deliveredAt: true },
+  })
+  let totalMs = 0
+  let sampleCount = 0
+  for (const row of rows) {
+    if (!row.deliveredAt) continue
+    const diffMs = row.deliveredAt.getTime() - row.createdAt.getTime()
+    if (diffMs >= 0) {
+      totalMs += diffMs
+      sampleCount += 1
+    }
+  }
+  const avgOrderCycleTimeHours =
+    sampleCount > 0 ? Math.round((totalMs / sampleCount / 3_600_000) * 10) / 10 : null
+  return { avgOrderCycleTimeHours, sampleCount }
+}
+
 export async function findTrafficSummary(
   from: Date,
   to: Date,

@@ -151,13 +151,19 @@ export async function getOverview(
   req?: Request,
 ) {
   const filter = await buildScopeFilter(query, actor, req)
-
   const canScopeTraffic =
-    actor.role === UserRole.ADMIN &&
-    !filter.venueId &&
-    !filter.sportType
+    actor.role === UserRole.ADMIN && !filter.venueId && !filter.sportType
 
-  const [bookingAgg, orderAgg, trafficSummary] = await Promise.all([
+  const [
+    bookingAgg,
+    orderAgg,
+    trafficSummary,
+    funnelSummary,
+    returnSummary,
+    csatSummary,
+    repeatSummary,
+    cycleTimeSummary,
+  ] = await Promise.all([
     analyticsRepo.findBookingSummary(filter),
     analyticsRepo.findOrderSummary(filter),
     canScopeTraffic
@@ -168,16 +174,42 @@ export async function getOverview(
           filter.district,
         )
       : Promise.resolve(null),
+    canScopeTraffic
+      ? analyticsRepo.findSequentialFunnelCounts({
+          from: filter.from,
+          to: filter.to,
+          utmSource: filter.utmSource,
+          district: filter.district,
+        })
+      : Promise.resolve(null),
+    analyticsRepo.findReturnRateSummary(filter),
+    analyticsRepo.findCsatSummary(filter),
+    analyticsRepo.findRepeatPurchaseSummary(filter),
+    analyticsRepo.findOrderCycleTimeSummary(filter),
   ])
 
   const courtRevenue = bookingAgg._sum.finalAmount ?? 0n
   const bookingCommission = bookingAgg._sum.platformCommission ?? 0n
   const orderRevenue = orderAgg._sum.finalTotal ?? 0n
   const orderCommission = orderAgg._sum.platformCommission ?? 0n
-
   const totalRevenue = courtRevenue + orderRevenue
   const totalPlatformCommission = bookingCommission + orderCommission
   const totalTransactions = bookingAgg._count._all + orderAgg._count._all
+  const averageOrderValue =
+    totalTransactions > 0
+      ? (totalRevenue + BigInt(totalTransactions) / 2n) / BigInt(totalTransactions)
+      : 0n
+
+  const addToCartSessions = funnelSummary?.addToCartSessions ?? 0
+  const convertedCartSessions = funnelSummary?.conversionSessions ?? 0
+  const abandonedCartSessions =
+    addToCartSessions > convertedCartSessions
+      ? addToCartSessions - convertedCartSessions
+      : 0
+  const cartAbandonmentRatePercent =
+    addToCartSessions > 0
+      ? Math.min(100, toRatePercent(abandonedCartSessions, addToCartSessions))
+      : 0
 
   return {
     period: { from: filter.from, to: filter.to },
@@ -188,6 +220,27 @@ export async function getOverview(
       totalPlatformCommission: totalPlatformCommission.toString(),
       totalBookings: bookingAgg._count._all,
       totalOrders: orderAgg._count._all,
+      averageOrderValue: averageOrderValue.toString(),
+      returnRatePercent: toRatePercent(
+        returnSummary.returnedOrders,
+        returnSummary.deliveredOrders,
+      ),
+      returnedOrders: returnSummary.returnedOrders,
+      deliveredOrders: returnSummary.deliveredOrders,
+      csatPercent: toRatePercent(
+        csatSummary.positiveReviews,
+        csatSummary.totalReviews,
+      ),
+      positiveReviews: csatSummary.positiveReviews,
+      totalReviews: csatSummary.totalReviews,
+      repeatPurchaseRatePercent: toRatePercent(
+        repeatSummary.repeatCustomers,
+        repeatSummary.uniqueCustomers,
+      ),
+      repeatCustomers: repeatSummary.repeatCustomers,
+      uniqueCustomers: repeatSummary.uniqueCustomers,
+      avgOrderCycleTimeHours: cycleTimeSummary.avgOrderCycleTimeHours,
+      cycleTimeSampleCount: cycleTimeSummary.sampleCount,
       ...(trafficSummary
         ? {
             totalEvents: trafficSummary.totalEvents,
@@ -197,6 +250,9 @@ export async function getOverview(
               100,
               toRatePercent(totalTransactions, trafficSummary.validSessions),
             ),
+            cartAbandonmentRatePercent,
+            addToCartSessions,
+            convertedCartSessions,
           }
         : {}),
     },

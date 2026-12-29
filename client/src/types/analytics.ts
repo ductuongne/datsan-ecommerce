@@ -119,10 +119,25 @@ export interface AnalyticsOverviewData {
     totalPlatformCommission: string
     totalBookings: number
     totalOrders: number
+    averageOrderValue: string
+    returnRatePercent: number
+    returnedOrders: number
+    deliveredOrders: number
+    csatPercent: number
+    positiveReviews: number
+    totalReviews: number
+    repeatPurchaseRatePercent: number
+    repeatCustomers: number
+    uniqueCustomers: number
+    avgOrderCycleTimeHours: number | null
+    cycleTimeSampleCount: number
     totalEvents?: number
     validSessions?: number
     suspiciousClicks?: number
     conversionRatePercent?: number
+    cartAbandonmentRatePercent?: number
+    addToCartSessions?: number
+    convertedCartSessions?: number
   }
 }
 

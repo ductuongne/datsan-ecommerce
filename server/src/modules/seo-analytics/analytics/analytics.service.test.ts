@@ -197,18 +197,41 @@ describe('analytics.service', () => {
     })
 
     it('tổng hợp KPI doanh thu, hoa hồng và tỷ lệ chuyển đổi chính xác cho ADMIN', async () => {
-      vi.mocked(analyticsRepo.findBookingSummary).mockResolvedValue({
+      vi.mocked(analyticsRepo.findBookingSummary).mockResolvedValueOnce({
         _count: { _all: 15 },
         _sum: { finalAmount: 4_500_000n, platformCommission: 450_000n },
       })
-      vi.mocked(analyticsRepo.findOrderSummary).mockResolvedValue({
+      vi.mocked(analyticsRepo.findOrderSummary).mockResolvedValueOnce({
         _count: { _all: 5 },
         _sum: { finalTotal: 1_500_000n, platformCommission: 150_000n },
       })
-      vi.mocked(analyticsRepo.findTrafficSummary).mockResolvedValue({
+      vi.mocked(analyticsRepo.findTrafficSummary).mockResolvedValueOnce({
         totalEvents: 500,
         suspiciousClicks: 10,
         validSessions: 200,
+      })
+      vi.mocked(analyticsRepo.findSequentialFunnelCounts).mockResolvedValueOnce({
+        pageViewSessions: 200,
+        viewDetailSessions: 120,
+        addToCartSessions: 80,
+        beginCheckoutSessions: 40,
+        conversionSessions: 20,
+      })
+      vi.mocked(analyticsRepo.findReturnRateSummary).mockResolvedValueOnce({
+        deliveredOrders: 5,
+        returnedOrders: 1,
+      })
+      vi.mocked(analyticsRepo.findCsatSummary).mockResolvedValueOnce({
+        totalReviews: 10,
+        positiveReviews: 9,
+      })
+      vi.mocked(analyticsRepo.findRepeatPurchaseSummary).mockResolvedValueOnce({
+        uniqueCustomers: 12,
+        repeatCustomers: 3,
+      })
+      vi.mocked(analyticsRepo.findOrderCycleTimeSummary).mockResolvedValueOnce({
+        avgOrderCycleTimeHours: 24.5,
+        sampleCount: 4,
       })
 
       const result = await analyticsService.getOverview(
@@ -223,10 +246,82 @@ describe('analytics.service', () => {
         totalPlatformCommission: '600000',
         totalBookings: 15,
         totalOrders: 5,
+        averageOrderValue: '300000',
+        returnRatePercent: 20,
+        returnedOrders: 1,
+        deliveredOrders: 5,
+        csatPercent: 90,
+        positiveReviews: 9,
+        totalReviews: 10,
+        repeatPurchaseRatePercent: 25,
+        repeatCustomers: 3,
+        uniqueCustomers: 12,
+        avgOrderCycleTimeHours: 24.5,
+        cycleTimeSampleCount: 4,
         totalEvents: 500,
         validSessions: 200,
         suspiciousClicks: 10,
         conversionRatePercent: 10,
+        cartAbandonmentRatePercent: 75,
+        addToCartSessions: 80,
+        convertedCartSessions: 20,
+      })
+    })
+
+    it('không trả cartAbandonment/traffic cho PARTNER và vẫn trả 5 KPI theo phạm vi đối tác', async () => {
+      vi.mocked(analyticsRepo.findTrafficSummary).mockClear()
+      vi.mocked(analyticsRepo.findSequentialFunnelCounts).mockClear()
+      vi.mocked(analyticsRepo.findBookingSummary).mockResolvedValueOnce({
+        _count: { _all: 2 },
+        _sum: { finalAmount: 600_000n, platformCommission: 60_000n },
+      })
+      vi.mocked(analyticsRepo.findOrderSummary).mockResolvedValueOnce({
+        _count: { _all: 1 },
+        _sum: { finalTotal: 300_000n, platformCommission: 30_000n },
+      })
+      vi.mocked(analyticsRepo.findReturnRateSummary).mockResolvedValueOnce({
+        deliveredOrders: 0,
+        returnedOrders: 0,
+      })
+      vi.mocked(analyticsRepo.findCsatSummary).mockResolvedValueOnce({
+        totalReviews: 0,
+        positiveReviews: 0,
+      })
+      vi.mocked(analyticsRepo.findRepeatPurchaseSummary).mockResolvedValueOnce({
+        uniqueCustomers: 2,
+        repeatCustomers: 1,
+      })
+      vi.mocked(analyticsRepo.findOrderCycleTimeSummary).mockResolvedValueOnce({
+        avgOrderCycleTimeHours: null,
+        sampleCount: 0,
+      })
+
+      const result = await analyticsService.getOverview(
+        {},
+        { userId: 20, role: UserRole.PARTNER },
+      )
+
+      expect(analyticsRepo.findTrafficSummary).not.toHaveBeenCalled()
+      expect(analyticsRepo.findSequentialFunnelCounts).not.toHaveBeenCalled()
+      expect(result.kpis).toEqual({
+        totalRevenue: '900000',
+        courtRevenue: '600000',
+        orderRevenue: '300000',
+        totalPlatformCommission: '90000',
+        totalBookings: 2,
+        totalOrders: 1,
+        averageOrderValue: '300000',
+        returnRatePercent: 0,
+        returnedOrders: 0,
+        deliveredOrders: 0,
+        csatPercent: 0,
+        positiveReviews: 0,
+        totalReviews: 0,
+        repeatPurchaseRatePercent: 50,
+        repeatCustomers: 1,
+        uniqueCustomers: 2,
+        avgOrderCycleTimeHours: null,
+        cycleTimeSampleCount: 0,
       })
     })
   })
