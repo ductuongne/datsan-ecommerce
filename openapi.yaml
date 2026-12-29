@@ -38,6 +38,8 @@ tags:
     description: Guest/User persistent shopping cart and guest merge
   - name: 'Marketplace - Orders'
     description: 'Single-shop order checkout, cancellation, and fulfillment'
+  - name: 'Marketplace - Returns'
+    description: 'Order item return requests within 10-day DELIVERED window, wallet refund, and optional restock'
   - name: 'Engage - Referrals'
     description: 'Referral links, click tracking, and referral records'
   - name: 'Engage - Vouchers'
@@ -3872,6 +3874,55 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/orders/{orderId}/confirm-received:
+    post:
+      tags:
+        - 'Marketplace - Orders'
+      summary: Confirm order received and settle payout early (Customer/Admin)
+      description: Transitions a paid DELIVERED order with no pending return requests to COMPLETED, credits partner payout, and triggers referral reward evaluation. Supports optional `Idempotency-Key` header.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional safe-retry key (8-128 chars, alphanumeric, hyphen, underscore)
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      responses:
+        '200':
+          description: Order completed and payout settled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
   /api/v1/marketplace/orders/{orderId}/status:
     patch:
       tags:
@@ -3913,6 +3964,304 @@ paths:
           $ref: '#/components/responses/ForbiddenError'
         '404':
           $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/returns:
+    get:
+      tags:
+        - 'Marketplace - Returns'
+      summary: List return requests scoped by role (my / shop / all)
+      description: Supports `scope=my` (customer, default), `scope=shop` (PARTNER/ADMIN), and `scope=all` (ADMIN only). Searches by orderCode, productName, or customer fullName.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 12
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum:
+              - my
+              - shop
+              - all
+            default: my
+        - name: shopId
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: orderId
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ReturnStatus'
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Paginated return requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReturnRequestDetail'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+    post:
+      tags:
+        - 'Marketplace - Returns'
+      summary: Create a return request for a DELIVERED SALE order item
+      description: Validates ownership, SALE item type, PAID + DELIVERED status, 10-day return window from deliveredAt, and remaining returnable quantity. Computes estimated refundAmount server-side. Supports optional `Idempotency-Key` header.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReturnRequest'
+      responses:
+        '201':
+          description: Return request created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequestDetail'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/returns/{returnId}:
+    get:
+      tags:
+        - 'Marketplace - Returns'
+      summary: Get return request detail by ID (Customer/ShopOwner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Return request detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequestDetail'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/returns/{returnId}/cancel:
+    patch:
+      tags:
+        - 'Marketplace - Returns'
+      summary: Cancel a PENDING return request (Customer/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Return request cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequestDetail'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/returns/{returnId}/approve:
+    patch:
+      tags:
+        - 'Marketplace - Returns'
+      summary: Approve return request and refund to customer wallet (ShopOwner/Admin)
+      description: Recalculates final refund amount server-side (excluding shipping/voucher), credits customer internal wallet, updates Order.platformCommission immediately, and optionally restocks inventory. Supports optional `Idempotency-Key` header.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveReturnRequest'
+      responses:
+        '200':
+          description: Return request approved and refunded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequestDetail'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/marketplace/returns/{returnId}/reject:
+    patch:
+      tags:
+        - 'Marketplace - Returns'
+      summary: Reject a PENDING return request with reason (ShopOwner/Admin)
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: returnId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectReturnRequest'
+      responses:
+        '200':
+          description: Return request rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReturnRequestDetail'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -5252,6 +5601,36 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/articles/slug/{slug}/view:
+    post:
+      tags:
+        - 'SEO - Articles'
+      summary: Record article view count by slug
+      description: Public endpoint rate-limited by `analyticsEventLimiter` that increments the article view count when a published article is viewed.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: View recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
   /api/v1/seo-analytics/articles/{articleId}:
     get:
       tags:
@@ -5918,6 +6297,7 @@ paths:
                     - shops
                     - products
                     - reviews
+                    - returns
                     - chats
                     - articles
                     - general
@@ -7992,8 +8372,157 @@ components:
         - CONFIRMED
         - PREPARING
         - SHIPPING
+        - DELIVERED
         - COMPLETED
         - CANCELLED
+    ReturnStatus:
+      type: string
+      enum:
+        - PENDING
+        - REFUNDED
+        - REJECTED
+        - CANCELLED
+    ReturnMediaType:
+      type: string
+      enum:
+        - IMAGE
+        - VIDEO
+    ReturnMediaItem:
+      type: object
+      required:
+        - id
+        - returnRequestId
+        - mediaUrl
+        - mediaType
+        - createdAt
+      properties:
+        id:
+          type: integer
+        returnRequestId:
+          type: integer
+        mediaUrl:
+          type: string
+          format: uri
+          maxLength: 500
+        mediaType:
+          $ref: '#/components/schemas/ReturnMediaType'
+        createdAt:
+          type: string
+          format: 'date-time'
+    OrderItemReturnSummary:
+      type: object
+      required:
+        - id
+        - orderItemId
+        - quantity
+        - reason
+        - description
+        - status
+        - refundAmount
+        - rejectReason
+        - restock
+        - createdAt
+        - updatedAt
+        - resolvedAt
+        - media
+      properties:
+        id:
+          type: integer
+        orderItemId:
+          type: integer
+        quantity:
+          type: integer
+        reason:
+          type: string
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReturnStatus'
+        refundAmount:
+          type: string
+          description: BigInt VND serialized as string
+        rejectReason:
+          type: string
+          nullable: true
+        restock:
+          type: boolean
+        createdAt:
+          type: string
+          format: 'date-time'
+        updatedAt:
+          type: string
+          format: 'date-time'
+        resolvedAt:
+          type: string
+          format: 'date-time'
+          nullable: true
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReturnMediaItem'
+    ReturnRequestDetail:
+      allOf:
+        - $ref: '#/components/schemas/OrderItemReturnSummary'
+        - type: object
+          required:
+            - orderItem
+          properties:
+            orderItem:
+              $ref: '#/components/schemas/GenericData'
+    CreateReturnRequest:
+      type: object
+      required:
+        - orderItemId
+        - quantity
+        - reason
+        - description
+        - media
+      properties:
+        orderItemId:
+          type: integer
+          minimum: 1
+        quantity:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 255
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+        media:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items:
+            type: object
+            required:
+              - mediaUrl
+              - mediaType
+            properties:
+              mediaUrl:
+                type: string
+                format: uri
+                maxLength: 500
+              mediaType:
+                $ref: '#/components/schemas/ReturnMediaType'
+    ApproveReturnRequest:
+      type: object
+      properties:
+        restock:
+          type: boolean
+          default: false
+    RejectReturnRequest:
+      type: object
+      required:
+        - rejectReason
+      properties:
+        rejectReason:
+          type: string
+          minLength: 5
+          maxLength: 500
     CreateOrderRequest:
       type: object
       required:
@@ -8082,6 +8611,8 @@ components:
     VoucherCategory:
       type: string
       enum:
+        - NEW_USER
+        - MATCH_INVITE
         - GENERAL
         - OFF_PEAK
         - SHOP_ONLY
@@ -8307,7 +8838,7 @@ components:
         message:
           type: string
           minLength: 1
-          maxLength: 2000
+          maxLength: 500
         context:
           type: object
           properties:
