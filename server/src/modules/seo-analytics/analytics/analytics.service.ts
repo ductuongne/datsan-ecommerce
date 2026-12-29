@@ -23,6 +23,7 @@ import type {
   RevenueBreakdownQueryInput,
   SafetyFilterQueryInput,
   TrackEventBodyInput,
+  TrafficDailyQueryInput,
 } from './analytics.schema'
 
 const logger = createLogger('AnalyticsService')
@@ -934,6 +935,36 @@ export async function getSeoPerformance(query: SafetyFilterQueryInput) {
       revenue: uniqueAttributedRevenue.toString(),
     },
     articles: items,
+  }
+}
+
+export async function getDailyTraffic(query: TrafficDailyQueryInput) {
+  const { from, to } = resolveDateRange(query.from, query.to)
+  const { summary, series } = await analyticsRepo.findDailyTrafficStats({
+    from,
+    to,
+    utmSource: query.utmSource,
+    deviceType: query.deviceType,
+  })
+  return {
+    period: { from, to },
+    summary,
+    series,
+  }
+}
+
+export async function getCustomerAnalytics(query: SafetyFilterQueryInput) {
+  const { from, to } = resolveDateRange(query.from, query.to)
+  const { summary, newBuyersSeries, topSpenders } =
+    await analyticsRepo.findCustomerAnalytics(from, to)
+  return {
+    period: { from, to },
+    summary: {
+      ...summary,
+      repeatRatePercent: toRatePercent(summary.repeatBuyers, summary.totalBuyers),
+    },
+    newBuyersSeries,
+    topSpenders,
   }
 }
 

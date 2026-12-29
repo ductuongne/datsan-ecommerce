@@ -138,9 +138,19 @@ export const safetyFilterQuerySchema = z
   })
   .superRefine(validateAnalyticsDateRange)
 
+export const trafficDailyQuerySchema = z
+  .object({
+    from: createAnalyticsDateSchema('start'),
+    to: createAnalyticsDateSchema('end'),
+    utmSource: z.string().trim().max(100).optional(),
+    deviceType: z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+  })
+  .superRefine(validateAnalyticsDateRange)
+
 export type TrackEventBodyInput = z.infer<typeof trackEventBodySchema>
 export type DashboardFilterQueryInput = z.infer<typeof dashboardFilterQuerySchema>
 export type RevenueBreakdownQueryInput = z.infer<typeof revenueBreakdownQuerySchema>
 export type HeatmapQueryInput = z.infer<typeof heatmapQuerySchema>
 export type FunnelQueryInput = z.infer<typeof funnelQuerySchema>
 export type SafetyFilterQueryInput = z.infer<typeof safetyFilterQuerySchema>
+export type TrafficDailyQueryInput = z.infer<typeof trafficDailyQuerySchema>

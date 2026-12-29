@@ -9,6 +9,7 @@ import type {
   RevenueBreakdownQueryInput,
   SafetyFilterQueryInput,
   TrackEventBodyInput,
+  TrafficDailyQueryInput,
 } from './analytics.schema'
 
 export async function trackEvent(req: Request, res: Response) {
@@ -96,6 +97,20 @@ export async function operationalSafety(req: Request, res: Response) {
 
 export async function seoPerformance(req: Request, res: Response) {
   const data = await analyticsService.getSeoPerformance(
+    req.query as unknown as SafetyFilterQueryInput,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function trafficDaily(req: Request, res: Response) {
+  const data = await analyticsService.getDailyTraffic(
+    req.query as unknown as TrafficDailyQueryInput,
+  )
+  return sendSuccess(res, data)
+}
+
+export async function customers(req: Request, res: Response) {
+  const data = await analyticsService.getCustomerAnalytics(
     req.query as unknown as SafetyFilterQueryInput,
   )
   return sendSuccess(res, data)

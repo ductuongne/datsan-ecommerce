@@ -14,6 +14,7 @@ import {
   revenueBreakdownQuerySchema,
   safetyFilterQuerySchema,
   trackEventBodySchema,
+  trafficDailyQuerySchema,
 } from './analytics.schema'
 
 export const analyticsRouter = Router()
@@ -93,4 +94,20 @@ analyticsRouter.get(
   requireAdmin,
   validateRequest({ query: safetyFilterQuerySchema }),
   analyticsController.seoPerformance,
+)
+analyticsRouter.get(
+  '/traffic-daily',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ query: trafficDailyQuerySchema }),
+  analyticsController.trafficDaily,
+)
+analyticsRouter.get(
+  '/customers',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ query: safetyFilterQuerySchema }),
+  analyticsController.customers,
 )

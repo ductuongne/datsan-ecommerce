@@ -6262,6 +6262,105 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/traffic-daily:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get daily estimated unique visitors, valid sessions and page views (Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: deviceType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['desktop', 'mobile', 'tablet', 'other']
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/customers:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'Get buyers, new buyers by day, repeat rate and top 10 spenders (Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: 'date-time'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GenericData'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
 
   /api/v1/common/upload:
     post:

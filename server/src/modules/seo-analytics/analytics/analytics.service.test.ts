@@ -42,7 +42,10 @@ import { incrWithTtl } from '@/database/redis'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { notifyAdmins } from '@/modules/engage-promo/notification/notification.service'
 import * as analyticsRepo from './analytics.repo'
-import { dashboardFilterQuerySchema } from './analytics.schema'
+import {
+  dashboardFilterQuerySchema,
+  trafficDailyQuerySchema,
+} from './analytics.schema'
 import * as analyticsService from './analytics.service'
 
 const fakeReq = {
@@ -732,6 +735,141 @@ describe('analytics.service', () => {
     })
   })
 
+  describe('getDailyTraffic', () => {
+    it('truyền đúng filter và trả về summary, series theo ngày', async () => {
+      const from = new Date('2026-12-01T00:00:00.000+07:00')
+      const to = new Date('2026-12-07T23:59:59.999+07:00')
+      vi.mocked(analyticsRepo.findDailyTrafficStats).mockResolvedValueOnce({
+        summary: {
+          estimatedUniqueVisitors: 42,
+          sessions: 68,
+          pageViews: 195,
+        },
+        series: [
+          {
+            date: '2026-12-01',
+            estimatedUniqueVisitors: 20,
+            sessions: 30,
+            pageViews: 90,
+          },
+          {
+            date: '2026-12-02',
+            estimatedUniqueVisitors: 25,
+            sessions: 38,
+            pageViews: 105,
+          },
+        ],
+      })
+
+      const result = await analyticsService.getDailyTraffic({
+        from,
+        to,
+        utmSource: 'google',
+        deviceType: 'mobile',
+      })
+
+      expect(analyticsRepo.findDailyTrafficStats).toHaveBeenCalledWith({
+        from,
+        to,
+        utmSource: 'google',
+        deviceType: 'mobile',
+      })
+      expect(result.period).toEqual({ from, to })
+      expect(result.summary).toEqual({
+        estimatedUniqueVisitors: 42,
+        sessions: 68,
+        pageViews: 195,
+      })
+      expect(result.series).toHaveLength(2)
+    })
+
+    it('dùng khoảng mặc định 90 ngày khi không truyền from/to', async () => {
+      vi.mocked(analyticsRepo.findDailyTrafficStats).mockResolvedValueOnce({
+        summary: { estimatedUniqueVisitors: 0, sessions: 0, pageViews: 0 },
+        series: [],
+      })
+
+      const result = await analyticsService.getDailyTraffic({})
+      const spanDays = Math.round(
+        (result.period.to.getTime() - result.period.from.getTime()) /
+          (24 * 60 * 60 * 1000),
+      )
+      expect(spanDays).toBe(90)
+      expect(result.series).toEqual([])
+    })
+  })
+
+  describe('getCustomerAnalytics', () => {
+    it('tính đúng tỷ lệ quay lại, trả về chuỗi khách mới và top 10 chi tiêu', async () => {
+      const from = new Date('2026-12-01T00:00:00.000+07:00')
+      const to = new Date('2026-12-20T23:59:59.999+07:00')
+      const lastPurchaseAt = new Date('2026-12-19T12:00:00.000Z')
+      vi.mocked(analyticsRepo.findCustomerAnalytics).mockResolvedValueOnce({
+        summary: {
+          totalBuyers: 8,
+          newBuyers: 5,
+          repeatBuyers: 3,
+        },
+        newBuyersSeries: [
+          { date: '2026-12-01', newBuyers: 2 },
+          { date: '2026-12-05', newBuyers: 3 },
+        ],
+        topSpenders: [
+          {
+            userId: 10,
+            fullName: 'Nguyen Van A',
+            email: 'a@example.com',
+            phoneNumber: '0901234567',
+            purchaseCount: 4,
+            bookingCount: 3,
+            orderCount: 2,
+            bookingSpent: '900000',
+            orderSpent: '450000',
+            totalSpent: '1350000',
+            isNewBuyer: false,
+            isRepeatBuyer: true,
+            lastPurchaseAt,
+          },
+        ],
+      })
+
+      const result = await analyticsService.getCustomerAnalytics({ from, to })
+
+      expect(analyticsRepo.findCustomerAnalytics).toHaveBeenCalledWith(from, to)
+      expect(result.period).toEqual({ from, to })
+      expect(result.summary).toEqual({
+        totalBuyers: 8,
+        newBuyers: 5,
+        repeatBuyers: 3,
+        repeatRatePercent: 37.5,
+      })
+      expect(result.newBuyersSeries).toHaveLength(2)
+      expect(result.topSpenders[0]).toMatchObject({
+        userId: 10,
+        totalSpent: '1350000',
+        isRepeatBuyer: true,
+      })
+    })
+
+    it('trả repeatRatePercent = 0 an toàn khi totalBuyers = 0', async () => {
+      vi.mocked(analyticsRepo.findCustomerAnalytics).mockResolvedValueOnce({
+        summary: { totalBuyers: 0, newBuyers: 0, repeatBuyers: 0 },
+        newBuyersSeries: [],
+        topSpenders: [],
+      })
+
+      const result = await analyticsService.getCustomerAnalytics({})
+      const spanDays = Math.round(
+        (result.period.to.getTime() - result.period.from.getTime()) /
+          (24 * 60 * 60 * 1000),
+      )
+      expect(spanDays).toBe(90)
+      expect(result.summary.repeatRatePercent).toBe(0)
+      expect(result.newBuyersSeries).toEqual([])
+      expect(result.topSpenders).toEqual([])
+    })
+  })
+
   describe('analytics.schema - date range guard', () => {
     it('từ chối khoảng ngày thống kê vượt quá 366 ngày', () => {
       const tooWide = dashboardFilterQuerySchema.safeParse({
@@ -743,6 +881,22 @@ describe('analytics.service', () => {
       const valid = dashboardFilterQuerySchema.safeParse({
         from: '2026-01-01',
         to: '2026-12-31',
+      })
+      expect(valid.success).toBe(true)
+    })
+
+    it('trafficDailyQuerySchema từ chối from lớn hơn to', () => {
+      const invalid = trafficDailyQuerySchema.safeParse({
+        from: '2026-12-10',
+        to: '2026-12-01',
+      })
+      expect(invalid.success).toBe(false)
+
+      const valid = trafficDailyQuerySchema.safeParse({
+        from: '2026-12-01',
+        to: '2026-12-10',
+        utmSource: 'facebook',
+        deviceType: 'desktop',
       })
       expect(valid.success).toBe(true)
     })

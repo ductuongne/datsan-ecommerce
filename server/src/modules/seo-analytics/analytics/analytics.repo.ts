@@ -1006,3 +1006,290 @@ export async function markEventsSuspiciousByIps(ips: string[], since: Date) {
     },
   })
 }
+
+export interface DailyTrafficRow {
+  date: string
+  estimatedUniqueVisitors: number
+  sessions: number
+  pageViews: number
+}
+
+export interface TrafficDailySummaryRow {
+  estimatedUniqueVisitors: number
+  sessions: number
+  pageViews: number
+}
+
+export async function findDailyTrafficStats(params: {
+  from: Date
+  to: Date
+  utmSource?: string
+  deviceType?: string
+}): Promise<{ summary: TrafficDailySummaryRow; series: DailyTrafficRow[] }> {
+  const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, params.utmSource)
+  const deviceClause = params.deviceType
+    ? Prisma.sql`AND "deviceType" = ${params.deviceType}`
+    : Prisma.empty
+
+  const [summaryRows, series] = await Promise.all([
+    prisma.$queryRaw<TrafficDailySummaryRow[]>`
+      SELECT
+        COUNT(DISTINCT COALESCE('u:' || "userId"::text, 'ip:' || "ipAddress"))::int AS "estimatedUniqueVisitors",
+        COUNT(DISTINCT "sessionId")::int AS "sessions",
+        COUNT(*) FILTER (WHERE "eventType" = 'PAGE_VIEW')::int AS "pageViews"
+      FROM "TrafficEventLog"
+      WHERE "isSuspiciousClick" = false
+        AND "createdAt" >= ${params.from}
+        AND "createdAt" <= ${params.to}
+        ${utmClause}
+        ${deviceClause}
+    `,
+    prisma.$queryRaw<DailyTrafficRow[]>`
+      SELECT
+        TO_CHAR("createdAt" + INTERVAL '7 hours', 'YYYY-MM-DD') AS "date",
+        COUNT(DISTINCT COALESCE('u:' || "userId"::text, 'ip:' || "ipAddress"))::int AS "estimatedUniqueVisitors",
+        COUNT(DISTINCT "sessionId")::int AS "sessions",
+        COUNT(*) FILTER (WHERE "eventType" = 'PAGE_VIEW')::int AS "pageViews"
+      FROM "TrafficEventLog"
+      WHERE "isSuspiciousClick" = false
+        AND "createdAt" >= ${params.from}
+        AND "createdAt" <= ${params.to}
+        ${utmClause}
+        ${deviceClause}
+      GROUP BY 1
+      ORDER BY 1 ASC
+    `,
+  ])
+
+  return {
+    summary: summaryRows[0] ?? {
+      estimatedUniqueVisitors: 0,
+      sessions: 0,
+      pageViews: 0,
+    },
+    series,
+  }
+}
+
+export interface CustomerAnalyticsSummaryRow {
+  totalBuyers: number
+  newBuyers: number
+  repeatBuyers: number
+}
+
+export interface NewBuyerDailyRow {
+  date: string
+  newBuyers: number
+}
+
+export interface TopSpenderRow {
+  userId: number
+  fullName: string
+  email: string
+  phoneNumber: string
+  purchaseCount: number
+  bookingCount: number
+  orderCount: number
+  bookingSpent: string
+  orderSpent: string
+  totalSpent: string
+  isNewBuyer: boolean
+  isRepeatBuyer: boolean
+  lastPurchaseAt: Date
+}
+
+export async function findCustomerAnalytics(
+  from: Date,
+  to: Date,
+): Promise<{
+  summary: CustomerAnalyticsSummaryRow
+  newBuyersSeries: NewBuyerDailyRow[]
+  topSpenders: TopSpenderRow[]
+}> {
+  const [summaryRows, newBuyersSeries, topSpenders] = await Promise.all([
+    prisma.$queryRaw<CustomerAnalyticsSummaryRow[]>`
+      WITH all_tx AS (
+        SELECT
+          b."userId" AS "userId",
+          'B:' || b."id"::text AS "purchaseKey",
+          b."createdAt" AS "createdAt"
+        FROM "Booking" b
+        WHERE b."paymentStatus" = 'PAID'
+          AND b."status" <> 'CANCELLED'
+          AND b."createdAt" <= ${to}
+        UNION ALL
+        SELECT
+          o."userId" AS "userId",
+          CASE
+            WHEN o."bookingId" IS NOT NULL THEN 'B:' || o."bookingId"::text
+            ELSE 'O:' || o."id"::text
+          END AS "purchaseKey",
+          o."createdAt" AS "createdAt"
+        FROM "Order" o
+        WHERE o."paymentStatus" = 'PAID'
+          AND o."status" <> 'CANCELLED'
+          AND o."createdAt" <= ${to}
+      ),
+      user_stats AS (
+        SELECT
+          "userId",
+          MIN("createdAt") AS "firstPaidAt",
+          BOOL_OR("createdAt" >= ${from}) AS "hasInPeriod",
+          COUNT(DISTINCT "purchaseKey")::int AS "totalPurchases"
+        FROM all_tx
+        GROUP BY "userId"
+      )
+      SELECT
+        COUNT(*) FILTER (WHERE "hasInPeriod")::int AS "totalBuyers",
+        COUNT(*) FILTER (WHERE "firstPaidAt" >= ${from} AND "firstPaidAt" <= ${to})::int AS "newBuyers",
+        COUNT(*) FILTER (WHERE "hasInPeriod" AND "totalPurchases" >= 2)::int AS "repeatBuyers"
+      FROM user_stats
+    `,
+    prisma.$queryRaw<NewBuyerDailyRow[]>`
+      WITH all_tx AS (
+        SELECT b."userId" AS "userId", b."createdAt" AS "createdAt"
+        FROM "Booking" b
+        WHERE b."paymentStatus" = 'PAID'
+          AND b."status" <> 'CANCELLED'
+          AND b."createdAt" <= ${to}
+        UNION ALL
+        SELECT o."userId" AS "userId", o."createdAt" AS "createdAt"
+        FROM "Order" o
+        WHERE o."paymentStatus" = 'PAID'
+          AND o."status" <> 'CANCELLED'
+          AND o."createdAt" <= ${to}
+      ),
+      user_first AS (
+        SELECT "userId", MIN("createdAt") AS "firstPaidAt"
+        FROM all_tx
+        GROUP BY "userId"
+      )
+      SELECT
+        TO_CHAR("firstPaidAt" + INTERVAL '7 hours', 'YYYY-MM-DD') AS "date",
+        COUNT(*)::int AS "newBuyers"
+      FROM user_first
+      WHERE "firstPaidAt" >= ${from}
+        AND "firstPaidAt" <= ${to}
+      GROUP BY 1
+      ORDER BY 1 ASC
+    `,
+    prisma.$queryRaw<TopSpenderRow[]>`
+      WITH period_tx AS (
+        SELECT
+          b."userId" AS "userId",
+          'BOOKING' AS "kind",
+          'B:' || b."id"::text AS "purchaseKey",
+          b."finalAmount"::bigint AS "amount",
+          b."createdAt" AS "createdAt"
+        FROM "Booking" b
+        WHERE b."paymentStatus" = 'PAID'
+          AND b."status" <> 'CANCELLED'
+          AND b."createdAt" >= ${from}
+          AND b."createdAt" <= ${to}
+        UNION ALL
+        SELECT
+          o."userId" AS "userId",
+          'ORDER' AS "kind",
+          CASE
+            WHEN o."bookingId" IS NOT NULL THEN 'B:' || o."bookingId"::text
+            ELSE 'O:' || o."id"::text
+          END AS "purchaseKey",
+          GREATEST(
+            o."finalTotal" - COALESCE(
+              (SELECT SUM(rr."refundAmount")
+               FROM "ReturnRequest" rr
+               JOIN "OrderItem" oi ON oi."id" = rr."orderItemId"
+               WHERE oi."orderId" = o."id" AND rr."status" = 'REFUNDED'),
+              0
+            ),
+            0
+          )::bigint AS "amount",
+          o."createdAt" AS "createdAt"
+        FROM "Order" o
+        WHERE o."paymentStatus" = 'PAID'
+          AND o."status" <> 'CANCELLED'
+          AND o."createdAt" >= ${from}
+          AND o."createdAt" <= ${to}
+      ),
+      period_agg AS (
+        SELECT
+          "userId",
+          COUNT(DISTINCT "purchaseKey")::int AS "purchaseCount",
+          COUNT(*) FILTER (WHERE "kind" = 'BOOKING')::int AS "bookingCount",
+          COUNT(*) FILTER (WHERE "kind" = 'ORDER')::int AS "orderCount",
+          COALESCE(SUM("amount") FILTER (WHERE "kind" = 'BOOKING'), 0)::bigint AS "bookingSpent",
+          COALESCE(SUM("amount") FILTER (WHERE "kind" = 'ORDER'), 0)::bigint AS "orderSpent",
+          COALESCE(SUM("amount"), 0)::bigint AS "totalSpent",
+          MAX("createdAt") AS "lastPurchaseAt"
+        FROM period_tx
+        GROUP BY "userId"
+      ),
+      top_users AS (
+        SELECT *
+        FROM period_agg
+        ORDER BY "totalSpent" DESC, "purchaseCount" DESC, "userId" ASC
+        LIMIT 10
+      ),
+      top_history_tx AS (
+        SELECT
+          b."userId" AS "userId",
+          'B:' || b."id"::text AS "purchaseKey",
+          b."createdAt" AS "createdAt"
+        FROM "Booking" b
+        JOIN top_users tu ON tu."userId" = b."userId"
+        WHERE b."paymentStatus" = 'PAID'
+          AND b."status" <> 'CANCELLED'
+          AND b."createdAt" <= ${to}
+        UNION ALL
+        SELECT
+          o."userId" AS "userId",
+          CASE
+            WHEN o."bookingId" IS NOT NULL THEN 'B:' || o."bookingId"::text
+            ELSE 'O:' || o."id"::text
+          END AS "purchaseKey",
+          o."createdAt" AS "createdAt"
+        FROM "Order" o
+        JOIN top_users tu ON tu."userId" = o."userId"
+        WHERE o."paymentStatus" = 'PAID'
+          AND o."status" <> 'CANCELLED'
+          AND o."createdAt" <= ${to}
+      ),
+      top_history AS (
+        SELECT
+          "userId",
+          MIN("createdAt") AS "firstPaidAt",
+          COUNT(DISTINCT "purchaseKey")::int AS "totalPurchases"
+        FROM top_history_tx
+        GROUP BY "userId"
+      )
+      SELECT
+        tu."userId" AS "userId",
+        u."fullName" AS "fullName",
+        u."email" AS "email",
+        u."phoneNumber" AS "phoneNumber",
+        tu."purchaseCount" AS "purchaseCount",
+        tu."bookingCount" AS "bookingCount",
+        tu."orderCount" AS "orderCount",
+        tu."bookingSpent"::text AS "bookingSpent",
+        tu."orderSpent"::text AS "orderSpent",
+        tu."totalSpent"::text AS "totalSpent",
+        (th."firstPaidAt" >= ${from} AND th."firstPaidAt" <= ${to}) AS "isNewBuyer",
+        (th."totalPurchases" >= 2) AS "isRepeatBuyer",
+        tu."lastPurchaseAt" AS "lastPurchaseAt"
+      FROM top_users tu
+      JOIN "User" u ON u."id" = tu."userId"
+      JOIN top_history th ON th."userId" = tu."userId"
+      ORDER BY tu."totalSpent" DESC, tu."purchaseCount" DESC, tu."userId" ASC
+    `,
+  ])
+
+  return {
+    summary: summaryRows[0] ?? {
+      totalBuyers: 0,
+      newBuyers: 0,
+      repeatBuyers: 0,
+    },
+    newBuyersSeries,
+    topSpenders,
+  }
+}
