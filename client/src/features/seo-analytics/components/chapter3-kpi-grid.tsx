@@ -84,7 +84,8 @@ export function Chapter3KpiGrid({
           ? 'shop'
           : 'booking'
 
-  const repeatTone: StatCardTone = uniqueCustomers === 0 ? 'primary' : 'booking'
+  const repeatTone: StatCardTone =
+    uniqueCustomers === 0 ? 'primary' : repeatCustomers > 0 ? 'booking' : 'shop'
 
   return (
     <SectionCard

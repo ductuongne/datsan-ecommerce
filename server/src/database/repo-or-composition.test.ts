@@ -181,7 +181,7 @@ describe('Prisma where OR composition (AND grouping)', () => {
     })
   })
 
-  it('findReturnRateSummary keeps utmSource=direct OR and district OR inside AND', async () => {
+  it('findReturnRateSummary keeps utmSource=direct OR, district OR, and SALE item filter inside AND', async () => {
     const from = new Date('2026-12-01T00:00:00.000Z')
     const to = new Date('2026-12-31T23:59:59.999Z')
     await findReturnRateSummary({
@@ -189,11 +189,14 @@ describe('Prisma where OR composition (AND grouping)', () => {
       to,
       utmSource: 'direct',
       district: 'Go Vap',
+      sportType: 'FOOTBALL',
     })
 
     const { where } = orderCount.mock.calls[0][0]
     expect(where.OR).toBeUndefined()
-    expect(where.AND).toHaveLength(2)
+    expect(where.AND).toHaveLength(3)
+    expect(where.AND[2]).toEqual({ items: { some: { itemType: 'SALE' } } })
+    expect(where.items).toEqual({ some: { product: { sportType: 'FOOTBALL' } } })
   })
 
   it('findCsatSummary keeps ownerId, venueId, district, sportType, and utmSource OR clauses inside AND', async () => {

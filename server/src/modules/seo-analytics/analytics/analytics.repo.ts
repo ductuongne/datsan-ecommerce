@@ -1,6 +1,7 @@
 import {
   BookingStatus,
   EventType,
+  OrderItemType,
   OrderStatus,
   PaymentStatus,
   Prisma,
@@ -45,6 +46,38 @@ export interface UtmOrderRow {
   source: string
   orders: number
   revenue: string
+}
+
+export interface UtmCampaignTrafficRow {
+  source: string
+  medium: string
+  campaign: string
+  sessions: number
+  events: number
+  suspiciousClicks: number
+}
+
+export interface UtmCampaignBookingRow {
+  source: string
+  medium: string
+  campaign: string
+  bookings: number
+  revenue: string
+}
+
+export interface UtmCampaignOrderRow {
+  source: string
+  medium: string
+  campaign: string
+  orders: number
+  revenue: string
+}
+
+export interface TopLandingPageRow {
+  landingPage: string
+  sessions: number
+  engagedSessions: number
+  conversions: number
 }
 
 export interface DistrictBookingAggRow {
@@ -325,9 +358,16 @@ function buildVisibleReviewWhere(filter: AnalyticsScopeFilter): Prisma.ReviewWhe
 }
 
 export async function findReturnRateSummary(filter: AnalyticsScopeFilter) {
+  const paidOrderWhere = buildPaidOrderWhere(filter)
+  const existingAnd = Array.isArray(paidOrderWhere.AND)
+    ? paidOrderWhere.AND
+    : paidOrderWhere.AND
+      ? [paidOrderWhere.AND]
+      : []
   const deliveredWhere: Prisma.OrderWhereInput = {
-    ...buildPaidOrderWhere(filter),
+    ...paidOrderWhere,
     status: { in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED] },
+    AND: [...existingAnd, { items: { some: { itemType: OrderItemType.SALE } } }],
   }
   const [deliveredOrders, returnedOrders] = await Promise.all([
     prisma.order.count({ where: deliveredWhere }),
@@ -370,7 +410,7 @@ export async function findRepeatPurchaseSummary(filter: AnalyticsScopeFilter) {
     }),
     prisma.order.groupBy({
       by: ['userId'],
-      where: buildPaidOrderWhere(filter),
+      where: { ...buildPaidOrderWhere(filter), bookingId: null },
       _count: { _all: true },
     }),
   ])
@@ -418,20 +458,31 @@ export async function findTrafficSummary(
   utmSource?: string,
   district?: string,
 ) {
-  const baseWhere: Prisma.TrafficEventLogWhereInput = {
-    createdAt: { gte: from, lte: to },
-    ...buildUtmPrismaWhere(utmSource),
-    ...(district ? { searchDistrict: { equals: district, mode: 'insensitive' } } : {}),
-  }
-  const [totalEvents, suspiciousClicks, validSessionGroups] = await Promise.all([
-    prisma.trafficEventLog.count({ where: baseWhere }),
-    prisma.trafficEventLog.count({ where: { ...baseWhere, isSuspiciousClick: true } }),
-    prisma.trafficEventLog.groupBy({
-      by: ['sessionId'],
-      where: { ...baseWhere, isSuspiciousClick: false },
-    }),
-  ])
-  return { totalEvents, suspiciousClicks, validSessions: validSessionGroups.length }
+  const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, utmSource)
+  const districtSessionClause = district
+    ? Prisma.sql`AND "sessionId" IN (
+        SELECT DISTINCT "sessionId"
+        FROM "TrafficEventLog"
+        WHERE "isSuspiciousClick" = false
+          AND "createdAt" >= ${from}
+          AND "createdAt" <= ${to}
+          AND LOWER(TRIM("searchDistrict")) = LOWER(${district})
+      )`
+    : Prisma.empty
+  const rows = await prisma.$queryRaw<
+    Array<{ totalEvents: number; suspiciousClicks: number; validSessions: number }>
+  >`
+    SELECT
+      COUNT(*)::int AS "totalEvents",
+      COUNT(*) FILTER (WHERE "isSuspiciousClick" = true)::int AS "suspiciousClicks",
+      COUNT(DISTINCT CASE WHEN "isSuspiciousClick" = false THEN "sessionId" END)::int AS "validSessions"
+    FROM "TrafficEventLog"
+    WHERE "createdAt" >= ${from}
+      AND "createdAt" <= ${to}
+      ${utmClause}
+      ${districtSessionClause}
+  `
+  return rows[0] ?? { totalEvents: 0, suspiciousClicks: 0, validSessions: 0 }
 }
 
 export async function findRevenueSourceRecords(filter: AnalyticsScopeFilter) {
@@ -534,7 +585,7 @@ export async function findDistrictDensityAggregates(
     ? Prisma.sql`AND o."venueId" = ${filter.venueId}`
     : Prisma.empty
   const orderDistrictClause = filter.district
-    ? Prisma.sql`AND (LOWER(COALESCE(o."shippingDistrict", '')) = LOWER(${filter.district}) OR LOWER(COALESCE(ov."district", '')) = LOWER(${filter.district}))`
+    ? Prisma.sql`AND LOWER(COALESCE(NULLIF(TRIM(o."shippingDistrict"), ''), NULLIF(TRIM(ov."district"), ''), 'Không xác định')) = LOWER(${filter.district})`
     : Prisma.empty
   const orderSportClause = filter.sportType
     ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderItem" oi JOIN "Product" p ON p."id" = oi."productId" WHERE oi."orderId" = o."id" AND p."sportType" = ${filter.sportType}::"SportType")`
@@ -741,19 +792,24 @@ export async function findSeoPerformanceSources(from: Date, to: Date) {
     }),
   ])
 
-  const blogSessionIds = Array.from(new Set(blogTrafficLogs.map((l) => l.sessionId)))
-  const convertedBookingsByBlogSessions =
-    blogSessionIds.length > 0
-      ? await prisma.booking.findMany({
-          where: {
-            sessionId: { in: blogSessionIds },
-            paymentStatus: PaymentStatus.PAID,
-            status: { not: BookingStatus.CANCELLED },
-            createdAt: range,
-          },
-          select: { id: true, sessionId: true, finalAmount: true },
-        })
-      : []
+  const convertedBookingsByBlogSessions = await prisma.$queryRaw<
+    Array<{ id: number; sessionId: string | null; finalAmount: bigint }>
+  >`
+    SELECT b."id", b."sessionId", b."finalAmount"
+    FROM "Booking" b
+    WHERE b."paymentStatus" = 'PAID'
+      AND b."status" <> 'CANCELLED'
+      AND b."createdAt" >= ${from}
+      AND b."createdAt" <= ${to}
+      AND b."sessionId" IN (
+        SELECT DISTINCT t."sessionId"
+        FROM "TrafficEventLog" t
+        WHERE t."isSuspiciousClick" = false
+          AND t."createdAt" >= ${from}
+          AND t."createdAt" <= ${to}
+          AND (t."pageUrl" LIKE '/blog/%' OR t."pageUrl" LIKE '/cam-nang/%')
+      )
+  `
 
   return { articles, blogTrafficLogs, bookingGroups, convertedBookingsByBlogSessions }
 }
@@ -1149,4 +1205,192 @@ export async function markEventsSuspiciousByIps(ips: string[], since: Date) {
       isSuspiciousClick: true,
     },
   })
+}
+
+export async function findUtmCampaignTrafficAttribution(
+  from: Date,
+  to: Date,
+  utmSource?: string,
+): Promise<UtmCampaignTrafficRow[]> {
+  const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, utmSource)
+  return prisma.$queryRaw<UtmCampaignTrafficRow[]>`
+    SELECT
+      COALESCE(NULLIF(LOWER(TRIM("utmSource")), ''), 'direct') AS "source",
+      COALESCE(NULLIF(LOWER(TRIM("utmMedium")), ''), 'none') AS "medium",
+      COALESCE(NULLIF(LOWER(TRIM("utmCampaign")), ''), '(chưa gắn chiến dịch)') AS "campaign",
+      COUNT(DISTINCT CASE WHEN "isSuspiciousClick" = false THEN "sessionId" END)::int AS "sessions",
+      COUNT(*)::int AS "events",
+      COUNT(*) FILTER (WHERE "isSuspiciousClick" = true)::int AS "suspiciousClicks"
+    FROM "TrafficEventLog"
+    WHERE "createdAt" >= ${from}
+      AND "createdAt" <= ${to}
+      ${utmClause}
+    GROUP BY 1, 2, 3
+    ORDER BY "sessions" DESC
+  `
+}
+
+export async function findUtmCampaignBookingAttribution(
+  filter: AnalyticsScopeFilter,
+): Promise<UtmCampaignBookingRow[]> {
+  const ownerClause = filter.ownerId
+    ? Prisma.sql`AND v."ownerId" = ${filter.ownerId}`
+    : Prisma.empty
+  const venueClause = filter.venueId
+    ? Prisma.sql`AND c."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const districtClause = filter.district
+    ? Prisma.sql`AND LOWER(b."district") = LOWER(${filter.district})`
+    : Prisma.empty
+  const sportClause = filter.sportType
+    ? Prisma.sql`AND b."sportType" = ${filter.sportType}::"SportType"`
+    : Prisma.empty
+  const utmClause = buildUtmSqlClause(Prisma.sql`b."utmSource"`, filter.utmSource)
+
+  return prisma.$queryRaw<UtmCampaignBookingRow[]>`
+    SELECT
+      COALESCE(NULLIF(LOWER(TRIM(b."utmSource")), ''), 'direct') AS "source",
+      COALESCE(NULLIF(LOWER(TRIM(b."utmMedium")), ''), 'none') AS "medium",
+      COALESCE(NULLIF(LOWER(TRIM(b."utmCampaign")), ''), '(chưa gắn chiến dịch)') AS "campaign",
+      COUNT(*)::int AS "bookings",
+      COALESCE(SUM(b."finalAmount"), 0)::bigint::text AS "revenue"
+    FROM "Booking" b
+    JOIN "Court" c ON c."id" = b."courtId"
+    JOIN "Venue" v ON v."id" = c."venueId"
+    WHERE b."paymentStatus" = 'PAID'
+      AND b."status" <> 'CANCELLED'
+      AND b."createdAt" >= ${filter.from}
+      AND b."createdAt" <= ${filter.to}
+      ${ownerClause}
+      ${venueClause}
+      ${districtClause}
+      ${sportClause}
+      ${utmClause}
+    GROUP BY 1, 2, 3
+    ORDER BY SUM(b."finalAmount") DESC
+  `
+}
+
+export async function findUtmCampaignOrderAttribution(
+  filter: AnalyticsScopeFilter,
+): Promise<UtmCampaignOrderRow[]> {
+  const ownerClause = filter.ownerId
+    ? Prisma.sql`AND s."ownerId" = ${filter.ownerId}`
+    : Prisma.empty
+  const venueClause = filter.venueId
+    ? Prisma.sql`AND o."venueId" = ${filter.venueId}`
+    : Prisma.empty
+  const districtClause = filter.district
+    ? Prisma.sql`AND (LOWER(COALESCE(o."shippingDistrict", '')) = LOWER(${filter.district}) OR LOWER(COALESCE(ov."district", '')) = LOWER(${filter.district}))`
+    : Prisma.empty
+  const sportClause = filter.sportType
+    ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderItem" oi JOIN "Product" p ON p."id" = oi."productId" WHERE oi."orderId" = o."id" AND p."sportType" = ${filter.sportType}::"SportType")`
+    : Prisma.empty
+  const utmClause = buildUtmSqlClause(Prisma.sql`o."utmSource"`, filter.utmSource)
+
+  return prisma.$queryRaw<UtmCampaignOrderRow[]>`
+    WITH order_net AS (
+      SELECT
+        COALESCE(NULLIF(LOWER(TRIM(o."utmSource")), ''), 'direct') AS "source",
+        COALESCE(NULLIF(LOWER(TRIM(o."utmMedium")), ''), 'none') AS "medium",
+        COALESCE(NULLIF(LOWER(TRIM(o."utmCampaign")), ''), '(chưa gắn chiến dịch)') AS "campaign",
+        GREATEST(
+          o."finalTotal" - COALESCE(
+            (SELECT SUM(rr."refundAmount")
+             FROM "ReturnRequest" rr
+             JOIN "OrderItem" oi ON oi."id" = rr."orderItemId"
+             WHERE oi."orderId" = o."id" AND rr."status" = 'REFUNDED'),
+            0
+          ),
+          0
+        ) AS "netRevenue"
+      FROM "Order" o
+      JOIN "Shop" s ON s."id" = o."shopId"
+      LEFT JOIN "Venue" ov ON ov."id" = o."venueId"
+      WHERE o."paymentStatus" = 'PAID'
+        AND o."status" <> 'CANCELLED'
+        AND o."createdAt" >= ${filter.from}
+        AND o."createdAt" <= ${filter.to}
+        ${ownerClause}
+        ${venueClause}
+        ${districtClause}
+        ${sportClause}
+        ${utmClause}
+    )
+    SELECT
+      "source",
+      "medium",
+      "campaign",
+      COUNT(*)::int AS "orders",
+      COALESCE(SUM("netRevenue"), 0)::bigint::text AS "revenue"
+    FROM order_net
+    GROUP BY 1, 2, 3
+    ORDER BY SUM("netRevenue") DESC
+  `
+}
+
+export async function findTopLandingPages(
+  params: {
+    from: Date
+    to: Date
+    utmSource?: string
+    deviceType?: string
+    district?: string
+  },
+  limit = 10,
+): Promise<TopLandingPageRow[]> {
+  const utmClause = buildUtmSqlClause(Prisma.sql`"utmSource"`, params.utmSource)
+  const deviceClause = params.deviceType
+    ? Prisma.sql`AND "deviceType" = ${params.deviceType}`
+    : Prisma.empty
+  const districtSessionClause = params.district
+    ? Prisma.sql`AND "sessionId" IN (
+        SELECT DISTINCT "sessionId"
+        FROM "TrafficEventLog"
+        WHERE "isSuspiciousClick" = false
+          AND "createdAt" >= ${params.from}
+          AND "createdAt" <= ${params.to}
+          AND LOWER(TRIM("searchDistrict")) = LOWER(${params.district})
+      )`
+    : Prisma.empty
+
+  return prisma.$queryRaw<TopLandingPageRow[]>`
+    WITH scoped AS (
+      SELECT "id", "sessionId", "eventType", "pageUrl", "createdAt"
+      FROM "TrafficEventLog"
+      WHERE "isSuspiciousClick" = false
+        AND "createdAt" >= ${params.from}
+        AND "createdAt" <= ${params.to}
+        ${utmClause}
+        ${deviceClause}
+        ${districtSessionClause}
+    ),
+    first_landing AS (
+      SELECT DISTINCT ON ("sessionId")
+        "sessionId",
+        COALESCE(NULLIF(REGEXP_REPLACE(SPLIT_PART(SPLIT_PART("pageUrl", '#', 1), '?', 1), '/+$', ''), ''), '/') AS "landingPage"
+      FROM scoped
+      WHERE "eventType" = 'PAGE_VIEW'
+        AND "pageUrl" ~ '^/([^/\\\\]|$)'
+      ORDER BY "sessionId", "createdAt" ASC, "id" ASC
+    ),
+    session_outcomes AS (
+      SELECT
+        "sessionId",
+        BOOL_OR("eventType" IN ('VIEW_VENUE', 'VIEW_PRODUCT', 'ADD_TO_CART', 'BEGIN_CHECKOUT', 'BOOKING_CREATED', 'PURCHASE')) AS "isEngaged",
+        BOOL_OR("eventType" IN ('BOOKING_CREATED', 'PURCHASE')) AS "isConverted"
+      FROM scoped
+      GROUP BY "sessionId"
+    )
+    SELECT
+      fl."landingPage",
+      COUNT(*)::int AS "sessions",
+      COUNT(*) FILTER (WHERE so."isEngaged")::int AS "engagedSessions",
+      COUNT(*) FILTER (WHERE so."isConverted")::int AS "conversions"
+    FROM first_landing fl
+    JOIN session_outcomes so ON so."sessionId" = fl."sessionId"
+    GROUP BY fl."landingPage"
+    ORDER BY "sessions" DESC, "conversions" DESC
+    LIMIT ${limit}
+  `
 }

@@ -569,9 +569,10 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     deviceType: query.deviceType,
     district: query.district ? normalizeLocationName(query.district) : undefined,
   }
-  const [rows, seq] = await Promise.all([
+  const [rows, seq, rawLandingPages] = await Promise.all([
     analyticsRepo.findFunnelEventCounts(funnelFilter),
     analyticsRepo.findSequentialFunnelCounts(funnelFilter),
+    analyticsRepo.findTopLandingPages(funnelFilter, 10),
   ])
 
   const stageDefinitions = [
@@ -613,10 +614,25 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     }
   })
 
+  const landingPages = (rawLandingPages ?? []).map((row) => {
+    const engagementRatePercent = toRatePercent(row.engagedSessions, row.sessions)
+    const conversionRatePercent = toRatePercent(row.conversions, row.sessions)
+    return {
+      landingPage: row.landingPage,
+      sessions: row.sessions,
+      engagedSessions: row.engagedSessions,
+      conversions: row.conversions,
+      engagementRatePercent,
+      conversionRatePercent,
+      needsOptimization: row.sessions >= 10 && conversionRatePercent < 2,
+    }
+  })
+
   return {
     period: { from, to },
     stages,
     rawByEventType: rows,
+    landingPages,
   }
 }
 
@@ -699,12 +715,24 @@ export async function getUtmAttribution(
 ) {
   const filter = await buildScopeFilter(query, actor, req)
 
-  const [trafficRows, bookingRows, orderRows] = await Promise.all([
+  const [
+    trafficRows,
+    bookingRows,
+    orderRows,
+    campaignTrafficRows,
+    campaignBookingRows,
+    campaignOrderRows,
+  ] = await Promise.all([
     actor.role === UserRole.ADMIN
       ? analyticsRepo.findUtmTrafficAttribution(filter.from, filter.to, filter.utmSource)
       : Promise.resolve([]),
     analyticsRepo.findUtmBookingAttribution(filter),
     analyticsRepo.findUtmOrderAttribution(filter),
+    actor.role === UserRole.ADMIN
+      ? analyticsRepo.findUtmCampaignTrafficAttribution(filter.from, filter.to, filter.utmSource)
+      : Promise.resolve([]),
+    analyticsRepo.findUtmCampaignBookingAttribution(filter),
+    analyticsRepo.findUtmCampaignOrderAttribution(filter),
   ])
 
   const sourceSet = new Set<string>([
@@ -748,9 +776,87 @@ export async function getUtmAttribution(
       return diff > 0n ? 1 : diff < 0n ? -1 : b.sessions - a.sessions
     })
 
+  const campaignMap = new Map<
+    string,
+    {
+      source: string
+      medium: string
+      campaign: string
+      sessions: number
+      events: number
+      suspiciousClicks: number
+      bookings: number
+      orders: number
+      bookingRevenue: bigint
+      orderRevenue: bigint
+    }
+  >()
+  const ensureCampaignEntry = (r: { source: string; medium: string; campaign: string }) => {
+    const key = JSON.stringify([r.source, r.medium, r.campaign])
+    let entry = campaignMap.get(key)
+    if (!entry) {
+      entry = {
+        source: r.source,
+        medium: r.medium,
+        campaign: r.campaign,
+        sessions: 0,
+        events: 0,
+        suspiciousClicks: 0,
+        bookings: 0,
+        orders: 0,
+        bookingRevenue: 0n,
+        orderRevenue: 0n,
+      }
+      campaignMap.set(key, entry)
+    }
+    return entry
+  }
+
+  for (const row of campaignTrafficRows ?? []) {
+    const entry = ensureCampaignEntry(row)
+    entry.sessions += row.sessions
+    entry.events += row.events
+    entry.suspiciousClicks += row.suspiciousClicks
+  }
+  for (const row of campaignBookingRows ?? []) {
+    const entry = ensureCampaignEntry(row)
+    entry.bookings += row.bookings
+    entry.bookingRevenue += BigInt(row.revenue || '0')
+  }
+  for (const row of campaignOrderRows ?? []) {
+    const entry = ensureCampaignEntry(row)
+    entry.orders += row.orders
+    entry.orderRevenue += BigInt(row.revenue || '0')
+  }
+
+  const campaigns = Array.from(campaignMap.values())
+    .map((entry) => {
+      const totalRevenue = entry.bookingRevenue + entry.orderRevenue
+      return {
+        source: entry.source,
+        medium: entry.medium,
+        campaign: entry.campaign,
+        sessions: entry.sessions,
+        events: entry.events,
+        suspiciousClicks: entry.suspiciousClicks,
+        bookings: entry.bookings,
+        orders: entry.orders,
+        bookingRevenue: entry.bookingRevenue.toString(),
+        orderRevenue: entry.orderRevenue.toString(),
+        totalRevenue: totalRevenue.toString(),
+        conversionRatePercent: toRatePercent(entry.bookings + entry.orders, entry.sessions),
+      }
+    })
+    .sort((a, b) => {
+      const diff = BigInt(b.totalRevenue) - BigInt(a.totalRevenue)
+      return diff > 0n ? 1 : diff < 0n ? -1 : b.sessions - a.sessions
+    })
+    .slice(0, 50)
+
   return {
     period: { from: filter.from, to: filter.to },
     sources,
+    campaigns,
   }
 }
 
@@ -920,7 +1026,7 @@ export async function getSeoPerformance(query: SafetyFilterQueryInput) {
 
   const sessionsBySlug = new Map<string, Set<string>>()
   for (const log of blogTrafficLogs) {
-    const cleanPath = log.pageUrl.split('?')[0].replace(/\/+$/, '')
+    const cleanPath = log.pageUrl.split('#')[0].split('?')[0].replace(/\/+$/, '')
     const slug = cleanPath.split('/').pop()
     if (!slug) continue
     let set = sessionsBySlug.get(slug)

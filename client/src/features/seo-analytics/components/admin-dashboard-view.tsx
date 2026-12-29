@@ -24,6 +24,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  SectionCard,
   Select,
   Skeleton,
   Table,
@@ -33,6 +34,7 @@ import {
   TableHeaderCell,
   TableRow,
   Tabs,
+  getButtonClassName,
 } from '@/components/ui'
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import {
@@ -133,6 +135,12 @@ const DEVICE_OPTIONS = [
   { value: 'desktop', label: 'Desktop' },
   { value: 'tablet', label: 'Tablet' },
 ] as const
+
+const DEVICE_LABELS: Record<string, string> = {
+  mobile: 'Mobile',
+  desktop: 'Desktop',
+  tablet: 'Tablet',
+}
 
 function escapeCsvCell(value: string | number): string {
   const raw = String(value)
@@ -338,7 +346,7 @@ export function AdminDashboardView() {
         `Ky bao cao,${escapeCsvCell(dateRange.fromDate)},${escapeCsvCell(dateRange.toDate)}`,
       )
       lines.push(
-        `Bo loc,${escapeCsvCell(sportType || 'Tat ca mon')},${escapeCsvCell(district || 'Tat ca khu vuc')},${escapeCsvCell(utmSource || 'Tat ca UTM')}`,
+        `Bo loc,${escapeCsvCell(sportType || 'Tat ca mon')},${escapeCsvCell(district || 'Tat ca khu vuc')},${escapeCsvCell(utmSource || 'Tat ca UTM')},${escapeCsvCell(deviceType || 'Tat ca thiet bi')}`,
       )
       lines.push('')
       lines.push('KPI,Gia tri')
@@ -415,6 +423,30 @@ export function AdminDashboardView() {
             .map(escapeCsvCell)
             .join(','),
         )
+      }
+      if ((utmData.campaigns ?? []).length > 0) {
+        lines.push('')
+        lines.push(
+          'Nguon UTM,Kenh (Medium),Chien dich (Campaign),Phien,Booking,Doanh thu san,Don hang,Doanh thu don,Tong doanh thu,Chuyen doi (%)',
+        )
+        for (const c of utmData.campaigns ?? []) {
+          lines.push(
+            [
+              c.source,
+              c.medium,
+              c.campaign,
+              c.sessions,
+              c.bookings,
+              c.bookingRevenue,
+              c.orders,
+              c.orderRevenue,
+              c.totalRevenue,
+              c.conversionRatePercent,
+            ]
+              .map(escapeCsvCell)
+              .join(','),
+          )
+        }
       }
 
       const blob = new Blob([`\uFEFF${lines.join('\n')}`], {
@@ -538,6 +570,9 @@ export function AdminDashboardView() {
         ) : (
           <p className="text-micro text-secondary">
             Khu vực An toàn vận hành &amp; Nhật ký bảo mật lọc tập trung theo khoảng ngày đã chọn.
+            {sportType || district || utmSource
+              ? ' Lưu ý: nút Xuất CSV vẫn áp dụng bộ lọc chéo đã chọn ở các tab khác.'
+              : ''}
           </p>
         )}
 
@@ -580,7 +615,7 @@ export function AdminDashboardView() {
                 onClick={() => setDeviceType('')}
                 className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-md bg-surface-muted px-3 text-micro font-bold text-primary"
               >
-                <span>Thiết bị: {deviceType}</span>
+                <span>Thiết bị: {DEVICE_LABELS[deviceType] ?? deviceType}</span>
                 <X className="h-3.5 w-3.5" />
               </button>
             ) : null}
@@ -610,7 +645,9 @@ export function AdminDashboardView() {
               <div>
                 <p className="text-micro font-bold text-secondary">Cụm sân chờ duyệt</p>
                 <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
-                  {pendingVenuesQuery.isLoading ? '-' : pendingVenuesCount}
+                  {pendingVenuesQuery.isLoading || pendingVenuesQuery.isError
+                    ? '-'
+                    : pendingVenuesCount}
                 </p>
               </div>
               <MapPin
@@ -625,7 +662,9 @@ export function AdminDashboardView() {
               <div>
                 <p className="text-micro font-bold text-secondary">Gian hàng chờ duyệt</p>
                 <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
-                  {pendingShopsQuery.isLoading ? '-' : pendingShopsCount}
+                  {pendingShopsQuery.isLoading || pendingShopsQuery.isError
+                    ? '-'
+                    : pendingShopsCount}
                 </p>
               </div>
               <Store
@@ -640,7 +679,9 @@ export function AdminDashboardView() {
               <div>
                 <p className="text-micro font-bold text-secondary">Cảnh báo CRITICAL (24h)</p>
                 <p className="mt-1 font-mono text-h2 font-bold tabular-nums text-primary">
-                  {criticalAuditQuery.isLoading ? '-' : criticalAuditCount}
+                  {criticalAuditQuery.isLoading || criticalAuditQuery.isError
+                    ? '-'
+                    : criticalAuditCount}
                 </p>
               </div>
               <ShieldAlert
@@ -678,8 +719,14 @@ export function AdminDashboardView() {
                     {formatVnd(kpis?.totalRevenue ?? '0')}
                   </p>
                   <p className="mt-1 text-micro text-secondary">
-                    Sân: {formatVnd(kpis?.courtRevenue ?? '0')} | Đơn:{' '}
-                    {formatVnd(kpis?.orderRevenue ?? '0')}
+                    Sân:{' '}
+                    <span className="font-mono tabular-nums">
+                      {formatVnd(kpis?.courtRevenue ?? '0')}
+                    </span>{' '}
+                    | Đơn:{' '}
+                    <span className="font-mono tabular-nums">
+                      {formatVnd(kpis?.orderRevenue ?? '0')}
+                    </span>
                   </p>
                 </div>
 
@@ -751,11 +798,17 @@ export function AdminDashboardView() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link href={bookingsDrillHref}>
-                    <Button variant="secondary">Lịch sân</Button>
+                  <Link
+                    href={bookingsDrillHref}
+                    className={getButtonClassName({ variant: 'secondary' })}
+                  >
+                    Lịch sân
                   </Link>
-                  <Link href={ordersDrillHref}>
-                    <Button variant="secondary">Đơn hàng</Button>
+                  <Link
+                    href={ordersDrillHref}
+                    className={getButtonClassName({ variant: 'secondary' })}
+                  >
+                    Đơn hàng
                   </Link>
                 </div>
               </div>
@@ -981,6 +1034,153 @@ export function AdminDashboardView() {
             </div>
           </section>
 
+          <SectionCard
+            title="Chi tiết hiệu quả chiến dịch UTM (Source / Medium / Campaign)"
+            description="Đo lường phiên truy cập, số lượt đặt sân, đơn hàng và doanh thu thuần quy gán theo từng chiến dịch tiếp thị."
+          >
+            {utmQuery.isLoading ? (
+              <Skeleton className="h-52 w-full" rounded="lg" />
+            ) : utmQuery.isError ? (
+              <EmptyState
+                title="Không thể tải chi tiết chiến dịch UTM"
+                description={getApiErrorMessage(utmQuery.error, 'Vui lòng thử lại sau.')}
+                action={
+                  <Button variant="booking" onClick={() => void utmQuery.refetch()}>
+                    Thử lại
+                  </Button>
+                }
+              />
+            ) : (utmQuery.data?.campaigns ?? []).length === 0 ? (
+              <p className="text-micro text-secondary">
+                Chưa có dữ liệu chiến dịch UTM trong kỳ đã chọn.
+              </p>
+            ) : (
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Chiến dịch (Campaign)</TableHeaderCell>
+                    <TableHeaderCell>Nguồn / Kênh</TableHeaderCell>
+                    <TableHeaderCell>Phiên hợp lệ</TableHeaderCell>
+                    <TableHeaderCell>Booking / Đơn</TableHeaderCell>
+                    <TableHeaderCell>Chuyển đổi (CR)</TableHeaderCell>
+                    <TableHeaderCell>Doanh thu quy gán</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {(utmQuery.data?.campaigns ?? []).slice(0, 12).map((c) => (
+                    <TableRow key={JSON.stringify([c.source, c.medium, c.campaign])}>
+                      <TableCell className="font-mono font-bold text-primary">
+                        {c.campaign}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="neutral">{c.source}</Badge>
+                          <Badge variant="shop">{c.medium}</Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                        {c.sessions.toLocaleString('vi-VN')}
+                        {c.suspiciousClicks > 0 ? (
+                          <span className="ml-1.5 text-error">
+                            ({c.suspiciousClicks} sự kiện ảo)
+                          </span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                        {c.bookings} sân | {c.orders} đơn
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-primary">
+                        {c.conversionRatePercent}%
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
+                        {formatVnd(c.totalRevenue)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </SectionCard>
+
+          <SectionCard
+            title="Hiệu quả Trang đích (Top Landing Pages)"
+            description="Xác định các trang nhận nhiều phiên truy cập đầu vào nhưng tỷ lệ tương tác hoặc chuyển đổi còn thấp để ưu tiên tối ưu CTA/UX."
+          >
+            {funnelQuery.isLoading ? (
+              <Skeleton className="h-52 w-full" rounded="lg" />
+            ) : funnelQuery.isError ? (
+              <EmptyState
+                title="Không thể tải hiệu quả trang đích"
+                description={getApiErrorMessage(funnelQuery.error, 'Vui lòng thử lại sau.')}
+                action={
+                  <Button variant="booking" onClick={() => void funnelQuery.refetch()}>
+                    Thử lại
+                  </Button>
+                }
+              />
+            ) : (funnelQuery.data?.landingPages ?? []).length === 0 ? (
+              <p className="text-micro text-secondary">
+                Chưa có dữ liệu phiên truy cập trang đích trong kỳ đã chọn.
+              </p>
+            ) : (
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Đường dẫn trang đích</TableHeaderCell>
+                    <TableHeaderCell>Phiên vào trang</TableHeaderCell>
+                    <TableHeaderCell>Tương tác</TableHeaderCell>
+                    <TableHeaderCell>Chuyển đổi</TableHeaderCell>
+                    <TableHeaderCell>Đánh giá</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {(funnelQuery.data?.landingPages ?? []).map((lp) => {
+                    const isSafeInternalPath = /^\/(?![/\\])/.test(lp.landingPage)
+                    return (
+                      <TableRow key={lp.landingPage}>
+                        <TableCell className="max-w-xs">
+                          {isSafeInternalPath ? (
+                            <Link
+                              href={lp.landingPage}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-mono font-bold text-primary hover:text-booking hover:underline"
+                            >
+                              <span className="truncate">{lp.landingPage}</span>
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                            </Link>
+                          ) : (
+                            <span className="truncate font-mono font-bold text-primary">
+                              {lp.landingPage}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums">
+                          {lp.sessions.toLocaleString('vi-VN')}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                          {lp.engagedSessions} ({lp.engagementRatePercent}%)
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
+                          {lp.conversions} ({lp.conversionRatePercent}%)
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {lp.needsOptimization ? (
+                            <Badge variant="error">Cần tối ưu CTA / UX</Badge>
+                          ) : lp.conversionRatePercent >= 5 ? (
+                            <Badge variant="success">Chuyển đổi tốt</Badge>
+                          ) : (
+                            <Badge variant="neutral">Ổn định</Badge>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </SectionCard>
+
           <AdminMarketingPanels from={from} to={to} cacheKey={cacheKey} />
         </div>
       ) : null}
@@ -1003,11 +1203,15 @@ export function AdminDashboardView() {
               <div className="flex flex-wrap gap-2">
                 <Link
                   href={`/admin/payments?status=FAILED&from=${dateRange.fromDate}&to=${dateRange.toDate}`}
+                  className={getButtonClassName({ variant: 'danger' })}
                 >
-                  <Button variant="danger">Đối soát giao dịch lỗi</Button>
+                  Đối soát giao dịch lỗi
                 </Link>
-                <Link href="/admin/security">
-                  <Button variant="secondary">Mở nhật ký bảo mật</Button>
+                <Link
+                  href="/admin/security"
+                  className={getButtonClassName({ variant: 'secondary' })}
+                >
+                  Mở nhật ký bảo mật
                 </Link>
               </div>
             </div>
@@ -1056,7 +1260,7 @@ export function AdminDashboardView() {
                             <Link
                               key={item.errorCode}
                               href={`/admin/payments?status=FAILED&errorCode=${encodeURIComponent(item.errorCode)}&from=${dateRange.fromDate}&to=${dateRange.toDate}`}
-                              className="flex items-center justify-between gap-2 rounded bg-surface px-2.5 py-1.5 text-micro hover:bg-error-soft"
+                              className="flex min-h-11 items-center justify-between gap-2 rounded bg-surface px-2.5 py-2 text-micro hover:bg-error-soft"
                             >
                               <span className="truncate font-mono text-primary">
                                 {item.errorCode}
@@ -1178,7 +1382,7 @@ export function AdminDashboardView() {
               </div>
               <Link
                 href="/admin/security"
-                className="text-label font-bold text-booking hover:underline"
+                className="inline-flex h-11 items-center text-label font-bold text-booking hover:underline"
               >
                 Xem tất cả
               </Link>

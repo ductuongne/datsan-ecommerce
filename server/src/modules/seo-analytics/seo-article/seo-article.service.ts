@@ -485,7 +485,8 @@ export async function getFullSitemap() {
   for (const venue of venues) {
     const uniqueSports = new Set(venue.courts.map((c) => c.sportType))
     for (const sportType of uniqueSports) {
-      const key = `${venue.district.toLowerCase()}|${sportType}`
+      const districtSportKey = `${venue.district.toLowerCase()}|${sportType}`
+      const key = `${venue.province.toLowerCase()}|${districtSportKey}`
       const existing = landingMap.get(key)
       if (existing) {
         existing.venueCount += 1
@@ -497,7 +498,7 @@ export async function getFullSitemap() {
           canonicalPath: `/san/khu-vuc/${toSlug(venue.district)}/${sportType.toLowerCase()}`,
           venueCount: 1,
           hasArticle:
-            articlePairSet.has(key) ||
+            articlePairSet.has(districtSportKey) ||
             articleDistrictSet.has(venue.district.toLowerCase()),
         })
       }

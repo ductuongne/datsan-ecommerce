@@ -218,12 +218,30 @@ export interface FunnelStageItem {
   overallConversionPercent: number
 }
 
+export interface LandingPagePerformanceItem {
+  landingPage: string
+  sessions: number
+  engagedSessions: number
+  conversions: number
+  engagementRatePercent: number
+  conversionRatePercent: number
+  needsOptimization: boolean
+}
+
+export interface FunnelRawEventCountItem {
+  eventType: EventType
+  uniqueSessions: number
+  totalEvents: number
+}
+
 export interface ConversionFunnelData {
   period: {
     from: string
     to: string
   }
   stages: FunnelStageItem[]
+  rawByEventType?: FunnelRawEventCountItem[]
+  landingPages?: LandingPagePerformanceItem[]
 }
 
 export interface UtmAttributionItem {
@@ -239,12 +257,18 @@ export interface UtmAttributionItem {
   conversionRatePercent: number
 }
 
+export interface UtmCampaignAttributionItem extends UtmAttributionItem {
+  medium: string
+  campaign: string
+}
+
 export interface UtmAttributionData {
   period: {
     from: string
     to: string
   }
   sources: UtmAttributionItem[]
+  campaigns?: UtmCampaignAttributionItem[]
 }
 
 export interface TopCancellingUserItem {

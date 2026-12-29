@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import type { Request } from 'express'
 import {
   EventType,
@@ -51,6 +51,10 @@ const fakeReq = {
 } as unknown as Request
 
 describe('analytics.service', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   describe('trackEvent', () => {
     it('gắn cờ isSuspiciousClick=true ngay từ mốc >= 20 sự kiện trong 1 phút và giữ false khi < 20', async () => {
       vi.mocked(incrWithTtl).mockResolvedValueOnce(19).mockResolvedValueOnce(20)
@@ -559,6 +563,182 @@ describe('analytics.service', () => {
       })
     })
 
+    it('getUtmAttribution gộp đúng campaigns theo (source, medium, campaign) kể cả khi tên chứa ký tự |', async () => {
+      vi.mocked(analyticsRepo.findUtmTrafficAttribution).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findUtmBookingAttribution).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findUtmOrderAttribution).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findUtmCampaignTrafficAttribution).mockResolvedValueOnce([
+        {
+          source: 'facebook',
+          medium: 'social',
+          campaign: 'flash|sale-2026',
+          sessions: 50,
+          events: 150,
+          suspiciousClicks: 2,
+        },
+      ])
+      vi.mocked(analyticsRepo.findUtmCampaignBookingAttribution).mockResolvedValueOnce([
+        {
+          source: 'facebook',
+          medium: 'social',
+          campaign: 'flash|sale-2026',
+          bookings: 3,
+          revenue: '900000',
+        },
+      ])
+      vi.mocked(analyticsRepo.findUtmCampaignOrderAttribution).mockResolvedValueOnce([
+        {
+          source: 'facebook',
+          medium: 'social',
+          campaign: 'flash|sale-2026',
+          orders: 2,
+          revenue: '600000',
+        },
+      ])
+
+      const result = await analyticsService.getUtmAttribution(
+        {},
+        { userId: 1, role: UserRole.ADMIN },
+      )
+
+      expect(result.campaigns).toEqual([
+        {
+          source: 'facebook',
+          medium: 'social',
+          campaign: 'flash|sale-2026',
+          sessions: 50,
+          events: 150,
+          suspiciousClicks: 2,
+          bookings: 3,
+          orders: 2,
+          bookingRevenue: '900000',
+          orderRevenue: '600000',
+          totalRevenue: '1500000',
+          conversionRatePercent: 10,
+        },
+      ])
+    })
+
+    it('getConversionFunnel tính đúng engagementRatePercent, conversionRatePercent và needsOptimization cho landingPages', async () => {
+      vi.mocked(analyticsRepo.findFunnelEventCounts).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findSequentialFunnelCounts).mockResolvedValueOnce({
+        pageViewSessions: 100,
+        viewDetailSessions: 40,
+        addToCartSessions: 10,
+        beginCheckoutSessions: 5,
+        conversionSessions: 2,
+      })
+      vi.mocked(analyticsRepo.findTopLandingPages).mockResolvedValueOnce([
+        {
+          landingPage: '/san',
+          sessions: 50,
+          engagedSessions: 20,
+          conversions: 0,
+        },
+        {
+          landingPage: '/san/khu-vuc/quan-7/football',
+          sessions: 10,
+          engagedSessions: 8,
+          conversions: 1,
+        },
+      ])
+
+      const result = await analyticsService.getConversionFunnel({})
+
+      expect(result.landingPages).toEqual([
+        {
+          landingPage: '/san',
+          sessions: 50,
+          engagedSessions: 20,
+          conversions: 0,
+          engagementRatePercent: 40,
+          conversionRatePercent: 0,
+          needsOptimization: true,
+        },
+        {
+          landingPage: '/san/khu-vuc/quan-7/football',
+          sessions: 10,
+          engagedSessions: 8,
+          conversions: 1,
+          engagementRatePercent: 80,
+          conversionRatePercent: 10,
+          needsOptimization: false,
+        },
+      ])
+    })
+
+    it('ADMIN lọc theo sportType hoặc venueId không gọi traffic/funnel và ẩn cartAbandonmentRatePercent', async () => {
+      vi.mocked(analyticsRepo.findBookingSummary).mockResolvedValueOnce({
+        _count: { _all: 3 },
+        _sum: { finalAmount: 900_000n, platformCommission: 90_000n },
+      })
+      vi.mocked(analyticsRepo.findOrderSummary).mockResolvedValueOnce({
+        _count: { _all: 0 },
+        _sum: { finalTotal: 0n, platformCommission: 0n },
+      })
+      vi.mocked(analyticsRepo.findReturnRateSummary).mockResolvedValueOnce({
+        deliveredOrders: 0,
+        returnedOrders: 0,
+      })
+      vi.mocked(analyticsRepo.findCsatSummary).mockResolvedValueOnce({
+        totalReviews: 0,
+        positiveReviews: 0,
+      })
+      vi.mocked(analyticsRepo.findRepeatPurchaseSummary).mockResolvedValueOnce({
+        uniqueCustomers: 2,
+        repeatCustomers: 1,
+      })
+      vi.mocked(analyticsRepo.findOrderCycleTimeSummary).mockResolvedValueOnce({
+        avgOrderCycleTimeHours: null,
+        sampleCount: 0,
+      })
+
+      const result = await analyticsService.getOverview(
+        { sportType: 'FOOTBALL' as never },
+        { userId: 1, role: UserRole.ADMIN },
+      )
+
+      expect(analyticsRepo.findTrafficSummary).not.toHaveBeenCalled()
+      expect(analyticsRepo.findSequentialFunnelCounts).not.toHaveBeenCalled()
+      expect(result.kpis.cartAbandonmentRatePercent).toBeUndefined()
+      expect(result.kpis.conversionRatePercent).toBeUndefined()
+    })
+
+    it('PARTNER gọi getUtmAttribution không truy vấn traffic toàn sàn', async () => {
+      vi.mocked(analyticsRepo.findUtmBookingAttribution).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findUtmOrderAttribution).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findUtmCampaignBookingAttribution).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findUtmCampaignOrderAttribution).mockResolvedValueOnce([])
+
+      const result = await analyticsService.getUtmAttribution(
+        {},
+        { userId: 20, role: UserRole.PARTNER },
+      )
+
+      expect(analyticsRepo.findUtmTrafficAttribution).not.toHaveBeenCalled()
+      expect(analyticsRepo.findUtmCampaignTrafficAttribution).not.toHaveBeenCalled()
+      expect(result.sources).toEqual([])
+      expect(result.campaigns).toEqual([])
+    })
+
+    it('getConversionFunnel trả về tỷ lệ 0 an toàn khi topSessions = 0', async () => {
+      vi.mocked(analyticsRepo.findFunnelEventCounts).mockResolvedValueOnce([])
+      vi.mocked(analyticsRepo.findSequentialFunnelCounts).mockResolvedValueOnce({
+        pageViewSessions: 0,
+        viewDetailSessions: 0,
+        addToCartSessions: 0,
+        beginCheckoutSessions: 0,
+        conversionSessions: 0,
+      })
+      vi.mocked(analyticsRepo.findTopLandingPages).mockResolvedValueOnce([])
+
+      const result = await analyticsService.getConversionFunnel({})
+
+      expect(result.stages[0]).toMatchObject({ sessions: 0, stepConversionPercent: 100, overallConversionPercent: 0 })
+      expect(result.stages[4]).toMatchObject({ sessions: 0, stepConversionPercent: 0, overallConversionPercent: 0 })
+      expect(result.landingPages).toEqual([])
+    })
+
     it('tính chính xác tỷ lệ lỗi thanh toán, hủy đơn và click ảo cho khu vực giám sát an toàn', async () => {
       vi.mocked(analyticsRepo.findOperationalSafetyStats).mockResolvedValue({
         paymentByStatus: [
@@ -840,6 +1020,14 @@ describe('analytics.service', () => {
         to: '2026-12-31',
       })
       expect(valid.success).toBe(true)
+    })
+
+    it('từ chối ngày không tồn tại trên lịch như 2026-02-30', () => {
+      const invalid = dashboardFilterQuerySchema.safeParse({
+        from: '2026-02-30',
+        to: '2026-03-01',
+      })
+      expect(invalid.success).toBe(false)
     })
   })
 })

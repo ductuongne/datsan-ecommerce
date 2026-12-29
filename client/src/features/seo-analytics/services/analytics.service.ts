@@ -15,7 +15,6 @@ export interface AnalyticsRangeParams {
   from: string
   to: string
   venueId?: number
-  shopId?: number
   district?: string
   sportType?: string
   utmSource?: string
@@ -27,7 +26,6 @@ function buildRangeQs(params: AnalyticsRangeParams, extra?: Record<string, strin
   qs.set('from', params.from)
   qs.set('to', params.to)
   if (params.venueId) qs.set('venueId', String(params.venueId))
-  if (params.shopId) qs.set('shopId', String(params.shopId))
   if (params.district) qs.set('district', params.district)
   if (params.sportType) qs.set('sportType', params.sportType)
   if (params.utmSource) qs.set('utmSource', params.utmSource)
