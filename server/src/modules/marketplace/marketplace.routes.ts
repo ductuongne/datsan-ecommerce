@@ -5,6 +5,7 @@ import { productRouter } from './product/product.routes'
 import { venueProductRouter } from './venue-product/venue-product.routes'
 import { cartRouter } from './cart/cart.routes'
 import { orderRouter } from './order/order.routes'
+import { returnRouter } from './return/return.routes'
 
 export const marketplaceRouter = Router()
 
@@ -14,3 +15,4 @@ marketplaceRouter.use('/products', productRouter)
 marketplaceRouter.use('/venue-products', venueProductRouter)
 marketplaceRouter.use('/cart', cartRouter)
 marketplaceRouter.use('/orders', orderRouter)
+marketplaceRouter.use('/returns', returnRouter)

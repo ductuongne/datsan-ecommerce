@@ -36,6 +36,7 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   CONFIRMED: 'Đã xác nhận',
   PREPARING: 'Đang chuẩn bị',
   SHIPPING: 'Đang giao hàng',
+  DELIVERED: 'Đã giao hàng',
   READY_FOR_PICKUP: 'Sẵn sàng nhận',
   COMPLETED: 'Hoàn tất',
   CANCELLED: 'Đã hủy',

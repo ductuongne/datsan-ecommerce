@@ -32,4 +32,5 @@ export const CART_CONSTANTS = {
 
 export const ORDER_CONSTANTS = {
   UNPAID_EXPIRY_MINUTES: 30, // Hủy đơn chưa thanh toán sau 30 phút để nhả tồn kho & voucher
+  RETURN_WINDOW_DAYS: 10, // Cửa sổ cho phép khách yêu cầu trả hàng kể từ thời điểm DELIVERED
 } as const

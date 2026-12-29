@@ -6,6 +6,7 @@ import {
   PaymentProvider,
   PaymentStatus,
   Prisma,
+  ReturnStatus,
   SecurityActionType,
   SeverityLevel,
   SportType,
@@ -41,6 +42,10 @@ const orderDetailInclude = {
         select: { id: true, name: true, slug: true, thumbnailUrl: true, specs: true },
       },
       review: { select: { id: true, rating: true } },
+      returnRequests: {
+        include: { media: { orderBy: { id: 'asc' } } },
+        orderBy: { createdAt: 'desc' },
+      },
     },
     orderBy: { id: 'asc' },
   },
@@ -295,6 +300,16 @@ export async function updateOrderStatus(
   })
 }
 
+export async function lockOrderForUpdateInTx(
+  orderId: number,
+  tx: Prisma.TransactionClient,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE
+  `
+  return rows.length > 0
+}
+
 export async function claimOrderStatusTransition(
   id: number,
   expectedStatuses: OrderStatus[],
@@ -303,6 +318,7 @@ export async function claimOrderStatusTransition(
   tx: Prisma.TransactionClient,
   requireUnpaid = false,
   requirePaid = false,
+  timestamps?: { deliveredAt?: Date; completedAt?: Date },
 ): Promise<number> {
   const result = await tx.order.updateMany({
     where: {
@@ -314,9 +330,45 @@ export async function claimOrderStatusTransition(
     data: {
       status: nextStatus,
       ...(cancelReason !== undefined ? { cancelReason } : {}),
+      ...(timestamps?.deliveredAt !== undefined ? { deliveredAt: timestamps.deliveredAt } : {}),
+      ...(timestamps?.completedAt !== undefined ? { completedAt: timestamps.completedAt } : {}),
     },
   })
   return result.count
+}
+
+export async function updateOrderPlatformCommissionInTx(
+  orderId: number,
+  platformCommission: bigint,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.order.update({
+    where: { id: orderId },
+    data: { platformCommission },
+    select: { id: true, platformCommission: true },
+  })
+}
+
+export async function findDeliveredOrdersReadyToComplete(
+  cutoffDate: Date,
+  limit: number,
+  db: DbClient = prisma,
+) {
+  return db.order.findMany({
+    where: {
+      status: OrderStatus.DELIVERED,
+      paymentStatus: PaymentStatus.PAID,
+      deliveredAt: { lte: cutoffDate },
+      items: {
+        none: {
+          returnRequests: { some: { status: ReturnStatus.PENDING } },
+        },
+      },
+    },
+    orderBy: { deliveredAt: 'asc' },
+    take: limit,
+    select: { id: true, orderCode: true, userId: true, shopId: true },
+  })
 }
 
 export async function findExpiredUnpaidOrders(

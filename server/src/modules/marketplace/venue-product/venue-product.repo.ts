@@ -183,6 +183,7 @@ export async function countActiveVenueOrdersForProduct(
           OrderStatus.CONFIRMED,
           OrderStatus.PREPARING,
           OrderStatus.SHIPPING,
+          OrderStatus.DELIVERED,
         ],
       },
       items: {

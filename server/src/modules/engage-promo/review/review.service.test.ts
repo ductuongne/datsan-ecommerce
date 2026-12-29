@@ -37,6 +37,10 @@ vi.mock('@/modules/engage-promo/notification/notification.service', () => ({
   notifyUser: vi.fn(),
 }))
 
+vi.mock('@/modules/marketplace/return/return.service', () => ({
+  sumActiveReturnQtyByOrderItemId: vi.fn().mockResolvedValue(0),
+}))
+
 vi.mock('./review.repo')
 
 import { prisma } from '@/database/prisma'
@@ -46,6 +50,7 @@ import {
   notifyUser,
   notifyVenueOwner,
 } from '@/modules/engage-promo/notification/notification.service'
+import { sumActiveReturnQtyByOrderItemId } from '@/modules/marketplace/return/return.service'
 import * as reviewRepo from './review.repo'
 import * as reviewService from './review.service'
 
@@ -303,6 +308,7 @@ describe('review.service', () => {
       vi.mocked(reviewRepo.findOrderItemForReview).mockResolvedValue({
         id: 300,
         productId: 200,
+        quantity: 1,
         order: { id: 88, userId: 50, status: OrderStatus.COMPLETED, shopId: 7 },
         product: { id: 200, shopId: 7, name: 'Bóng FIFA', shop: { id: 7, ownerId: 30 } },
       })
@@ -335,10 +341,11 @@ describe('review.service', () => {
       expect(result).toEqual(productReview)
     })
 
-    it('chặn đánh giá sản phẩm nếu đơn hàng chưa COMPLETED', async () => {
+    it('chặn đánh giá sản phẩm nếu đơn hàng chưa DELIVERED/COMPLETED', async () => {
       vi.mocked(reviewRepo.findOrderItemForReview).mockResolvedValue({
         id: 300,
         productId: 200,
+        quantity: 1,
         order: { id: 88, userId: 50, status: OrderStatus.SHIPPING, shopId: 7 },
         product: { id: 200, shopId: 7, name: 'Bóng FIFA', shop: { id: 7, ownerId: 30 } },
       })
@@ -349,6 +356,73 @@ describe('review.service', () => {
           orderItemId: 300,
           rating: 4,
           content: 'Hàng đang giao',
+          mediaUrls: [],
+        }),
+      ).rejects.toThrow(BadRequestError)
+    })
+
+    it('cho phép đánh giá sản phẩm khi đơn ở DELIVERED và chặn nếu đã hoàn trả toàn bộ', async () => {
+      const deliveredReview = makeReview({
+        id: 20,
+        venueId: null,
+        bookingId: null,
+        productId: 200,
+        orderItemId: 300,
+        venue: null,
+        product: {
+          id: 200,
+          shopId: 7,
+          name: 'Bóng FIFA',
+          slug: 'bong-fifa',
+          shop: { id: 7, ownerId: 30, name: 'Shop A' },
+        },
+      })
+      vi.mocked(reviewRepo.findOrderItemForReview).mockResolvedValueOnce({
+        id: 300,
+        productId: 200,
+        quantity: 2,
+        order: { id: 88, userId: 50, status: OrderStatus.DELIVERED, shopId: 7 },
+        product: { id: 200, shopId: 7, name: 'Bóng FIFA', shop: { id: 7, ownerId: 30 } },
+      })
+      vi.mocked(reviewRepo.findReviewByOrderItemId).mockResolvedValueOnce(null)
+      vi.mocked(sumActiveReturnQtyByOrderItemId).mockResolvedValueOnce(1)
+      vi.mocked(reviewRepo.createReview).mockResolvedValueOnce(deliveredReview)
+      vi.mocked(reviewRepo.aggregateVisibleRating).mockResolvedValueOnce({
+        _avg: { rating: 5 },
+        _count: { _all: 1 },
+      })
+      vi.mocked(reviewRepo.updateProductRatingSummary).mockResolvedValueOnce({
+        id: 200,
+        averageRating: new Prisma.Decimal('5.00'),
+        reviewCount: 1,
+      })
+
+      await expect(
+        reviewService.createReview(50, {
+          productId: 200,
+          orderItemId: 300,
+          rating: 5,
+          content: 'Đã nhận hàng rất ưng ý!',
+          mediaUrls: [],
+        }),
+      ).resolves.toEqual(deliveredReview)
+
+      vi.mocked(reviewRepo.findOrderItemForReview).mockResolvedValueOnce({
+        id: 300,
+        productId: 200,
+        quantity: 2,
+        order: { id: 88, userId: 50, status: OrderStatus.DELIVERED, shopId: 7 },
+        product: { id: 200, shopId: 7, name: 'Bóng FIFA', shop: { id: 7, ownerId: 30 } },
+      })
+      vi.mocked(reviewRepo.findReviewByOrderItemId).mockResolvedValueOnce(null)
+      vi.mocked(sumActiveReturnQtyByOrderItemId).mockResolvedValueOnce(2)
+
+      await expect(
+        reviewService.createReview(50, {
+          productId: 200,
+          orderItemId: 300,
+          rating: 1,
+          content: 'Đã hoàn trả toàn bộ',
           mediaUrls: [],
         }),
       ).rejects.toThrow(BadRequestError)
@@ -413,6 +487,7 @@ describe('review.service', () => {
       vi.mocked(reviewRepo.findOrderItemForReview).mockResolvedValueOnce({
         id: 300,
         productId: 200,
+        quantity: 1,
         order: { id: 88, userId: 30, status: OrderStatus.COMPLETED, shopId: 7 },
         product: { id: 200, shopId: 7, name: 'Bóng FIFA', shop: { id: 7, ownerId: 30 } },
       })

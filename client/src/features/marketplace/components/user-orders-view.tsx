@@ -4,19 +4,27 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, ShoppingBag } from 'lucide-react'
-import { Badge, Button, EmptyState, Pagination, Skeleton } from '@/components/ui'
+import { CalendarDays, RotateCcw, ShoppingBag } from 'lucide-react'
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Pagination,
+  Skeleton,
+  StatusBadge,
+} from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
 import { UserBookingsView } from '@/features/booking-o2o/components/user-bookings-view'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
-import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
+import { FULFILLMENT_LABELS } from '../schemas/shop.schema'
 import { listOrders } from '../services/order.service'
+import { ReturnRequestsPanel } from './return-requests-panel'
 import type { OrderDetailItem, OrderStatus } from '@/types/shop'
 
-type OrderSection = 'BOOKINGS' | 'PRODUCTS'
+type OrderSection = 'BOOKINGS' | 'PRODUCTS' | 'RETURNS'
 
 const ORDER_TABS: ReadonlyArray<{ value: OrderStatus | 'ALL'; label: string }> = [
   { value: 'ALL', label: 'Tất cả' },
@@ -24,6 +32,7 @@ const ORDER_TABS: ReadonlyArray<{ value: OrderStatus | 'ALL'; label: string }> =
   { value: 'CONFIRMED', label: 'Đã xác nhận' },
   { value: 'PREPARING', label: 'Đang chuẩn bị' },
   { value: 'SHIPPING', label: 'Đang giao' },
+  { value: 'DELIVERED', label: 'Đã giao' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
   { value: 'CANCELLED', label: 'Đã hủy' },
 ]
@@ -31,8 +40,13 @@ const ORDER_TABS: ReadonlyArray<{ value: OrderStatus | 'ALL'; label: string }> =
 export function UserOrdersView() {
   const queryClient = useQueryClient()
   const searchParams = useSearchParams()
+  const tabParam = searchParams.get('tab')
   const initialSection: OrderSection =
-    searchParams.get('tab') === 'bookings' ? 'BOOKINGS' : 'PRODUCTS'
+    tabParam === 'bookings'
+      ? 'BOOKINGS'
+      : tabParam === 'returns'
+        ? 'RETURNS'
+        : 'PRODUCTS'
   const [section, setSection] = useState<OrderSection>(initialSection)
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'ALL'>('ALL')
   const [page, setPage] = useState(1)
@@ -62,7 +76,7 @@ export function UserOrdersView() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 rounded-xl bg-surface-subtle p-1.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 rounded-xl bg-surface-subtle p-1.5 sm:grid-cols-3">
           <button
             type="button"
             onClick={() => setSection('BOOKINGS')}
@@ -89,11 +103,26 @@ export function UserOrdersView() {
             <ShoppingBag className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             <span>Đơn hàng sản phẩm & thuê đồ</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setSection('RETURNS')}
+            className={cn(
+              'inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-label font-bold',
+              section === 'RETURNS'
+                ? 'bg-shop text-on-brand'
+                : 'text-secondary hover:bg-surface-muted hover:text-primary',
+            )}
+          >
+            <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span>Yêu cầu trả hàng</span>
+          </button>
         </div>
       </section>
 
       {section === 'BOOKINGS' ? (
         <UserBookingsView embedded />
+      ) : section === 'RETURNS' ? (
+        <ReturnRequestsPanel mode="user" />
       ) : (
         <>
           <section className="flex flex-wrap gap-2 rounded-lg bg-surface p-4">
@@ -164,6 +193,12 @@ export function UserOrdersView() {
                   order.paymentStatus === 'PENDING' &&
                   order.status !== 'CANCELLED' &&
                   order.booking?.status !== 'PENDING_HOLD'
+                const pendingReturnCount = (order.items ?? []).reduce(
+                  (sum, it) =>
+                    sum +
+                    (it.returnRequests?.filter((r) => r.status === 'PENDING').length ?? 0),
+                  0,
+                )
                 return (
                   <div
                     key={order.id}
@@ -174,14 +209,17 @@ export function UserOrdersView() {
                         <span className="font-mono text-body-bold font-bold tabular-nums text-primary">
                           {order.orderCode}
                         </span>
-                        <Badge variant={order.status === 'CANCELLED' ? 'error' : 'shop'}>
-                          {ORDER_STATUS_LABELS[order.status]}
-                        </Badge>
+                        <StatusBadge domain="order" status={order.status} />
                         <Badge
                           variant={order.paymentStatus === 'PAID' ? 'success' : 'neutral'}
                         >
                           {PAYMENT_STATUS_LABELS[order.paymentStatus]}
                         </Badge>
+                        {pendingReturnCount > 0 ? (
+                          <Badge variant="neutral">
+                            {pendingReturnCount} YC trả đang chờ duyệt
+                          </Badge>
+                        ) : null}
                       </div>
                       <p className="text-micro text-secondary">
                         {order.shop?.name ?? `Shop #${order.shopId}`} |{' '}

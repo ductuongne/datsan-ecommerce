@@ -114,7 +114,15 @@ export const errorFilter = (
     } else if (pgCode === '23514') {
       statusCode = 400
       code = 'CONSTRAINT_VIOLATION'
-      message = 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ'
+      if (pgMessage.includes('RETURN_QTY_EXCEEDED')) {
+        message = 'Tổng số lượng trả hàng vượt quá số lượng sản phẩm đã mua'
+      } else if (pgMessage.includes('RETURN_INVALID_TYPE')) {
+        message = 'Chỉ hỗ trợ trả hàng cho sản phẩm mua (SALE), không áp dụng cho đồ thuê'
+      } else if (pgMessage.includes('RETURN_ORDER_NOT_DELIVERED')) {
+        message = 'Đơn hàng phải ở trạng thái đã giao (DELIVERED) để tạo yêu cầu trả hàng'
+      } else {
+        message = 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ'
+      }
     } else if (err.code === 'P2002') {
       statusCode = 409
       code = 'CONFLICT'
@@ -152,7 +160,15 @@ export const errorFilter = (
     } else if (pgCode === '23514') {
       statusCode = 400
       code = 'CONSTRAINT_VIOLATION'
-      message = 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ'
+      if (pgMessage.includes('RETURN_QTY_EXCEEDED')) {
+        message = 'Tổng số lượng trả hàng vượt quá số lượng sản phẩm đã mua'
+      } else if (pgMessage.includes('RETURN_INVALID_TYPE')) {
+        message = 'Chỉ hỗ trợ trả hàng cho sản phẩm mua (SALE), không áp dụng cho đồ thuê'
+      } else if (pgMessage.includes('RETURN_ORDER_NOT_DELIVERED')) {
+        message = 'Đơn hàng phải ở trạng thái đã giao (DELIVERED) để tạo yêu cầu trả hàng'
+      } else {
+        message = 'Dữ liệu không thỏa mãn ràng buộc nghiệp vụ'
+      }
     } else if (pgCode === '22003' || pgCode === '22P02') {
       statusCode = 400
       code = 'INVALID_PARAMETER'

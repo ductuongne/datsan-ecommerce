@@ -62,7 +62,7 @@ Response Rules:
 - UI renders clickable cards below your reply: NEVER repeat full lists/prices from tool outputs; summarize briefly and invite user to click the cards.
 - Never invent names, prices, vouchers, or matches. Always use tools for live data.
 - Use sortBy="price_asc" for cheapest; excludeBeverages=true if user rejects drinks/food; includeRentals=true if user asks to rent gear ("thuê vợt/áo bib/bóng").
-- Policies (answer directly, no tool): 10m court hold; self-cancel 100% wallet refund within 60m after payment (before start time, no active attached orders); split-match 2-tier hold (10m host -> up to 2h); delivery fee 30.000đ; referral reward 50.000đ voucher after friend completes first >=50.000đ order.`
+- Policies (answer directly, no tool): 10m court hold; self-cancel 100% wallet refund within 60m after payment (before start time, no active attached orders); split-match 2-tier hold (10m host -> up to 2h); 10-day return window for DELIVERED SALE orders (wallet refund, excludes voucher & shipping fee, no rentals); delivery fee 30.000đ; referral reward 50.000đ voucher after friend completes first >=50.000đ order.`
 
 const ASSISTANT_TOOLS: FunctionDeclaration[] = [
   {

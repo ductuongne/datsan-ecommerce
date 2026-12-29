@@ -44,6 +44,12 @@ orderRouter.post(
   validateRequest({ params: orderIdParamsSchema, body: cancelOrderBodySchema }),
   orderController.cancel,
 )
+orderRouter.post(
+  '/:orderId/confirm-received',
+  validateRequest({ params: orderIdParamsSchema }),
+  idempotencyMiddleware,
+  orderController.confirmReceived,
+)
 
 // Chỉ chủ Shop của đơn hàng hoặc ADMIN được cập nhật trạng thái xử lý đơn
 orderRouter.patch(

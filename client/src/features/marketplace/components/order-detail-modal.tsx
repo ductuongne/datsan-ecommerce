@@ -3,7 +3,7 @@
 import { Badge, Button, Modal, StatusBadge } from '@/components/ui'
 import { formatDateTimeVi, formatDateVi, formatTimeRange, formatVnd } from '@/lib/format'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
-import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
+import { FULFILLMENT_LABELS } from '../schemas/shop.schema'
 import type { OrderDetailItem } from '@/types/shop'
 
 interface OrderDetailModalProps {
@@ -35,11 +35,25 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
                 {FULFILLMENT_LABELS[order.fulfillmentType]} |{' '}
                 <span className="font-mono tabular-nums">{formatDateTimeVi(order.createdAt)}</span>
               </p>
+              {order.deliveredAt ? (
+                <p className="text-secondary">
+                  Đã giao:{' '}
+                  <span className="font-mono tabular-nums">
+                    {formatDateTimeVi(order.deliveredAt)}
+                  </span>
+                </p>
+              ) : null}
+              {order.completedAt ? (
+                <p className="text-booking">
+                  Hoàn tất:{' '}
+                  <span className="font-mono tabular-nums">
+                    {formatDateTimeVi(order.completedAt)}
+                  </span>
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Badge variant={order.status === 'CANCELLED' ? 'error' : 'shop'}>
-                {ORDER_STATUS_LABELS[order.status]}
-              </Badge>
+              <StatusBadge domain="order" status={order.status} />
               <Badge variant={order.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
                 {PAYMENT_STATUS_LABELS[order.paymentStatus]}
               </Badge>
@@ -107,10 +121,21 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
                   BigInt(item.unitPrice || '0') *
                   BigInt(item.quantity) *
                   BigInt(item.itemType === 'RENTAL' ? item.rentalSlots : 1)
+                const pendingQty = (item.returnRequests ?? [])
+                  .filter((r) => r.status === 'PENDING')
+                  .reduce((sum, r) => sum + r.quantity, 0)
+                const refundedReturns = (item.returnRequests ?? []).filter(
+                  (r) => r.status === 'REFUNDED',
+                )
+                const refundedQty = refundedReturns.reduce((sum, r) => sum + r.quantity, 0)
+                const refundedAmt = refundedReturns.reduce(
+                  (sum, r) => sum + BigInt(r.refundAmount || '0'),
+                  BigInt(0),
+                )
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle p-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-subtle p-3"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-bold text-primary">{item.productName}</p>
@@ -121,6 +146,18 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
                         × {item.quantity} ·{' '}
                         <span className="font-mono tabular-nums">{formatVnd(item.unitPrice)}</span>
                       </p>
+                      {pendingQty > 0 || refundedQty > 0 ? (
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {pendingQty > 0 ? (
+                            <Badge variant="neutral">Đang yêu cầu trả: {pendingQty}</Badge>
+                          ) : null}
+                          {refundedQty > 0 ? (
+                            <Badge variant="success">
+                              Đã hoàn trả: {refundedQty} ({formatVnd(refundedAmt)})
+                            </Badge>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                     <span className="shrink-0 font-mono font-bold tabular-nums text-primary">
                       {formatVnd(lineTotal)}

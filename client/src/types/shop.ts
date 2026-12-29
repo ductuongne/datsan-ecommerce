@@ -17,10 +17,104 @@ export type OrderStatus =
   | 'CONFIRMED'
   | 'PREPARING'
   | 'SHIPPING'
+  | 'DELIVERED'
   | 'COMPLETED'
   | 'CANCELLED'
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED'
+
+export type ReturnStatus = 'PENDING' | 'REFUNDED' | 'REJECTED' | 'CANCELLED'
+
+export type ReturnMediaType = 'IMAGE' | 'VIDEO'
+
+export interface ReturnMediaItem {
+  id: number
+  returnRequestId: number
+  mediaUrl: string
+  mediaType: ReturnMediaType
+  createdAt: string
+}
+
+export interface OrderItemReturnSummary {
+  id: number
+  orderItemId: number
+  quantity: number
+  reason: string
+  description: string
+  status: ReturnStatus
+  refundAmount: string
+  rejectReason: string | null
+  restock: boolean
+  createdAt: string
+  updatedAt: string
+  resolvedAt: string | null
+  media: ReturnMediaItem[]
+}
+
+export interface ReturnRequestItem extends OrderItemReturnSummary {
+  orderItem: {
+    id: number
+    orderId: number
+    productId: number
+    itemType: OrderItemType
+    productName: string
+    unitPrice: string
+    quantity: number
+    rentalSlots: number
+    product?: {
+      id: number
+      name: string
+      slug: string
+      thumbnailUrl: string
+      specs: string | null
+    }
+    order: {
+      id: number
+      orderCode: string
+      userId: number
+      shopId: number
+      venueId: number | null
+      fulfillmentType: FulfillmentType
+      itemsSubTotal: string
+      shippingFee: string
+      voucherDiscount: string
+      finalTotal: string
+      paymentStatus: PaymentStatus
+      status: OrderStatus
+      deliveredAt: string | null
+      completedAt: string | null
+      user?: { id: number; fullName: string; email: string; phoneNumber: string }
+      shop?: { id: number; ownerId: number; name: string; slug: string }
+      venue?: { id: number; name: string } | null
+    }
+  }
+}
+
+export interface CreateReturnRequestPayload {
+  orderItemId: number
+  quantity: number
+  reason: string
+  description: string
+  media: Array<{ mediaUrl: string; mediaType: ReturnMediaType }>
+}
+
+export interface ListReturnRequestsQuery {
+  page?: number
+  limit?: number
+  scope?: 'my' | 'shop' | 'all'
+  shopId?: number
+  orderId?: number
+  status?: ReturnStatus
+  search?: string
+}
+
+export interface ApproveReturnRequestPayload {
+  restock?: boolean
+}
+
+export interface RejectReturnRequestPayload {
+  rejectReason: string
+}
 
 export interface SeoMetadata {
   metaTitle?: string
@@ -312,6 +406,7 @@ export interface OrderItemDto {
   quantity: number
   rentalSlots: number
   review?: { id: number; rating: number } | null
+  returnRequests?: OrderItemReturnSummary[]
 }
 
 export interface OrderDetailItem {
@@ -336,7 +431,10 @@ export interface OrderDetailItem {
   pickupInfo: PickupInfo | null
   cancelReason: string | null
   customerNote: string | null
+  deliveredAt?: string | null
+  completedAt?: string | null
   createdAt: string
+  updatedAt?: string
   items?: OrderItemDto[]
   shop?: Pick<ShopItem, 'id' | 'name' | 'slug' | 'phoneNumber'>
   user?: {

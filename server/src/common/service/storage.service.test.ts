@@ -132,4 +132,46 @@ describe('StorageService.uploadBase64', () => {
       `https://test-bucket.s3.ap-southeast-1.amazonaws.com/${awsRes.key}`,
     )
   })
+
+  it('không lặp /storage/v1 khi suy diễn public URL từ Supabase S3_ENDPOINT', async () => {
+    mockEnv.S3_PUBLIC_BASE_URL = undefined
+    mockEnv.S3_BUCKET_NAME = 'sports-uploads'
+    mockEnv.S3_ENDPOINT = 'https://demo.storage.supabase.co/storage/v1/s3'
+    const supabaseService = new StorageService()
+
+    const res = await supabaseService.uploadBase64({
+      fileName: 'proof.jpg',
+      fileType: 'image/jpeg',
+      base64: JPEG_BASE64,
+      folder: 'returns',
+    })
+
+    expect(res.url).toBe(
+      `https://demo.storage.supabase.co/storage/v1/object/public/sports-uploads/${res.key}`,
+    )
+
+    mockEnv.S3_ENDPOINT = 'https://demo.storage.supabase.co/storage/v1/s3/'
+    const trailingRes = await supabaseService.uploadBase64({
+      fileName: 'proof.jpg',
+      fileType: 'image/jpeg',
+      base64: JPEG_BASE64,
+      folder: 'returns',
+    })
+
+    expect(trailingRes.url).toBe(
+      `https://demo.storage.supabase.co/storage/v1/object/public/sports-uploads/${trailingRes.key}`,
+    )
+
+    mockEnv.S3_ENDPOINT = 'https://demo.storage.supabase.co/storage/v1'
+    const noS3SuffixRes = await supabaseService.uploadBase64({
+      fileName: 'proof.jpg',
+      fileType: 'image/jpeg',
+      base64: JPEG_BASE64,
+      folder: 'returns',
+    })
+
+    expect(noS3SuffixRes.url).toBe(
+      `https://demo.storage.supabase.co/storage/v1/object/public/sports-uploads/${noS3SuffixRes.key}`,
+    )
+  })
 })

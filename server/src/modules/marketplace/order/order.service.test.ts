@@ -52,6 +52,11 @@ vi.mock('@/modules/marketplace/cart/cart.service', () => ({
   removeItemsFromUserCartInTx: vi.fn().mockResolvedValue(undefined),
 }))
 
+vi.mock('@/modules/marketplace/return/return.service', () => ({
+  countPendingReturnsByOrderId: vi.fn().mockResolvedValue(0),
+  findRefundedReturnsByOrderId: vi.fn().mockResolvedValue([]),
+}))
+
 vi.mock('@/modules/engage-promo/voucher/voucher.service', () => ({
   evaluateVoucherForUser: vi.fn(),
   applyVoucherInTx: vi.fn(),
@@ -104,6 +109,10 @@ import {
   incrementVenueSaleStockInTx,
 } from '@/modules/marketplace/venue-product/venue-product.service'
 import { removeItemsFromUserCartInTx } from '@/modules/marketplace/cart/cart.service'
+import {
+  countPendingReturnsByOrderId,
+  findRefundedReturnsByOrderId,
+} from '@/modules/marketplace/return/return.service'
 import {
   applyVoucherInTx,
   evaluateVoucherForUser,
@@ -161,7 +170,10 @@ function makeOrder(overrides: Partial<OrderDetail> = {}): OrderDetail {
     utmCampaign: 'winter',
     cancelReason: null,
     customerNote: null,
+    deliveredAt: null,
+    completedAt: null,
     createdAt: new Date('2026-12-14T10:00:00.000Z'),
+    updatedAt: new Date('2026-12-14T10:00:00.000Z'),
     user: { id: 50, fullName: 'Khách A', email: 'a@example.com', phoneNumber: '0909111222' },
     shop: {
       id: 5,
@@ -190,6 +202,7 @@ function makeOrder(overrides: Partial<OrderDetail> = {}): OrderDetail {
           specs: 'Size 5',
         },
         review: null,
+        returnRequests: [],
       },
     ],
     ...overrides,
@@ -686,6 +699,7 @@ describe('order.service', () => {
             rentalSlots: 1,
             product: { id: 100, name: 'Nước suối', slug: 'nuoc-suoi', thumbnailUrl: '', specs: null },
             review: null,
+            returnRequests: [],
           },
           {
             id: 22,
@@ -698,6 +712,7 @@ describe('order.service', () => {
             rentalSlots: 2,
             product: { id: 200, name: 'Vợt thuê', slug: 'vot-thue', thumbnailUrl: '', specs: null },
             review: null,
+            returnRequests: [],
           },
         ],
       })
@@ -719,6 +734,7 @@ describe('order.service', () => {
         fakeTx,
         false,
         true,
+        undefined,
       )
       expect(incrementVenueSaleStockInTx).toHaveBeenCalledWith(fakeTx, 20, 100, 3)
       expect(incrementRentalStockInTx).toHaveBeenCalledWith(fakeTx, 20, 200, 1)
@@ -886,6 +902,7 @@ describe('order.service', () => {
             rentalSlots: 2,
             product: { id: 200, name: 'Vợt thuê', slug: 'vot-thue', thumbnailUrl: '', specs: null },
             review: null,
+            returnRequests: [],
           },
         ],
       })
@@ -923,9 +940,11 @@ describe('order.service', () => {
       const shopVoucherOrder = makeOrder({
         id: 32,
         paymentStatus: PaymentStatus.PAID,
-        status: OrderStatus.SHIPPING,
+        status: OrderStatus.DELIVERED,
+        deliveredAt: new Date(Date.now() - 11 * 86_400_000),
         voucherCode: 'SHOP30K',
         voucherDiscount: 30_000n,
+        platformCommission: 17_000n,
         shippingFee: 30_000n,
       })
       vi.mocked(orderRepo.findOrderById)
@@ -953,9 +972,11 @@ describe('order.service', () => {
       const noVoucherOrder = makeOrder({
         id: 33,
         paymentStatus: PaymentStatus.PAID,
-        status: OrderStatus.SHIPPING,
+        status: OrderStatus.DELIVERED,
+        deliveredAt: new Date(Date.now() - 11 * 86_400_000),
         voucherCode: null,
         voucherDiscount: 0n,
+        platformCommission: 20_000n,
       })
       vi.mocked(orderRepo.findOrderById)
         .mockResolvedValueOnce(noVoucherOrder)
@@ -1193,6 +1214,165 @@ describe('order.service', () => {
           deliveryAddress: 'Nhận tại sân: Sân Phú Mỹ (Quận 7)',
         }),
       )
+    })
+  })
+
+  describe('DELIVERED window, confirmOrderReceivedByCustomer & autoCompleteDeliveredOrderInTx', () => {
+    beforeEach(() => {
+      vi.mocked(creditOrderPartnerPayoutInTx).mockClear()
+      vi.mocked(incrementRentalStockInTx).mockClear()
+      vi.mocked(processReferralRewardOnCompletion).mockClear()
+      vi.mocked(orderRepo.updateOrderPlatformCommissionInTx).mockClear()
+    })
+
+    it('chặn đơn 100% RENTAL chuyển sang DELIVERED', async () => {
+      vi.mocked(orderRepo.lockOrderForUpdateInTx).mockResolvedValue(true)
+      const rentalOnlyOrder = makeOrder({
+        venueId: 20,
+        fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+        status: OrderStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        items: [
+          {
+            ...makeOrder().items[0],
+            itemType: OrderItemType.RENTAL,
+            productId: 200,
+            quantity: 1,
+            rentalSlots: 2,
+          },
+        ],
+      })
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(rentalOnlyOrder)
+      await expect(
+        orderService.updateOrderStatus(1, { status: OrderStatus.DELIVERED }),
+      ).rejects.toThrow(BadRequestError)
+    })
+
+    it('chặn đơn có sản phẩm SALE nhảy thẳng SHIPPING -> COMPLETED, cho phép SHIPPING -> DELIVERED mà chưa giải ngân', async () => {
+      vi.mocked(orderRepo.lockOrderForUpdateInTx).mockResolvedValue(true)
+      const shippingSaleOrder = makeOrder({
+        status: OrderStatus.SHIPPING,
+        paymentStatus: PaymentStatus.PAID,
+      })
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(shippingSaleOrder)
+      await expect(orderService.updateOrderStatus(1, { status: OrderStatus.COMPLETED })).rejects.toThrow(
+        BadRequestError,
+      )
+
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(shippingSaleOrder)
+        .mockResolvedValueOnce({ ...shippingSaleOrder, status: OrderStatus.DELIVERED, deliveredAt: new Date() })
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+
+      const delivered = await orderService.updateOrderStatus(1, { status: OrderStatus.DELIVERED })
+      expect(delivered.status).toBe(OrderStatus.DELIVERED)
+      expect(creditOrderPartnerPayoutInTx).not.toHaveBeenCalled()
+    })
+
+    it('đơn 100% RENTAL tại sân vẫn đi thẳng CONFIRMED -> COMPLETED và hoàn kho thuê + giải ngân ngay', async () => {
+      vi.mocked(orderRepo.lockOrderForUpdateInTx).mockResolvedValue(true)
+      const rentalOnlyOrder = makeOrder({
+        venueId: 20,
+        fulfillmentType: FulfillmentType.PICKUP_AT_VENUE,
+        status: OrderStatus.CONFIRMED,
+        paymentStatus: PaymentStatus.PAID,
+        shippingFee: 0n,
+        voucherCode: null,
+        voucherDiscount: 0n,
+        items: [
+          {
+            ...makeOrder().items[0],
+            itemType: OrderItemType.RENTAL,
+            productId: 200,
+            quantity: 2,
+            rentalSlots: 2,
+          },
+        ],
+      })
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(rentalOnlyOrder)
+        .mockResolvedValueOnce({ ...rentalOnlyOrder, status: OrderStatus.COMPLETED })
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+
+      await orderService.updateOrderStatus(1, { status: OrderStatus.COMPLETED })
+      expect(incrementRentalStockInTx).toHaveBeenCalledWith(fakeTx, 20, 200, 2)
+      expect(creditOrderPartnerPayoutInTx).toHaveBeenCalledTimes(1)
+    })
+
+    it('confirmOrderReceivedByCustomer: chặn khi còn ReturnRequest PENDING, giải ngân phần còn lại khi có hoàn 1 phần', async () => {
+      vi.mocked(orderRepo.lockOrderForUpdateInTx).mockResolvedValue(true)
+      const deliveredOrder = makeOrder({
+        id: 40,
+        status: OrderStatus.DELIVERED,
+        paymentStatus: PaymentStatus.PAID,
+        deliveredAt: new Date('2026-12-15T00:00:00.000Z'),
+        itemsSubTotal: 200_000n,
+        shippingFee: 30_000n,
+        voucherDiscount: 20_000n,
+        finalTotal: 210_000n,
+      })
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(deliveredOrder)
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+      vi.mocked(countPendingReturnsByOrderId).mockResolvedValueOnce(1)
+      await expect(
+        orderService.confirmOrderReceivedByCustomer(40, { userId: 50, role: UserRole.USER }, fakeReq),
+      ).rejects.toThrow(BadRequestError)
+
+      vi.mocked(orderRepo.findOrderById)
+        .mockResolvedValueOnce(deliveredOrder)
+        .mockResolvedValueOnce({ ...deliveredOrder, status: OrderStatus.COMPLETED })
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+      vi.mocked(countPendingReturnsByOrderId).mockResolvedValueOnce(0)
+      vi.mocked(findRefundedReturnsByOrderId).mockResolvedValueOnce([
+        { id: 90, quantity: 1, refundAmount: 90_000n, orderItem: { unitPrice: 100_000n } },
+      ])
+      vi.mocked(orderRepo.findOrderVoucherShopId).mockResolvedValueOnce(5)
+
+      await orderService.confirmOrderReceivedByCustomer(40, { userId: 50, role: UserRole.USER }, fakeReq)
+      expect(orderRepo.updateOrderPlatformCommissionInTx).toHaveBeenCalledWith(40, 9_000n, fakeTx)
+      expect(creditOrderPartnerPayoutInTx).toHaveBeenCalledWith(
+        fakeTx,
+        expect.objectContaining({
+          orderId: 40,
+          itemsSubTotal: 100_000n,
+          shippingFee: 30_000n,
+          voucherDiscount: 10_000n,
+          voucherShopId: 5,
+          platformCommission: 9_000n,
+        }),
+      )
+      expect(processReferralRewardOnCompletion).toHaveBeenCalledWith(50, 120_000n, fakeTx)
+    })
+
+    it('autoCompleteDeliveredOrderInTx bỏ qua đơn chưa qua 10 ngày hoặc còn return PENDING, và chốt khi đủ điều kiện', async () => {
+      const cutoff = new Date('2026-12-15T00:00:00.000Z')
+      const now = new Date('2026-12-25T00:00:00.000Z')
+      vi.mocked(orderRepo.lockOrderForUpdateInTx).mockResolvedValue(true)
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({ status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, deliveredAt: new Date('2026-12-20T00:00:00.000Z') }),
+      )
+      expect((await orderService.autoCompleteDeliveredOrderInTx(fakeTx, 1, cutoff, now)).completed).toBe(false)
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({ status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, deliveredAt: new Date('2026-12-14T00:00:00.000Z') }),
+      )
+      vi.mocked(countPendingReturnsByOrderId).mockResolvedValueOnce(1)
+      expect((await orderService.autoCompleteDeliveredOrderInTx(fakeTx, 1, cutoff, now)).completed).toBe(false)
+
+      vi.mocked(orderRepo.findOrderById).mockResolvedValueOnce(
+        makeOrder({ status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, deliveredAt: new Date('2026-12-14T00:00:00.000Z') }),
+      )
+      vi.mocked(countPendingReturnsByOrderId).mockResolvedValueOnce(0)
+      vi.mocked(findRefundedReturnsByOrderId).mockResolvedValueOnce([])
+      vi.mocked(orderRepo.claimOrderStatusTransition).mockResolvedValueOnce(1)
+      vi.mocked(orderRepo.findOrderVoucherShopId).mockResolvedValueOnce(null)
+
+      const res = await orderService.autoCompleteDeliveredOrderInTx(fakeTx, 1, cutoff, now)
+      expect(res.completed).toBe(true)
+      expect(creditOrderPartnerPayoutInTx).toHaveBeenCalledTimes(1)
     })
   })
 })

@@ -59,6 +59,17 @@ export async function cancelOrder(
   return res.data
 }
 
+export async function confirmOrderReceived(
+  orderId: number,
+  idempotencyKey?: string,
+): Promise<OrderDetailItem> {
+  const res = await apiFetch<OrderDetailItem>(
+    `/marketplace/orders/${orderId}/confirm-received`,
+    { method: 'POST', idempotencyKey },
+  )
+  return res.data
+}
+
 export async function updateOrderStatus(
   orderId: number,
   payload: UpdateOrderStatusRequest,
