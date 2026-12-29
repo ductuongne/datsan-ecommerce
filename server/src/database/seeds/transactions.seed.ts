@@ -451,6 +451,8 @@ export async function seedTransactions(
       sessionId: 'sess-seed-u1-01',
       utmSource: 'google',
       utmMedium: 'cpc',
+      deliveredAt: daysFromNow(-3, 14, 0),
+      completedAt: daysFromNow(-1, 16, 0),
       createdAt: daysFromNow(-4, 15, 30),
       items: {
         create: [

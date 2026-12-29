@@ -119,10 +119,25 @@ export interface AnalyticsOverviewData {
     totalPlatformCommission: string
     totalBookings: number
     totalOrders: number
+    averageOrderValue: string
+    returnRatePercent: number
+    returnedOrders: number
+    deliveredOrders: number
+    csatPercent: number
+    positiveReviews: number
+    totalReviews: number
+    repeatPurchaseRatePercent: number
+    repeatCustomers: number
+    uniqueCustomers: number
+    avgOrderCycleTimeHours: number | null
+    cycleTimeSampleCount: number
     totalEvents?: number
     validSessions?: number
     suspiciousClicks?: number
     conversionRatePercent?: number
+    cartAbandonmentRatePercent?: number
+    addToCartSessions?: number
+    convertedCartSessions?: number
   }
 }
 
@@ -203,12 +218,30 @@ export interface FunnelStageItem {
   overallConversionPercent: number
 }
 
+export interface LandingPagePerformanceItem {
+  landingPage: string
+  sessions: number
+  engagedSessions: number
+  conversions: number
+  engagementRatePercent: number
+  conversionRatePercent: number
+  needsOptimization: boolean
+}
+
+export interface FunnelRawEventCountItem {
+  eventType: EventType
+  uniqueSessions: number
+  totalEvents: number
+}
+
 export interface ConversionFunnelData {
   period: {
     from: string
     to: string
   }
   stages: FunnelStageItem[]
+  rawByEventType?: FunnelRawEventCountItem[]
+  landingPages?: LandingPagePerformanceItem[]
 }
 
 export interface UtmAttributionItem {
@@ -224,12 +257,18 @@ export interface UtmAttributionItem {
   conversionRatePercent: number
 }
 
+export interface UtmCampaignAttributionItem extends UtmAttributionItem {
+  medium: string
+  campaign: string
+}
+
 export interface UtmAttributionData {
   period: {
     from: string
     to: string
   }
   sources: UtmAttributionItem[]
+  campaigns?: UtmCampaignAttributionItem[]
 }
 
 export interface TopCancellingUserItem {
@@ -369,6 +408,62 @@ export interface SeoLandingResponse {
   }>
 }
 
+export interface TrafficDailyPoint {
+  date: string
+  estimatedUniqueVisitors: number
+  sessions: number
+  pageViews: number
+}
+
+export interface TrafficDailyData {
+  period: {
+    from: string
+    to: string
+  }
+  summary: {
+    estimatedUniqueVisitors: number
+    sessions: number
+    pageViews: number
+  }
+  series: TrafficDailyPoint[]
+}
+
+export interface NewBuyerDailyPoint {
+  date: string
+  newBuyers: number
+}
+
+export interface CustomerTopSpenderItem {
+  userId: number
+  fullName: string
+  email: string
+  phoneNumber: string
+  purchaseCount: number
+  bookingCount: number
+  orderCount: number
+  bookingSpent: string
+  orderSpent: string
+  totalSpent: string
+  isNewBuyer: boolean
+  isRepeatBuyer: boolean
+  lastPurchaseAt: string
+}
+
+export interface CustomerAnalyticsData {
+  period: {
+    from: string
+    to: string
+  }
+  summary: {
+    totalBuyers: number
+    newBuyers: number
+    repeatBuyers: number
+    repeatRatePercent: number
+  }
+  newBuyersSeries: NewBuyerDailyPoint[]
+  topSpenders: CustomerTopSpenderItem[]
+}
+
 export interface SeoPerformanceResponse {
   period: { from: string; to: string }
   totalArticles: number
@@ -391,4 +486,36 @@ export interface SeoPerformanceResponse {
     areaBookings: number
     areaRevenue: string
   }>
+}
+
+export interface RecentTrafficEventItem {
+  id: string
+  sessionId: string
+  eventType: EventType
+  pageUrl: string
+  platform: string
+  utmMedium: string | null
+  utmCampaign: string | null
+  deviceType: string | null
+  searchDistrict: string | null
+  targetEntityType: string | null
+  targetEntityId: number | null
+  targetName: string | null
+  user: {
+    id: number
+    fullName: string
+    email: string
+  } | null
+  createdAt: string
+}
+
+export interface RecentTrafficEventsQuery {
+  from: string
+  to: string
+  utmSource?: string
+  eventType?: EventType
+  deviceType?: string
+  search?: string
+  page?: number
+  limit?: number
 }

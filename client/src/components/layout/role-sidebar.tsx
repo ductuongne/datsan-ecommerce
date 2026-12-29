@@ -4,14 +4,18 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
+  Activity,
   BarChart3,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
   CreditCard,
   FileText,
   FolderTree,
   Gift,
   LayoutDashboard,
   MapPin,
+  Megaphone,
   Menu,
   MessageSquare,
   Package,
@@ -23,7 +27,9 @@ import {
   Star,
   Store,
   Ticket,
+  TrendingUp,
   User,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react'
@@ -33,10 +39,18 @@ import { cn } from '@/lib/cn'
 
 export type SidebarRole = 'USER' | 'PARTNER' | 'ADMIN'
 
+interface SidebarChildItem {
+  href: string
+  label: string
+  icon: ReactNode
+  exact?: boolean
+}
+
 interface SidebarItem {
   href: string
   label: string
   icon: ReactNode
+  children?: readonly SidebarChildItem[]
 }
 
 interface SidebarGroup {
@@ -85,7 +99,34 @@ const ADMIN_GROUPS: readonly SidebarGroup[] = [
   {
     title: 'Phân tích & Giám sát',
     items: [
-      { href: '/admin/dashboard', label: 'Tổng quan BI', icon: <BarChart3 className="h-4 w-4" strokeWidth={1.75} /> },
+      {
+        href: '/admin/dashboard',
+        label: 'Bảng điều khiển',
+        icon: <BarChart3 className="h-4 w-4" strokeWidth={1.75} />,
+        children: [
+          {
+            href: '/admin/dashboard',
+            label: 'Kinh doanh',
+            icon: <TrendingUp className="h-4 w-4" strokeWidth={1.75} />,
+            exact: true,
+          },
+          {
+            href: '/admin/dashboard/marketing',
+            label: 'Tiếp thị',
+            icon: <Megaphone className="h-4 w-4" strokeWidth={1.75} />,
+          },
+          {
+            href: '/admin/dashboard/customers',
+            label: 'Khách hàng',
+            icon: <UserCheck className="h-4 w-4" strokeWidth={1.75} />,
+          },
+          {
+            href: '/admin/dashboard/operations',
+            label: 'Vận hành',
+            icon: <Activity className="h-4 w-4" strokeWidth={1.75} />,
+          },
+        ],
+      },
       { href: '/admin/security', label: 'Nhật ký bảo mật', icon: <ShieldAlert className="h-4 w-4" strokeWidth={1.75} /> },
     ],
   },
@@ -135,6 +176,19 @@ export function RoleSidebar({
   const pathname = usePathname()
   const [internalMobileOpen, setInternalMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const isDashboardRoute =
+    pathname === '/admin/dashboard' || pathname.startsWith('/admin/dashboard/')
+  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(() => ({
+    '/admin/dashboard': isDashboardRoute,
+  }))
+  const [prevPathname, setPrevPathname] = useState(pathname)
+
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname)
+    if (isDashboardRoute && !openMenus['/admin/dashboard']) {
+      setOpenMenus((prev) => ({ ...prev, '/admin/dashboard': true }))
+    }
+  }
 
   const isControlled = controlledMobileOpen !== undefined
   const mobileOpen = isControlled ? controlledMobileOpen : internalMobileOpen
@@ -162,11 +216,18 @@ export function RoleSidebar({
   const rootHref = groups[0]?.items[0]?.href ?? '/'
   const isPortal = role === 'PARTNER' || role === 'ADMIN'
 
-  const isActive = (href: string) => {
-    if (href === rootHref) {
+  const isActive = (href: string, exact = false) => {
+    if (exact || href === rootHref) {
       return pathname === href
     }
     return pathname === href || pathname.startsWith(`${href}/`)
+  }
+
+  const isGroupItemActive = (item: SidebarItem) => {
+    if (item.children && item.children.length > 0) {
+      return item.children.some((child) => isActive(child.href, child.exact))
+    }
+    return isActive(item.href)
   }
 
   const renderNavContent = (isCollapsed: boolean, showHeader: boolean) => (
@@ -206,6 +267,78 @@ export function RoleSidebar({
           ) : null}
           <nav aria-label={group.title} className="flex flex-col gap-1">
             {group.items.map((item) => {
+              if (item.children && item.children.length > 0) {
+                const parentActive = isGroupItemActive(item)
+                const isOpen = Boolean(openMenus[item.href])
+                return (
+                  <div key={item.href} className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      title={isCollapsed ? item.label : undefined}
+                      aria-label={item.label}
+                      aria-expanded={!isCollapsed && isOpen}
+                      onClick={() => {
+                        if (isCollapsed) {
+                          setCollapsed(false)
+                          setOpenMenus((prev) => ({ ...prev, [item.href]: true }))
+                          return
+                        }
+                        setOpenMenus((prev) => ({ ...prev, [item.href]: !prev[item.href] }))
+                      }}
+                      className={cn(
+                        'relative flex h-11 w-full cursor-pointer items-center rounded-md text-label font-bold',
+                        isCollapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left',
+                        parentActive
+                          ? 'bg-booking-soft text-booking'
+                          : 'text-primary hover:bg-surface-subtle',
+                      )}
+                    >
+                      {parentActive && (isCollapsed || !isOpen) ? (
+                        <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-booking" />
+                      ) : null}
+                      <span className="shrink-0">{item.icon}</span>
+                      {!isCollapsed ? (
+                        <>
+                          <span className="flex-1 truncate">{item.label}</span>
+                          {isOpen ? (
+                            <ChevronDown className="h-4 w-4 shrink-0 text-secondary" strokeWidth={1.75} />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 shrink-0 text-secondary" strokeWidth={1.75} />
+                          )}
+                        </>
+                      ) : null}
+                    </button>
+
+                    {!isCollapsed && isOpen ? (
+                      <div className="flex flex-col gap-1">
+                        {item.children.map((child) => {
+                          const childActive = isActive(child.href, child.exact)
+                          return (
+                            <Link
+                              key={child.href}
+                              href={child.href}
+                              onClick={() => setMobileOpen(false)}
+                              className={cn(
+                                'relative flex h-11 items-center gap-3 rounded-md pl-9 pr-3 text-label font-bold',
+                                childActive
+                                  ? 'bg-booking-soft text-booking'
+                                  : 'text-secondary hover:bg-surface-subtle hover:text-primary',
+                              )}
+                            >
+                              {childActive ? (
+                                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-booking" />
+                              ) : null}
+                              <span className="shrink-0">{child.icon}</span>
+                              <span className="flex-1 truncate">{child.label}</span>
+                            </Link>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              }
+
               const active = isActive(item.href)
               const showUnreadBadge =
                 (item.href === '/tai-khoan/messages' ||

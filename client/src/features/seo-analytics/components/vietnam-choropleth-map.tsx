@@ -201,9 +201,10 @@ export function VietnamChoroplethMap({ provinces }: VietnamChoroplethMapProps) {
           left: 'left',
           bottom: 0,
           text: ['Cao', 'Thấp'],
+          textStyle: { color: '#475569', fontSize: 11 },
           calculable: false,
           inRange: {
-            color: ['#E2E8F0', '#A7F3D0', '#059669', '#047857'],
+            color: ['#ECFDF5', '#A7F3D0', '#34D399', '#059669', '#047857'],
           },
         },
         series: [
@@ -214,12 +215,12 @@ export function VietnamChoroplethMap({ provinces }: VietnamChoroplethMapProps) {
             roam: true,
             emphasis: {
               label: { show: false },
-              itemStyle: { areaColor: '#C2410C' },
+              itemStyle: { areaColor: '#EA580C' },
             },
             itemStyle: {
-              areaColor: '#F1F5F9',
-              borderColor: '#94A3B8',
-              borderWidth: 0.75,
+              areaColor: '#F8FAFC',
+              borderColor: '#CBD5E1',
+              borderWidth: 0.8,
             },
             data: seriesData,
           },
@@ -254,7 +255,7 @@ export function VietnamChoroplethMap({ provinces }: VietnamChoroplethMapProps) {
     <div className="flex flex-col gap-2">
       <div
         ref={containerRef}
-        className="h-72 w-full rounded-lg bg-surface-subtle"
+        className="h-[600px] w-full rounded-lg bg-surface-subtle sm:h-[864px]"
       />
       <p className="text-micro text-secondary">
         Bản đồ Choropleth 34 tỉnh, thành phố Việt Nam (bao gồm quần đảo Hoàng Sa và Trường Sa) theo tổng doanh thu.

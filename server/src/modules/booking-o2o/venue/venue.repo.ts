@@ -6,6 +6,7 @@ import {
   ProductStatus,
   ShopStatus,
   SportType,
+  UserRole,
   VenueStatus,
 } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
@@ -281,9 +282,17 @@ export async function updateVenueStatus(
 export async function findPendingCounterShopByOwner(
   ownerId: number,
   tx: Prisma.TransactionClient,
+  expectedVenueName?: string,
 ) {
   return tx.shop.findFirst({
-    where: { ownerId, status: ShopStatus.PENDING, allowDelivery: false },
+    where: {
+      ownerId,
+      status: ShopStatus.PENDING,
+      allowDelivery: false,
+      ...(expectedVenueName
+        ? { name: `Quầy dịch vụ ${expectedVenueName}`.slice(0, 200) }
+        : {}),
+    },
     select: { id: true },
   })
 }
@@ -295,6 +304,17 @@ export async function activateShopInTx(
   return tx.shop.update({
     where: { id: shopId },
     data: { status: ShopStatus.ACTIVE },
+  })
+}
+
+export async function renameShopInTx(
+  shopId: number,
+  name: string,
+  tx: Prisma.TransactionClient,
+) {
+  return tx.shop.update({
+    where: { id: shopId },
+    data: { name },
   })
 }
 
@@ -606,5 +626,32 @@ export async function findMapVenueDetailById(venueId: number) {
         },
       },
     },
+  })
+}
+
+export async function promoteUserToPartnerInTx(
+  userId: number,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  const res = await tx.user.updateMany({
+    where: { id: userId, role: UserRole.USER },
+    data: { role: UserRole.PARTNER, tokenVersion: { increment: 1 } },
+  })
+  return res.count
+}
+
+export async function lockUserRowInTx(
+  userId: number,
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`
+}
+
+export async function countPendingVenuesByOwnerInTx(
+  ownerId: number,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  return tx.venue.count({
+    where: { ownerId, status: VenueStatus.PENDING },
   })
 }

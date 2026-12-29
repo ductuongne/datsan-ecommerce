@@ -1,13 +1,18 @@
 import { apiFetch } from '@/lib/api'
+import type { ApiSuccessResponse } from '@/types/api'
 import type {
   AnalyticsGranularity,
   AnalyticsOverviewData,
   BookingHeatmapData,
   ConversionFunnelData,
+  CustomerAnalyticsData,
   DistrictDensityData,
   OperationalSafetyData,
+  RecentTrafficEventItem,
+  RecentTrafficEventsQuery,
   RevenueBreakdownData,
   SeoPerformanceResponse,
+  TrafficDailyData,
   UtmAttributionData,
 } from '@/types/analytics'
 
@@ -15,7 +20,6 @@ export interface AnalyticsRangeParams {
   from: string
   to: string
   venueId?: number
-  shopId?: number
   district?: string
   sportType?: string
   utmSource?: string
@@ -27,7 +31,6 @@ function buildRangeQs(params: AnalyticsRangeParams, extra?: Record<string, strin
   qs.set('from', params.from)
   qs.set('to', params.to)
   if (params.venueId) qs.set('venueId', String(params.venueId))
-  if (params.shopId) qs.set('shopId', String(params.shopId))
   if (params.district) qs.set('district', params.district)
   if (params.sportType) qs.set('sportType', params.sportType)
   if (params.utmSource) qs.set('utmSource', params.utmSource)
@@ -112,4 +115,39 @@ export async function getSeoPerformance(
     `/seo-analytics/analytics/seo-performance?${buildRangeQs(params)}`,
   )
   return res.data
+}
+
+export async function getTrafficDaily(
+  params: Pick<AnalyticsRangeParams, 'from' | 'to' | 'utmSource' | 'deviceType'>,
+): Promise<TrafficDailyData> {
+  const res = await apiFetch<TrafficDailyData>(
+    `/seo-analytics/analytics/traffic-daily?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getCustomerAnalytics(
+  params: Pick<AnalyticsRangeParams, 'from' | 'to'>,
+): Promise<CustomerAnalyticsData> {
+  const res = await apiFetch<CustomerAnalyticsData>(
+    `/seo-analytics/analytics/customers?${buildRangeQs(params)}`,
+  )
+  return res.data
+}
+
+export async function getRecentTrafficEvents(
+  params: RecentTrafficEventsQuery,
+): Promise<ApiSuccessResponse<RecentTrafficEventItem[]>> {
+  const qs = new URLSearchParams()
+  qs.set('from', params.from)
+  qs.set('to', params.to)
+  if (params.utmSource) qs.set('utmSource', params.utmSource)
+  if (params.eventType) qs.set('eventType', params.eventType)
+  if (params.deviceType) qs.set('deviceType', params.deviceType)
+  if (params.search) qs.set('search', params.search)
+  if (params.page) qs.set('page', String(params.page))
+  if (params.limit) qs.set('limit', String(params.limit))
+  return apiFetch<RecentTrafficEventItem[]>(
+    `/seo-analytics/analytics/recent-events?${qs.toString()}`,
+  )
 }

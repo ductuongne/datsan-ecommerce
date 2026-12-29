@@ -20,9 +20,11 @@ import type {
   DashboardFilterQueryInput,
   FunnelQueryInput,
   HeatmapQueryInput,
+  RecentEventsQueryInput,
   RevenueBreakdownQueryInput,
   SafetyFilterQueryInput,
   TrackEventBodyInput,
+  TrafficDailyQueryInput,
 } from './analytics.schema'
 
 const logger = createLogger('AnalyticsService')
@@ -151,13 +153,19 @@ export async function getOverview(
   req?: Request,
 ) {
   const filter = await buildScopeFilter(query, actor, req)
-
   const canScopeTraffic =
-    actor.role === UserRole.ADMIN &&
-    !filter.venueId &&
-    !filter.sportType
+    actor.role === UserRole.ADMIN && !filter.venueId && !filter.sportType
 
-  const [bookingAgg, orderAgg, trafficSummary] = await Promise.all([
+  const [
+    bookingAgg,
+    orderAgg,
+    trafficSummary,
+    funnelSummary,
+    returnSummary,
+    csatSummary,
+    repeatSummary,
+    cycleTimeSummary,
+  ] = await Promise.all([
     analyticsRepo.findBookingSummary(filter),
     analyticsRepo.findOrderSummary(filter),
     canScopeTraffic
@@ -168,16 +176,42 @@ export async function getOverview(
           filter.district,
         )
       : Promise.resolve(null),
+    canScopeTraffic
+      ? analyticsRepo.findSequentialFunnelCounts({
+          from: filter.from,
+          to: filter.to,
+          utmSource: filter.utmSource,
+          district: filter.district,
+        })
+      : Promise.resolve(null),
+    analyticsRepo.findReturnRateSummary(filter),
+    analyticsRepo.findCsatSummary(filter),
+    analyticsRepo.findRepeatPurchaseSummary(filter),
+    analyticsRepo.findOrderCycleTimeSummary(filter),
   ])
 
   const courtRevenue = bookingAgg._sum.finalAmount ?? 0n
   const bookingCommission = bookingAgg._sum.platformCommission ?? 0n
   const orderRevenue = orderAgg._sum.finalTotal ?? 0n
   const orderCommission = orderAgg._sum.platformCommission ?? 0n
-
   const totalRevenue = courtRevenue + orderRevenue
   const totalPlatformCommission = bookingCommission + orderCommission
   const totalTransactions = bookingAgg._count._all + orderAgg._count._all
+  const averageOrderValue =
+    totalTransactions > 0
+      ? (totalRevenue + BigInt(totalTransactions) / 2n) / BigInt(totalTransactions)
+      : 0n
+
+  const addToCartSessions = funnelSummary?.addToCartSessions ?? 0
+  const convertedCartSessions = funnelSummary?.conversionSessions ?? 0
+  const abandonedCartSessions =
+    addToCartSessions > convertedCartSessions
+      ? addToCartSessions - convertedCartSessions
+      : 0
+  const cartAbandonmentRatePercent =
+    addToCartSessions > 0
+      ? Math.min(100, toRatePercent(abandonedCartSessions, addToCartSessions))
+      : 0
 
   return {
     period: { from: filter.from, to: filter.to },
@@ -188,6 +222,27 @@ export async function getOverview(
       totalPlatformCommission: totalPlatformCommission.toString(),
       totalBookings: bookingAgg._count._all,
       totalOrders: orderAgg._count._all,
+      averageOrderValue: averageOrderValue.toString(),
+      returnRatePercent: toRatePercent(
+        returnSummary.returnedOrders,
+        returnSummary.deliveredOrders,
+      ),
+      returnedOrders: returnSummary.returnedOrders,
+      deliveredOrders: returnSummary.deliveredOrders,
+      csatPercent: toRatePercent(
+        csatSummary.positiveReviews,
+        csatSummary.totalReviews,
+      ),
+      positiveReviews: csatSummary.positiveReviews,
+      totalReviews: csatSummary.totalReviews,
+      repeatPurchaseRatePercent: toRatePercent(
+        repeatSummary.repeatCustomers,
+        repeatSummary.uniqueCustomers,
+      ),
+      repeatCustomers: repeatSummary.repeatCustomers,
+      uniqueCustomers: repeatSummary.uniqueCustomers,
+      avgOrderCycleTimeHours: cycleTimeSummary.avgOrderCycleTimeHours,
+      cycleTimeSampleCount: cycleTimeSummary.sampleCount,
       ...(trafficSummary
         ? {
             totalEvents: trafficSummary.totalEvents,
@@ -197,6 +252,9 @@ export async function getOverview(
               100,
               toRatePercent(totalTransactions, trafficSummary.validSessions),
             ),
+            cartAbandonmentRatePercent,
+            addToCartSessions,
+            convertedCartSessions,
           }
         : {}),
     },
@@ -513,9 +571,10 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     deviceType: query.deviceType,
     district: query.district ? normalizeLocationName(query.district) : undefined,
   }
-  const [rows, seq] = await Promise.all([
+  const [rows, seq, rawLandingPages] = await Promise.all([
     analyticsRepo.findFunnelEventCounts(funnelFilter),
     analyticsRepo.findSequentialFunnelCounts(funnelFilter),
+    analyticsRepo.findTopLandingPages(funnelFilter, 10),
   ])
 
   const stageDefinitions = [
@@ -557,10 +616,25 @@ export async function getConversionFunnel(query: FunnelQueryInput) {
     }
   })
 
+  const landingPages = (rawLandingPages ?? []).map((row) => {
+    const engagementRatePercent = toRatePercent(row.engagedSessions, row.sessions)
+    const conversionRatePercent = toRatePercent(row.conversions, row.sessions)
+    return {
+      landingPage: row.landingPage,
+      sessions: row.sessions,
+      engagedSessions: row.engagedSessions,
+      conversions: row.conversions,
+      engagementRatePercent,
+      conversionRatePercent,
+      needsOptimization: row.sessions >= 10 && conversionRatePercent < 2,
+    }
+  })
+
   return {
     period: { from, to },
     stages,
     rawByEventType: rows,
+    landingPages,
   }
 }
 
@@ -643,12 +717,24 @@ export async function getUtmAttribution(
 ) {
   const filter = await buildScopeFilter(query, actor, req)
 
-  const [trafficRows, bookingRows, orderRows] = await Promise.all([
+  const [
+    trafficRows,
+    bookingRows,
+    orderRows,
+    campaignTrafficRows,
+    campaignBookingRows,
+    campaignOrderRows,
+  ] = await Promise.all([
     actor.role === UserRole.ADMIN
       ? analyticsRepo.findUtmTrafficAttribution(filter.from, filter.to, filter.utmSource)
       : Promise.resolve([]),
     analyticsRepo.findUtmBookingAttribution(filter),
     analyticsRepo.findUtmOrderAttribution(filter),
+    actor.role === UserRole.ADMIN
+      ? analyticsRepo.findUtmCampaignTrafficAttribution(filter.from, filter.to, filter.utmSource)
+      : Promise.resolve([]),
+    analyticsRepo.findUtmCampaignBookingAttribution(filter),
+    analyticsRepo.findUtmCampaignOrderAttribution(filter),
   ])
 
   const sourceSet = new Set<string>([
@@ -692,9 +778,87 @@ export async function getUtmAttribution(
       return diff > 0n ? 1 : diff < 0n ? -1 : b.sessions - a.sessions
     })
 
+  const campaignMap = new Map<
+    string,
+    {
+      source: string
+      medium: string
+      campaign: string
+      sessions: number
+      events: number
+      suspiciousClicks: number
+      bookings: number
+      orders: number
+      bookingRevenue: bigint
+      orderRevenue: bigint
+    }
+  >()
+  const ensureCampaignEntry = (r: { source: string; medium: string; campaign: string }) => {
+    const key = JSON.stringify([r.source, r.medium, r.campaign])
+    let entry = campaignMap.get(key)
+    if (!entry) {
+      entry = {
+        source: r.source,
+        medium: r.medium,
+        campaign: r.campaign,
+        sessions: 0,
+        events: 0,
+        suspiciousClicks: 0,
+        bookings: 0,
+        orders: 0,
+        bookingRevenue: 0n,
+        orderRevenue: 0n,
+      }
+      campaignMap.set(key, entry)
+    }
+    return entry
+  }
+
+  for (const row of campaignTrafficRows ?? []) {
+    const entry = ensureCampaignEntry(row)
+    entry.sessions += row.sessions
+    entry.events += row.events
+    entry.suspiciousClicks += row.suspiciousClicks
+  }
+  for (const row of campaignBookingRows ?? []) {
+    const entry = ensureCampaignEntry(row)
+    entry.bookings += row.bookings
+    entry.bookingRevenue += BigInt(row.revenue || '0')
+  }
+  for (const row of campaignOrderRows ?? []) {
+    const entry = ensureCampaignEntry(row)
+    entry.orders += row.orders
+    entry.orderRevenue += BigInt(row.revenue || '0')
+  }
+
+  const campaigns = Array.from(campaignMap.values())
+    .map((entry) => {
+      const totalRevenue = entry.bookingRevenue + entry.orderRevenue
+      return {
+        source: entry.source,
+        medium: entry.medium,
+        campaign: entry.campaign,
+        sessions: entry.sessions,
+        events: entry.events,
+        suspiciousClicks: entry.suspiciousClicks,
+        bookings: entry.bookings,
+        orders: entry.orders,
+        bookingRevenue: entry.bookingRevenue.toString(),
+        orderRevenue: entry.orderRevenue.toString(),
+        totalRevenue: totalRevenue.toString(),
+        conversionRatePercent: toRatePercent(entry.bookings + entry.orders, entry.sessions),
+      }
+    })
+    .sort((a, b) => {
+      const diff = BigInt(b.totalRevenue) - BigInt(a.totalRevenue)
+      return diff > 0n ? 1 : diff < 0n ? -1 : b.sessions - a.sessions
+    })
+    .slice(0, 50)
+
   return {
     period: { from: filter.from, to: filter.to },
     sources,
+    campaigns,
   }
 }
 
@@ -864,7 +1028,7 @@ export async function getSeoPerformance(query: SafetyFilterQueryInput) {
 
   const sessionsBySlug = new Map<string, Set<string>>()
   for (const log of blogTrafficLogs) {
-    const cleanPath = log.pageUrl.split('?')[0].replace(/\/+$/, '')
+    const cleanPath = log.pageUrl.split('#')[0].split('?')[0].replace(/\/+$/, '')
     const slug = cleanPath.split('/').pop()
     if (!slug) continue
     let set = sessionsBySlug.get(slug)
@@ -937,6 +1101,36 @@ export async function getSeoPerformance(query: SafetyFilterQueryInput) {
   }
 }
 
+export async function getDailyTraffic(query: TrafficDailyQueryInput) {
+  const { from, to } = resolveDateRange(query.from, query.to)
+  const { summary, series } = await analyticsRepo.findDailyTrafficStats({
+    from,
+    to,
+    utmSource: query.utmSource,
+    deviceType: query.deviceType,
+  })
+  return {
+    period: { from, to },
+    summary,
+    series,
+  }
+}
+
+export async function getCustomerAnalytics(query: SafetyFilterQueryInput) {
+  const { from, to } = resolveDateRange(query.from, query.to)
+  const { summary, newBuyersSeries, topSpenders } =
+    await analyticsRepo.findCustomerAnalytics(from, to)
+  return {
+    period: { from, to },
+    summary: {
+      ...summary,
+      repeatRatePercent: toRatePercent(summary.repeatBuyers, summary.totalBuyers),
+    },
+    newBuyersSeries,
+    topSpenders,
+  }
+}
+
 /**
  * Cross-module hook (gọi từ queues/fraud-click-detector.queue.ts):
  * Quét cửa sổ thời gian gần nhất, gắn cờ `isSuspiciousClick = true` cho các IP vượt ngưỡng.
@@ -971,5 +1165,130 @@ export async function scanAndFlagSuspiciousClicks(params?: {
     flaggedIpCount: ips.length,
     flaggedEventCount: updated.count,
     ips,
+  }
+}
+
+function extractPathSlug(
+  pageUrl: string,
+): { kind: 'Product' | 'Venue'; slug: string } | null {
+  const cleanPath = (pageUrl.split('#')[0] ?? '').split('?')[0]?.replace(/\/+$/, '') ?? ''
+  const productMatch = /^\/shop\/product\/([^/]+)$/.exec(cleanPath)
+  if (productMatch?.[1]) {
+    try {
+      return { kind: 'Product', slug: decodeURIComponent(productMatch[1]) }
+    } catch {
+      return { kind: 'Product', slug: productMatch[1] }
+    }
+  }
+  const venueMatch = /^\/san\/([^/]+)$/.exec(cleanPath)
+  if (venueMatch?.[1] && venueMatch[1] !== 'khu-vuc') {
+    try {
+      return { kind: 'Venue', slug: decodeURIComponent(venueMatch[1]) }
+    } catch {
+      return { kind: 'Venue', slug: venueMatch[1] }
+    }
+  }
+  return null
+}
+
+export async function getRecentTrafficEvents(query: RecentEventsQueryInput) {
+  const { from, to } = resolveDateRange(query.from, query.to)
+  const skip = (query.page - 1) * query.limit
+
+  const { totalItems, items } = await analyticsRepo.findRecentTrafficEvents(
+    {
+      from,
+      to,
+      utmSource: query.utmSource,
+      eventType: query.eventType,
+      deviceType: query.deviceType,
+      search: query.search,
+    },
+    skip,
+    query.limit,
+  )
+
+  const productIds = new Set<number>()
+  const venueIds = new Set<number>()
+  const productSlugs = new Set<string>()
+  const venueSlugs = new Set<string>()
+
+  for (const row of items) {
+    const entityType = row.targetEntityType?.toLowerCase()
+    if (entityType === 'product' && row.targetEntityId) {
+      productIds.add(row.targetEntityId)
+    } else if (entityType === 'venue' && row.targetEntityId) {
+      venueIds.add(row.targetEntityId)
+    }
+    const slugInfo = extractPathSlug(row.pageUrl)
+    if (slugInfo?.kind === 'Product') productSlugs.add(slugInfo.slug)
+    if (slugInfo?.kind === 'Venue') venueSlugs.add(slugInfo.slug)
+  }
+
+  const [products, venues] = await Promise.all([
+    analyticsRepo.findProductsBriefByIdsOrSlugs(
+      Array.from(productIds),
+      Array.from(productSlugs),
+    ),
+    analyticsRepo.findVenuesBriefByIdsOrSlugs(
+      Array.from(venueIds),
+      Array.from(venueSlugs),
+    ),
+  ])
+
+  const productById = new Map(products.map((p) => [p.id, p]))
+  const productBySlug = new Map(products.map((p) => [p.slug, p]))
+  const venueById = new Map(venues.map((v) => [v.id, v]))
+  const venueBySlug = new Map(venues.map((v) => [v.slug, v]))
+
+  const enrichedItems = items.map((row) => {
+    let targetName: string | null = null
+    let resolvedEntityType = row.targetEntityType
+    const entityType = row.targetEntityType?.toLowerCase()
+
+    if (entityType === 'product' && row.targetEntityId) {
+      targetName = productById.get(row.targetEntityId)?.name ?? null
+    } else if (entityType === 'venue' && row.targetEntityId) {
+      targetName = venueById.get(row.targetEntityId)?.name ?? null
+    }
+
+    if (!targetName) {
+      const slugInfo = extractPathSlug(row.pageUrl)
+      if (slugInfo?.kind === 'Product') {
+        targetName = productBySlug.get(slugInfo.slug)?.name ?? null
+        resolvedEntityType = resolvedEntityType ?? 'Product'
+      } else if (slugInfo?.kind === 'Venue') {
+        targetName = venueBySlug.get(slugInfo.slug)?.name ?? null
+        resolvedEntityType = resolvedEntityType ?? 'Venue'
+      }
+    }
+
+    const platform = row.utmSource?.trim().toLowerCase() || 'direct'
+
+    return {
+      id: row.id.toString(),
+      sessionId: row.sessionId,
+      eventType: row.eventType,
+      pageUrl: row.pageUrl,
+      platform,
+      utmMedium: row.utmMedium,
+      utmCampaign: row.utmCampaign,
+      deviceType: row.deviceType,
+      searchDistrict: row.searchDistrict,
+      targetEntityType: resolvedEntityType,
+      targetEntityId: row.targetEntityId,
+      targetName,
+      user: row.user,
+      createdAt: row.createdAt,
+    }
+  })
+
+  return {
+    items: enrichedItems,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      totalItems,
+    },
   }
 }

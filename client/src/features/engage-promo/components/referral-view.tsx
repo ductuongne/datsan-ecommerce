@@ -18,11 +18,11 @@ import {
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatVnd } from '@/lib/format'
-import { useToast } from '@/providers/toast-provider'
+import { useCopyText } from '@/hooks/use-copy-text'
 import { getMyReferralOverview } from '../services/referral.service'
 
 export function ReferralView() {
-  const { showToast } = useToast()
+  const copyText = useCopyText()
   const [page, setPage] = useState(1)
 
   const referralQuery = useQuery({
@@ -30,13 +30,8 @@ export function ReferralView() {
     queryFn: () => getMyReferralOverview(page, 10),
   })
 
-  const handleCopy = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      showToast(`Đã sao chép ${label}`, 'success')
-    } catch {
-      showToast('Không thể sao chép tự động', 'neutral')
-    }
+  const handleCopy = (text: string, label: string) => {
+    void copyText(text, label)
   }
 
   if (referralQuery.isLoading) {

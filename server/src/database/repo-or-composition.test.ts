@@ -10,6 +10,7 @@ const {
   orderFindMany,
   orderAggregate,
   returnRequestAggregate,
+  reviewCount,
 } = vi.hoisted(() => ({
   paymentTransactionCount: vi.fn(),
   paymentTransactionFindMany: vi.fn(),
@@ -19,6 +20,7 @@ const {
   orderFindMany: vi.fn(),
   orderAggregate: vi.fn(),
   returnRequestAggregate: vi.fn(),
+  reviewCount: vi.fn(),
 }))
 
 vi.mock('@/database/prisma', () => ({
@@ -39,13 +41,20 @@ vi.mock('@/database/prisma', () => ({
     returnRequest: {
       aggregate: returnRequestAggregate,
     },
+    review: {
+      count: reviewCount,
+    },
   },
 }))
 
 import { listTransactionsForAdmin } from '@/modules/match-payment/payment/payment.repo'
 import { listAllBookings } from '@/modules/booking-o2o/booking/booking.repo'
 import { findOrders } from '@/modules/marketplace/order/order.repo'
-import { findOrderSummary } from '@/modules/seo-analytics/analytics/analytics.repo'
+import {
+  findCsatSummary,
+  findOrderSummary,
+  findReturnRateSummary,
+} from '@/modules/seo-analytics/analytics/analytics.repo'
 
 describe('Prisma where OR composition (AND grouping)', () => {
   beforeEach(() => {
@@ -63,6 +72,7 @@ describe('Prisma where OR composition (AND grouping)', () => {
     returnRequestAggregate.mockResolvedValue({
       _sum: { refundAmount: null },
     })
+    reviewCount.mockResolvedValue(0)
   })
 
   it('listTransactionsForAdmin keeps both REFUNDED OR and search OR inside AND', async () => {
@@ -169,5 +179,42 @@ describe('Prisma where OR composition (AND grouping)', () => {
         { venue: { district: { equals: 'Go Vap', mode: 'insensitive' } } },
       ],
     })
+  })
+
+  it('findReturnRateSummary keeps utmSource=direct OR, district OR, and SALE item filter inside AND', async () => {
+    const from = new Date('2026-12-01T00:00:00.000Z')
+    const to = new Date('2026-12-31T23:59:59.999Z')
+    await findReturnRateSummary({
+      from,
+      to,
+      utmSource: 'direct',
+      district: 'Go Vap',
+      sportType: 'FOOTBALL',
+    })
+
+    const { where } = orderCount.mock.calls[0][0]
+    expect(where.OR).toBeUndefined()
+    expect(where.AND).toHaveLength(3)
+    expect(where.AND[2]).toEqual({ items: { some: { itemType: 'SALE' } } })
+    expect(where.items).toEqual({ some: { product: { sportType: 'FOOTBALL' } } })
+  })
+
+  it('findCsatSummary keeps ownerId, venueId, district, sportType, and utmSource OR clauses inside AND', async () => {
+    const from = new Date('2026-12-01T00:00:00.000Z')
+    const to = new Date('2026-12-31T23:59:59.999Z')
+    await findCsatSummary({
+      from,
+      to,
+      ownerId: 2,
+      venueId: 10,
+      district: 'Go Vap',
+      sportType: 'FOOTBALL',
+      utmSource: 'direct',
+    })
+
+    const { where } = reviewCount.mock.calls[0][0]
+    expect(where.OR).toBeUndefined()
+    expect(where.isHidden).toBe(false)
+    expect(where.AND).toHaveLength(5)
   })
 })

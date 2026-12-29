@@ -1,8 +1,12 @@
 import { z } from 'zod'
 import { EventType, SportType } from '@/generated/prisma/client'
+import { PAGINATION_DEFAULT } from '@/common/constants'
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
 const MAX_ANALYTICS_RANGE_MS = 366 * 24 * 60 * 60 * 1000
+
+const emptyToUndefined = (val: unknown): unknown =>
+  typeof val === 'string' && val.trim() === '' ? undefined : val
 
 function validateAnalyticsDateRange(
   data: { from?: Date; to?: Date },
@@ -28,10 +32,7 @@ function validateAnalyticsDateRange(
 
 const createAnalyticsDateSchema = (boundary: 'start' | 'end') =>
   z.preprocess(
-    (val) => {
-      if (typeof val === 'string' && val.trim() === '') return undefined
-      return val
-    },
+    emptyToUndefined,
     z
       .union([z.date(), z.string().trim()])
       .transform((raw, ctx): Date => {
@@ -86,7 +87,11 @@ export const trackEventBodySchema = z.object({
     .string()
     .trim()
     .min(1, 'pageUrl không được để trống')
-    .max(500, 'pageUrl tối đa 500 ký tự'),
+    .max(500, 'pageUrl tối đa 500 ký tự')
+    .refine(
+      (val) => /^\/(?![/\\])/.test(val),
+      'pageUrl phải là đường dẫn nội bộ hợp lệ bắt đầu bằng /',
+    ),
   targetEntityType: z.string().trim().max(50).optional(),
   targetEntityId: z.coerce.number().int().positive().optional(),
   utmSource: z.string().trim().max(100).optional(),
@@ -102,10 +107,10 @@ export const dashboardFilterQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
-    venueId: z.coerce.number().int().positive().optional(),
-    district: z.string().trim().max(100).optional(),
-    sportType: z.enum(SportType).optional(),
-    utmSource: z.string().trim().max(100).optional(),
+    venueId: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
+    district: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    sportType: z.preprocess(emptyToUndefined, z.enum(SportType).optional()),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
   })
   .superRefine(validateAnalyticsDateRange)
 
@@ -125,9 +130,12 @@ export const funnelQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
-    utmSource: z.string().trim().max(100).optional(),
-    deviceType: z.string().trim().max(50).optional(),
-    district: z.string().trim().max(100).optional(),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    deviceType: z.preprocess(
+      emptyToUndefined,
+      z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+    ),
+    district: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
   })
   .superRefine(validateAnalyticsDateRange)
 
@@ -138,9 +146,44 @@ export const safetyFilterQuerySchema = z
   })
   .superRefine(validateAnalyticsDateRange)
 
+export const trafficDailyQuerySchema = z
+  .object({
+    from: createAnalyticsDateSchema('start'),
+    to: createAnalyticsDateSchema('end'),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    deviceType: z.preprocess(
+      emptyToUndefined,
+      z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+    ),
+  })
+  .superRefine(validateAnalyticsDateRange)
+
+export const recentEventsQuerySchema = z
+  .object({
+    from: createAnalyticsDateSchema('start'),
+    to: createAnalyticsDateSchema('end'),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    eventType: z.preprocess(emptyToUndefined, z.enum(EventType).optional()),
+    deviceType: z.preprocess(
+      emptyToUndefined,
+      z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+    ),
+    search: z.preprocess(emptyToUndefined, z.string().trim().max(200).optional()),
+    page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
+    limit: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(PAGINATION_DEFAULT.MAX_LIMIT)
+      .default(20),
+  })
+  .superRefine(validateAnalyticsDateRange)
+
 export type TrackEventBodyInput = z.infer<typeof trackEventBodySchema>
 export type DashboardFilterQueryInput = z.infer<typeof dashboardFilterQuerySchema>
 export type RevenueBreakdownQueryInput = z.infer<typeof revenueBreakdownQuerySchema>
 export type HeatmapQueryInput = z.infer<typeof heatmapQuerySchema>
 export type FunnelQueryInput = z.infer<typeof funnelQuerySchema>
 export type SafetyFilterQueryInput = z.infer<typeof safetyFilterQuerySchema>
+export type TrafficDailyQueryInput = z.infer<typeof trafficDailyQuerySchema>
+export type RecentEventsQueryInput = z.infer<typeof recentEventsQuerySchema>

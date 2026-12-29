@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { CheckCircle2, Copy, QrCode } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { formatVnd } from '@/lib/format'
-import { useToast } from '@/providers/toast-provider'
+import { useCopyText } from '@/hooks/use-copy-text'
 
 interface VietQrBoxProps {
   amount: string
@@ -19,15 +19,10 @@ export function VietQrBox({
   qrCodeUrl,
   helperText = 'Hệ thống tự động xác nhận ngay khi nhận được chuyển khoản.',
 }: VietQrBoxProps) {
-  const { showToast } = useToast()
+  const copyText = useCopyText()
 
-  const handleCopyContent = async () => {
-    try {
-      await navigator.clipboard.writeText(transferContent)
-      showToast('Đã sao chép nội dung chuyển khoản', 'success')
-    } catch {
-      showToast('Không thể sao chép tự động, vui lòng bôi đen để chép', 'neutral')
-    }
+  const handleCopyContent = () => {
+    void copyText(transferContent, 'nội dung chuyển khoản')
   }
 
   return (

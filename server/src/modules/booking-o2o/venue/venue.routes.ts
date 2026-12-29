@@ -34,7 +34,6 @@ venueRouter.get(
   '/mine',
   generalApiLimiter,
   requireAuth,
-  requirePartnerOrAdmin,
   validateRequest({ query: listMyVenuesQuerySchema }),
   venueController.listMine,
 )
@@ -84,7 +83,6 @@ venueRouter.post(
   '/',
   generalApiLimiter,
   requireAuth,
-  requirePartnerOrAdmin,
   validateRequest({ body: createVenueBodySchema }),
   venueController.create,
 )

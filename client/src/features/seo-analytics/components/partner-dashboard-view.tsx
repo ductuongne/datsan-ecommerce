@@ -19,6 +19,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  getButtonClassName,
 } from '@/components/ui'
 import { apiFetch, getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd, getVietnamTodayIso } from '@/lib/format'
@@ -39,6 +40,7 @@ import {
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
 import { getSportLabelSafe } from './admin-bi-charts'
+import { Chapter3KpiGrid } from './chapter3-kpi-grid'
 import type { AnalyticsGranularity } from '@/types/analytics'
 import type { SportType, VenueSummaryItem } from '@/types/booking'
 import type { OrderDetailItem } from '@/types/shop'
@@ -190,60 +192,66 @@ export function PartnerDashboardView() {
           }
         />
       ) : (
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">Doanh thu đặt sân</p>
-              <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
-            </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
-              {formatVnd(kpis?.courtRevenue ?? '0')}
-            </p>
-            <p className="mt-1 text-micro text-secondary">{label}</p>
-          </div>
-          <div className="rounded-lg bg-surface p-6">
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">
-                Doanh thu Shop & Thuê đồ
+        <>
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-lg bg-surface p-6">
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">Doanh thu đặt sân</p>
+                <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-booking">
+                {formatVnd(kpis?.courtRevenue ?? '0')}
               </p>
-              <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
+              <p className="mt-1 text-micro text-secondary">{label}</p>
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-shop">
-              {formatVnd(kpis?.orderRevenue ?? '0')}
-            </p>
-            <p className="mt-1 text-micro text-secondary">
-              Gồm đơn online và đơn tại sân
-            </p>
-          </div>
-          <Link
-            href="/partner/bookings"
-            className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">Tổng lượt đặt sân</p>
-              <CalendarDays className="h-5 w-5 text-booking" strokeWidth={1.75} />
+            <div className="rounded-lg bg-surface p-6">
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">
+                  Doanh thu Shop & Thuê đồ
+                </p>
+                <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-shop">
+                {formatVnd(kpis?.orderRevenue ?? '0')}
+              </p>
+              <p className="mt-1 text-micro text-secondary">
+                Gồm đơn online và đơn tại sân
+              </p>
             </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
-              {kpis?.totalBookings ?? 0}
-            </p>
-            <p className="mt-1 text-micro text-booking">Đã thanh toán thành công</p>
-          </Link>
-          <Link
-            href="/partner/orders"
-            className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-label font-bold text-secondary">Tổng đơn hàng</p>
-              <TrendingUp className="h-5 w-5 text-primary" strokeWidth={1.75} />
-            </div>
-            <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
-              {kpis?.totalOrders ?? 0}
-            </p>
-            <p className="mt-1 text-micro text-secondary">
-              Tổng doanh thu: {formatVnd(kpis?.totalRevenue ?? '0')}
-            </p>
-          </Link>
-        </section>
+            <Link
+              href="/partner/bookings"
+              className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">Tổng lượt đặt sân</p>
+                <CalendarDays className="h-5 w-5 text-booking" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+                {kpis?.totalBookings ?? 0}
+              </p>
+              <p className="mt-1 text-micro text-booking">Đã thanh toán thành công</p>
+            </Link>
+            <Link
+              href="/partner/orders"
+              className="rounded-lg bg-surface p-6 hover:bg-surface-subtle"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-label font-bold text-secondary">Tổng đơn hàng</p>
+                <TrendingUp className="h-5 w-5 text-primary" strokeWidth={1.75} />
+              </div>
+              <p className="mt-2 font-mono text-h1 font-bold tabular-nums text-primary">
+                {kpis?.totalOrders ?? 0}
+              </p>
+              <p className="mt-1 text-micro text-secondary">
+                Tổng doanh thu:{' '}
+                <span className="font-mono tabular-nums">
+                  {formatVnd(kpis?.totalRevenue ?? '0')}
+                </span>
+              </p>
+            </Link>
+          </section>
+          <Chapter3KpiGrid kpis={kpis} showCartAbandonment={false} />
+        </>
       )}
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -260,6 +268,16 @@ export function PartnerDashboardView() {
           </div>
           {revenueQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
+          ) : revenueQuery.isError ? (
+            <EmptyState
+              title="Không thể tải biểu đồ doanh thu"
+              description={getApiErrorMessage(revenueQuery.error, 'Vui lòng thử lại sau.')}
+              action={
+                <Button variant="booking" onClick={() => void revenueQuery.refetch()}>
+                  Thử lại
+                </Button>
+              }
+            />
           ) : (
             <RevenueBreakdownEChart
               series={revenueQuery.data?.series ?? []}
@@ -276,6 +294,16 @@ export function PartnerDashboardView() {
           </h2>
           {heatmapQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />
+          ) : heatmapQuery.isError ? (
+            <EmptyState
+              title="Không thể tải heatmap khung giờ"
+              description={getApiErrorMessage(heatmapQuery.error, 'Vui lòng thử lại sau.')}
+              action={
+                <Button variant="booking" onClick={() => void heatmapQuery.refetch()}>
+                  Thử lại
+                </Button>
+              }
+            />
           ) : (
             <BookingHeatmapEChart
               cells={heatmapQuery.data?.cells ?? []}
@@ -292,6 +320,16 @@ export function PartnerDashboardView() {
           <h2 className="text-h2 font-bold text-primary">Cụm sân của tôi</h2>
           {venuesQuery.isLoading ? (
             <Skeleton className="h-40 w-full" rounded="lg" />
+          ) : venuesQuery.isError ? (
+            <EmptyState
+              title="Không thể tải danh sách cụm sân"
+              description={getApiErrorMessage(venuesQuery.error, 'Vui lòng thử lại sau.')}
+              action={
+                <Button variant="booking" onClick={() => void venuesQuery.refetch()}>
+                  Thử lại
+                </Button>
+              }
+            />
           ) : venues.length === 0 ? (
             <p className="text-micro text-secondary">Bạn chưa tạo cụm sân nào.</p>
           ) : (
@@ -325,6 +363,16 @@ export function PartnerDashboardView() {
           <h2 className="text-h2 font-bold text-primary">Đơn hàng gần đây</h2>
           {ordersQuery.isLoading ? (
             <Skeleton className="h-40 w-full" rounded="lg" />
+          ) : ordersQuery.isError ? (
+            <EmptyState
+              title="Không thể tải đơn hàng gần đây"
+              description={getApiErrorMessage(ordersQuery.error, 'Vui lòng thử lại sau.')}
+              action={
+                <Button variant="booking" onClick={() => void ordersQuery.refetch()}>
+                  Thử lại
+                </Button>
+              }
+            />
           ) : (ordersQuery.data ?? []).length === 0 ? (
             <p className="text-micro text-secondary">Chưa có đơn hàng nào.</p>
           ) : (
@@ -374,16 +422,33 @@ export function PartnerDashboardView() {
             <div className="rounded-lg bg-booking-soft px-4 py-2 text-right">
               <p className="text-micro font-bold text-booking">Số dư ví hiện tại</p>
               <p className="font-mono text-h2 font-bold tabular-nums text-booking">
-                {formatVnd(walletQuery.data?.walletBalance ?? '0')}
+                {walletQuery.isLoading
+                  ? '...'
+                  : walletQuery.isError
+                    ? 'Không tải được'
+                    : formatVnd(walletQuery.data?.walletBalance ?? '0')}
               </p>
             </div>
-            <Link href="/tai-khoan">
-              <Button variant="secondary">Xem toàn bộ giao dịch</Button>
+            <Link
+              href="/tai-khoan"
+              className={getButtonClassName({ variant: 'secondary' })}
+            >
+              Xem toàn bộ giao dịch
             </Link>
           </div>
         </div>
         {payoutsQuery.isLoading ? (
           <Skeleton className="h-44 w-full" rounded="lg" />
+        ) : payoutsQuery.isError ? (
+          <EmptyState
+            title="Không thể tải lịch sử giải ngân"
+            description={getApiErrorMessage(payoutsQuery.error, 'Vui lòng thử lại sau.')}
+            action={
+              <Button variant="booking" onClick={() => void payoutsQuery.refetch()}>
+                Thử lại
+              </Button>
+            }
+          />
         ) : (payoutsQuery.data?.data ?? []).length === 0 ? (
           <p className="text-micro text-secondary">
             Chưa có giao dịch giải ngân nào. Hoàn tất ca sân hoặc đơn hàng đã thanh toán để nhận tiền về ví.

@@ -14,12 +14,13 @@ import { seedUsers } from './users.seed'
 import { seedVenues } from './venues.seed'
 
 async function collectAllSeededUrls(): Promise<string[]> {
-  const [venues, products, articles, shops, categories] = await Promise.all([
+  const [venues, products, articles, shops, categories, returnMedia] = await Promise.all([
     prisma.venue.findMany({ select: { imageUrls: true } }),
     prisma.product.findMany({ select: { thumbnailUrl: true, imageUrls: true } }),
     prisma.seoArticle.findMany({ select: { thumbnailUrl: true } }),
     prisma.shop.findMany({ select: { logoUrl: true } }),
     prisma.category.findMany({ select: { iconUrl: true } }),
+    prisma.returnMedia.findMany({ select: { mediaUrl: true } }),
   ])
 
   const urls: string[] = []
@@ -42,6 +43,9 @@ async function collectAllSeededUrls(): Promise<string[]> {
   }
   for (const c of categories) {
     if (c.iconUrl) urls.push(c.iconUrl)
+  }
+  for (const m of returnMedia) {
+    if (m.mediaUrl) urls.push(m.mediaUrl)
   }
   return urls
 }

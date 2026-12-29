@@ -1,4 +1,4 @@
-import { Prisma, ProductStatus, ShopStatus } from '@/generated/prisma/client'
+import { Prisma, ProductStatus, ShopStatus, UserRole } from '@/generated/prisma/client'
 import { prisma } from '@/database/prisma'
 import { getProvinceQueryAliases } from '@/common/constants/districts'
 
@@ -227,4 +227,15 @@ export async function updateShop(
     data,
     include: shopDetailInclude,
   })
+}
+
+export async function promoteUserToPartnerInTx(
+  userId: number,
+  tx: Prisma.TransactionClient,
+): Promise<number> {
+  const res = await tx.user.updateMany({
+    where: { id: userId, role: UserRole.USER },
+    data: { role: UserRole.PARTNER, tokenVersion: { increment: 1 } },
+  })
+  return res.count
 }

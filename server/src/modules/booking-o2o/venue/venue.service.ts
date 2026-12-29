@@ -26,6 +26,7 @@ import {
   NotFoundError,
 } from '@/common/errors'
 import { extractClientIp, toSlug } from '@/common/helpers'
+import { disconnectUserSockets } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { ensurePartnerShopInTx } from '@/modules/marketplace/shop/shop.service'
 import * as venueRepo from './venue.repo'
@@ -242,28 +243,43 @@ export async function createVenue(input: CreateVenueBodyInput, actor: VenueActor
       actor.role === UserRole.ADMIN ? VenueStatus.ACTIVE : VenueStatus.PENDING,
   }
 
-  if (input.enableServiceCounter) {
+  if (input.enableServiceCounter || actor.role === UserRole.USER) {
     return prisma.$transaction(async (tx) => {
+      if (actor.role === UserRole.USER) {
+        await venueRepo.lockUserRowInTx(actor.userId, tx)
+        const pendingCount = await venueRepo.countPendingVenuesByOwnerInTx(
+          actor.userId,
+          tx,
+        )
+        if (pendingCount > 0) {
+          throw new ConflictError(
+            'Bạn đang có một hồ sơ cụm sân chờ duyệt. Vui lòng đợi Quản trị viên thẩm định.',
+          )
+        }
+      }
+
       const slug = await resolveSlugForCreate(input.name, input.slug, tx)
       const venue = await venueRepo.createVenue({ ...payload, slug }, tx)
 
-      await ensurePartnerShopInTx(tx, {
-        ownerId: actor.userId,
-        venueName: venue.name,
-        phoneNumber: venue.phoneNumber,
-        province: venue.province,
-        district: venue.district,
-        fullAddress: venue.fullAddress,
-        latitude: venue.latitude,
-        longitude: venue.longitude,
-        openTime: venue.openTime,
-        closeTime: venue.closeTime,
-        logoUrl: input.imageUrls[0] ?? null,
-        initialStatus:
-          payload.status === VenueStatus.ACTIVE
-            ? ShopStatus.ACTIVE
-            : ShopStatus.PENDING,
-      })
+      if (input.enableServiceCounter) {
+        await ensurePartnerShopInTx(tx, {
+          ownerId: actor.userId,
+          venueName: venue.name,
+          phoneNumber: venue.phoneNumber,
+          province: venue.province,
+          district: venue.district,
+          fullAddress: venue.fullAddress,
+          latitude: venue.latitude,
+          longitude: venue.longitude,
+          openTime: venue.openTime,
+          closeTime: venue.closeTime,
+          logoUrl: input.imageUrls[0] ?? null,
+          initialStatus:
+            payload.status === VenueStatus.ACTIVE
+              ? ShopStatus.ACTIVE
+              : ShopStatus.PENDING,
+        })
+      }
 
       return venue
     })
@@ -363,27 +379,48 @@ export async function updateVenue(
       : {}),
   }
 
-  if (input.enableServiceCounter) {
+  const shouldSyncPendingCounterName =
+    input.name !== undefined &&
+    input.name !== existing.name &&
+    existing.status === VenueStatus.PENDING
+
+  if (input.enableServiceCounter || shouldSyncPendingCounterName) {
     return prisma.$transaction(async (tx) => {
       const updated = await venueRepo.updateVenue(venueId, updateData, tx)
-      const existingLogo = extractThumbnailUrl(updated.imageUrls)
-      await ensurePartnerShopInTx(tx, {
-        ownerId: updated.ownerId,
-        venueName: updated.name,
-        phoneNumber: updated.phoneNumber,
-        province: updated.province,
-        district: updated.district,
-        fullAddress: updated.fullAddress,
-        latitude: updated.latitude,
-        longitude: updated.longitude,
-        openTime: updated.openTime,
-        closeTime: updated.closeTime,
-        logoUrl: input.imageUrls?.[0] ?? existingLogo,
-        initialStatus:
-          updated.status === VenueStatus.ACTIVE
-            ? ShopStatus.ACTIVE
-            : ShopStatus.PENDING,
-      })
+      if (shouldSyncPendingCounterName) {
+        const pendingCounter = await venueRepo.findPendingCounterShopByOwner(
+          existing.ownerId,
+          tx,
+          existing.name,
+        )
+        if (pendingCounter) {
+          await venueRepo.renameShopInTx(
+            pendingCounter.id,
+            `Quầy dịch vụ ${updated.name}`.slice(0, 200),
+            tx,
+          )
+        }
+      }
+      if (input.enableServiceCounter) {
+        const existingLogo = extractThumbnailUrl(updated.imageUrls)
+        await ensurePartnerShopInTx(tx, {
+          ownerId: updated.ownerId,
+          venueName: updated.name,
+          phoneNumber: updated.phoneNumber,
+          province: updated.province,
+          district: updated.district,
+          fullAddress: updated.fullAddress,
+          latitude: updated.latitude,
+          longitude: updated.longitude,
+          openTime: updated.openTime,
+          closeTime: updated.closeTime,
+          logoUrl: input.imageUrls?.[0] ?? existingLogo,
+          initialStatus:
+            updated.status === VenueStatus.ACTIVE
+              ? ShopStatus.ACTIVE
+              : ShopStatus.PENDING,
+        })
+      }
       return updated
     })
   }
@@ -397,30 +434,43 @@ export async function updateVenueStatusByAdmin(
   adminId: number,
   req: Request,
 ) {
-  const existing = await venueRepo.findVenueById(venueId)
-  if (!existing) {
-    throw new NotFoundError('Cụm sân không tồn tại')
-  }
-
-  const { updated, autoApprovedShopId } = await prisma.$transaction(async (tx) => {
-    const updatedVenue = await venueRepo.updateVenueStatus(
-      venueId,
-      input.status,
-      tx,
-    )
-    let approvedShopId: number | null = null
-    if (input.status === VenueStatus.ACTIVE) {
-      const pendingCounterShop = await venueRepo.findPendingCounterShopByOwner(
-        existing.ownerId,
+  const { previousStatus, ownerId, updated, autoApprovedShopId, promotedCount } =
+    await prisma.$transaction(async (tx) => {
+      const existing = await venueRepo.findVenueById(venueId, tx)
+      if (!existing) {
+        throw new NotFoundError('Cụm sân không tồn tại')
+      }
+      const updatedVenue = await venueRepo.updateVenueStatus(
+        venueId,
+        input.status,
         tx,
       )
-      if (pendingCounterShop) {
-        await venueRepo.activateShopInTx(pendingCounterShop.id, tx)
-        approvedShopId = pendingCounterShop.id
+      let approvedShopId: number | null = null
+      let promoted = 0
+      if (input.status === VenueStatus.ACTIVE) {
+        promoted = await venueRepo.promoteUserToPartnerInTx(existing.ownerId, tx)
+        const pendingCounterShop = await venueRepo.findPendingCounterShopByOwner(
+          existing.ownerId,
+          tx,
+          existing.name,
+        )
+        if (pendingCounterShop) {
+          await venueRepo.activateShopInTx(pendingCounterShop.id, tx)
+          approvedShopId = pendingCounterShop.id
+        }
       }
-    }
-    return { updated: updatedVenue, autoApprovedShopId: approvedShopId }
-  })
+      return {
+        previousStatus: existing.status,
+        ownerId: existing.ownerId,
+        updated: updatedVenue,
+        autoApprovedShopId: approvedShopId,
+        promotedCount: promoted,
+      }
+    })
+
+  if (promotedCount > 0) {
+    disconnectUserSockets(ownerId)
+  }
 
   const actionType =
     input.status === VenueStatus.ACTIVE
@@ -432,7 +482,7 @@ export async function updateVenueStatusByAdmin(
     actionType,
     targetEntity: 'Venue',
     targetId: venueId,
-    details: `[ADMIN_VENUE_STATUS] Admin #${adminId} changed Venue #${venueId} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
+    details: `[ADMIN_VENUE_STATUS] Admin #${adminId} changed Venue #${venueId} status from ${previousStatus} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
     severity:
       input.status === VenueStatus.ACTIVE
         ? SeverityLevel.INFO

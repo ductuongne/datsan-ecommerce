@@ -19,8 +19,20 @@ vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
 
+vi.mock('@/common/websocket', () => ({
+  disconnectUserSockets: vi.fn(),
+}))
+
+vi.mock('@/database/prisma', () => ({
+  prisma: {
+    $transaction: vi.fn(),
+  },
+}))
+
 vi.mock('./shop.repo')
 
+import { prisma } from '@/database/prisma'
+import { disconnectUserSockets } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as shopRepo from './shop.repo'
 import * as shopService from './shop.service'
@@ -271,6 +283,69 @@ describe('shop.service', () => {
       ).rejects.toThrow(ConflictError)
     })
 
+    it('chuyển lỗi P2002 ownerId thành ConflictError tiếng Việt và tự retry khi trùng auto-slug', async () => {
+      vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+      vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValueOnce(null)
+      const ownerConflict = new Prisma.PrismaClientKnownRequestError('Unique', {
+        code: 'P2002',
+        clientVersion: '7.0.0',
+        meta: { target: ['ownerId'] },
+      })
+      vi.mocked(shopRepo.createShop).mockRejectedValueOnce(ownerConflict)
+
+      await expect(
+        shopService.createShop(validInput, { userId: 10, role: UserRole.USER }),
+      ).rejects.toThrow('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
+
+      vi.mocked(shopRepo.createShop).mockClear()
+      vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+      vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValueOnce(null)
+      const slugConflict = new Prisma.PrismaClientKnownRequestError('Unique', {
+        code: 'P2002',
+        clientVersion: '7.0.0',
+        meta: { target: ['slug'] },
+      })
+      const created = makeShop({ id: 42, slug: 'cua-hang-the-thao-sai-gon-abcd' })
+      vi.mocked(shopRepo.createShop)
+        .mockRejectedValueOnce(slugConflict)
+        .mockResolvedValueOnce(created)
+
+      const res = await shopService.createShop(validInput, {
+        userId: 10,
+        role: UserRole.USER,
+      })
+      expect(res.id).toBe(42)
+      expect(shopRepo.createShop).toHaveBeenCalledTimes(2)
+
+      vi.mocked(shopRepo.createShop).mockClear()
+      vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+      vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValueOnce(null)
+      const adapterOwnerConflict = new Prisma.PrismaClientKnownRequestError('Unique', {
+        code: 'P2002',
+        clientVersion: '7.0.0',
+        meta: {
+          target: [],
+          driverAdapterError: { cause: { constraint: { fields: ['ownerId'] } } },
+        },
+      })
+      vi.mocked(shopRepo.createShop).mockRejectedValueOnce(adapterOwnerConflict)
+
+      await expect(
+        shopService.createShop(validInput, { userId: 10, role: UserRole.USER }),
+      ).rejects.toThrow('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
+
+      vi.mocked(shopRepo.createShop).mockClear()
+      vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValueOnce(null)
+      vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValueOnce(null)
+      vi.mocked(shopRepo.createShop)
+        .mockRejectedValueOnce(slugConflict)
+        .mockRejectedValueOnce(adapterOwnerConflict)
+
+      await expect(
+        shopService.createShop(validInput, { userId: 10, role: UserRole.USER }),
+      ).rejects.toThrow('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
+    })
+
     it('ném BadRequestError nếu tỉnh/thành không nằm trong danh sách 34 tỉnh/thành Việt Nam', async () => {
       vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValue(null)
       vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValue(null)
@@ -379,15 +454,28 @@ describe('shop.service', () => {
     })
 
     it('duyệt và đình chỉ shop kèm ghi đúng SecurityAuditLog (APPROVE_SHOP / SUSPEND_SHOP)', async () => {
+      vi.mocked(prisma.$transaction).mockImplementation(async (cb) =>
+        cb(fakeTx),
+      )
+      vi.mocked(disconnectUserSockets).mockClear()
       vi.mocked(shopRepo.findShopById).mockResolvedValueOnce(
-        makeShop({ id: 5, status: ShopStatus.PENDING }),
+        makeShop({ id: 5, ownerId: 10, status: ShopStatus.PENDING }),
       )
       vi.mocked(shopRepo.updateShop).mockResolvedValueOnce(
-        makeShop({ id: 5, status: ShopStatus.ACTIVE }),
+        makeShop({ id: 5, ownerId: 10, status: ShopStatus.ACTIVE }),
       )
+      vi.mocked(shopRepo.promoteUserToPartnerInTx).mockResolvedValueOnce(1)
 
       await shopService.updateShopStatus(5, { status: ShopStatus.ACTIVE }, 1, fakeReq)
 
+      expect(shopRepo.findShopById).toHaveBeenCalledWith(5, fakeTx)
+      expect(shopRepo.updateShop).toHaveBeenCalledWith(
+        5,
+        { status: ShopStatus.ACTIVE },
+        fakeTx,
+      )
+      expect(shopRepo.promoteUserToPartnerInTx).toHaveBeenCalledWith(10, fakeTx)
+      expect(disconnectUserSockets).toHaveBeenCalledWith(10)
       expect(recordSecurityAuditLog).toHaveBeenCalledWith(
         expect.objectContaining({
           actionType: SecurityActionType.APPROVE_SHOP,
@@ -398,6 +486,8 @@ describe('shop.service', () => {
         }),
       )
 
+      vi.mocked(disconnectUserSockets).mockClear()
+      vi.mocked(shopRepo.promoteUserToPartnerInTx).mockClear()
       vi.mocked(shopRepo.findShopById).mockResolvedValueOnce(
         makeShop({ id: 5, status: ShopStatus.ACTIVE }),
       )
@@ -412,6 +502,8 @@ describe('shop.service', () => {
         fakeReq,
       )
 
+      expect(shopRepo.promoteUserToPartnerInTx).not.toHaveBeenCalled()
+      expect(disconnectUserSockets).not.toHaveBeenCalled()
       expect(recordSecurityAuditLog).toHaveBeenLastCalledWith(
         expect.objectContaining({
           actionType: SecurityActionType.SUSPEND_SHOP,
@@ -460,7 +552,7 @@ describe('shop.service', () => {
       expect(result).toEqual(existing)
     })
 
-    it('tự tạo shop ngầm (allowDelivery=false, status=ACTIVE) và tự nối suffix khi slug bị trùng', async () => {
+    it('tự tạo shop ngầm (allowDelivery=false, status=PENDING) và tự nối suffix khi slug bị trùng', async () => {
       const created = makeShop({ id: 8, allowDelivery: false })
       vi.mocked(shopRepo.findShopByOwnerId).mockResolvedValue(null)
       vi.mocked(shopRepo.findShopSlugOwner).mockResolvedValue({

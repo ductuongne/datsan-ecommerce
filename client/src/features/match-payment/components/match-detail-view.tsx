@@ -26,6 +26,7 @@ import {
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { VoucherPickerInput } from '@/features/engage-promo/components/voucher-picker-input'
 import { useToast } from '@/providers/toast-provider'
+import { useCopyText } from '@/hooks/use-copy-text'
 import { useTeamMatch } from '../hooks/use-team-match'
 import { MATCH_STATUS_LABELS, SKILL_LEVEL_LABELS } from '../schemas/match.schema'
 import {
@@ -44,6 +45,7 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const copyText = useCopyText()
   const { data: me } = useMe()
 
   const matchQuery = useTeamMatch(inviteCode)
@@ -141,14 +143,9 @@ export function MatchDetailView({ inviteCode }: { inviteCode: string }) {
     },
   })
 
-  const handleCopyInvite = async () => {
-    try {
-      const url = typeof window !== 'undefined' ? window.location.href : inviteCode
-      await navigator.clipboard.writeText(url)
-      showToast('Đã sao chép link mời phòng kèo', 'success')
-    } catch {
-      showToast('Không thể sao chép tự động', 'neutral')
-    }
+  const handleCopyInvite = () => {
+    const url = typeof window !== 'undefined' ? window.location.href : inviteCode
+    void copyText(url, 'link mời phòng kèo')
   }
 
   if (matchQuery.isLoading) {

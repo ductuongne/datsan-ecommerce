@@ -17,8 +17,11 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  isUniqueConstraintPrismaError,
 } from '@/common/errors'
+import { prisma } from '@/database/prisma'
 import { toSlug } from '@/common/helpers'
+import { disconnectUserSockets } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import * as shopRepo from './shop.repo'
 import type {
@@ -257,10 +260,9 @@ export async function createShop(input: CreateShopBodyInput, actor: ShopActor) {
   const status =
     actor.role === UserRole.ADMIN ? ShopStatus.ACTIVE : ShopStatus.PENDING
 
-  return shopRepo.createShop({
+  const shopPayload = {
     ownerId: actor.userId,
     name: input.name,
-    slug,
     commissionRate: DEFAULT_COMMISSION_PERCENT,
     allowDelivery: input.allowDelivery ?? true,
     phoneNumber: input.phoneNumber,
@@ -274,7 +276,54 @@ export async function createShop(input: CreateShopBodyInput, actor: ShopActor) {
     logoUrl: input.logoUrl,
     seoMetadata: (input.seoMetadata ?? {}) as Prisma.InputJsonObject,
     status,
-  })
+  }
+
+  const getUniqueConstraintFields = (err: Prisma.PrismaClientKnownRequestError): string => {
+    const meta = err.meta as
+      | {
+          target?: string | string[]
+          driverAdapterError?: { cause?: { constraint?: { fields?: string[] } } }
+        }
+      | undefined
+    const rawMetaTarget = meta?.target
+    const hasMetaTarget = Array.isArray(rawMetaTarget)
+      ? rawMetaTarget.length > 0
+      : typeof rawMetaTarget === 'string' && rawMetaTarget.trim().length > 0
+    const rawTarget = hasMetaTarget
+      ? rawMetaTarget
+      : meta?.driverAdapterError?.cause?.constraint?.fields
+    if (Array.isArray(rawTarget)) return rawTarget.join(',').toLowerCase()
+    return typeof rawTarget === 'string' ? rawTarget.toLowerCase() : ''
+  }
+
+  try {
+    return await shopRepo.createShop({ ...shopPayload, slug })
+  } catch (err) {
+    if (!isUniqueConstraintPrismaError(err)) throw err
+    const target = getUniqueConstraintFields(err)
+    if (target.includes('ownerid') || target.includes('owner_id')) {
+      throw new ConflictError('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
+    }
+    if (target.includes('slug')) {
+      if (input.slug) {
+        throw new ConflictError(`Slug "${baseSlug}" đã tồn tại`)
+      }
+      const retrySlug = `${baseSlug.slice(0, 215).replace(/-+$/, '')}-${randomBytes(2).toString('hex')}`
+      try {
+        return await shopRepo.createShop({ ...shopPayload, slug: retrySlug })
+      } catch (retryErr) {
+        if (isUniqueConstraintPrismaError(retryErr)) {
+          const retryTarget = getUniqueConstraintFields(retryErr)
+          if (retryTarget.includes('ownerid') || retryTarget.includes('owner_id')) {
+            throw new ConflictError('Mỗi đối tác chỉ được sở hữu tối đa một cửa hàng')
+          }
+          throw new ConflictError('Không thể tạo mã đường dẫn duy nhất, vui lòng thử lại')
+        }
+        throw retryErr
+      }
+    }
+    throw err
+  }
 }
 
 export async function updateShop(
@@ -358,12 +407,28 @@ export async function updateShopStatus(
   adminId: number,
   req: Request,
 ) {
-  const existing = await shopRepo.findShopById(id)
-  if (!existing) {
-    throw new NotFoundError('Cửa hàng không tồn tại')
-  }
+  const { previousStatus, ownerId, updated, promotedCount } =
+    await prisma.$transaction(async (tx) => {
+      const existing = await shopRepo.findShopById(id, tx)
+      if (!existing) {
+        throw new NotFoundError('Cửa hàng không tồn tại')
+      }
+      const updatedShop = await shopRepo.updateShop(id, { status: input.status }, tx)
+      let promoted = 0
+      if (input.status === ShopStatus.ACTIVE) {
+        promoted = await shopRepo.promoteUserToPartnerInTx(existing.ownerId, tx)
+      }
+      return {
+        previousStatus: existing.status,
+        ownerId: existing.ownerId,
+        updated: updatedShop,
+        promotedCount: promoted,
+      }
+    })
 
-  const updated = await shopRepo.updateShop(id, { status: input.status })
+  if (promotedCount > 0) {
+    disconnectUserSockets(ownerId)
+  }
 
   const actionType =
     input.status === ShopStatus.ACTIVE
@@ -375,7 +440,7 @@ export async function updateShopStatus(
     actionType,
     targetEntity: 'Shop',
     targetId: id,
-    details: `[ADMIN_SHOP_STATUS] Admin #${adminId} changed Shop #${id} status from ${existing.status} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
+    details: `[ADMIN_SHOP_STATUS] Admin #${adminId} changed Shop #${id} status from ${previousStatus} to ${input.status}${input.reason ? ` (${input.reason})` : ''}`,
     severity:
       input.status === ShopStatus.SUSPENDED
         ? SeverityLevel.WARNING
