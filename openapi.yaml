@@ -974,6 +974,22 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/SportType'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - PENDING
+              - ACTIVE
+              - SUSPENDED
+              - REJECTED
+        - name: includeAll
+          in: query
+          schema:
+            type: string
+            enum:
+              - 'true'
+              - 'false'
         - name: surfaceType
           in: query
           schema:
@@ -1013,7 +1029,7 @@ paths:
     post:
       tags:
         - Venues
-      summary: Create a new venue (Partner/Admin)
+      summary: Create a new venue (Authenticated user; auto-promotes USER to PARTNER on approval)
       security:
         - cookieAuth: []
       requestBody:
@@ -1042,7 +1058,7 @@ paths:
     get:
       tags:
         - Venues
-      summary: List venues owned by current partner
+      summary: List venues owned by current authenticated user
       security:
         - cookieAuth: []
       parameters:
@@ -2666,7 +2682,7 @@ paths:
     post:
       tags:
         - 'Marketplace - Shops'
-      summary: Create shop (Partner/Admin)
+      summary: Create shop (Authenticated user; auto-promotes USER to PARTNER on approval)
       security:
         - cookieAuth: []
       requestBody:
@@ -2770,7 +2786,7 @@ paths:
     get:
       tags:
         - 'Marketplace - Shops'
-      summary: 'Get current partner''s shop'
+      summary: 'Get current authenticated user''s shop'
       security:
         - cookieAuth: []
       responses:
@@ -8285,7 +8301,7 @@ components:
           example: '22:00'
         logoUrl:
           type: string
-          format: uri
+          description: Absolute http/https URL or safe local image path starting with /images/
           maxLength: 500
         seoMetadata:
           $ref: '#/components/schemas/GenericData'
@@ -8320,7 +8336,7 @@ components:
           type: string
         logoUrl:
           type: string
-          format: uri
+          description: Absolute http/https URL or safe local image path starting with /images/
         seoMetadata:
           $ref: '#/components/schemas/GenericData'
     UpdateShopStatusRequest:

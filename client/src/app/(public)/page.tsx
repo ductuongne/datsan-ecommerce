@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight, ShieldCheck, Users } from 'lucide-react'
-import { Badge, getButtonClassName } from '@/components/ui'
+import { ArrowRight } from 'lucide-react'
+import { Badge } from '@/components/ui'
+import { PartnerOnboardingBanner } from '@/features/identity/components/partner-onboarding-banner'
 import {
   HomeLiveSections,
   HomeQuickSearchBar,
@@ -210,27 +211,7 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      <section className="grid grid-cols-1 items-center gap-6 rounded-lg bg-surface p-6 md:grid-cols-12 lg:p-8">
-        <div className="flex flex-col gap-2 md:col-span-8">
-          <div className="flex items-center gap-2 text-booking">
-            <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
-            <span className="text-label font-bold">Dành cho Chủ sân & Cửa hàng thể thao</span>
-          </div>
-          <h2 className="text-h2 font-bold text-primary">
-            Quản lý lịch sân chống trùng ca, check-in QR và bán đồ phụ trợ ngay trên DatSanVN
-          </h2>
-          <p className="text-body text-secondary">
-            Đồng bộ lịch đặt sân theo thời gian thực, nhận thanh toán VietQR tự động và theo dõi
-            doanh thu minh bạch.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3 md:col-span-4 md:justify-end">
-          <Link href="/partner/dashboard" className={getButtonClassName({ variant: 'booking' })}>
-            <Users className="h-4 w-4" strokeWidth={1.75} />
-            <span>Mở cổng Đối tác</span>
-          </Link>
-        </div>
-      </section>
+      <PartnerOnboardingBanner />
     </main>
   )
 }

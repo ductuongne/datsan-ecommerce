@@ -39,6 +39,10 @@ vi.mock('@/middlewares/interceptors/audit-log.interceptor', () => ({
   recordSecurityAuditLog: vi.fn().mockResolvedValue(undefined),
 }))
 
+vi.mock('@/common/websocket', () => ({
+  disconnectUserSockets: vi.fn(),
+}))
+
 vi.mock('@/modules/marketplace/shop/shop.service', () => ({
   ensurePartnerShopInTx: vi.fn().mockResolvedValue({ id: 99 }),
 }))
@@ -46,6 +50,7 @@ vi.mock('@/modules/marketplace/shop/shop.service', () => ({
 vi.mock('./venue.repo')
 
 import { prisma } from '@/database/prisma'
+import { disconnectUserSockets } from '@/common/websocket'
 import { recordSecurityAuditLog } from '@/middlewares/interceptors/audit-log.interceptor'
 import { ensurePartnerShopInTx } from '@/modules/marketplace/shop/shop.service'
 import * as venueRepo from './venue.repo'
@@ -384,6 +389,18 @@ describe('venue.service - createVenue', () => {
     expect(res).toEqual(created)
   })
 
+  it('chặn USER tạo hồ sơ cụm sân thứ hai khi đang có hồ sơ PENDING', async () => {
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
+    vi.mocked(venueRepo.lockUserRowInTx).mockResolvedValueOnce(undefined)
+    vi.mocked(venueRepo.countPendingVenuesByOwnerInTx).mockResolvedValueOnce(1)
+
+    await expect(
+      venueService.createVenue(validInput, { userId: 25, role: UserRole.USER }),
+    ).rejects.toThrow(ConflictError)
+    expect(venueRepo.lockUserRowInTx).toHaveBeenCalledWith(25, fakeTx)
+    expect(venueRepo.countPendingVenuesByOwnerInTx).toHaveBeenCalledWith(25, fakeTx)
+  })
+
   it('ADMIN tạo cụm sân kèm enableServiceCounter=true sẽ truyền initialStatus=ShopStatus.ACTIVE', async () => {
     const created = makeVenueDetail({ id: 8, ownerId: 1, status: VenueStatus.ACTIVE })
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb) => cb(fakeTx))
@@ -475,13 +492,8 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
   })
 
   it('Admin duyệt (APPROVE_VENUE) và tạm ngưng/từ chối (SUSPEND_VENUE) ghi đúng audit log', async () => {
-    const mockTx = {
-      shop: {
-        findFirst: vi.fn().mockResolvedValue(null),
-        update: vi.fn(),
-      },
-    } as unknown as Prisma.TransactionClient
-    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(mockTx))
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
+    vi.mocked(disconnectUserSockets).mockClear()
 
     vi.mocked(venueRepo.findVenueById).mockResolvedValueOnce(
       makeVenueDetail({ id: 5, status: VenueStatus.PENDING }),
@@ -489,6 +501,9 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
     vi.mocked(venueRepo.updateVenueStatus).mockResolvedValueOnce(
       makeVenueDetail({ id: 5, status: VenueStatus.ACTIVE }),
     )
+    vi.mocked(venueRepo.promoteUserToPartnerInTx).mockResolvedValueOnce(1)
+    vi.mocked(venueRepo.findPendingCounterShopByOwner).mockResolvedValueOnce({ id: 77 })
+    vi.mocked(venueRepo.activateShopInTx).mockResolvedValueOnce({ id: 77 } as never)
 
     await venueService.updateVenueStatusByAdmin(
       5,
@@ -497,6 +512,15 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
       fakeReq,
     )
 
+    expect(venueRepo.findVenueById).toHaveBeenCalledWith(5, fakeTx)
+    expect(venueRepo.promoteUserToPartnerInTx).toHaveBeenCalledWith(10, fakeTx)
+    expect(venueRepo.findPendingCounterShopByOwner).toHaveBeenCalledWith(
+      10,
+      fakeTx,
+      'Sân Cầu Lông Q7',
+    )
+    expect(venueRepo.activateShopInTx).toHaveBeenCalledWith(77, fakeTx)
+    expect(disconnectUserSockets).toHaveBeenCalledWith(10)
     expect(recordSecurityAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         actionType: SecurityActionType.APPROVE_VENUE,
@@ -506,7 +530,17 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
         userId: 1,
       }),
     )
+    expect(recordSecurityAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: SecurityActionType.APPROVE_SHOP,
+        targetEntity: 'Shop',
+        targetId: 77,
+        severity: SeverityLevel.INFO,
+        userId: 1,
+      }),
+    )
 
+    vi.mocked(disconnectUserSockets).mockClear()
     vi.mocked(venueRepo.findVenueById).mockResolvedValueOnce(
       makeVenueDetail({ id: 5, status: VenueStatus.ACTIVE }),
     )
@@ -521,6 +555,7 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
       fakeReq,
     )
 
+    expect(disconnectUserSockets).not.toHaveBeenCalled()
     expect(recordSecurityAuditLog).toHaveBeenLastCalledWith(
       expect.objectContaining({
         actionType: SecurityActionType.SUSPEND_VENUE,
@@ -528,6 +563,56 @@ describe('venue.service - updateVenue & updateVenueStatusByAdmin', () => {
         details: expect.stringContaining('Thiếu giấy phép'),
       }),
     )
+  })
+
+  it('đồng bộ tên counter shop khi đổi tên Venue PENDING và không disconnect socket nếu promotedCount=0', async () => {
+    vi.mocked(prisma.$transaction).mockImplementation(async (cb) => cb(fakeTx))
+    vi.mocked(disconnectUserSockets).mockClear()
+
+    vi.mocked(venueRepo.findVenueById).mockResolvedValueOnce(
+      makeVenueDetail({ id: 6, ownerId: 10, name: 'Sân Cũ', status: VenueStatus.PENDING }),
+    )
+    vi.mocked(venueRepo.updateVenue).mockResolvedValueOnce(
+      makeVenueDetail({ id: 6, ownerId: 10, name: 'Sân Mới', status: VenueStatus.PENDING }),
+    )
+    vi.mocked(venueRepo.findPendingCounterShopByOwner).mockResolvedValueOnce({ id: 88 })
+    vi.mocked(venueRepo.renameShopInTx).mockResolvedValueOnce({ id: 88 } as never)
+
+    await venueService.updateVenue(
+      6,
+      { name: 'Sân Mới' },
+      { userId: 10, role: UserRole.PARTNER },
+      fakeReq,
+    )
+
+    expect(venueRepo.findPendingCounterShopByOwner).toHaveBeenCalledWith(
+      10,
+      fakeTx,
+      'Sân Cũ',
+    )
+    expect(venueRepo.renameShopInTx).toHaveBeenCalledWith(
+      88,
+      'Quầy dịch vụ Sân Mới',
+      fakeTx,
+    )
+
+    vi.mocked(venueRepo.findVenueById).mockResolvedValueOnce(
+      makeVenueDetail({ id: 6, ownerId: 10, name: 'Sân Mới', status: VenueStatus.PENDING }),
+    )
+    vi.mocked(venueRepo.updateVenueStatus).mockResolvedValueOnce(
+      makeVenueDetail({ id: 6, ownerId: 10, name: 'Sân Mới', status: VenueStatus.ACTIVE }),
+    )
+    vi.mocked(venueRepo.promoteUserToPartnerInTx).mockResolvedValueOnce(0)
+    vi.mocked(venueRepo.findPendingCounterShopByOwner).mockResolvedValueOnce(null)
+
+    await venueService.updateVenueStatusByAdmin(
+      6,
+      { status: VenueStatus.ACTIVE },
+      1,
+      fakeReq,
+    )
+
+    expect(disconnectUserSockets).not.toHaveBeenCalled()
   })
 })
 

@@ -32,7 +32,7 @@ shopRouter.get(
   validateRequest({ query: nearbyShopsQuerySchema }),
   shopController.nearby,
 )
-shopRouter.get('/me', requireAuth, requirePartnerOrAdmin, shopController.getMyShop)
+shopRouter.get('/me', requireAuth, shopController.getMyShop)
 shopRouter.get(
   '/slug/:slug',
   optionalAuth,
@@ -50,7 +50,6 @@ shopRouter.get(
 shopRouter.post(
   '/',
   requireAuth,
-  requirePartnerOrAdmin,
   validateRequest({ body: createShopBodySchema }),
   shopController.create,
 )
