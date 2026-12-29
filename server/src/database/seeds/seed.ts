@@ -51,7 +51,7 @@ async function main(): Promise<void> {
   const shouldCheckRemoteUrls = process.argv.includes('--check-urls')
 
   if (isReset) {
-    console.log('Resetting all 25 database tables (RESTART IDENTITY CASCADE)...')
+    console.log('Resetting all 27 database tables (RESTART IDENTITY CASCADE)...')
     await resetDatabaseTables(prisma)
   } else {
     const existingAdmin = await prisma.user.findUnique({

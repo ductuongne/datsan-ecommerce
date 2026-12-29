@@ -175,6 +175,7 @@ enum OrderStatus {
   CONFIRMED
   PREPARING
   SHIPPING
+  DELIVERED
   COMPLETED
   CANCELLED
 }
@@ -226,6 +227,18 @@ enum EventType {
   BEGIN_CHECKOUT
   BOOKING_CREATED
   PURCHASE
+}
+
+enum ReturnStatus {
+  PENDING
+  REFUNDED
+  REJECTED
+  CANCELLED
+}
+
+enum ReturnMediaType {
+  IMAGE
+  VIDEO
 }
 
 // ============================================================================
@@ -670,7 +683,10 @@ model Order {
   utmCampaign        String?         @db.VarChar(150)
   cancelReason       String?         @db.VarChar(500)
   customerNote       String?         @db.VarChar(500)
+  deliveredAt        DateTime?
+  completedAt        DateTime?
   createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @default(now()) @updatedAt
 
   user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   shop                Shop                 @relation(fields: [shopId], references: [id], onDelete: Restrict)
@@ -686,6 +702,7 @@ model Order {
   @@index([bookingId])
   @@index([channel, createdAt])
   @@index([utmSource, createdAt])
+  @@index([status, deliveredAt])
 }
 
 model OrderItem {
@@ -698,12 +715,46 @@ model OrderItem {
   quantity    Int
   rentalSlots Int           @default(1)
 
-  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
-  review  Review?
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  review         Review?
+  returnRequests ReturnRequest[]
 
   @@index([orderId])
   @@index([productId])
+}
+
+model ReturnRequest {
+  id           Int          @id @default(autoincrement())
+  orderItemId  Int
+  quantity     Int
+  reason       String       @db.VarChar(255)
+  description  String       @db.Text
+  status       ReturnStatus @default(PENDING)
+  refundAmount BigInt       @default(0) @db.BigInt
+  rejectReason String?      @db.VarChar(500)
+  restock      Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  resolvedAt   DateTime?
+
+  orderItem OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  media     ReturnMedia[]
+
+  @@index([orderItemId, status])
+  @@index([status, createdAt(sort: Desc)])
+}
+
+model ReturnMedia {
+  id              Int             @id @default(autoincrement())
+  returnRequestId Int
+  mediaUrl        String          @db.VarChar(500)
+  mediaType       ReturnMediaType
+  createdAt       DateTime        @default(now())
+
+  returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+
+  @@index([returnRequestId])
 }
 
 // ============================================================================

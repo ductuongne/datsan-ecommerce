@@ -174,3 +174,64 @@ ALTER TABLE "Order" ADD CONSTRAINT order_nonnegative_money_chk
     "voucherDiscount" >= 0 AND
     "platformCommission" >= 0
   );
+
+-- ============================================================================
+-- 9. TRẢ HÀNG SẢN PHẨM (RETURN REQUEST & DELIVERED WINDOW)
+-- ============================================================================
+ALTER TABLE "Order" ADD CONSTRAINT order_delivered_at_chk
+  CHECK ("status" <> 'DELIVERED' OR "deliveredAt" IS NOT NULL);
+
+ALTER TABLE "ReturnRequest" ADD CONSTRAINT returnrequest_qty_chk
+  CHECK ("quantity" > 0);
+
+ALTER TABLE "ReturnRequest" ADD CONSTRAINT returnrequest_refund_chk
+  CHECK ("refundAmount" >= 0);
+
+CREATE OR REPLACE FUNCTION check_return_request_valid() RETURNS trigger AS $$
+DECLARE
+  v_item_qty       INT;
+  v_item_type      "OrderItemType";
+  v_order_status   "OrderStatus";
+  v_total_returned INT;
+BEGIN
+  IF NEW."status" IN ('REJECTED', 'CANCELLED') THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT oi."quantity", oi."itemType", o."status"
+    INTO v_item_qty, v_item_type, v_order_status
+  FROM "OrderItem" oi
+  JOIN "Order" o ON o."id" = oi."orderId"
+  WHERE oi."id" = NEW."orderItemId"
+  FOR NO KEY UPDATE OF oi
+  FOR KEY SHARE OF o;
+
+  IF v_item_type <> 'SALE' THEN
+    RAISE EXCEPTION 'RETURN_INVALID_TYPE: chi ho tro tra hang cho san pham mua (SALE)'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF (TG_OP = 'INSERT' OR OLD."status" IN ('REJECTED', 'CANCELLED')) AND v_order_status <> 'DELIVERED' THEN
+    RAISE EXCEPTION 'RETURN_ORDER_NOT_DELIVERED: don hang phai o trang thai DELIVERED de tao yeu cau tra hang'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT COALESCE(SUM(rr."quantity"), 0)
+    INTO v_total_returned
+  FROM "ReturnRequest" rr
+  WHERE rr."orderItemId" = NEW."orderItemId"
+    AND rr."id" <> COALESCE(NEW."id", -1)
+    AND rr."status" NOT IN ('REJECTED', 'CANCELLED');
+
+  IF v_total_returned + NEW."quantity" > v_item_qty THEN
+    RAISE EXCEPTION 'RETURN_QTY_EXCEEDED: tong so luong tra (%) vuot qua so luong da mua (%)',
+      v_total_returned + NEW."quantity", v_item_qty
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+CREATE TRIGGER returnrequest_check_valid
+  BEFORE INSERT OR UPDATE OF "orderItemId", "quantity", "status" ON "ReturnRequest"
+  FOR EACH ROW EXECUTE FUNCTION check_return_request_valid();

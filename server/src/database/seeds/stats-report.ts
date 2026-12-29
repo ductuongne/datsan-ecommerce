@@ -53,6 +53,8 @@ export async function generateSeedStatsReport(
     { table: 'Cart', countFn: () => prisma.cart.count(), dateCol: 'updatedAt' },
     { table: 'Order', countFn: () => prisma.order.count(), dateCol: 'createdAt' },
     { table: 'OrderItem', countFn: () => prisma.orderItem.count(), dateCol: null },
+    { table: 'ReturnRequest', countFn: () => prisma.returnRequest.count(), dateCol: 'createdAt' },
+    { table: 'ReturnMedia', countFn: () => prisma.returnMedia.count(), dateCol: 'createdAt' },
     { table: 'Review', countFn: () => prisma.review.count(), dateCol: 'createdAt' },
     { table: 'Voucher', countFn: () => prisma.voucher.count(), dateCol: 'startDate' },
     { table: 'VoucherRedemption', countFn: () => prisma.voucherRedemption.count(), dateCol: 'createdAt' },
@@ -164,11 +166,11 @@ export async function generateSeedStatsReport(
         GROUP BY 1
       ),
       ord AS (
-        SELECT TO_CHAR(date_trunc('month', "createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM') AS month,
-               COALESCE(SUM(CASE WHEN "venueId" IS NOT NULL THEN "finalTotal" ELSE 0 END), 0)::bigint AS aux_rev,
-               COALESCE(SUM(CASE WHEN "venueId" IS NULL THEN "finalTotal" ELSE 0 END), 0)::bigint AS market_rev
-        FROM "Order"
-        WHERE "paymentStatus" = 'PAID' AND "status" <> 'CANCELLED'
+        SELECT TO_CHAR(date_trunc('month', o."createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM') AS month,
+               COALESCE(SUM(CASE WHEN o."venueId" IS NOT NULL THEN GREATEST(o."finalTotal" - COALESCE((SELECT SUM(rr."refundAmount") FROM "ReturnRequest" rr JOIN "OrderItem" oi ON oi."id" = rr."orderItemId" WHERE oi."orderId" = o."id" AND rr."status" = 'REFUNDED'), 0), 0) ELSE 0 END), 0)::bigint AS aux_rev,
+               COALESCE(SUM(CASE WHEN o."venueId" IS NULL THEN GREATEST(o."finalTotal" - COALESCE((SELECT SUM(rr."refundAmount") FROM "ReturnRequest" rr JOIN "OrderItem" oi ON oi."id" = rr."orderItemId" WHERE oi."orderId" = o."id" AND rr."status" = 'REFUNDED'), 0), 0) ELSE 0 END), 0)::bigint AS market_rev
+        FROM "Order" o
+        WHERE o."paymentStatus" = 'PAID' AND o."status" <> 'CANCELLED'
         GROUP BY 1
       )
       SELECT COALESCE(court.month, ord.month) AS "month",
@@ -202,9 +204,9 @@ export async function generateSeedStatsReport(
   const overlapCount = overlapRows[0]?.cnt ?? 0
   const invalidVoucherQuotaCount = badVoucherRows[0]?.cnt ?? 0
 
-  console.log('\n=== DESCRIPTIVE STATS REPORT (25 PRISMA TABLES) ===')
+  console.log('\n=== DESCRIPTIVE STATS REPORT (27 PRISMA TABLES) ===')
   console.table(tableStats)
-  console.log(`Total records across 25 tables: ${totalRecords}`)
+  console.log(`Total records across 27 tables: ${totalRecords}`)
   console.log(`Booking overlap violations: ${overlapCount}`)
   console.log(`Voucher quota violations: ${invalidVoucherQuotaCount}`)
 
@@ -215,7 +217,7 @@ export async function generateSeedStatsReport(
       `> Tự động sinh bởi \`server/src/database/seeds/stats-report.ts\` vào lúc \`${new Date().toISOString()}\`.`,
       '> Phục vụ trực tiếp cho **Mục I.2.3** (mô tả dữ liệu thực nghiệm 6 tháng) trong báo cáo môn **Thương mại điện tử (ECOM430984)**.',
       '',
-      '## 1. Tổng hợp 25 bảng Prisma',
+      '## 1. Tổng hợp 27 bảng Prisma',
       '',
       `- **Tổng số bản ghi toàn hệ thống:** \`${totalRecords.toLocaleString('vi-VN')}\``,
       `- **Số lỗi trùng lịch đặt sân (overlap):** \`${overlapCount}\``,

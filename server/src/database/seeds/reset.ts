@@ -10,6 +10,8 @@ export const ALL_SEED_TABLES = [
   'ReferralRecord',
   'ReferralLink',
   'PaymentTransaction',
+  'ReturnMedia',
+  'ReturnRequest',
   'OrderItem',
   'Order',
   'Cart',
