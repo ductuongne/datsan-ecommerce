@@ -13,6 +13,7 @@ const ALLOWED_UPLOAD_FOLDERS = new Set([
   'shops',
   'products',
   'reviews',
+  'returns',
   'chats',
   'articles',
   'general',
@@ -173,10 +174,11 @@ export class StorageService {
         ? `${publicBase}/${this.bucketName}/${fileKey}`
         : `${publicBase}/${fileKey}`
     } else if (envConfig.S3_ENDPOINT?.trim()) {
-      const fallbackBase = (
-        envConfig.S3_ENDPOINT.trim().replace(/\/s3\/?$/, '') +
-        '/storage/v1/object/public'
-      ).replace(/\/+$/, '')
+      const normalizedEndpoint = envConfig.S3_ENDPOINT.trim()
+        .replace(/\/storage\/v1(?:\/s3)?\/?$/i, '')
+        .replace(/\/s3\/?$/i, '')
+        .replace(/\/+$/, '')
+      const fallbackBase = `${normalizedEndpoint}/storage/v1/object/public`
       url = `${fallbackBase}/${this.bucketName}/${fileKey}`
     } else {
       url = `https://${this.bucketName}.s3.${envConfig.S3_REGION}.amazonaws.com/${fileKey}`

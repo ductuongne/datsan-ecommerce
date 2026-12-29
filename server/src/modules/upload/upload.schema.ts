@@ -11,6 +11,7 @@ export const uploadBodySchema = z.object({
       'shops',
       'products',
       'reviews',
+      'returns',
       'chats',
       'articles',
       'general',
