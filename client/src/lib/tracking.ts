@@ -161,9 +161,10 @@ function hasAnyUtm(utm: UtmAttribution): boolean {
 }
 
 function persistUtm(utm: UtmAttribution, utmContent?: string): void {
+  if (!analyticsTrackingEnabled) return
   inMemoryUtm = utm
   inMemoryUtmContent = utmContent
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || !analyticsConsentResolved) return
   try {
     window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(utm))
     if (utmContent) {
@@ -174,11 +175,20 @@ function persistUtm(utm: UtmAttribution, utmContent?: string): void {
   } catch {}
 }
 
+function persistUtmContent(utmContent: string): void {
+  if (!analyticsTrackingEnabled) return
+  inMemoryUtmContent = utmContent
+  if (typeof window === 'undefined' || !analyticsConsentResolved) return
+  try {
+    window.sessionStorage.setItem(UTM_CONTENT_STORAGE_KEY, utmContent)
+  } catch {}
+}
+
 function readStoredUtmRaw(): UtmAttribution {
   if (hasAnyUtm(inMemoryUtm)) {
     return inMemoryUtm
   }
-  if (typeof window === 'undefined') return inMemoryUtm
+  if (typeof window === 'undefined' || !analyticsConsentResolved) return inMemoryUtm
   try {
     const raw = window.sessionStorage.getItem(UTM_STORAGE_KEY)
     if (raw) {
@@ -452,6 +462,21 @@ export function setAnalyticsTrackingEnabled(enabled: boolean, resolved = true): 
     clearStoredTrackingIdentifiers()
     return
   }
+  if (typeof window !== 'undefined') {
+    try {
+      const storedSid = window.sessionStorage.getItem(SESSION_STORAGE_KEY)
+      if (storedSid) {
+        inMemorySessionId = storedSid
+      } else if (inMemorySessionId) {
+        window.sessionStorage.setItem(SESSION_STORAGE_KEY, inMemorySessionId)
+      }
+    } catch {}
+  }
+  if (hasAnyUtm(inMemoryUtm)) {
+    persistUtm(inMemoryUtm, inMemoryUtmContent)
+  } else if (inMemoryUtmContent) {
+    persistUtmContent(inMemoryUtmContent)
+  }
   const items = pendingTrackQueue.splice(0, pendingTrackQueue.length)
   for (const item of items) {
     void sendTrackEventNow(item.payload, item.utm, item.utmContent)
@@ -484,21 +509,26 @@ export function getAnalyticsSessionId(): string {
   if (inMemorySessionId) return inMemorySessionId
   const fallbackId = `sid_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
   if (typeof window === 'undefined') return fallbackId
-  try {
-    const existing = window.sessionStorage.getItem(SESSION_STORAGE_KEY)
-    if (existing) {
-      inMemorySessionId = existing
-      return existing
-    }
-  } catch {}
+  if (!analyticsTrackingEnabled) return fallbackId
+  if (analyticsConsentResolved) {
+    try {
+      const existing = window.sessionStorage.getItem(SESSION_STORAGE_KEY)
+      if (existing) {
+        inMemorySessionId = existing
+        return existing
+      }
+    } catch {}
+  }
   const generated =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
       : fallbackId
   inMemorySessionId = generated
-  try {
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, generated)
-  } catch {}
+  if (analyticsConsentResolved) {
+    try {
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, generated)
+    } catch {}
+  }
   return generated
 }
 
@@ -506,6 +536,7 @@ export function setReferralUtmAttribution(
   referralCode: string,
   keepUtmContent?: string,
 ): UtmAttribution {
+  if (!analyticsTrackingEnabled) return {}
   const existing = readStoredUtmRaw()
   if (hasAnyUtm(existing)) return existing
   const normalized = clipUtmValue(referralCode.toUpperCase(), MAX_UTM_CAMPAIGN_LEN)
@@ -527,26 +558,6 @@ export function captureUtmParams(searchParams: URLSearchParams): UtmAttribution 
   const utmCampaign = clipUtmValue(searchParams.get('utm_campaign'), MAX_UTM_CAMPAIGN_LEN)
   const utmContent = clipUtmValue(searchParams.get('utm_content'), MAX_UTM_CAMPAIGN_LEN)
 
-  const detected = detectInboundPlatform(searchParams)
-  if (detected?.utmSource) {
-    if (!hasAnyUtm(existing) || hasPlatformClickId(searchParams)) {
-      persistUtm(
-        {
-          utmSource: detected.utmSource,
-          utmMedium: detected.utmMedium,
-          utmCampaign,
-        },
-        utmContent,
-      )
-      return inMemoryUtm
-    }
-  }
-
-  const refCode = searchParams.get('ref')?.trim()
-  if (refCode) {
-    return setReferralUtmAttribution(refCode, utmContent)
-  }
-
   const rawUtmSource = clipUtmValue(
     searchParams.get('utm_source'),
     MAX_UTM_SOURCE_LEN,
@@ -565,6 +576,35 @@ export function captureUtmParams(searchParams: URLSearchParams): UtmAttribution 
     searchParams.get('utm_medium'),
     MAX_UTM_MEDIUM_LEN,
   )?.toLowerCase()
+
+  if (normalizedUtmSource && utmMedium) {
+    persistUtm(
+      { utmSource: normalizedUtmSource, utmMedium, utmCampaign },
+      utmContent,
+    )
+    return inMemoryUtm
+  }
+
+  const detected = detectInboundPlatform(searchParams)
+  if (detected?.utmSource) {
+    if (!hasAnyUtm(existing) || hasPlatformClickId(searchParams)) {
+      persistUtm(
+        {
+          utmSource: detected.utmSource,
+          utmMedium: detected.utmMedium,
+          utmCampaign,
+        },
+        utmContent ?? getUtmContent(),
+      )
+      return inMemoryUtm
+    }
+  }
+
+  const refCode = searchParams.get('ref')?.trim()
+  if (refCode) {
+    return setReferralUtmAttribution(refCode, utmContent)
+  }
+
   if ((normalizedUtmSource || utmMedium || utmCampaign) && !hasAnyUtm(existing)) {
     persistUtm(
       { utmSource: normalizedUtmSource, utmMedium, utmCampaign },
@@ -574,20 +614,16 @@ export function captureUtmParams(searchParams: URLSearchParams): UtmAttribution 
   }
 
   if (utmContent) {
-    inMemoryUtmContent = utmContent
-    if (typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.setItem(UTM_CONTENT_STORAGE_KEY, utmContent)
-      } catch {}
-    }
+    persistUtmContent(utmContent)
   }
 
   return existing
 }
 
 export function getUtmContent(): string | undefined {
+  if (!analyticsTrackingEnabled) return undefined
   if (inMemoryUtmContent) return inMemoryUtmContent
-  if (typeof window === 'undefined') return undefined
+  if (typeof window === 'undefined' || !analyticsConsentResolved) return undefined
   try {
     const raw = clipUtmValue(
       window.sessionStorage.getItem(UTM_CONTENT_STORAGE_KEY),

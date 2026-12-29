@@ -87,7 +87,11 @@ export const trackEventBodySchema = z.object({
     .string()
     .trim()
     .min(1, 'pageUrl không được để trống')
-    .max(500, 'pageUrl tối đa 500 ký tự'),
+    .max(500, 'pageUrl tối đa 500 ký tự')
+    .refine(
+      (val) => /^\/(?![/\\])/.test(val),
+      'pageUrl phải là đường dẫn nội bộ hợp lệ bắt đầu bằng /',
+    ),
   targetEntityType: z.string().trim().max(50).optional(),
   targetEntityId: z.coerce.number().int().positive().optional(),
   utmSource: z.string().trim().max(100).optional(),
@@ -103,10 +107,10 @@ export const dashboardFilterQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
-    venueId: z.coerce.number().int().positive().optional(),
-    district: z.string().trim().max(100).optional(),
-    sportType: z.enum(SportType).optional(),
-    utmSource: z.string().trim().max(100).optional(),
+    venueId: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
+    district: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    sportType: z.preprocess(emptyToUndefined, z.enum(SportType).optional()),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
   })
   .superRefine(validateAnalyticsDateRange)
 
@@ -126,9 +130,12 @@ export const funnelQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
-    utmSource: z.string().trim().max(100).optional(),
-    deviceType: z.string().trim().max(50).optional(),
-    district: z.string().trim().max(100).optional(),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    deviceType: z.preprocess(
+      emptyToUndefined,
+      z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+    ),
+    district: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
   })
   .superRefine(validateAnalyticsDateRange)
 
@@ -143,8 +150,11 @@ export const trafficDailyQuerySchema = z
   .object({
     from: createAnalyticsDateSchema('start'),
     to: createAnalyticsDateSchema('end'),
-    utmSource: z.string().trim().max(100).optional(),
-    deviceType: z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+    utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
+    deviceType: z.preprocess(
+      emptyToUndefined,
+      z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+    ),
   })
   .superRefine(validateAnalyticsDateRange)
 
@@ -154,7 +164,10 @@ export const recentEventsQuerySchema = z
     to: createAnalyticsDateSchema('end'),
     utmSource: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
     eventType: z.preprocess(emptyToUndefined, z.enum(EventType).optional()),
-    deviceType: z.preprocess(emptyToUndefined, z.string().trim().max(50).optional()),
+    deviceType: z.preprocess(
+      emptyToUndefined,
+      z.enum(['desktop', 'mobile', 'tablet', 'other']).optional(),
+    ),
     search: z.preprocess(emptyToUndefined, z.string().trim().max(200).optional()),
     page: z.coerce.number().int().positive().default(PAGINATION_DEFAULT.PAGE),
     limit: z.coerce

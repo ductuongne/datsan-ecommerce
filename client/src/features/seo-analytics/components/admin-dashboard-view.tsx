@@ -46,6 +46,7 @@ import {
 } from './dashboard-date-range-picker'
 import { getSportLabelSafe } from './admin-bi-charts'
 import { Chapter3KpiGrid } from './chapter3-kpi-grid'
+import { LocationFilterDropdown } from './location-filter-dropdown'
 import type { AnalyticsGranularity } from '@/types/analytics'
 import type { SportType } from '@/types/booking'
 
@@ -201,23 +202,16 @@ function AdminDashboardViewInner() {
     queryFn: () => getBookingHeatmap(filterParams, 'bookingDate'),
     enabled: activeTab === 'overview',
   })
+  const hasFilters = Boolean(sportType || district || utmSource)
+
   const districtsQuery = useQuery({
     queryKey: ['admin', 'analytics', 'districts', filterKey],
     queryFn: () => getDistrictDensity(filterParams),
-    enabled: activeTab === 'geo',
+    enabled: activeTab === 'geo' && hasFilters,
   })
-
-  const districtOptions = useMemo(
-    () =>
-      (allDistrictsQuery.data?.districts ?? [])
-        .map((d) => d.district)
-        .filter(Boolean)
-        .sort((a, b) => a.localeCompare(b, 'vi')),
-    [allDistrictsQuery.data],
-  )
+  const activeDistrictsQuery = hasFilters ? districtsQuery : allDistrictsQuery
 
   const kpis = overviewQuery.data?.kpis
-  const hasFilters = Boolean(sportType || district || utmSource)
 
   const toggleDistrict = (name: string) =>
     setDistrict((prev) => (prev.toLowerCase() === name.toLowerCase() ? '' : name))
@@ -391,7 +385,7 @@ function AdminDashboardViewInner() {
       a.href = url
       a.download = `datsan-bi-${getVietnamTodayIso()}.csv`
       a.click()
-      URL.revokeObjectURL(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       showToast('Đã xuất báo cáo CSV tổng hợp', 'success')
     } catch (err) {
       showToast(getApiErrorMessage(err, 'Không thể xuất CSV lúc này'), 'error')
@@ -436,14 +430,18 @@ function AdminDashboardViewInner() {
             onChange={(e) => setSportType(e.target.value as SportType | '')}
             options={[{ value: '', label: 'Tất cả bộ môn' }, ...SPORT_OPTIONS]}
           />
-          <Select
-            aria-label="Lọc theo khu vực"
+          <LocationFilterDropdown
+            ariaLabel="Lọc theo khu vực"
             value={district}
-            onChange={(e) => setDistrict(e.target.value)}
-            options={[
-              { value: '', label: 'Tất cả khu vực' },
-              ...districtOptions.map((d) => ({ value: d, label: d })),
-            ]}
+            onChange={setDistrict}
+            districts={allDistrictsQuery.data?.districts ?? []}
+            isLoading={allDistrictsQuery.isLoading}
+            error={
+              allDistrictsQuery.isError
+                ? getApiErrorMessage(allDistrictsQuery.error, 'Không thể tải danh sách khu vực.')
+                : null
+            }
+            onRetry={() => void allDistrictsQuery.refetch()}
           />
           <Select
             aria-label="Lọc theo nền tảng"
@@ -660,19 +658,13 @@ function AdminDashboardViewInner() {
                     Phân bố lượt đặt theo thứ trong tuần và khung giờ (5h-22h).
                   </p>
                 </div>
-                <select
+                <Select
                   aria-label="Lọc môn cho Heatmap"
+                  containerClassName="w-44"
                   value={sportType}
                   onChange={(e) => setSportType(e.target.value as SportType | '')}
-                  className="h-11 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
-                >
-                  <option value="">Tất cả loại sân</option>
-                  {SPORT_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                  options={[{ value: '', label: 'Tất cả loại sân' }, ...SPORT_OPTIONS]}
+                />
               </div>
               {heatmapQuery.isLoading ? (
                 <Skeleton className="h-64 w-full" rounded="lg" />
@@ -708,21 +700,21 @@ function AdminDashboardViewInner() {
                 Bấm trực tiếp vào từng cột quận/huyện để lọc chéo dữ liệu toàn Dashboard.
               </p>
             </div>
-            {districtsQuery.isLoading ? (
+            {activeDistrictsQuery.isLoading ? (
               <Skeleton className="h-72 w-full" rounded="lg" />
-            ) : districtsQuery.isError ? (
+            ) : activeDistrictsQuery.isError ? (
               <EmptyState
                 title="Không thể tải xếp hạng khu vực"
-                description={getApiErrorMessage(districtsQuery.error, 'Vui lòng thử lại sau.')}
+                description={getApiErrorMessage(activeDistrictsQuery.error, 'Vui lòng thử lại sau.')}
                 action={
-                  <Button variant="booking" onClick={() => void districtsQuery.refetch()}>
+                  <Button variant="booking" onClick={() => void activeDistrictsQuery.refetch()}>
                     Thử lại
                   </Button>
                 }
               />
             ) : (
               <DistrictRankingEChart
-                districts={districtsQuery.data?.districts ?? []}
+                districts={activeDistrictsQuery.data?.districts ?? []}
                 selectedDistrict={district || undefined}
                 onSelectDistrict={toggleDistrict}
               />
@@ -773,29 +765,29 @@ function AdminDashboardViewInner() {
                 </button>
               </div>
             </div>
-            {districtsQuery.isLoading ? (
+            {activeDistrictsQuery.isLoading ? (
               <Skeleton className="h-[600px] w-full sm:h-[864px]" rounded="lg" />
-            ) : districtsQuery.isError ? (
+            ) : activeDistrictsQuery.isError ? (
               <EmptyState
                 title="Không thể tải bản đồ khu vực"
-                description={getApiErrorMessage(districtsQuery.error, 'Vui lòng thử lại sau.')}
+                description={getApiErrorMessage(activeDistrictsQuery.error, 'Vui lòng thử lại sau.')}
                 action={
-                  <Button variant="booking" onClick={() => void districtsQuery.refetch()}>
+                  <Button variant="booking" onClick={() => void activeDistrictsQuery.refetch()}>
                     Thử lại
                   </Button>
                 }
               />
             ) : densityViewMode === 'map' ? (
               <DistrictDensityMap
-                districts={districtsQuery.data?.districts ?? []}
+                districts={activeDistrictsQuery.data?.districts ?? []}
                 selectedDistrict={district || undefined}
                 onSelectDistrict={toggleDistrict}
               />
             ) : densityViewMode === 'province' ? (
-              <VietnamChoroplethMap provinces={districtsQuery.data?.provinces ?? []} />
+              <VietnamChoroplethMap provinces={activeDistrictsQuery.data?.provinces ?? []} />
             ) : (
               <VietnamDensityEChart
-                districts={districtsQuery.data?.districts ?? []}
+                districts={activeDistrictsQuery.data?.districts ?? []}
                 selectedDistrict={district || undefined}
                 onSelectDistrict={toggleDistrict}
               />

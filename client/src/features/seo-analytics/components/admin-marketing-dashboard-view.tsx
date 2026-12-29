@@ -38,6 +38,7 @@ import {
 } from './dashboard-date-range-picker'
 import { AdminMarketingPanels } from './admin-marketing-panels'
 import { AdminRecentTrafficPanel } from './admin-recent-traffic-panel'
+import { LocationFilterDropdown } from './location-filter-dropdown'
 
 type MarketingDashboardTab = 'traffic' | 'campaigns' | 'seo'
 
@@ -177,15 +178,6 @@ function AdminMarketingDashboardViewInner() {
     enabled: activeTab === 'traffic' || activeTab === 'campaigns',
   })
 
-  const districtOptions = useMemo(
-    () =>
-      (allDistrictsQuery.data?.districts ?? [])
-        .map((d) => d.district)
-        .filter(Boolean)
-        .sort((a, b) => a.localeCompare(b, 'vi')),
-    [allDistrictsQuery.data],
-  )
-
   const hasFilters = Boolean(utmSource || deviceType || district)
   const toggleUtm = (source: string) =>
     setUtmSource((prev) => (prev.toLowerCase() === source.toLowerCase() ? '' : source))
@@ -224,14 +216,19 @@ function AdminMarketingDashboardViewInner() {
               onChange={(e) => setDeviceType(e.target.value)}
               options={DEVICE_OPTIONS}
             />
-            <Select
-              aria-label="Lọc theo khu vực"
+            <LocationFilterDropdown
+              ariaLabel="Lọc theo khu vực"
               value={district}
-              onChange={(e) => setDistrict(e.target.value)}
-              options={[
-                { value: '', label: 'Tất cả khu vực' },
-                ...districtOptions.map((d) => ({ value: d, label: d })),
-              ]}
+              onChange={setDistrict}
+              districts={allDistrictsQuery.data?.districts ?? []}
+              isLoading={allDistrictsQuery.isLoading}
+              align="right"
+              error={
+                allDistrictsQuery.isError
+                  ? getApiErrorMessage(allDistrictsQuery.error, 'Không thể tải danh sách khu vực.')
+                  : null
+              }
+              onRetry={() => void allDistrictsQuery.refetch()}
             />
           </div>
         ) : (
