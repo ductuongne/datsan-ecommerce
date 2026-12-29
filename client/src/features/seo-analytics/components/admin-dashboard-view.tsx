@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -22,6 +22,7 @@ import {
   EmptyState,
   Select,
   Skeleton,
+  Tabs,
   getButtonClassName,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
@@ -116,10 +117,41 @@ function escapeCsvCell(value: string | number): string {
   return neutralized
 }
 
+type BusinessDashboardTab = 'overview' | 'geo'
+
+const BUSINESS_TABS = [
+  { value: 'overview', label: 'Tổng quan & KPI' },
+  { value: 'geo', label: 'Bản đồ & Khu vực' },
+] as const
+
+function parseBusinessTab(raw: string | null): BusinessDashboardTab {
+  return raw === 'geo' ? 'geo' : 'overview'
+}
+
 export function AdminDashboardView() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96 w-full" rounded="lg" />}>
+      <AdminDashboardViewInner />
+    </Suspense>
+  )
+}
+
+function AdminDashboardViewInner() {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+
+  const activeTab = parseBusinessTab(searchParams.get('tab'))
+  const handleTabChange = (next: string) => {
+    const tab = parseBusinessTab(next)
+    const params = new URLSearchParams(searchParams.toString())
+    if (tab === 'overview') params.delete('tab')
+    else params.set('tab', tab)
+    const qs = params.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }
 
   const [dateRange, setDateRange] = useState<DashboardDateRangeValue>(() =>
     createPresetDateRange(180),
@@ -157,18 +189,22 @@ export function AdminDashboardView() {
   const overviewQuery = useQuery({
     queryKey: ['admin', 'analytics', 'overview', filterKey],
     queryFn: () => getAnalyticsOverview(filterParams),
+    enabled: activeTab === 'overview',
   })
   const revenueQuery = useQuery({
     queryKey: ['admin', 'analytics', 'revenue', filterKey, granularity],
     queryFn: () => getRevenueBreakdown(filterParams, granularity),
+    enabled: activeTab === 'overview',
   })
   const heatmapQuery = useQuery({
     queryKey: ['admin', 'analytics', 'heatmap', filterKey],
     queryFn: () => getBookingHeatmap(filterParams, 'bookingDate'),
+    enabled: activeTab === 'overview',
   })
   const districtsQuery = useQuery({
     queryKey: ['admin', 'analytics', 'districts', filterKey],
     queryFn: () => getDistrictDensity(filterParams),
+    enabled: activeTab === 'geo',
   })
 
   const districtOptions = useMemo(
@@ -463,298 +499,310 @@ export function AdminDashboardView() {
             </Button>
           </div>
         ) : null}
+
+        <Tabs
+          items={BUSINESS_TABS}
+          value={activeTab}
+          onChange={handleTabChange}
+        />
       </section>
 
-      {overviewQuery.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-28 w-full" rounded="lg" />
-          ))}
-        </div>
-      ) : overviewQuery.isError ? (
-        <EmptyState
-          title="Không thể tải số liệu tổng quan"
-          description={getApiErrorMessage(overviewQuery.error, 'Vui lòng thử lại sau.')}
-          action={
-            <Button variant="booking" onClick={() => void overviewQuery.refetch()}>
-              Thử lại
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Link
-              href={bookingsDrillHref}
-              className="flex items-start justify-between rounded-lg bg-surface p-5 hover:bg-surface-subtle"
-            >
-              <div>
-                <p className="text-micro font-bold text-secondary">Doanh thu gộp (GMV)</p>
-                <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-primary">
-                  {formatVnd(kpis?.totalRevenue ?? '0')}
-                </p>
-                <p className="mt-1 flex items-center gap-1 text-micro text-secondary">
-                  <span>
-                    Sân {formatVnd(kpis?.courtRevenue ?? '0')} · Đơn {formatVnd(kpis?.orderRevenue ?? '0')}
-                  </span>
-                  <ExternalLink className="h-3 w-3 shrink-0" />
-                </p>
-              </div>
-              <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
-            </Link>
-
-            <div className="flex items-start justify-between rounded-lg bg-surface p-5">
-              <div>
-                <p className="text-micro font-bold text-secondary">Hoa hồng sàn</p>
-                <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-booking">
-                  {formatVnd(kpis?.totalPlatformCommission ?? '0')}
-                </p>
-                <p className="mt-1 text-micro text-secondary">
-                  Từ {kpis?.totalBookings ?? 0} ca sân &amp; {kpis?.totalOrders ?? 0} đơn
-                </p>
-              </div>
-              <ShieldCheck className="h-5 w-5 text-booking" strokeWidth={1.75} />
+      {activeTab === 'overview' ? (
+        <div role="tabpanel" className="flex flex-col gap-6">
+          {overviewQuery.isLoading ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} className="h-28 w-full" rounded="lg" />
+              ))}
             </div>
-
-            <Link
-              href={bookingsDrillHref}
-              className="flex items-start justify-between rounded-lg bg-surface p-5 hover:bg-surface-subtle"
-            >
-              <div>
-                <p className="text-micro font-bold text-secondary">Tổng lượt đặt sân</p>
-                <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-primary">
-                  {(kpis?.totalBookings ?? 0).toLocaleString('vi-VN')}
-                </p>
-                <p className="mt-1 text-micro text-secondary">
-                  {kpis?.conversionRatePercent !== undefined
-                    ? `CR toàn sàn: ${kpis.conversionRatePercent}%`
-                    : 'Đang lọc theo bộ môn / khu vực'}
-                </p>
-              </div>
-              <Activity className="h-5 w-5 text-booking" strokeWidth={1.75} />
-            </Link>
-
-            <Link
-              href={ordersDrillHref}
-              className="flex items-start justify-between rounded-lg bg-surface p-5 hover:bg-surface-subtle"
-            >
-              <div>
-                <p className="text-micro font-bold text-secondary">Tổng đơn hàng</p>
-                <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-shop">
-                  {(kpis?.totalOrders ?? 0).toLocaleString('vi-VN')}
-                </p>
-                <p className="mt-1 text-micro text-secondary">
-                  {kpis?.validSessions !== undefined
-                    ? `${kpis.validSessions.toLocaleString('vi-VN')} phiên hợp lệ`
-                    : 'Đã trừ hoàn trả REFUNDED'}
-                </p>
-              </div>
-              <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
-            </Link>
-          </section>
-
-          <Chapter3KpiGrid kpis={kpis} showCartAbandonment />
-        </>
-      )}
-
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <h2 className="text-h2 font-bold text-primary">
-                Doanh thu 3 nguồn &amp; Xu hướng
-              </h2>
-              <p className="text-micro text-secondary">
-                {granularity === 'month'
-                  ? 'Bấm cột tháng để zoom xuống dữ liệu từng ngày.'
-                  : 'Bấm cột ngày để xem danh sách lịch đặt sân ngày đó.'}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Link
-                href={bookingsDrillHref}
-                className={getButtonClassName({ variant: 'secondary' })}
-              >
-                Lịch sân
-              </Link>
-              <Link
-                href={ordersDrillHref}
-                className={getButtonClassName({ variant: 'secondary' })}
-              >
-                Đơn hàng
-              </Link>
-            </div>
-          </div>
-          {revenueQuery.isLoading ? (
-            <Skeleton className="h-64 w-full" rounded="lg" />
-          ) : revenueQuery.isError ? (
+          ) : overviewQuery.isError ? (
             <EmptyState
-              title="Không thể tải biểu đồ doanh thu"
-              description={getApiErrorMessage(revenueQuery.error, 'Vui lòng thử lại sau.')}
+              title="Không thể tải số liệu tổng quan"
+              description={getApiErrorMessage(overviewQuery.error, 'Vui lòng thử lại sau.')}
               action={
-                <Button variant="booking" onClick={() => void revenueQuery.refetch()}>
+                <Button variant="booking" onClick={() => void overviewQuery.refetch()}>
                   Thử lại
                 </Button>
               }
             />
           ) : (
-            <RevenueBreakdownEChart
-              series={revenueQuery.data?.series ?? []}
-              granularity={granularity}
-              onSelectPeriod={handleRevenueDrill}
-            />
-          )}
-        </div>
+            <>
+              <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Link
+                  href={bookingsDrillHref}
+                  className="flex items-start justify-between rounded-lg bg-surface p-5 hover:bg-surface-subtle"
+                >
+                  <div>
+                    <p className="text-micro font-bold text-secondary">Doanh thu gộp (GMV)</p>
+                    <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-primary">
+                      {formatVnd(kpis?.totalRevenue ?? '0')}
+                    </p>
+                    <p className="mt-1 flex items-center gap-1 text-micro text-secondary">
+                      <span>
+                        Sân {formatVnd(kpis?.courtRevenue ?? '0')} · Đơn {formatVnd(kpis?.orderRevenue ?? '0')}
+                      </span>
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                    </p>
+                  </div>
+                  <Wallet className="h-5 w-5 text-booking" strokeWidth={1.75} />
+                </Link>
 
-        <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-          <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start justify-between rounded-lg bg-surface p-5">
+                  <div>
+                    <p className="text-micro font-bold text-secondary">Hoa hồng sàn</p>
+                    <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-booking">
+                      {formatVnd(kpis?.totalPlatformCommission ?? '0')}
+                    </p>
+                    <p className="mt-1 text-micro text-secondary">
+                      Từ {kpis?.totalBookings ?? 0} ca sân &amp; {kpis?.totalOrders ?? 0} đơn
+                    </p>
+                  </div>
+                  <ShieldCheck className="h-5 w-5 text-booking" strokeWidth={1.75} />
+                </div>
+
+                <Link
+                  href={bookingsDrillHref}
+                  className="flex items-start justify-between rounded-lg bg-surface p-5 hover:bg-surface-subtle"
+                >
+                  <div>
+                    <p className="text-micro font-bold text-secondary">Tổng lượt đặt sân</p>
+                    <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-primary">
+                      {(kpis?.totalBookings ?? 0).toLocaleString('vi-VN')}
+                    </p>
+                    <p className="mt-1 text-micro text-secondary">
+                      {kpis?.conversionRatePercent !== undefined
+                        ? `CR toàn sàn: ${kpis.conversionRatePercent}%`
+                        : 'Đang lọc theo bộ môn / khu vực'}
+                    </p>
+                  </div>
+                  <Activity className="h-5 w-5 text-booking" strokeWidth={1.75} />
+                </Link>
+
+                <Link
+                  href={ordersDrillHref}
+                  className="flex items-start justify-between rounded-lg bg-surface p-5 hover:bg-surface-subtle"
+                >
+                  <div>
+                    <p className="text-micro font-bold text-secondary">Tổng đơn hàng</p>
+                    <p className="mt-1 font-mono text-h1 font-bold tabular-nums text-shop">
+                      {(kpis?.totalOrders ?? 0).toLocaleString('vi-VN')}
+                    </p>
+                    <p className="mt-1 text-micro text-secondary">
+                      {kpis?.validSessions !== undefined
+                        ? `${kpis.validSessions.toLocaleString('vi-VN')} phiên hợp lệ`
+                        : 'Đã trừ hoàn trả REFUNDED'}
+                    </p>
+                  </div>
+                  <ShoppingBag className="h-5 w-5 text-shop" strokeWidth={1.75} />
+                </Link>
+              </section>
+
+              <Chapter3KpiGrid kpis={kpis} showCartAbandonment />
+            </>
+          )}
+
+          <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-h2 font-bold text-primary">
+                    Doanh thu 3 nguồn &amp; Xu hướng
+                  </h2>
+                  <p className="text-micro text-secondary">
+                    {granularity === 'month'
+                      ? 'Bấm cột tháng để zoom xuống dữ liệu từng ngày.'
+                      : 'Bấm cột ngày để xem danh sách lịch đặt sân ngày đó.'}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Link
+                    href={bookingsDrillHref}
+                    className={getButtonClassName({ variant: 'secondary' })}
+                  >
+                    Lịch sân
+                  </Link>
+                  <Link
+                    href={ordersDrillHref}
+                    className={getButtonClassName({ variant: 'secondary' })}
+                  >
+                    Đơn hàng
+                  </Link>
+                </div>
+              </div>
+              {revenueQuery.isLoading ? (
+                <Skeleton className="h-64 w-full" rounded="lg" />
+              ) : revenueQuery.isError ? (
+                <EmptyState
+                  title="Không thể tải biểu đồ doanh thu"
+                  description={getApiErrorMessage(revenueQuery.error, 'Vui lòng thử lại sau.')}
+                  action={
+                    <Button variant="booking" onClick={() => void revenueQuery.refetch()}>
+                      Thử lại
+                    </Button>
+                  }
+                />
+              ) : (
+                <RevenueBreakdownEChart
+                  series={revenueQuery.data?.series ?? []}
+                  granularity={granularity}
+                  onSelectPeriod={handleRevenueDrill}
+                />
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-h2 font-bold text-primary">
+                    Heatmap mật độ khung giờ đặt sân
+                  </h2>
+                  <p className="text-micro text-secondary">
+                    Phân bố lượt đặt theo thứ trong tuần và khung giờ (5h-22h).
+                  </p>
+                </div>
+                <select
+                  aria-label="Lọc môn cho Heatmap"
+                  value={sportType}
+                  onChange={(e) => setSportType(e.target.value as SportType | '')}
+                  className="h-11 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
+                >
+                  <option value="">Tất cả loại sân</option>
+                  {SPORT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {heatmapQuery.isLoading ? (
+                <Skeleton className="h-64 w-full" rounded="lg" />
+              ) : heatmapQuery.isError ? (
+                <EmptyState
+                  title="Không thể tải heatmap khung giờ"
+                  description={getApiErrorMessage(heatmapQuery.error, 'Vui lòng thử lại sau.')}
+                  action={
+                    <Button variant="booking" onClick={() => void heatmapQuery.refetch()}>
+                      Thử lại
+                    </Button>
+                  }
+                />
+              ) : (
+                <BookingHeatmapEChart
+                  cells={heatmapQuery.data?.cells ?? []}
+                  sportLabel={getSportLabelSafe(sportType)}
+                  totalAvailableCourts={heatmapQuery.data?.totalAvailableCourts}
+                  periodDays={Math.max(1, Math.round(diffDays) + 1)}
+                />
+              )}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div role="tabpanel" className="flex flex-col gap-6">
+          <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
             <div>
               <h2 className="text-h2 font-bold text-primary">
-                Heatmap mật độ khung giờ đặt sân
+                Xếp hạng doanh thu khu vực (Sân vs Đơn)
               </h2>
-              <p className="text-micro text-secondary">
-                Phân bố lượt đặt theo thứ trong tuần và khung giờ (5h-22h).
+              <p className="mt-1 text-micro text-secondary">
+                Bấm trực tiếp vào từng cột quận/huyện để lọc chéo dữ liệu toàn Dashboard.
               </p>
             </div>
-            <select
-              aria-label="Lọc môn cho Heatmap"
-              value={sportType}
-              onChange={(e) => setSportType(e.target.value as SportType | '')}
-              className="h-11 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
-            >
-              <option value="">Tất cả loại sân</option>
-              {SPORT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            {districtsQuery.isLoading ? (
+              <Skeleton className="h-72 w-full" rounded="lg" />
+            ) : districtsQuery.isError ? (
+              <EmptyState
+                title="Không thể tải xếp hạng khu vực"
+                description={getApiErrorMessage(districtsQuery.error, 'Vui lòng thử lại sau.')}
+                action={
+                  <Button variant="booking" onClick={() => void districtsQuery.refetch()}>
+                    Thử lại
+                  </Button>
+                }
+              />
+            ) : (
+              <DistrictRankingEChart
+                districts={districtsQuery.data?.districts ?? []}
+                selectedDistrict={district || undefined}
+                onSelectDistrict={toggleDistrict}
+              />
+            )}
           </div>
-          {heatmapQuery.isLoading ? (
-            <Skeleton className="h-64 w-full" rounded="lg" />
-          ) : heatmapQuery.isError ? (
-            <EmptyState
-              title="Không thể tải heatmap khung giờ"
-              description={getApiErrorMessage(heatmapQuery.error, 'Vui lòng thử lại sau.')}
-              action={
-                <Button variant="booking" onClick={() => void heatmapQuery.refetch()}>
-                  Thử lại
-                </Button>
-              }
-            />
-          ) : (
-            <BookingHeatmapEChart
-              cells={heatmapQuery.data?.cells ?? []}
-              sportLabel={getSportLabelSafe(sportType)}
-              totalAvailableCourts={heatmapQuery.data?.totalAvailableCourts}
-              periodDays={Math.max(1, Math.round(diffDays) + 1)}
-            />
-          )}
-        </div>
-      </section>
 
-      <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-        <div>
-          <h2 className="text-h2 font-bold text-primary">
-            Xếp hạng doanh thu khu vực (Sân vs Đơn)
-          </h2>
-          <p className="mt-1 text-micro text-secondary">
-            Bấm trực tiếp vào từng cột quận/huyện để lọc chéo dữ liệu toàn Dashboard.
-          </p>
-        </div>
-        {districtsQuery.isLoading ? (
-          <Skeleton className="h-72 w-full" rounded="lg" />
-        ) : districtsQuery.isError ? (
-          <EmptyState
-            title="Không thể tải xếp hạng khu vực"
-            description={getApiErrorMessage(districtsQuery.error, 'Vui lòng thử lại sau.')}
-            action={
-              <Button variant="booking" onClick={() => void districtsQuery.refetch()}>
-                Thử lại
-              </Button>
-            }
-          />
-        ) : (
-          <DistrictRankingEChart
-            districts={districtsQuery.data?.districts ?? []}
-            selectedDistrict={district || undefined}
-            onSelectDistrict={toggleDistrict}
-          />
-        )}
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-h2 font-bold text-primary">
-            Bản đồ mật độ theo khu vực
-          </h2>
-          <div className="flex flex-wrap gap-1 rounded-md bg-surface-subtle p-1">
-            <button
-              type="button"
-              onClick={() => setDensityViewMode('map')}
-              className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
-                densityViewMode === 'map'
-                  ? 'bg-booking text-on-brand'
-                  : 'text-secondary hover:text-primary'
-              }`}
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              <span>Bản đồ</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDensityViewMode('province')}
-              className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
-                densityViewMode === 'province'
-                  ? 'bg-booking text-on-brand'
-                  : 'text-secondary hover:text-primary'
-              }`}
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              <span>Tỉnh VN</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDensityViewMode('list')}
-              className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
-                densityViewMode === 'list'
-                  ? 'bg-booking text-on-brand'
-                  : 'text-secondary hover:text-primary'
-              }`}
-            >
-              <List className="h-3.5 w-3.5" />
-              <span>Danh sách</span>
-            </button>
+          <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-h2 font-bold text-primary">
+                Bản đồ mật độ theo khu vực
+              </h2>
+              <div className="flex flex-wrap gap-1 rounded-md bg-surface-subtle p-1">
+                <button
+                  type="button"
+                  onClick={() => setDensityViewMode('map')}
+                  className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
+                    densityViewMode === 'map'
+                      ? 'bg-booking text-on-brand'
+                      : 'text-secondary hover:text-primary'
+                  }`}
+                >
+                  <MapIcon className="h-3.5 w-3.5" />
+                  <span>Bản đồ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDensityViewMode('province')}
+                  className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
+                    densityViewMode === 'province'
+                      ? 'bg-booking text-on-brand'
+                      : 'text-secondary hover:text-primary'
+                  }`}
+                >
+                  <MapIcon className="h-3.5 w-3.5" />
+                  <span>Tỉnh VN</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDensityViewMode('list')}
+                  className={`inline-flex h-11 cursor-pointer items-center gap-1 rounded px-3 text-micro font-bold ${
+                    densityViewMode === 'list'
+                      ? 'bg-booking text-on-brand'
+                      : 'text-secondary hover:text-primary'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" />
+                  <span>Danh sách</span>
+                </button>
+              </div>
+            </div>
+            {districtsQuery.isLoading ? (
+              <Skeleton className="h-[600px] w-full sm:h-[864px]" rounded="lg" />
+            ) : districtsQuery.isError ? (
+              <EmptyState
+                title="Không thể tải bản đồ khu vực"
+                description={getApiErrorMessage(districtsQuery.error, 'Vui lòng thử lại sau.')}
+                action={
+                  <Button variant="booking" onClick={() => void districtsQuery.refetch()}>
+                    Thử lại
+                  </Button>
+                }
+              />
+            ) : densityViewMode === 'map' ? (
+              <DistrictDensityMap
+                districts={districtsQuery.data?.districts ?? []}
+                selectedDistrict={district || undefined}
+                onSelectDistrict={toggleDistrict}
+              />
+            ) : densityViewMode === 'province' ? (
+              <VietnamChoroplethMap provinces={districtsQuery.data?.provinces ?? []} />
+            ) : (
+              <VietnamDensityEChart
+                districts={districtsQuery.data?.districts ?? []}
+                selectedDistrict={district || undefined}
+                onSelectDistrict={toggleDistrict}
+              />
+            )}
           </div>
         </div>
-        {districtsQuery.isLoading ? (
-          <Skeleton className="h-[600px] w-full sm:h-[864px]" rounded="lg" />
-        ) : districtsQuery.isError ? (
-          <EmptyState
-            title="Không thể tải bản đồ khu vực"
-            description={getApiErrorMessage(districtsQuery.error, 'Vui lòng thử lại sau.')}
-            action={
-              <Button variant="booking" onClick={() => void districtsQuery.refetch()}>
-                Thử lại
-              </Button>
-            }
-          />
-        ) : densityViewMode === 'map' ? (
-          <DistrictDensityMap
-            districts={districtsQuery.data?.districts ?? []}
-            selectedDistrict={district || undefined}
-            onSelectDistrict={toggleDistrict}
-          />
-        ) : densityViewMode === 'province' ? (
-          <VietnamChoroplethMap provinces={districtsQuery.data?.provinces ?? []} />
-        ) : (
-          <VietnamDensityEChart
-            districts={districtsQuery.data?.districts ?? []}
-            selectedDistrict={district || undefined}
-            onSelectDistrict={toggleDistrict}
-          />
-        )}
-      </div>
+      )}
     </div>
   )
 }
