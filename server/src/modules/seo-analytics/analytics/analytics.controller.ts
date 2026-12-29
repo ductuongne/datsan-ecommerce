@@ -1,11 +1,12 @@
 import { Request, Response } from 'express'
 import { UnauthorizedError } from '@/common/errors'
-import { sendSuccess } from '@/middlewares/interceptors/transform.interceptor'
+import { sendPaginated, sendSuccess } from '@/middlewares/interceptors/transform.interceptor'
 import * as analyticsService from './analytics.service'
 import type {
   DashboardFilterQueryInput,
   FunnelQueryInput,
   HeatmapQueryInput,
+  RecentEventsQueryInput,
   RevenueBreakdownQueryInput,
   SafetyFilterQueryInput,
   TrackEventBodyInput,
@@ -114,4 +115,11 @@ export async function customers(req: Request, res: Response) {
     req.query as unknown as SafetyFilterQueryInput,
   )
   return sendSuccess(res, data)
+}
+
+export async function recentEvents(req: Request, res: Response) {
+  const result = await analyticsService.getRecentTrafficEvents(
+    req.query as unknown as RecentEventsQueryInput,
+  )
+  return sendPaginated(res, result.items, result.pagination)
 }

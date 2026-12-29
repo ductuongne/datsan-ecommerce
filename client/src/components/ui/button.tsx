@@ -26,7 +26,7 @@ export function getButtonClassName(options?: {
   const variant = options?.variant ?? 'booking'
   const size = options?.size ?? 'md'
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-md font-bold select-none',
+    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md font-bold select-none',
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
     options?.disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',

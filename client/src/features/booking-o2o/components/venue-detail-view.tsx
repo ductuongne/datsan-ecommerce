@@ -15,6 +15,7 @@ import { validateVoucher } from '@/features/engage-promo/services/voucher.servic
 import { VoucherPickerInput } from '@/features/engage-promo/components/voucher-picker-input'
 import { ReviewSection } from '@/features/engage-promo/components/review-section'
 import { SupportChatButton } from '@/features/engage-promo/components/support-chat-button'
+import { ShareButton } from '@/features/engage-promo/components/share-button'
 import { VenueProductTab } from '@/features/marketplace/components/venue-product-tab'
 import { VietQrPaymentModal } from '@/features/match-payment/components/viet-qr-payment-modal'
 import { useToast } from '@/providers/toast-provider'
@@ -307,8 +308,12 @@ export function VenueDetailView({ slug }: { slug: string }) {
             </div>
           </div>
 
-          {venue.amenities.length > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            className={`flex flex-wrap items-center gap-3 ${
+              venue.amenities.length > 0 ? 'justify-between' : ''
+            }`}
+          >
+            {venue.amenities.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {venue.amenities.map((item) => (
                   <Badge key={item} variant="neutral">
@@ -316,21 +321,21 @@ export function VenueDetailView({ slug }: { slug: string }) {
                   </Badge>
                 ))}
               </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <ShareButton
+                path={`/san/${venue.slug}`}
+                campaign={`share_san_${venue.slug}`}
+                content="venue_detail"
+                align={venue.amenities.length > 0 ? 'right' : 'left'}
+              />
               <SupportChatButton
                 chatType="VENUE_SUPPORT"
                 venueId={venue.id}
                 label="Chat với chủ sân"
               />
             </div>
-          ) : (
-            <div>
-              <SupportChatButton
-                chatType="VENUE_SUPPORT"
-                venueId={venue.id}
-                label="Chat với chủ sân"
-              />
-            </div>
-          )}
+          </div>
         </div>
       </section>
 

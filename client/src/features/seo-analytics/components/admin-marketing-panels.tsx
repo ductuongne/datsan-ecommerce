@@ -16,6 +16,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  getButtonClassName,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
@@ -56,13 +57,12 @@ export function AdminMarketingPanels({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="neutral">Chỉ lọc theo khoảng ngày</Badge>
-            <Link href="/admin/blog">
-              <Button
-                variant="secondary"
-                leftIcon={<FileText className="h-4 w-4" strokeWidth={1.75} />}
-              >
-                Quản lý bài viết
-              </Button>
+            <Link
+              href="/admin/blog"
+              className={getButtonClassName({ variant: 'secondary' })}
+            >
+              <FileText className="h-4 w-4" strokeWidth={1.75} />
+              <span>Quản lý bài viết</span>
             </Link>
           </div>
         }
@@ -136,7 +136,8 @@ export function AdminMarketingPanels({
                       <Link
                         href={`/blog/${art.slug}`}
                         target="_blank"
-                        className="inline-flex items-center gap-1 font-bold text-primary hover:text-booking hover:underline"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center gap-1 font-bold text-primary hover:text-booking hover:underline"
                       >
                         <span className="line-clamp-1">{art.title}</span>
                         <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />

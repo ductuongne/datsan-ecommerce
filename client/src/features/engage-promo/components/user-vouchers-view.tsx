@@ -6,12 +6,12 @@ import { Copy, Ticket } from 'lucide-react'
 import { Badge, Button, EmptyState, Pagination, Skeleton, Tabs } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateVi, formatTimeShort, formatVnd } from '@/lib/format'
-import { useToast } from '@/providers/toast-provider'
+import { useCopyText } from '@/hooks/use-copy-text'
 import { listMyVouchers, listPublicVouchers } from '../services/voucher.service'
 import type { VoucherItem } from '@/types/promo'
 
 export function UserVouchersView() {
-  const { showToast } = useToast()
+  const copyText = useCopyText()
   const [tab, setTab] = useState<'MY' | 'PUBLIC'>('MY')
   const [page, setPage] = useState(1)
 
@@ -27,13 +27,8 @@ export function UserVouchersView() {
     enabled: tab === 'PUBLIC',
   })
 
-  const handleCopyCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code)
-      showToast(`Đã sao chép mã ${code}`, 'success')
-    } catch {
-      showToast('Không thể sao chép mã', 'neutral')
-    }
+  const handleCopyCode = (code: string) => {
+    void copyText(code, `mã ${code}`)
   }
 
   const isLoading = tab === 'MY' ? myVouchersQuery.isLoading : publicVouchersQuery.isLoading

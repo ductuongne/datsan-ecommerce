@@ -2,17 +2,26 @@
 
 import { useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { RotateCcw, X } from 'lucide-react'
+import { ExternalLink, RotateCcw, X } from 'lucide-react'
 import {
   Badge,
   Button,
   EmptyState,
+  SectionCard,
   Select,
   Skeleton,
   StatCard,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
+import { formatVnd } from '@/lib/format'
 import {
   getConversionFunnel,
   getDistrictDensity,
@@ -26,6 +35,7 @@ import {
   type DashboardDateRangeValue,
 } from './dashboard-date-range-picker'
 import { AdminMarketingPanels } from './admin-marketing-panels'
+import { AdminRecentTrafficPanel } from './admin-recent-traffic-panel'
 
 const TrafficDailyEChart = dynamic(
   () => import('./admin-bi-charts').then((m) => m.TrafficDailyEChart),
@@ -41,10 +51,24 @@ const UtmAttributionEChart = dynamic(
 )
 
 const UTM_OPTIONS = [
-  { value: '', label: 'Tất cả kênh UTM' },
-  { value: 'google', label: 'Google' },
-  { value: 'facebook', label: 'Facebook' },
+  { value: '', label: 'Tất cả nền tảng' },
+  { value: 'facebook', label: 'Facebook / Messenger' },
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'zalo', label: 'Zalo' },
   { value: 'tiktok', label: 'TikTok' },
+  { value: 'youtube', label: 'YouTube' },
+  { value: 'threads', label: 'Threads' },
+  { value: 'telegram', label: 'Telegram' },
+  { value: 'x', label: 'X (Twitter)' },
+  { value: 'linkedin', label: 'LinkedIn' },
+  { value: 'reddit', label: 'Reddit' },
+  { value: 'pinterest', label: 'Pinterest' },
+  { value: 'discord', label: 'Discord' },
+  { value: 'google', label: 'Google' },
+  { value: 'coccoc', label: 'Cốc Cốc' },
+  { value: 'bing', label: 'Bing' },
+  { value: 'chatgpt', label: 'ChatGPT' },
+  { value: 'gemini', label: 'Gemini' },
   { value: 'referral', label: 'Referral (Giới thiệu)' },
   { value: 'direct', label: 'Direct (Trực tiếp)' },
 ] as const
@@ -119,42 +143,40 @@ export function AdminMarketingDashboardView() {
     [allDistrictsQuery.data],
   )
 
-  const toggleUtm = (next: string) => {
-    setUtmSource((prev) => (prev.toLowerCase() === next.toLowerCase() ? '' : next))
-  }
-
-  const hasActiveFilter = Boolean(utmSource || deviceType || district)
+  const hasFilters = Boolean(utmSource || deviceType || district)
+  const toggleUtm = (source: string) =>
+    setUtmSource((prev) => (prev.toLowerCase() === source.toLowerCase() ? '' : source))
 
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-4 rounded-lg bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-h2 font-bold text-primary">
-              Bảng điều khiển Tiếp thị
-            </h1>
-            <p className="mt-1 text-micro text-secondary">
-              Phân tích kênh khách truy cập, tỷ lệ chuyển đổi qua từng bước phễu, hiệu quả UTM, SEO và Referral.
-            </p>
-          </div>
-          <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
+        <div>
+          <h1 className="text-h2 font-bold text-primary">
+            Bảng điều khiển Tiếp thị &amp; Traffic Vào
+          </h1>
+          <p className="mt-1 text-micro text-secondary">
+            Theo dõi lưu lượng truy cập theo ngày, phễu chuyển đổi, chiến dịch UTM, trang đích và nhật ký traffic đầu vào thực tế (múi giờ +07:00).
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
+          <div className="lg:col-span-2">
+            <DashboardDateRangePicker value={dateRange} onChange={setDateRange} />
+          </div>
           <Select
-            label="Kênh marketing (UTM)"
+            aria-label="Lọc theo nền tảng"
             value={utmSource}
             onChange={(e) => setUtmSource(e.target.value)}
             options={UTM_OPTIONS}
           />
           <Select
-            label="Thiết bị (áp cho Phễu)"
+            aria-label="Lọc theo thiết bị"
             value={deviceType}
             onChange={(e) => setDeviceType(e.target.value)}
             options={DEVICE_OPTIONS}
           />
           <Select
-            label="Khu vực / Quận"
+            aria-label="Lọc theo khu vực"
             value={district}
             onChange={(e) => setDistrict(e.target.value)}
             options={[
@@ -164,16 +186,16 @@ export function AdminMarketingDashboardView() {
           />
         </div>
 
-        {hasActiveFilter ? (
+        {hasFilters ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-micro font-bold text-secondary">Đang lọc chéo:</span>
+            <span className="text-micro font-bold text-secondary">Đang lọc:</span>
             {utmSource ? (
               <button
                 type="button"
                 onClick={() => setUtmSource('')}
-                className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-md bg-surface-muted px-3 text-micro font-bold text-primary"
+                className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-md bg-booking-soft px-3 text-micro font-bold text-booking"
               >
-                <span>UTM: {utmSource}</span>
+                <span>Nguồn: {utmSource}</span>
                 <X className="h-3.5 w-3.5" />
               </button>
             ) : null}
@@ -330,6 +352,161 @@ export function AdminMarketingDashboardView() {
           </p>
         </div>
       </section>
+
+      <SectionCard
+        title="Chi tiết hiệu quả chiến dịch UTM (Source / Medium / Campaign)"
+        description="Đo lường phiên truy cập, số lượt đặt sân, đơn hàng và doanh thu thuần quy gán theo từng chiến dịch tiếp thị."
+      >
+        {utmQuery.isLoading ? (
+          <Skeleton className="h-52 w-full" rounded="lg" />
+        ) : utmQuery.isError ? (
+          <EmptyState
+            title="Không thể tải chi tiết chiến dịch UTM"
+            description={getApiErrorMessage(utmQuery.error, 'Vui lòng thử lại sau.')}
+            action={
+              <Button variant="booking" onClick={() => void utmQuery.refetch()}>
+                Thử lại
+              </Button>
+            }
+          />
+        ) : (utmQuery.data?.campaigns ?? []).length === 0 ? (
+          <p className="text-micro text-secondary">
+            Chưa có dữ liệu chiến dịch UTM trong kỳ đã chọn.
+          </p>
+        ) : (
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Chiến dịch (Campaign)</TableHeaderCell>
+                <TableHeaderCell>Nguồn / Kênh</TableHeaderCell>
+                <TableHeaderCell>Phiên hợp lệ</TableHeaderCell>
+                <TableHeaderCell>Booking / Đơn</TableHeaderCell>
+                <TableHeaderCell>Chuyển đổi (CR)</TableHeaderCell>
+                <TableHeaderCell>Doanh thu quy gán</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {(utmQuery.data?.campaigns ?? []).slice(0, 12).map((c) => (
+                <TableRow key={JSON.stringify([c.source, c.medium, c.campaign])}>
+                  <TableCell className="font-mono font-bold text-primary">
+                    {c.campaign}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="neutral">{c.source}</Badge>
+                      <Badge variant="shop">{c.medium}</Badge>
+                    </div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                    {c.sessions.toLocaleString('vi-VN')}
+                    {c.suspiciousClicks > 0 ? (
+                      <span className="ml-1.5 text-error">
+                        ({c.suspiciousClicks} sự kiện ảo)
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                    {c.bookings} sân | {c.orders} đơn
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-primary">
+                    {c.conversionRatePercent}%
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
+                    {formatVnd(c.totalRevenue)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title="Hiệu quả Trang đích (Top Landing Pages)"
+        description="Xác định các trang nhận nhiều phiên truy cập đầu vào nhưng tỷ lệ tương tác hoặc chuyển đổi còn thấp để ưu tiên tối ưu CTA/UX."
+      >
+        {funnelQuery.isLoading ? (
+          <Skeleton className="h-52 w-full" rounded="lg" />
+        ) : funnelQuery.isError ? (
+          <EmptyState
+            title="Không thể tải hiệu quả trang đích"
+            description={getApiErrorMessage(funnelQuery.error, 'Vui lòng thử lại sau.')}
+            action={
+              <Button variant="booking" onClick={() => void funnelQuery.refetch()}>
+                Thử lại
+              </Button>
+            }
+          />
+        ) : (funnelQuery.data?.landingPages ?? []).length === 0 ? (
+          <p className="text-micro text-secondary">
+            Chưa có dữ liệu phiên truy cập trang đích trong kỳ đã chọn.
+          </p>
+        ) : (
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Đường dẫn trang đích</TableHeaderCell>
+                <TableHeaderCell>Phiên vào trang</TableHeaderCell>
+                <TableHeaderCell>Tương tác</TableHeaderCell>
+                <TableHeaderCell>Chuyển đổi</TableHeaderCell>
+                <TableHeaderCell>Đánh giá</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {(funnelQuery.data?.landingPages ?? []).map((lp) => {
+                const isSafeInternalPath = /^\/(?![/\\])/.test(lp.landingPage)
+                return (
+                  <TableRow key={lp.landingPage}>
+                    <TableCell className="max-w-xs">
+                      {isSafeInternalPath ? (
+                        <Link
+                          href={lp.landingPage}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-mono font-bold text-primary hover:text-booking hover:underline"
+                        >
+                          <span className="truncate">{lp.landingPage}</span>
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                        </Link>
+                      ) : (
+                        <span className="truncate font-mono font-bold text-primary">
+                          {lp.landingPage}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums">
+                      {lp.sessions.toLocaleString('vi-VN')}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                      {lp.engagedSessions} ({lp.engagementRatePercent}%)
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums text-booking">
+                      {lp.conversions} ({lp.conversionRatePercent}%)
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {lp.needsOptimization ? (
+                        <Badge variant="error">Cần tối ưu CTA / UX</Badge>
+                      ) : lp.conversionRatePercent >= 5 ? (
+                        <Badge variant="success">Chuyển đổi tốt</Badge>
+                      ) : (
+                        <Badge variant="neutral">Ổn định</Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
+
+      <AdminRecentTrafficPanel
+        from={from}
+        to={to}
+        cacheKey={cacheKey}
+        utmSource={utmSource || undefined}
+        deviceType={deviceType || undefined}
+      />
 
       <AdminMarketingPanels from={from} to={to} cacheKey={cacheKey} />
     </div>

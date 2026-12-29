@@ -1,42 +1,44 @@
 # Báo Cáo Thống Kê Mô Tả Dữ Liệu Seed — DatSanVN
 
-> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-27T18:54:03.997Z`.
+> Tự động sinh bởi `server/src/database/seeds/stats-report.ts` vào lúc `2026-12-29T13:27:38.386Z`.
 > Phục vụ trực tiếp cho **Mục I.2.3** (mô tả dữ liệu thực nghiệm 6 tháng) trong báo cáo môn **Thương mại điện tử (ECOM430984)**.
 
-## 1. Tổng hợp 25 bảng Prisma
+## 1. Tổng hợp 27 bảng Prisma
 
-- **Tổng số bản ghi toàn hệ thống:** `10.552`
+- **Tổng số bản ghi toàn hệ thống:** `10.760`
 - **Số lỗi trùng lịch đặt sân (overlap):** `0`
 - **Số lỗi vượt hạn mức voucher:** `0`
 - **Số sự kiện click ảo (`isSuspiciousClick = true`):** `242`
 
 | Bảng (Model) | Số bản ghi | Từ ngày (min) | Đến ngày (max) |
 | --- | ---: | :---: | :---: |
-| `User` | 53 | 2026-07-17 | 2026-12-18 |
-| `SecurityAuditLog` | 158 | 2026-07-05 | 2026-12-27 |
-| `Chat` | 3 | 2026-12-27 | 2026-12-27 |
-| `Message` | 7 | 2026-12-28 | 2026-12-28 |
-| `Venue` | 642 | 2026-12-27 | 2026-12-27 |
+| `User` | 53 | 2026-07-18 | 2026-12-19 |
+| `SecurityAuditLog` | 221 | 2026-07-05 | 2026-12-29 |
+| `Chat` | 3 | 2026-12-29 | 2026-12-29 |
+| `Message` | 7 | 2026-12-29 | 2026-12-29 |
+| `Venue` | 642 | 2026-12-29 | 2026-12-29 |
 | `Court` | 1327 | - | - |
-| `Booking` | 438 | 2026-07-01 | 2026-12-28 |
-| `TeamMatch` | 27 | 2026-07-26 | 2026-12-28 |
-| `TeamMatchMember` | 14 | 2026-07-27 | 2026-12-27 |
-| `SplitPaymentShare` | 26 | 2026-07-27 | 2026-12-27 |
-| `PaymentTransaction` | 715 | 2026-07-01 | 2026-12-28 |
-| `Shop` | 2 | 2026-12-27 | 2026-12-27 |
+| `Booking` | 438 | 2026-07-02 | 2026-12-29 |
+| `TeamMatch` | 27 | 2026-07-24 | 2026-12-29 |
+| `TeamMatchMember` | 14 | 2026-07-25 | 2026-12-29 |
+| `SplitPaymentShare` | 26 | 2026-07-25 | 2026-12-29 |
+| `PaymentTransaction` | 740 | 2026-07-02 | 2026-12-29 |
+| `Shop` | 2 | 2026-12-29 | 2026-12-29 |
 | `Category` | 11 | - | - |
-| `Product` | 50 | 2026-12-27 | 2026-12-27 |
+| `Product` | 50 | 2026-12-29 | 2026-12-29 |
 | `VenueProduct` | 131 | - | - |
-| `Cart` | 5 | 2026-12-27 | 2026-12-27 |
-| `Order` | 243 | 2026-07-01 | 2026-12-28 |
-| `OrderItem` | 365 | - | - |
-| `Review` | 84 | 2026-07-02 | 2026-12-28 |
-| `Voucher` | 29 | 2026-06-25 | 2026-12-24 |
-| `VoucherRedemption` | 139 | 2026-07-01 | 2026-12-27 |
-| `ReferralLink` | 17 | 2026-07-07 | 2026-12-03 |
-| `ReferralRecord` | 25 | 2026-08-01 | 2026-12-12 |
-| `SeoArticle` | 14 | 2026-07-26 | 2026-12-24 |
-| `TrafficEventLog` | 6027 | 2026-07-01 | 2026-12-27 |
+| `Cart` | 5 | 2026-12-29 | 2026-12-29 |
+| `Order` | 259 | 2026-07-02 | 2026-12-29 |
+| `OrderItem` | 388 | - | - |
+| `ReturnRequest` | 27 | 2026-07-09 | 2026-12-28 |
+| `ReturnMedia` | 56 | 2026-07-09 | 2026-12-28 |
+| `Review` | 84 | 2026-07-03 | 2026-12-29 |
+| `Voucher` | 29 | 2026-06-26 | 2026-12-25 |
+| `VoucherRedemption` | 145 | 2026-07-02 | 2026-12-29 |
+| `ReferralLink` | 17 | 2026-07-08 | 2026-12-04 |
+| `ReferralRecord` | 25 | 2026-08-02 | 2026-12-13 |
+| `SeoArticle` | 14 | 2026-07-27 | 2026-12-25 |
+| `TrafficEventLog` | 6019 | 2026-07-02 | 2026-12-29 |
 
 ## 2. Phân bố Booking theo trạng thái
 
@@ -45,62 +47,74 @@
 | `PENDING_HOLD` | 20 |
 | `CONFIRMED` | 33 |
 | `CHECKED_IN` | 4 |
-| `COMPLETED` | 317 |
-| `CANCELLED` | 64 |
+| `COMPLETED` | 319 |
+| `CANCELLED` | 62 |
 
 ## 3. Phân bố Booking theo môn thể thao (`sportType`)
 
 | Môn thể thao | Số lượng |
 | --- | ---: |
-| `FOOTBALL` | 216 |
-| `BADMINTON` | 96 |
-| `PICKLEBALL` | 80 |
+| `FOOTBALL` | 227 |
+| `BADMINTON` | 91 |
+| `PICKLEBALL` | 73 |
 | `BASKETBALL` | 26 |
-| `TENNIS` | 11 |
+| `TENNIS` | 12 |
 | `VOLLEYBALL` | 9 |
 
 ## 4. Top 10 khu vực/quận đặt sân (`district`)
 
 | Quận / Huyện | Số booking |
 | --- | ---: |
-| Quận Bình Thạnh | 78 |
-| TP. Biên Hòa | 66 |
-| Quận Cầu Giấy | 56 |
-| Quận Hải Châu | 52 |
-| Huyện Gia Lâm | 26 |
-| Quận Bình Thủy | 19 |
-| TP. Thủ Đức | 17 |
+| Quận Bình Thạnh | 72 |
+| TP. Biên Hòa | 72 |
+| Quận Hải Châu | 54 |
+| Quận Cầu Giấy | 52 |
+| Huyện Gia Lâm | 31 |
+| TP. Thủ Đức | 18 |
+| Quận Bình Thủy | 17 |
+| Quận Lê Chân | 16 |
 | Huyện Trảng Bom | 15 |
-| Quận Hồng Bàng | 14 |
-| Huyện Đông Anh | 13 |
+| Huyện Đông Anh | 10 |
 
 ## 5. Phân bố Order theo trạng thái & kênh bán
 
 | Kênh bán (`channel`) | Số đơn |
 | --- | ---: |
-| `VENUE_PAGE` | 116 |
-| `MARKETPLACE` | 127 |
+| `VENUE_PAGE` | 120 |
+| `MARKETPLACE` | 139 |
 
 | Trạng thái (`status`) | Số đơn |
 | --- | ---: |
-| `PENDING` | 13 |
-| `CONFIRMED` | 9 |
-| `PREPARING` | 5 |
+| `PENDING` | 15 |
+| `CONFIRMED` | 7 |
+| `PREPARING` | 8 |
 | `SHIPPING` | 11 |
-| `COMPLETED` | 175 |
-| `CANCELLED` | 30 |
+| `COMPLETED` | 165 |
+| `CANCELLED` | 37 |
+| `DELIVERED` | 16 |
+
+## 5b. Phân bố Yêu cầu trả hàng (`ReturnRequest`) & Chu trình giao hàng
+
+- **Số đơn `PAID` (`DELIVERED`/`COMPLETED`) có ghi nhận `deliveredAt`:** `168`
+
+| Trạng thái (`ReturnStatus`) | Số yêu cầu |
+| --- | ---: |
+| `PENDING` | 7 |
+| `REFUNDED` | 12 |
+| `REJECTED` | 5 |
+| `CANCELLED` | 3 |
 
 ## 6. Phân bố Giao dịch thanh toán (`PaymentTransaction`)
 
 | Trạng thái | Số giao dịch |
 | --- | ---: |
-| `PAID` | 683 |
+| `PAID` | 708 |
 | `FAILED` | 32 |
 
 | Loại giao dịch (`transactionType`) | Số giao dịch |
 | --- | ---: |
-| `PAYMENT` | 645 |
-| `WALLET_REFUND` | 49 |
+| `PAYMENT` | 656 |
+| `WALLET_REFUND` | 63 |
 | `WALLET_TOPUP` | 21 |
 
 | Mã lỗi thanh toán (`errorCode`) | Số giao dịch |
@@ -117,58 +131,58 @@
 | Khung giờ | Số booking |
 | --- | ---: |
 | `OFF_PEAK` | 92 |
-| `STANDARD` | 86 |
-| `PEAK_HOUR` | 260 |
+| `STANDARD` | 87 |
+| `PEAK_HOUR` | 259 |
 
 | Số sao (`rating`) | Số đánh giá |
 | --- | ---: |
-| 5 ★ | 52 |
-| 4 ★ | 23 |
-| 3 ★ | 4 |
+| 5 ★ | 48 |
+| 4 ★ | 29 |
+| 3 ★ | 5 |
 | 2 ★ | 2 |
-| 1 ★ | 3 |
 
 ## 6c. Phân bố Nhật ký An ninh (`SecurityAuditLog`)
 
 | Mức độ (`severity`) | Số log |
 | --- | ---: |
-| `INFO` | 85 |
+| `INFO` | 148 |
 | `WARNING` | 58 |
 | `CRITICAL` | 15 |
 
 | Hành động (`actionType`) | Số log |
 | --- | ---: |
+| `WALLET_REFUND` | 63 |
 | `LOGIN_SUCCESS` | 46 |
 | `LOGIN_FAILED` | 39 |
 | `WALLET_TOPUP` | 21 |
 | `ABAC_DENIED` | 19 |
 | `ACCOUNT_LOCKED` | 15 |
-| `UPDATE_COMMISSION` | 5 |
-| `HIDE_REVIEW` | 5 |
-| `APPROVE_VENUE` | 4 |
-| `APPROVE_SHOP` | 3 |
+| `APPROVE_SHOP` | 7 |
+| `APPROVE_VENUE` | 6 |
+| `UPDATE_COMMISSION` | 3 |
+| `HIDE_REVIEW` | 1 |
 | `WALLET_DEDUCT` | 1 |
 
 ## 7. Phân bố TrafficEventLog theo `utmSource` & `eventType`
 
 | Nguồn (`utmSource`) | Số sự kiện |
 | --- | ---: |
-| `google` | 1886 |
-| `facebook` | 1433 |
-| `tiktok` | 1210 |
-| `direct` | 922 |
-| `referral` | 576 |
+| `google` | 1914 |
+| `facebook` | 1482 |
+| `tiktok` | 1178 |
+| `direct` | 864 |
+| `referral` | 581 |
 
 | Loại sự kiện (`eventType`) | Số sự kiện |
 | --- | ---: |
 | `PAGE_VIEW` | 1787 |
-| `SEARCH_VENUE` | 1006 |
-| `ADD_TO_CART` | 808 |
+| `SEARCH_VENUE` | 1005 |
+| `ADD_TO_CART` | 809 |
 | `VIEW_VENUE` | 789 |
 | `BEGIN_CHECKOUT` | 671 |
-| `BOOKING_CREATED` | 338 |
-| `VIEW_PRODUCT` | 321 |
-| `PURCHASE` | 197 |
+| `BOOKING_CREATED` | 340 |
+| `VIEW_PRODUCT` | 320 |
+| `PURCHASE` | 188 |
 | `CLICK_REFERRAL` | 110 |
 
 ## 7b. Sản phẩm theo Danh mục & Loại hình kinh doanh (`businessType`)
@@ -199,12 +213,12 @@
 
 | Tháng | Doanh thu sân (đ) | Phụ trợ tại sân (đ) | Sàn TMĐT (đ) | Tổng cộng (đ) |
 | --- | ---: | ---: | ---: | ---: |
-| 2026-07 | 13.254.000 | 3.705.000 | 15.252.000 | 32.211.000 |
-| 2026-08 | 14.330.000 | 1.828.000 | 30.758.000 | 46.916.000 |
-| 2026-09 | 18.523.000 | 4.583.000 | 43.010.000 | 66.116.000 |
-| 2026-10 | 20.504.000 | 2.985.000 | 26.084.000 | 49.573.000 |
-| 2026-11 | 24.247.000 | 2.854.000 | 29.428.000 | 56.529.000 |
-| 2026-12 | 31.318.500 | 4.505.000 | 45.588.000 | 81.411.500 |
+| 2026-07 | 14.045.000 | 1.113.000 | 15.895.000 | 31.053.000 |
+| 2026-08 | 13.859.000 | 496.000 | 20.948.000 | 35.303.000 |
+| 2026-09 | 16.837.000 | 2.982.000 | 42.566.000 | 62.385.000 |
+| 2026-10 | 22.035.000 | 3.823.000 | 28.366.000 | 54.224.000 |
+| 2026-11 | 27.817.000 | 7.885.000 | 30.728.000 | 66.430.000 |
+| 2026-12 | 31.778.500 | 9.540.000 | 67.397.000 | 108.715.500 |
 
 ## 8. Nguồn dữ liệu
 

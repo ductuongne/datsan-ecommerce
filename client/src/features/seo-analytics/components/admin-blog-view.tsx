@@ -273,14 +273,18 @@ export function AdminBlogView() {
             <TableBody>
               {articles.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="font-bold text-primary">{a.title}</TableCell>
-                  <TableCell>{a.targetDistrict}</TableCell>
-                  <TableCell className="font-mono tabular-nums">{a.viewCount}</TableCell>
-                  <TableCell>
+                  <TableCell className="max-w-md font-bold text-primary">
+                    <p className="line-clamp-2">{a.title}</p>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{a.targetDistrict}</TableCell>
+                  <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                    {a.viewCount}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
                     <StatusBadge domain="article" status={a.status} />
                   </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-2">
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex items-center gap-2 whitespace-nowrap">
                       <Button
                         variant="secondary"
                         onClick={() => void openEdit(a)}

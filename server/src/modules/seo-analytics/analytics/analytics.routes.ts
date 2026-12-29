@@ -11,6 +11,7 @@ import {
   dashboardFilterQuerySchema,
   funnelQuerySchema,
   heatmapQuerySchema,
+  recentEventsQuerySchema,
   revenueBreakdownQuerySchema,
   safetyFilterQuerySchema,
   trackEventBodySchema,
@@ -110,4 +111,12 @@ analyticsRouter.get(
   requireAdmin,
   validateRequest({ query: safetyFilterQuerySchema }),
   analyticsController.customers,
+)
+analyticsRouter.get(
+  '/recent-events',
+  generalApiLimiter,
+  requireAuth,
+  requireAdmin,
+  validateRequest({ query: recentEventsQuerySchema }),
+  analyticsController.recentEvents,
 )

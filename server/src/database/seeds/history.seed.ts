@@ -14,6 +14,8 @@ import {
   Prisma,
   ProductStatus,
   ReferralStatus,
+  ReturnMediaType,
+  ReturnStatus,
   SecurityActionType,
   SeverityLevel,
   ShopStatus,
@@ -30,6 +32,7 @@ import {
 } from '@/generated/prisma/client'
 import { generateQrCheckinToken } from '@/common/helpers/qr.helper'
 import { hashPassword } from '@/modules/identity/auth/helpers/password'
+import { calculateReturnRefundAmount } from '@/modules/marketplace/return/return-refund.helper'
 import {
   SEED_PASSWORD,
   buildImageUrl,
@@ -681,6 +684,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
     utmCampaign: string | null
     deviceType: string
     ipAddress: string
+    durationHours: number
     createdAt: Date
   }
 
@@ -889,6 +893,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         utmCampaign: utm.utmCampaign,
         deviceType,
         ipAddress,
+        durationHours,
         createdAt,
       },
     })
@@ -927,6 +932,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         createdAt: new Date(bk.createdAt.getTime() + 60_000),
       })
       if (bk.paymentStatus === PaymentStatus.REFUNDED) {
+        const refundTs = new Date(bk.createdAt.getTime() + 30 * 60_000)
         paymentTxBuffer.push({
           userId: bk.userId,
           bookingId: bk.id,
@@ -937,7 +943,18 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           checksumSignature: `sig-ref-bk-${bk.bookingCode}`,
           rawWebhookPayload: JSON.stringify({ reason: 'USER_CANCELLED_REFUND', code: bk.bookingCode }),
           status: PaymentStatus.PAID,
-          createdAt: new Date(bk.createdAt.getTime() + 30 * 60_000),
+          createdAt: refundTs,
+        })
+        auditLogsBuffer.push({
+          userId: bk.userId,
+          actionType: SecurityActionType.WALLET_REFUND,
+          ipAddress: bk.ipAddress,
+          userAgent: 'system-seed-booking-refund',
+          targetEntity: 'Booking',
+          targetId: bk.id,
+          details: `[BOOKING_REFUND] Refunded ${bk.finalAmount.toString()}đ to User #${bk.userId} wallet for cancelled Booking ${bk.bookingCode}`,
+          severity: SeverityLevel.INFO,
+          createdAt: refundTs,
         })
       }
     }
@@ -1237,7 +1254,8 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           : unitPrice >= 500_000n
             ? 1
             : randInt(rng, 1, 3)
-        const rentalSlots = asRental ? randInt(rng, 1, 2) : 1
+        const maxSlots = Math.max(1, matchingBooking.durationHours)
+        const rentalSlots = asRental ? randInt(rng, 1, Math.min(2, maxSlots)) : 1
         itemRows.push({
           productId: vp.product.id,
           itemType,
@@ -1299,7 +1317,12 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
 
     const finalTotal = itemsSubTotal + shippingFee - voucherDiscount
     const netForCommission = itemsSubTotal > voucherDiscount ? itemsSubTotal - voucherDiscount : 0n
-    const platformCommission = calculateCommission(netForCommission, 8)
+    const matchedShopForComm = activeShops.find((s) => s.id === shopId)
+    const platformCommission = calculateCommission(
+      netForCommission,
+      matchedShopForComm ? Number(matchedShopForComm.commissionRate) : 8,
+    )
+    const matchedCustInfo = customerPool.find((u) => u.id === userId)
     const provider =
       paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.REFUNDED
         ? rng() < 0.7
@@ -1328,16 +1351,16 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         deliveryInfo: isPickup
           ? undefined
           : {
-              receiverName: 'Khách hàng DatSanVN',
-              phoneNumber: '0912345678',
+              receiverName: matchedCustInfo?.fullName ?? 'Khách hàng DatSanVN',
+              phoneNumber: matchedCustInfo?.phoneNumber ?? '0912345678',
               province: shippingProvince,
               district: shippingDistrict ?? 'Quận 1',
               fullAddress: `Địa chỉ giao hàng tại ${shippingDistrict ?? 'Quận 1'}`,
             },
         pickupInfo: isPickup
           ? {
-              receiverName: 'Khách đặt sân',
-              phoneNumber: '0912345678',
+              receiverName: matchedCustInfo?.fullName ?? 'Khách đặt sân',
+              phoneNumber: matchedCustInfo?.phoneNumber ?? '0912345678',
               pickupNote: 'Nhận nước và dụng cụ tại quầy sân',
             }
           : undefined,
@@ -1405,6 +1428,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
         createdAt: new Date(order.createdAt.getTime() + 60_000),
       })
       if (job.paymentStatus === PaymentStatus.REFUNDED) {
+        const refundTs = new Date(order.createdAt.getTime() + 25 * 60_000)
         paymentTxBuffer.push({
           userId: order.userId,
           orderId: order.id,
@@ -1415,7 +1439,18 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
           checksumSignature: `sig-ref-ord-${order.orderCode}`,
           rawWebhookPayload: JSON.stringify({ reason: 'ORDER_CANCELLED_REFUND', code: order.orderCode }),
           status: PaymentStatus.PAID,
-          createdAt: new Date(order.createdAt.getTime() + 25 * 60_000),
+          createdAt: refundTs,
+        })
+        auditLogsBuffer.push({
+          userId: order.userId,
+          actionType: SecurityActionType.WALLET_REFUND,
+          ipAddress: order.ipAddress,
+          userAgent: 'system-seed-order-refund',
+          targetEntity: 'Order',
+          targetId: order.id,
+          details: `[ORDER_REFUND] Refunded ${job.finalTotal.toString()}đ to User #${order.userId} wallet for cancelled Order ${order.orderCode}`,
+          severity: SeverityLevel.INFO,
+          createdAt: refundTs,
         })
       }
     }
@@ -2079,4 +2114,882 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       })
     }),
   )
+
+  // 13. Order lifecycle timestamps (deliveredAt/completedAt), DELIVERED demo orders & ReturnRequests
+  const lifecycleRng = createSeededRng(20260431)
+  const nowMs = baseDate.getTime()
+
+  const RETURN_REASONS = [
+    'Sản phẩm bị lỗi kỹ thuật từ nhà sản xuất',
+    'Giao nhầm mẫu mã hoặc màu sắc so với đơn đặt',
+    'Sản phẩm bị hư hỏng, móp méo trong quá trình vận chuyển',
+    'Kích thước không đúng với mô tả trên trang sản phẩm',
+    'Thiếu phụ kiện đi kèm trong hộp hàng',
+  ] as const
+
+  const RETURN_DESCRIPTIONS = [
+    'Khi mở hộp kiểm tra tôi phát hiện sản phẩm bị trầy xước và có vết nứt nhẹ ở phần viền. Đính kèm ảnh chụp thực tế để shop hỗ trợ kiểm tra.',
+    'Shop giao khác màu và thông số so với đơn tôi đã thanh toán. Sản phẩm vẫn còn nguyên tem mác, chưa qua sử dụng.',
+    'Hộp đựng bị bóp méo khi giao tới nơi làm ảnh hưởng tới sản phẩm bên trong. Nhờ shop và sàn hỗ trợ hoàn trả giúp tôi.',
+    'Hàng nhận về bị sai phiên bản so với ảnh đăng tải trên hệ thống. Tôi đã giữ nguyên bao bì gốc để gửi lại.',
+    'Kiểm tra ngay lúc nhận hàng thì thiếu phụ kiện tặng kèm như đã ghi chú trong mô tả sản phẩm.',
+  ] as const
+
+  const REJECT_REASONS = [
+    'Sản phẩm đã qua sử dụng, không còn tem mác và bao bì gốc theo chính sách đổi trả.',
+    'Hình ảnh minh chứng chưa thể hiện rõ lỗi sản phẩm từ phía nhà sản xuất hoặc vận chuyển.',
+    'Yêu cầu không kèm bằng chứng thiếu phụ kiện tại thời điểm mở hộp nhận hàng.',
+    'Hư hỏng phát sinh do tác động ngoại lực trong quá trình sử dụng sau khi nhận hàng.',
+  ] as const
+
+  const RETURN_IMAGE_POOL = [
+    buildImageUrl('product-racket.png'),
+    buildImageUrl('product-shoes.png'),
+    buildImageUrl('product-shuttlecock.png'),
+    buildImageUrl('product-pickleball.png'),
+  ] as const
+
+  const RETURN_VIDEO_POOL = [
+    'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+  ] as const
+
+  const buildReturnMedia = (useVideo: boolean) => {
+    const imgCount = randInt(lifecycleRng, 1, useVideo ? 2 : 3)
+    const items: Array<{ mediaUrl: string; mediaType: ReturnMediaType; createdAt?: Date }> = []
+    for (let m = 0; m < imgCount; m++) {
+      items.push({
+        mediaUrl: pickOne(lifecycleRng, RETURN_IMAGE_POOL),
+        mediaType: ReturnMediaType.IMAGE,
+      })
+    }
+    if (useVideo) {
+      items.push({
+        mediaUrl: pickOne(lifecycleRng, RETURN_VIDEO_POOL),
+        mediaType: ReturnMediaType.VIDEO,
+      })
+    }
+    return items
+  }
+
+  // 13a. Backfill deliveredAt & completedAt for historical COMPLETED + PAID orders
+  const historicalCompletedOrders = await prisma.order.findMany({
+    where: {
+      paymentStatus: PaymentStatus.PAID,
+      status: OrderStatus.COMPLETED,
+      completedAt: null,
+    },
+    include: {
+      items: {
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          itemType: true,
+          unitPrice: true,
+          quantity: true,
+          productName: true,
+        },
+      },
+      shop: { select: { commissionRate: true } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+
+  const updatedHistoricalMeta = new Map<
+    number,
+    { deliveredAt: Date | null; completedAt: Date }
+  >()
+
+  await runInBatches(historicalCompletedOrders, 12, async (order) => {
+    const createdMs = order.createdAt.getTime()
+    const hasSaleItem = order.items.some((it) => it.itemType === OrderItemType.SALE)
+
+    if (!hasSaleItem) {
+      const rentalMs = randInt(lifecycleRng, 2, 5) * 3_600_000
+      const completedMs = Math.min(
+        Math.max(createdMs, nowMs - 60_000),
+        createdMs + rentalMs,
+      )
+      const completedAt = new Date(completedMs)
+      updatedHistoricalMeta.set(order.id, { deliveredAt: null, completedAt })
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { deliveredAt: null, completedAt },
+      })
+      return
+    }
+
+    const cycleHours =
+      order.fulfillmentType === FulfillmentType.DELIVERY
+        ? randInt(lifecycleRng, 12, 72)
+        : randInt(lifecycleRng, 1, 6)
+    const maxSafeDeliveredMs = Math.max(createdMs, nowMs - 2 * 60_000)
+    const availMs = maxSafeDeliveredMs - createdMs
+    const deliveredMs =
+      availMs >= 2 * 3_600_000
+        ? Math.min(maxSafeDeliveredMs, createdMs + cycleHours * 3_600_000)
+        : createdMs + Math.floor(availMs * 0.5)
+
+    const confirmDaysMs = randInt(lifecycleRng, 1, 10) * 24 * 3_600_000
+    const maxSafeCompletedMs = Math.max(deliveredMs, nowMs - 60_000)
+    const completedMs =
+      maxSafeCompletedMs - deliveredMs >= 24 * 3_600_000
+        ? Math.min(maxSafeCompletedMs, deliveredMs + confirmDaysMs)
+        : deliveredMs + Math.floor((maxSafeCompletedMs - deliveredMs) * 0.8)
+
+    const deliveredAt = new Date(deliveredMs)
+    const completedAt = new Date(completedMs)
+    updatedHistoricalMeta.set(order.id, { deliveredAt, completedAt })
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { deliveredAt, completedAt },
+    })
+  })
+
+  // 13b. Create 16 dedicated DELIVERED demo orders (1..8 days ago, within 10-day return window)
+  const demoUsers = existingUsers.filter((u) => u.role === UserRole.USER)
+  const demoCustomerPool = demoUsers.length > 0 ? demoUsers : customerPool
+  const deliveredOrderCount = 16
+  const venuesWithSaleProducts = venuesWithProducts.filter((v) =>
+    v.venueProducts.some((vp) => vp.venueStockQty > 0),
+  )
+
+  interface DeliveredOrderRecord {
+    id: number
+    orderCode: string
+    userId: number
+    shopId: number
+    commissionRate: number
+    fulfillmentType: FulfillmentType
+    itemsSubTotal: bigint
+    voucherDiscount: bigint
+    deliveredAt: Date
+    items: Array<{
+      id: number
+      itemType: OrderItemType
+      unitPrice: bigint
+      quantity: number
+      productName: string
+    }>
+  }
+
+  const deliveredOrders: DeliveredOrderRecord[] = []
+  const dlvPaymentRows: Prisma.PaymentTransactionCreateManyInput[] = []
+  const dlvRedemptionRows: Prisma.VoucherRedemptionCreateManyInput[] = []
+
+  for (let i = 1; i <= deliveredOrderCount; i++) {
+    const orderCode = `DH26DLV${String(i).padStart(2, '0')}`
+    const customer = demoCustomerPool[(i - 1) % demoCustomerPool.length]
+    const shop = activeShops[(i - 1) % Math.min(2, activeShops.length)] ?? activeShops[0]
+    const isPickup = i >= 13 && venuesWithSaleProducts.length > 0
+    const venueObj = isPickup
+      ? venuesWithSaleProducts[(i - 13) % venuesWithSaleProducts.length]
+      : null
+
+    const daysAgo = 1 + ((i - 1) % 8)
+    const deliveredAt = daysFromNow(
+      -daysAgo,
+      randInt(lifecycleRng, 9, 19),
+      randInt(lifecycleRng, 0, 50),
+      baseDate,
+    )
+    const cycleHours = isPickup
+      ? randInt(lifecycleRng, 1, 5)
+      : randInt(lifecycleRng, 14, 56)
+    const createdAt = new Date(deliveredAt.getTime() - cycleHours * 3_600_000)
+
+    const itemRows: Array<{
+      productId: number
+      itemType: OrderItemType
+      productName: string
+      unitPrice: bigint
+      quantity: number
+      rentalSlots: number
+    }> = []
+
+    let resolvedShopId = shop.id
+    let resolvedCommissionRate = Number(shop.commissionRate)
+    if (venueObj) {
+      const saleVps = venueObj.venueProducts.filter((vp) => vp.venueStockQty > 0)
+      const pickedVp = saleVps[(i - 1) % saleVps.length]
+      resolvedShopId = pickedVp.product.shopId
+      const matchedShop = activeShops.find((s) => s.id === resolvedShopId)
+      if (matchedShop) resolvedCommissionRate = Number(matchedShop.commissionRate)
+      itemRows.push({
+        productId: pickedVp.product.id,
+        itemType: OrderItemType.SALE,
+        productName: pickedVp.product.name,
+        unitPrice: pickedVp.venueSalePrice ?? pickedVp.product.salePrice,
+        quantity: 2,
+        rentalSlots: 1,
+      })
+      if (saleVps.length >= 2) {
+        const secondVp = saleVps[i % saleVps.length]
+        if (secondVp.product.id !== pickedVp.product.id) {
+          itemRows.push({
+            productId: secondVp.product.id,
+            itemType: OrderItemType.SALE,
+            productName: secondVp.product.name,
+            unitPrice: secondVp.venueSalePrice ?? secondVp.product.salePrice,
+            quantity: 1,
+            rentalSlots: 1,
+          })
+        }
+      }
+    } else {
+      const shopProds = allProducts.filter((p) => p.shopId === resolvedShopId)
+      const pool = shopProds.length > 0 ? shopProds : allProducts
+      const prodA = pool[(i - 1) % pool.length]
+      itemRows.push({
+        productId: prodA.id,
+        itemType: OrderItemType.SALE,
+        productName: prodA.name,
+        unitPrice: prodA.salePrice,
+        quantity: i % 3 === 0 ? 1 : i % 2 === 0 ? 2 : 3,
+        rentalSlots: 1,
+      })
+      if (i % 2 === 0 && pool.length >= 2) {
+        const prodB = pool[i % pool.length]
+        if (prodB.id !== prodA.id) {
+          itemRows.push({
+            productId: prodB.id,
+            itemType: OrderItemType.SALE,
+            productName: prodB.name,
+            unitPrice: prodB.salePrice,
+            quantity: 2,
+            rentalSlots: 1,
+          })
+        }
+      }
+    }
+
+    const itemsSubTotal = itemRows.reduce(
+      (sum, it) => sum + it.unitPrice * BigInt(it.quantity),
+      0n,
+    )
+    const shippingFee = isPickup ? 0n : 30_000n
+
+    let voucherCode: string | null = null
+    let voucherDiscount = 0n
+    let appliedVoucher: TrackedVoucher | null = null
+    if (i % 2 === 1) {
+      const eligible = trackedVouchers.filter(
+        (v) =>
+          (v.appliesTo === VoucherAppliesTo.ORDER || v.appliesTo === VoucherAppliesTo.BOTH) &&
+          (v.shopId === null || v.shopId === resolvedShopId) &&
+          v.used < v.limit &&
+          itemsSubTotal >= v.minOrderValue,
+      )
+      if (eligible.length > 0) {
+        const picked = pickOne(lifecycleRng, eligible)
+        picked.used += 1
+        appliedVoucher = picked
+        voucherCode = picked.code
+        voucherDiscount = computeVoucherDiscount(picked, itemsSubTotal)
+      }
+    }
+
+    const finalTotal = itemsSubTotal + shippingFee - voucherDiscount
+    const netOriginal = itemsSubTotal > voucherDiscount ? itemsSubTotal - voucherDiscount : 0n
+    const platformCommission = calculateCommission(netOriginal, resolvedCommissionRate)
+    const loc = CITY_LOCATIONS[(i - 1) % CITY_LOCATIONS.length]
+    const utm = pickUtmMeta(lifecycleRng)
+    const provider = i % 3 === 0 ? PaymentProvider.INTERNAL_WALLET : PaymentProvider.VIETQR
+
+    const createdOrder = await prisma.order.create({
+      data: {
+        orderCode,
+        userId: customer.id,
+        shopId: resolvedShopId,
+        venueId: venueObj ? venueObj.id : null,
+        bookingId: null,
+        channel: isPickup ? OrderChannel.VENUE_PAGE : OrderChannel.MARKETPLACE,
+        voucherCode,
+        fulfillmentType: isPickup ? FulfillmentType.PICKUP_AT_VENUE : FulfillmentType.DELIVERY,
+        shippingDistrict: isPickup ? null : loc.district,
+        itemsSubTotal,
+        shippingFee,
+        voucherDiscount,
+        platformCommission,
+        finalTotal,
+        paymentStatus: PaymentStatus.PAID,
+        status: OrderStatus.DELIVERED,
+        deliveryInfo: isPickup
+          ? undefined
+          : {
+              receiverName: customer.fullName,
+              phoneNumber: customer.phoneNumber,
+              province: loc.province,
+              district: loc.district,
+              fullAddress: `Số ${10 + i * 3} Đường Thể thao, ${loc.district}, ${loc.province}`,
+            },
+        pickupInfo: isPickup
+          ? {
+              receiverName: customer.fullName,
+              phoneNumber: customer.phoneNumber,
+              pickupNote: 'Đã nhận sản phẩm mua tại quầy sân',
+            }
+          : undefined,
+        sessionId: `sess-dlv-${orderCode.toLowerCase()}`,
+        utmSource: utm.utmSource,
+        utmMedium: utm.utmMedium,
+        utmCampaign: utm.utmCampaign,
+        deliveredAt,
+        completedAt: null,
+        createdAt,
+        items: { create: itemRows },
+      },
+      include: {
+        items: {
+          select: {
+            id: true,
+            itemType: true,
+            unitPrice: true,
+            quantity: true,
+            productName: true,
+          },
+        },
+      },
+    })
+
+    deliveredOrders.push({
+      id: createdOrder.id,
+      orderCode: createdOrder.orderCode,
+      userId: createdOrder.userId,
+      shopId: createdOrder.shopId,
+      commissionRate: resolvedCommissionRate,
+      fulfillmentType: createdOrder.fulfillmentType,
+      itemsSubTotal: createdOrder.itemsSubTotal,
+      voucherDiscount: createdOrder.voucherDiscount,
+      deliveredAt,
+      items: createdOrder.items,
+    })
+
+    if (appliedVoucher) {
+      dlvRedemptionRows.push({
+        voucherId: appliedVoucher.id,
+        userId: createdOrder.userId,
+        orderId: createdOrder.id,
+        createdAt,
+      })
+    }
+
+    dlvPaymentRows.push({
+      userId: createdOrder.userId,
+      orderId: createdOrder.id,
+      transactionType: TransactionType.PAYMENT,
+      provider,
+      providerTransId: `HIST-DLV-${createdOrder.orderCode}`,
+      amount: finalTotal,
+      checksumSignature: `sig-dlv-${createdOrder.orderCode}`,
+      rawWebhookPayload: JSON.stringify({
+        code: createdOrder.orderCode,
+        amount: finalTotal.toString(),
+      }),
+      status: PaymentStatus.PAID,
+      createdAt: new Date(createdAt.getTime() + 60_000),
+    })
+  }
+
+  if (dlvPaymentRows.length > 0) {
+    await prisma.paymentTransaction.createMany({ data: dlvPaymentRows })
+  }
+  if (dlvRedemptionRows.length > 0) {
+    await prisma.voucherRedemption.createMany({ data: dlvRedemptionRows })
+    await runInBatches(
+      trackedVouchers.filter((v) => v.used > 0),
+      15,
+      (v) => prisma.voucher.update({ where: { id: v.id }, data: { usedCount: v.used } }),
+    )
+  }
+
+  // 13c. Create 27 ReturnRequests (7 PENDING, 12 REFUNDED, 5 REJECTED, 3 CANCELLED)
+  const reviewedRows = await prisma.review.findMany({
+    where: { orderItemId: { not: null } },
+    select: { orderItemId: true },
+  })
+  const reviewedOrderItemIds = new Set(
+    reviewedRows.map((r) => r.orderItemId).filter((id): id is number => id !== null),
+  )
+
+  const activeQtyByItemId = new Map<number, number>()
+  const refundedGrossByOrderId = new Map<number, bigint>()
+  const refundedAmtByOrderId = new Map<number, bigint>()
+  const refundPaymentRows: Prisma.PaymentTransactionCreateManyInput[] = []
+  const refundAuditRows: Prisma.SecurityAuditLogCreateManyInput[] = []
+
+  const getSafeTimestampBetween = (startMs: number, endMs: number, offsetMs: number): Date => {
+    const safeEnd = Math.max(startMs, Math.min(endMs, nowMs - 60_000))
+    return new Date(Math.min(safeEnd, startMs + Math.max(0, offsetMs)))
+  }
+
+  const recordRefundSideEffects = (params: {
+    returnRequestId: number
+    orderId: number
+    orderCode: string
+    userId: number
+    refundAmount: bigint
+    reason: string
+    resolvedAt: Date
+  }) => {
+    if (params.refundAmount <= 0n) return
+    refundPaymentRows.push({
+      userId: params.userId,
+      orderId: params.orderId,
+      transactionType: TransactionType.WALLET_REFUND,
+      provider: PaymentProvider.INTERNAL_WALLET,
+      providerTransId: `REFUND-RET-${params.returnRequestId}`,
+      amount: params.refundAmount,
+      checksumSignature: 'system-internal-return-refund',
+      rawWebhookPayload: JSON.stringify({
+        event: 'RETURN_REFUND',
+        returnRequestId: params.returnRequestId,
+        orderId: params.orderId,
+        orderCode: params.orderCode,
+        reason: params.reason,
+      }),
+      status: PaymentStatus.PAID,
+      createdAt: params.resolvedAt,
+    })
+    refundAuditRows.push({
+      userId: params.userId,
+      actionType: SecurityActionType.WALLET_REFUND,
+      ipAddress: '127.0.0.1',
+      userAgent: 'system-seed-return-refund',
+      targetEntity: 'ReturnRequest',
+      targetId: params.returnRequestId,
+      details: `[RETURN_REFUND] Refunded ${params.refundAmount.toString()}đ to User #${params.userId} wallet for ReturnRequest #${params.returnRequestId} (Order ${params.orderCode})`,
+      severity: SeverityLevel.INFO,
+      createdAt: params.resolvedAt,
+    })
+  }
+
+  const syncOrderCommission = async (
+    orderId: number,
+    itemsSubTotal: bigint,
+    voucherDiscount: bigint,
+    commissionRate: number,
+  ) => {
+    const refundedAmt = refundedAmtByOrderId.get(orderId) ?? 0n
+    const netOriginal = itemsSubTotal > voucherDiscount ? itemsSubTotal - voucherDiscount : 0n
+    const remainingNet = netOriginal > refundedAmt ? netOriginal - refundedAmt : 0n
+    const nextCommission =
+      remainingNet > 0n ? calculateCommission(remainingNet, commissionRate) : 0n
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { platformCommission: nextCommission },
+    })
+  }
+
+  // (i) 7 PENDING requests on DELIVERED demo orders (1..7)
+  for (let i = 0; i < 7 && i < deliveredOrders.length; i++) {
+    const ord = deliveredOrders[i]
+    const item = ord.items[0]
+    const returnQty = i % 2 === 0 && item.quantity > 1 ? 1 : item.quantity
+    const alreadyGross = refundedGrossByOrderId.get(ord.id) ?? 0n
+    const alreadyRefunded = refundedAmtByOrderId.get(ord.id) ?? 0n
+    const estimatedRefund = calculateReturnRefundAmount({
+      itemsSubTotal: ord.itemsSubTotal,
+      voucherDiscount: ord.voucherDiscount,
+      grossReturn: item.unitPrice * BigInt(returnQty),
+      alreadyReturnedGross: alreadyGross,
+      alreadyRefunded,
+    })
+    const reqCreatedAt = getSafeTimestampBetween(
+      ord.deliveredAt.getTime(),
+      nowMs - 30 * 60_000,
+      randInt(lifecycleRng, 2, 18) * 3_600_000,
+    )
+    const mediaList = buildReturnMedia(i === 0 || i === 3).map((m) => ({
+      ...m,
+      createdAt: reqCreatedAt,
+    }))
+    await prisma.returnRequest.create({
+      data: {
+        orderItemId: item.id,
+        quantity: returnQty,
+        reason: RETURN_REASONS[i % RETURN_REASONS.length],
+        description: RETURN_DESCRIPTIONS[i % RETURN_DESCRIPTIONS.length],
+        status: ReturnStatus.PENDING,
+        refundAmount: estimatedRefund,
+        restock: false,
+        createdAt: reqCreatedAt,
+        media: { create: mediaList },
+      },
+    })
+    activeQtyByItemId.set(item.id, (activeQtyByItemId.get(item.id) ?? 0) + returnQty)
+  }
+
+  // (ii) 3 REFUNDED partial requests on DELIVERED orders (indices 7, 8, 9 -> orders stay DELIVERED)
+  for (let j = 0; j < 3; j++) {
+    const ord = deliveredOrders[7 + j]
+    if (!ord) continue
+    const item = ord.items[0]
+    const availQty = item.quantity - (activeQtyByItemId.get(item.id) ?? 0)
+    if (availQty <= 0) continue
+    const returnQty = availQty > 1 ? 1 : availQty
+    const grossReturn = item.unitPrice * BigInt(returnQty)
+    const alreadyGross = refundedGrossByOrderId.get(ord.id) ?? 0n
+    const alreadyRefunded = refundedAmtByOrderId.get(ord.id) ?? 0n
+    const refundAmount = calculateReturnRefundAmount({
+      itemsSubTotal: ord.itemsSubTotal,
+      voucherDiscount: ord.voucherDiscount,
+      grossReturn,
+      alreadyReturnedGross: alreadyGross,
+      alreadyRefunded,
+    })
+    const reqCreatedAt = getSafeTimestampBetween(
+      ord.deliveredAt.getTime(),
+      nowMs - 10 * 60_000,
+      randInt(lifecycleRng, 2, 12) * 3_600_000,
+    )
+    const resolvedAt = getSafeTimestampBetween(
+      reqCreatedAt.getTime(),
+      nowMs - 60_000,
+      randInt(lifecycleRng, 1, 8) * 3_600_000,
+    )
+    const reason = RETURN_REASONS[(j + 1) % RETURN_REASONS.length]
+    const rr = await prisma.$transaction(async (tx) => {
+      const created = await tx.returnRequest.create({
+        data: {
+          orderItemId: item.id,
+          quantity: returnQty,
+          reason,
+          description: RETURN_DESCRIPTIONS[(j + 1) % RETURN_DESCRIPTIONS.length],
+          status: ReturnStatus.REFUNDED,
+          refundAmount,
+          restock: j % 2 === 0,
+          createdAt: reqCreatedAt,
+          resolvedAt,
+          media: {
+            create: buildReturnMedia(j === 1).map((m) => ({
+              ...m,
+              createdAt: reqCreatedAt,
+            })),
+          },
+        },
+      })
+      if (refundAmount > 0n) {
+        await tx.user.update({
+          where: { id: ord.userId },
+          data: { walletBalance: { increment: refundAmount } },
+        })
+      }
+      return created
+    })
+    activeQtyByItemId.set(item.id, (activeQtyByItemId.get(item.id) ?? 0) + returnQty)
+    refundedGrossByOrderId.set(ord.id, alreadyGross + grossReturn)
+    refundedAmtByOrderId.set(ord.id, alreadyRefunded + refundAmount)
+    await syncOrderCommission(
+      ord.id,
+      ord.itemsSubTotal,
+      ord.voucherDiscount,
+      ord.commissionRate,
+    )
+    recordRefundSideEffects({
+      returnRequestId: rr.id,
+      orderId: ord.id,
+      orderCode: ord.orderCode,
+      userId: ord.userId,
+      refundAmount,
+      reason,
+      resolvedAt,
+    })
+  }
+
+  // (iii) 9 REFUNDED requests on historical COMPLETED orders spread across 6 months
+  // Strictly follow trigger order: DELIVERED -> INSERT ReturnRequest (REFUNDED) -> COMPLETED
+  const histSaleCandidates = historicalCompletedOrders.filter((ord) => {
+    const meta = updatedHistoricalMeta.get(ord.id)
+    if (!meta?.deliveredAt) return false
+    return ord.items.some(
+      (it) =>
+        it.itemType === OrderItemType.SALE && !reviewedOrderItemIds.has(it.id),
+    )
+  })
+  const pickEvenly = <T,>(arr: T[], count: number): T[] => {
+    if (arr.length <= count) return arr
+    const step = arr.length / count
+    return Array.from({ length: count }, (_, idx) => arr[Math.floor(idx * step)])
+  }
+  const histRefundTargets = pickEvenly(histSaleCandidates, 9)
+  const usedHistOrderIds = new Set<number>()
+
+  for (let idx = 0; idx < histRefundTargets.length; idx++) {
+    const ord = histRefundTargets[idx]
+    usedHistOrderIds.add(ord.id)
+    const meta = updatedHistoricalMeta.get(ord.id)!
+    const deliveredAt = meta.deliveredAt!
+    const completedAt = meta.completedAt
+    const item = ord.items.find(
+      (it) =>
+        it.itemType === OrderItemType.SALE && !reviewedOrderItemIds.has(it.id),
+    )
+    if (!item) continue
+    const returnQty = idx % 2 === 0 && item.quantity > 1 ? 1 : item.quantity
+    const grossReturn = item.unitPrice * BigInt(returnQty)
+    const alreadyGross = refundedGrossByOrderId.get(ord.id) ?? 0n
+    const alreadyRefunded = refundedAmtByOrderId.get(ord.id) ?? 0n
+    const refundAmount = calculateReturnRefundAmount({
+      itemsSubTotal: ord.itemsSubTotal,
+      voucherDiscount: ord.voucherDiscount,
+      grossReturn,
+      alreadyReturnedGross: alreadyGross,
+      alreadyRefunded,
+    })
+
+    const windowSpanMs = Math.max(0, completedAt.getTime() - deliveredAt.getTime())
+    const reqCreatedAt = getSafeTimestampBetween(
+      deliveredAt.getTime(),
+      completedAt.getTime(),
+      Math.floor(windowSpanMs * 0.25),
+    )
+    const resolvedAt = getSafeTimestampBetween(
+      reqCreatedAt.getTime(),
+      completedAt.getTime(),
+      Math.floor(windowSpanMs * 0.45),
+    )
+    const reason = RETURN_REASONS[idx % RETURN_REASONS.length]
+
+    // Execute A -> B -> C atomically so a failure never leaves the order stuck in DELIVERED
+    const rr = await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: ord.id },
+        data: { status: OrderStatus.DELIVERED, deliveredAt, completedAt: null },
+      })
+
+      const createdReturn = await tx.returnRequest.create({
+        data: {
+          orderItemId: item.id,
+          quantity: returnQty,
+          reason,
+          description: RETURN_DESCRIPTIONS[idx % RETURN_DESCRIPTIONS.length],
+          status: ReturnStatus.REFUNDED,
+          refundAmount,
+          restock: idx % 2 === 0,
+          createdAt: reqCreatedAt,
+          resolvedAt,
+          media: {
+            create: buildReturnMedia(idx === 2 || idx === 6).map((m) => ({
+              ...m,
+              createdAt: reqCreatedAt,
+            })),
+          },
+        },
+      })
+
+      const netOriginal =
+        ord.itemsSubTotal > ord.voucherDiscount ? ord.itemsSubTotal - ord.voucherDiscount : 0n
+      const totalRefunded = alreadyRefunded + refundAmount
+      const remainingNet = netOriginal > totalRefunded ? netOriginal - totalRefunded : 0n
+      const nextCommission =
+        remainingNet > 0n
+          ? calculateCommission(remainingNet, Number(ord.shop.commissionRate))
+          : 0n
+      await tx.order.update({
+        where: { id: ord.id },
+        data: {
+          status: OrderStatus.COMPLETED,
+          deliveredAt,
+          completedAt,
+          platformCommission: nextCommission,
+        },
+      })
+
+      if (refundAmount > 0n) {
+        await tx.user.update({
+          where: { id: ord.userId },
+          data: { walletBalance: { increment: refundAmount } },
+        })
+      }
+
+      return createdReturn
+    })
+
+    activeQtyByItemId.set(item.id, (activeQtyByItemId.get(item.id) ?? 0) + returnQty)
+    refundedGrossByOrderId.set(ord.id, alreadyGross + grossReturn)
+    refundedAmtByOrderId.set(ord.id, alreadyRefunded + refundAmount)
+
+    recordRefundSideEffects({
+      returnRequestId: rr.id,
+      orderId: ord.id,
+      orderCode: ord.orderCode,
+      userId: ord.userId,
+      refundAmount,
+      reason,
+      resolvedAt,
+    })
+  }
+
+  // (iv) 5 REJECTED requests (2 on DELIVERED demo orders, 3 on historical COMPLETED orders)
+  const remainingHistCandidates = histSaleCandidates.filter(
+    (ord) => !usedHistOrderIds.has(ord.id),
+  )
+  const rejHistTargets = pickEvenly(remainingHistCandidates, 3)
+
+  for (let i = 0; i < 2; i++) {
+    const ord = deliveredOrders[10 + i]
+    if (!ord) continue
+    const item = ord.items[0]
+    const reqCreatedAt = getSafeTimestampBetween(
+      ord.deliveredAt.getTime(),
+      nowMs - 10 * 60_000,
+      randInt(lifecycleRng, 2, 12) * 3_600_000,
+    )
+    const resolvedAt = getSafeTimestampBetween(
+      reqCreatedAt.getTime(),
+      nowMs - 60_000,
+      randInt(lifecycleRng, 2, 10) * 3_600_000,
+    )
+    await prisma.returnRequest.create({
+      data: {
+        orderItemId: item.id,
+        quantity: 1,
+        reason: RETURN_REASONS[(i + 2) % RETURN_REASONS.length],
+        description: RETURN_DESCRIPTIONS[(i + 2) % RETURN_DESCRIPTIONS.length],
+        status: ReturnStatus.REJECTED,
+        refundAmount: 0n,
+        rejectReason: REJECT_REASONS[i % REJECT_REASONS.length],
+        restock: false,
+        createdAt: reqCreatedAt,
+        resolvedAt,
+        media: {
+          create: buildReturnMedia(false).map((m) => ({
+            ...m,
+            createdAt: reqCreatedAt,
+          })),
+        },
+      },
+    })
+  }
+
+  for (let i = 0; i < rejHistTargets.length; i++) {
+    const ord = rejHistTargets[i]
+    usedHistOrderIds.add(ord.id)
+    const meta = updatedHistoricalMeta.get(ord.id)!
+    const deliveredAt = meta.deliveredAt!
+    const completedAt = meta.completedAt
+    const item = ord.items.find(
+      (it) => it.itemType === OrderItemType.SALE && !reviewedOrderItemIds.has(it.id),
+    )
+    if (!item) continue
+    const windowSpanMs = Math.max(0, completedAt.getTime() - deliveredAt.getTime())
+    const reqCreatedAt = getSafeTimestampBetween(
+      deliveredAt.getTime(),
+      completedAt.getTime(),
+      Math.floor(windowSpanMs * 0.2),
+    )
+    const resolvedAt = getSafeTimestampBetween(
+      reqCreatedAt.getTime(),
+      completedAt.getTime(),
+      Math.floor(windowSpanMs * 0.5),
+    )
+    await prisma.returnRequest.create({
+      data: {
+        orderItemId: item.id,
+        quantity: 1,
+        reason: RETURN_REASONS[(i + 3) % RETURN_REASONS.length],
+        description: RETURN_DESCRIPTIONS[(i + 3) % RETURN_DESCRIPTIONS.length],
+        status: ReturnStatus.REJECTED,
+        refundAmount: 0n,
+        rejectReason: REJECT_REASONS[(i + 2) % REJECT_REASONS.length],
+        restock: false,
+        createdAt: reqCreatedAt,
+        resolvedAt,
+        media: {
+          create: buildReturnMedia(false).map((m) => ({
+            ...m,
+            createdAt: reqCreatedAt,
+          })),
+        },
+      },
+    })
+  }
+
+  // (v) 3 CANCELLED requests (2 on DELIVERED demo orders, 1 on historical COMPLETED order)
+  for (let i = 0; i < 2; i++) {
+    const ord = deliveredOrders[12 + i]
+    if (!ord) continue
+    const item = ord.items[0]
+    const reqCreatedAt = getSafeTimestampBetween(
+      ord.deliveredAt.getTime(),
+      nowMs - 10 * 60_000,
+      randInt(lifecycleRng, 2, 10) * 3_600_000,
+    )
+    const resolvedAt = getSafeTimestampBetween(
+      reqCreatedAt.getTime(),
+      nowMs - 60_000,
+      randInt(lifecycleRng, 1, 6) * 3_600_000,
+    )
+    await prisma.returnRequest.create({
+      data: {
+        orderItemId: item.id,
+        quantity: 1,
+        reason: RETURN_REASONS[(i + 4) % RETURN_REASONS.length],
+        description: RETURN_DESCRIPTIONS[(i + 4) % RETURN_DESCRIPTIONS.length],
+        status: ReturnStatus.CANCELLED,
+        refundAmount: 0n,
+        restock: false,
+        createdAt: reqCreatedAt,
+        resolvedAt,
+        media: {
+          create: buildReturnMedia(false).map((m) => ({
+            ...m,
+            createdAt: reqCreatedAt,
+          })),
+        },
+      },
+    })
+  }
+
+  const cancelHistOrd = remainingHistCandidates.find(
+    (ord) => !usedHistOrderIds.has(ord.id),
+  )
+  if (cancelHistOrd) {
+    const meta = updatedHistoricalMeta.get(cancelHistOrd.id)!
+    const deliveredAt = meta.deliveredAt!
+    const completedAt = meta.completedAt
+    const item = cancelHistOrd.items.find(
+      (it) => it.itemType === OrderItemType.SALE && !reviewedOrderItemIds.has(it.id),
+    )
+    if (item) {
+      const windowSpanMs = Math.max(0, completedAt.getTime() - deliveredAt.getTime())
+      const reqCreatedAt = getSafeTimestampBetween(
+        deliveredAt.getTime(),
+        completedAt.getTime(),
+        Math.floor(windowSpanMs * 0.2),
+      )
+      const resolvedAt = getSafeTimestampBetween(
+        reqCreatedAt.getTime(),
+        completedAt.getTime(),
+        Math.floor(windowSpanMs * 0.4),
+      )
+      await prisma.returnRequest.create({
+        data: {
+          orderItemId: item.id,
+          quantity: 1,
+          reason: RETURN_REASONS[0],
+          description: RETURN_DESCRIPTIONS[0],
+          status: ReturnStatus.CANCELLED,
+          refundAmount: 0n,
+          restock: false,
+          createdAt: reqCreatedAt,
+          resolvedAt,
+          media: {
+            create: buildReturnMedia(false).map((m) => ({
+              ...m,
+              createdAt: reqCreatedAt,
+            })),
+          },
+        },
+      })
+    }
+  }
+
+  if (refundPaymentRows.length > 0) {
+    await prisma.paymentTransaction.createMany({ data: refundPaymentRows })
+  }
+  if (refundAuditRows.length > 0) {
+    await prisma.securityAuditLog.createMany({ data: refundAuditRows })
+  }
 }

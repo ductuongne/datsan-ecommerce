@@ -5865,7 +5865,7 @@ paths:
                   - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/GenericData'
+                    $ref: '#/components/schemas/AnalyticsOverviewData'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -5991,6 +5991,14 @@ paths:
           required: false
           schema:
             type: string
+        - name: dateField
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - bookingDate
+              - createdAt
       responses:
         '200':
           description: Success
@@ -6130,7 +6138,7 @@ paths:
                   - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/GenericData'
+                    $ref: '#/components/schemas/UtmAttributionData'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -6173,6 +6181,11 @@ paths:
           required: false
           schema:
             type: string
+        - name: district
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           description: Success
@@ -6184,7 +6197,7 @@ paths:
                   - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/GenericData'
+                    $ref: '#/components/schemas/ConversionFunnelData'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -6357,6 +6370,99 @@ paths:
           $ref: '#/components/responses/ForbiddenError'
         '404':
           $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+  /api/v1/seo-analytics/analytics/recent-events:
+    get:
+      tags:
+        - 'Analytics - BI'
+      summary: 'List recent valid inbound traffic events with resolved product/venue names (Admin)'
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: utmSource
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - PAGE_VIEW
+              - SEARCH_VENUE
+              - VIEW_VENUE
+              - VIEW_PRODUCT
+              - CLICK_REFERRAL
+              - ADD_TO_CART
+              - BEGIN_CHECKOUT
+              - BOOKING_CREATED
+              - PURCHASE
+        - name: deviceType
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 50
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paginated list of inbound traffic events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GenericData'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -9026,7 +9132,6 @@ components:
         - ADD_TO_CART
         - BEGIN_CHECKOUT
         - BOOKING_CREATED
-        - JOIN_MATCH
         - PURCHASE
     ClientTrackableEventType:
       type: string
@@ -9083,6 +9188,259 @@ components:
         searchDistrict:
           type: string
           maxLength: 100
+    AnalyticsOverviewData:
+      type: object
+      required:
+        - period
+        - kpis
+      properties:
+        period:
+          type: object
+          required:
+            - from
+            - to
+          properties:
+            from:
+              type: string
+              format: 'date-time'
+            to:
+              type: string
+              format: 'date-time'
+        kpis:
+          type: object
+          required:
+            - totalRevenue
+            - courtRevenue
+            - orderRevenue
+            - totalPlatformCommission
+            - totalBookings
+            - totalOrders
+            - averageOrderValue
+            - returnRatePercent
+            - returnedOrders
+            - deliveredOrders
+            - csatPercent
+            - positiveReviews
+            - totalReviews
+            - repeatPurchaseRatePercent
+            - repeatCustomers
+            - uniqueCustomers
+            - avgOrderCycleTimeHours
+            - cycleTimeSampleCount
+          properties:
+            totalRevenue:
+              type: string
+              description: BigInt VND serialized as string
+            courtRevenue:
+              type: string
+              description: BigInt VND serialized as string
+            orderRevenue:
+              type: string
+              description: BigInt VND serialized as string (net of REFUNDED returns)
+            totalPlatformCommission:
+              type: string
+              description: BigInt VND serialized as string
+            totalBookings:
+              type: integer
+            totalOrders:
+              type: integer
+            averageOrderValue:
+              type: string
+              description: Net average order/booking value in VND serialized as string
+            returnRatePercent:
+              type: number
+            returnedOrders:
+              type: integer
+            deliveredOrders:
+              type: integer
+            csatPercent:
+              type: number
+            positiveReviews:
+              type: integer
+            totalReviews:
+              type: integer
+            repeatPurchaseRatePercent:
+              type: number
+            repeatCustomers:
+              type: integer
+            uniqueCustomers:
+              type: integer
+            avgOrderCycleTimeHours:
+              type: number
+              nullable: true
+            cycleTimeSampleCount:
+              type: integer
+            totalEvents:
+              type: integer
+            validSessions:
+              type: integer
+            suspiciousClicks:
+              type: integer
+            conversionRatePercent:
+              type: number
+            cartAbandonmentRatePercent:
+              type: number
+            addToCartSessions:
+              type: integer
+            convertedCartSessions:
+              type: integer
+    UtmAttributionItem:
+      type: object
+      required:
+        - source
+        - sessions
+        - events
+        - suspiciousClicks
+        - bookings
+        - orders
+        - bookingRevenue
+        - orderRevenue
+        - totalRevenue
+        - conversionRatePercent
+      properties:
+        source:
+          type: string
+        sessions:
+          type: integer
+        events:
+          type: integer
+        suspiciousClicks:
+          type: integer
+        bookings:
+          type: integer
+        orders:
+          type: integer
+        bookingRevenue:
+          type: string
+        orderRevenue:
+          type: string
+        totalRevenue:
+          type: string
+        conversionRatePercent:
+          type: number
+    UtmCampaignAttributionItem:
+      allOf:
+        - $ref: '#/components/schemas/UtmAttributionItem'
+        - type: object
+          required:
+            - medium
+            - campaign
+          properties:
+            medium:
+              type: string
+            campaign:
+              type: string
+    UtmAttributionData:
+      type: object
+      required:
+        - period
+        - sources
+        - campaigns
+      properties:
+        period:
+          type: object
+          required:
+            - from
+            - to
+          properties:
+            from:
+              type: string
+              format: 'date-time'
+            to:
+              type: string
+              format: 'date-time'
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/UtmAttributionItem'
+        campaigns:
+          type: array
+          items:
+            $ref: '#/components/schemas/UtmCampaignAttributionItem'
+    LandingPagePerformanceItem:
+      type: object
+      required:
+        - landingPage
+        - sessions
+        - engagedSessions
+        - conversions
+        - engagementRatePercent
+        - conversionRatePercent
+        - needsOptimization
+      properties:
+        landingPage:
+          type: string
+        sessions:
+          type: integer
+        engagedSessions:
+          type: integer
+        conversions:
+          type: integer
+        engagementRatePercent:
+          type: number
+        conversionRatePercent:
+          type: number
+        needsOptimization:
+          type: boolean
+    ConversionFunnelData:
+      type: object
+      required:
+        - period
+        - stages
+        - landingPages
+      properties:
+        period:
+          type: object
+          required:
+            - from
+            - to
+          properties:
+            from:
+              type: string
+              format: 'date-time'
+            to:
+              type: string
+              format: 'date-time'
+        stages:
+          type: array
+          items:
+            type: object
+            required:
+              - stage
+              - label
+              - sessions
+              - stepConversionPercent
+              - overallConversionPercent
+            properties:
+              stage:
+                type: string
+              label:
+                type: string
+              sessions:
+                type: integer
+              stepConversionPercent:
+                type: number
+              overallConversionPercent:
+                type: number
+        landingPages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LandingPagePerformanceItem'
+        rawByEventType:
+          type: array
+          items:
+            type: object
+            required:
+              - eventType
+              - uniqueSessions
+              - totalEvents
+            properties:
+              eventType:
+                $ref: '#/components/schemas/EventType'
+              uniqueSessions:
+                type: integer
+              totalEvents:
+                type: integer
 
   responses:
     BadRequestError:

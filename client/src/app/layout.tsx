@@ -21,9 +21,19 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+const gscVerification = process.env.NEXT_PUBLIC_GSC_VERIFICATION?.trim()
+
+function resolveMetadataBase(rawUrl: string): URL {
+  try {
+    return new URL(rawUrl)
+  } catch {
+    return new URL('http://localhost:3000')
+  }
+}
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: resolveMetadataBase(siteUrl),
+  ...(gscVerification ? { verification: { google: gscVerification } } : {}),
   title: {
     default: 'DatSanVN - Đặt sân thể thao & Dụng cụ toàn quốc',
     template: '%s | DatSanVN',
