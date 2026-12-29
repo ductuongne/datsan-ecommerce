@@ -290,6 +290,7 @@ export interface SendMessageRequest {
 
 export type NotificationEventType =
   | 'ORDER_STATUS_UPDATED'
+  | 'RETURN_REQUEST_UPDATED'
   | 'REFERRAL_REWARD_EARNED'
   | 'NEW_REVIEW_RECEIVED'
   | 'ABANDONED_CART_REMINDER'

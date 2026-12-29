@@ -14,12 +14,14 @@ import {
   SectionCard,
   Select,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeaderCell,
   TableRow,
+  Tabs,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
 import { formatDateTimeVi, formatVnd } from '@/lib/format'
@@ -31,6 +33,7 @@ import {
 import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
 import { listOrders } from '../services/order.service'
 import { OrderDetailModal } from './order-detail-modal'
+import { ReturnRequestsPanel } from './return-requests-panel'
 import type { SportType } from '@/types/booking'
 import type {
   FulfillmentType,
@@ -40,12 +43,58 @@ import type {
   PaymentStatus,
 } from '@/types/shop'
 
+const ADMIN_ORDER_TABS = [
+  { value: 'ORDERS', label: 'Đơn hàng' },
+  { value: 'RETURNS', label: 'Yêu cầu trả hàng' },
+] as const
+
 export function AdminOrdersView() {
   const searchParams = useSearchParams()
-  return <AdminOrdersViewInner key={searchParams.toString()} />
+  const [activeTab, setActiveTab] = useState<'ORDERS' | 'RETURNS'>('ORDERS')
+  const [returnSearchSeed, setReturnSearchSeed] = useState('')
+  const [returnSearchKey, setReturnSearchKey] = useState(0)
+
+  const handleOpenReturnsForOrder = (orderCode: string) => {
+    setReturnSearchSeed(orderCode)
+    setReturnSearchKey((k) => k + 1)
+    setActiveTab('RETURNS')
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeaderCard
+        title="Giám sát đơn hàng & trả hàng toàn sàn"
+        description="Hỗ trợ drill-down từ Dashboard BI theo kênh bán, hình thức nhận, khu vực, bộ môn, nguồn UTM và giám sát tranh chấp trả hàng."
+      >
+        <Tabs
+          items={ADMIN_ORDER_TABS}
+          value={activeTab}
+          accent="shop"
+          onChange={(val) => setActiveTab(val as 'ORDERS' | 'RETURNS')}
+        />
+      </PageHeaderCard>
+
+      {activeTab === 'RETURNS' ? (
+        <ReturnRequestsPanel
+          key={returnSearchKey}
+          mode="admin"
+          initialSearch={returnSearchSeed}
+        />
+      ) : (
+        <AdminOrdersViewInner
+          key={searchParams.toString()}
+          onOpenReturnsForOrder={handleOpenReturnsForOrder}
+        />
+      )}
+    </div>
+  )
 }
 
-function AdminOrdersViewInner() {
+function AdminOrdersViewInner({
+  onOpenReturnsForOrder,
+}: {
+  onOpenReturnsForOrder: (orderCode: string) => void
+}) {
   const searchParams = useSearchParams()
 
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>(
@@ -131,10 +180,9 @@ function AdminOrdersViewInner() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeaderCard
-        title="Giám sát đơn hàng toàn sàn"
-        description="Hỗ trợ drill-down từ Dashboard BI theo kênh bán, hình thức nhận, khu vực, bộ môn và nguồn UTM."
-        actions={
+      <SectionCard className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-h2 font-bold text-primary">Bộ lọc đơn hàng</h2>
           <Button
             variant="secondary"
             onClick={handleReset}
@@ -142,8 +190,7 @@ function AdminOrdersViewInner() {
           >
             Đặt lại bộ lọc
           </Button>
-        }
-      >
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Input
             label="Tìm mã đơn / khách hàng"
@@ -261,7 +308,7 @@ function AdminOrdersViewInner() {
             className="font-mono tabular-nums"
           />
         </div>
-      </PageHeaderCard>
+      </SectionCard>
 
       {ordersQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
@@ -300,7 +347,14 @@ function AdminOrdersViewInner() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {orders.map((o) => (
+              {orders.map((o) => {
+                const pendingReturnCount = (o.items ?? []).reduce(
+                  (sum, it) =>
+                    sum +
+                    (it.returnRequests?.filter((r) => r.status === 'PENDING').length ?? 0),
+                  0,
+                )
+                return (
                 <TableRow key={o.id}>
                   <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums">
                     {o.orderCode}
@@ -319,9 +373,7 @@ function AdminOrdersViewInner() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
-                      <Badge variant={o.status === 'CANCELLED' ? 'error' : 'shop'}>
-                        {ORDER_STATUS_LABELS[o.status]}
-                      </Badge>
+                      <StatusBadge domain="order" status={o.status} />
                       <Badge
                         variant={
                           o.paymentStatus === 'PAID'
@@ -333,6 +385,15 @@ function AdminOrdersViewInner() {
                       >
                         {PAYMENT_STATUS_LABELS[o.paymentStatus]}
                       </Badge>
+                      {pendingReturnCount > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenReturnsForOrder(o.orderCode)}
+                          className="inline-flex min-h-11 cursor-pointer items-center rounded-md bg-error-soft px-3 py-1 text-label font-bold text-error hover:bg-surface-muted"
+                        >
+                          {pendingReturnCount} YC trả chờ duyệt
+                        </button>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono tabular-nums text-secondary">
@@ -348,7 +409,8 @@ function AdminOrdersViewInner() {
                     </Button>
                   </TableCell>
                 </TableRow>
-              ))}
+                )
+              })}
             </TableBody>
           </Table>
           {meta ? (

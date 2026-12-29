@@ -6,6 +6,7 @@ export type UploadFolder =
   | 'shops'
   | 'products'
   | 'reviews'
+  | 'returns'
   | 'chats'
   | 'articles'
   | 'general'
@@ -45,7 +46,7 @@ export async function uploadMediaFile(
     method: 'POST',
     body: {
       fileName: file.name,
-      fileType: file.type || 'image/jpeg',
+      ...(file.type ? { fileType: file.type } : {}),
       base64,
       folder,
     },

@@ -9,41 +9,65 @@ import {
   Modal,
   Pagination,
   Skeleton,
+  StatusBadge,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeaderCell,
   TableRow,
+  Tabs,
   Textarea,
 } from '@/components/ui'
 import { getApiErrorMessage } from '@/lib/api'
-import { formatDateTimeVi, formatVnd } from '@/lib/format'
+import { formatDateTimeVi, formatDateVi, formatVnd } from '@/lib/format'
 import { useDebounce } from '@/hooks/use-debounce'
 import { PAYMENT_STATUS_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
 import { useToast } from '@/providers/toast-provider'
-import { FULFILLMENT_LABELS, ORDER_STATUS_LABELS } from '../schemas/shop.schema'
+import {
+  FULFILLMENT_LABELS,
+  ORDER_STATUS_LABELS,
+  RETURN_WINDOW_DAYS,
+} from '../schemas/shop.schema'
 import { listOrders, updateOrderStatus } from '../services/order.service'
 import { OrderDetailModal } from './order-detail-modal'
+import { ReturnRequestsPanel } from './return-requests-panel'
 import type { OrderChannel, OrderDetailItem, OrderStatus, PaymentStatus } from '@/types/shop'
+
+const PARTNER_ORDER_TABS = [
+  { value: 'ORDERS', label: 'Đơn hàng' },
+  { value: 'RETURNS', label: 'Yêu cầu trả hàng' },
+] as const
+
+const RETURN_WINDOW_MS = RETURN_WINDOW_DAYS * 86_400_000
 
 function getNextStatus(order: OrderDetailItem): { status: OrderStatus; label: string } | null {
   if (order.paymentStatus !== 'PAID') return null
+  const hasSaleItem = order.items?.some((it) => it.itemType === 'SALE') ?? true
   if (order.status === 'PENDING') return { status: 'CONFIRMED', label: 'Xác nhận đơn' }
   if (order.status === 'CONFIRMED') return { status: 'PREPARING', label: 'Chuẩn bị hàng' }
   if (order.status === 'PREPARING') {
     if (order.fulfillmentType === 'PICKUP_AT_VENUE') {
-      return { status: 'COMPLETED', label: 'Đã giao tại sân' }
+      return hasSaleItem
+        ? { status: 'DELIVERED', label: 'Đã giao tại sân' }
+        : { status: 'COMPLETED', label: 'Hoàn thành thuê tại sân' }
     }
     return { status: 'SHIPPING', label: 'Giao vận chuyển' }
   }
-  if (order.status === 'SHIPPING') return { status: 'COMPLETED', label: 'Hoàn thành' }
+  if (order.status === 'SHIPPING') {
+    return hasSaleItem
+      ? { status: 'DELIVERED', label: 'Xác nhận đã giao' }
+      : { status: 'COMPLETED', label: 'Hoàn thành' }
+  }
   return null
 }
 
 export function PartnerOrdersView() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const [activeTab, setActiveTab] = useState<'ORDERS' | 'RETURNS'>('ORDERS')
+  const [returnSearchSeed, setReturnSearchSeed] = useState('')
+  const [returnSearchKey, setReturnSearchKey] = useState(0)
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search.trim(), 300)
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
@@ -86,11 +110,17 @@ export function PartnerOrdersView() {
       setCancelTarget(null)
       setCancelReason('')
       void queryClient.invalidateQueries({ queryKey: ['partner', 'orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['order'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['returns'] })
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
       void queryClient.invalidateQueries({ queryKey: ['wallet'] })
       void queryClient.invalidateQueries({ queryKey: ['partner', 'wallet'] })
       void queryClient.invalidateQueries({ queryKey: ['partner', 'payouts'] })
       void queryClient.invalidateQueries({ queryKey: ['partner', 'analytics'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'analytics'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'payments'] })
       showToast('Đã cập nhật trạng thái đơn hàng', 'success')
     },
     onError: (err) => {
@@ -108,11 +138,23 @@ export function PartnerOrdersView() {
         <div>
           <h1 className="text-h2 font-bold text-primary md:text-h1">Quản lý đơn hàng Shop</h1>
           <p className="mt-1 text-micro text-secondary">
-            Xử lý đơn đặt online và đơn nhận tại quầy dịch vụ sân.
+            Xử lý đơn đặt online, đơn nhận tại quầy dịch vụ sân và các yêu cầu trả hàng.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tabs
+          items={PARTNER_ORDER_TABS}
+          value={activeTab}
+          accent="shop"
+          onChange={(val) => {
+            const next = val as 'ORDERS' | 'RETURNS'
+            if (next === 'ORDERS') setReturnSearchSeed('')
+            setActiveTab(next)
+          }}
+        />
+
+        {activeTab === 'ORDERS' ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <input
             type="text"
             aria-label="Tìm theo mã đơn hàng"
@@ -173,9 +215,16 @@ export function PartnerOrdersView() {
             <option value="VENUE_PAGE">Quầy tại sân</option>
           </select>
         </div>
+        ) : null}
       </section>
 
-      {ordersQuery.isLoading ? (
+      {activeTab === 'RETURNS' ? (
+        <ReturnRequestsPanel
+          key={returnSearchKey}
+          mode="partner"
+          initialSearch={returnSearchSeed}
+        />
+      ) : ordersQuery.isLoading ? (
         <Skeleton className="h-64 w-full" rounded="lg" />
       ) : ordersQuery.isError ? (
         <EmptyState
@@ -214,6 +263,18 @@ export function PartnerOrdersView() {
                   order.status === 'PENDING' ||
                   order.status === 'CONFIRMED' ||
                   order.status === 'PREPARING'
+                const pendingReturnCount = (order.items ?? []).reduce(
+                  (sum, it) =>
+                    sum +
+                    (it.returnRequests?.filter((r) => r.status === 'PENDING').length ?? 0),
+                  0,
+                )
+                const returnDeadlineLabel =
+                  order.status === 'DELIVERED' && order.deliveredAt
+                    ? formatDateVi(
+                        new Date(new Date(order.deliveredAt).getTime() + RETURN_WINDOW_MS),
+                      )
+                    : null
                 return (
                   <TableRow key={order.id}>
                     <TableCell className="whitespace-nowrap font-mono font-bold tabular-nums">
@@ -225,12 +286,23 @@ export function PartnerOrdersView() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
-                        <Badge variant={order.status === 'CANCELLED' ? 'error' : 'shop'}>
-                          {ORDER_STATUS_LABELS[order.status]}
-                        </Badge>
+                        <StatusBadge domain="order" status={order.status} />
                         <Badge variant={order.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
                           {PAYMENT_STATUS_LABELS[order.paymentStatus]}
                         </Badge>
+                        {pendingReturnCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReturnSearchSeed(order.orderCode)
+                              setReturnSearchKey((k) => k + 1)
+                              setActiveTab('RETURNS')
+                            }}
+                            className="inline-flex min-h-11 cursor-pointer items-center rounded-md bg-error-soft px-3 py-1 text-label font-bold text-error hover:bg-surface-muted"
+                          >
+                            {pendingReturnCount} YC trả chờ duyệt
+                          </button>
+                        ) : null}
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-mono tabular-nums text-secondary">
@@ -265,6 +337,13 @@ export function PartnerOrdersView() {
                         order.paymentStatus !== 'PAID' ? (
                           <span className="shrink-0 text-micro text-secondary">
                             Chờ thanh toán
+                          </span>
+                        ) : null}
+                        {!next && order.status === 'DELIVERED' ? (
+                          <span className="shrink-0 text-micro text-secondary">
+                            {returnDeadlineLabel
+                              ? `Chờ khách / hết ${returnDeadlineLabel}`
+                              : `Chờ khách / hết ${RETURN_WINDOW_DAYS} ngày`}
                           </span>
                         ) : null}
                         {canCancel ? (

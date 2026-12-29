@@ -8,6 +8,7 @@ export type StatusDomain =
   | 'user'
   | 'payment'
   | 'order'
+  | 'return'
   | 'booking'
   | 'chat'
 
@@ -53,8 +54,15 @@ const STATUS_MAPS: Record<StatusDomain, Record<string, StatusMeta>> = {
     CONFIRMED: { label: 'Đã xác nhận', variant: 'shop' },
     PREPARING: { label: 'Đang chuẩn bị', variant: 'shop' },
     SHIPPING: { label: 'Đang giao', variant: 'shop' },
+    DELIVERED: { label: 'Đã giao hàng', variant: 'shop' },
     COMPLETED: { label: 'Hoàn thành', variant: 'success' },
     CANCELLED: { label: 'Đã hủy', variant: 'error' },
+  },
+  return: {
+    PENDING: { label: 'Chờ duyệt', variant: 'neutral' },
+    REFUNDED: { label: 'Đã hoàn tiền', variant: 'success' },
+    REJECTED: { label: 'Từ chối', variant: 'error' },
+    CANCELLED: { label: 'Đã hủy', variant: 'neutral' },
   },
   booking: {
     PENDING_HOLD: { label: 'Đang giữ chỗ', variant: 'neutral' },
