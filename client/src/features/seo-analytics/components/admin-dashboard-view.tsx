@@ -607,13 +607,28 @@ export function AdminDashboardView() {
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg bg-surface p-6">
-          <div>
-            <h2 className="text-h2 font-bold text-primary">
-              Heatmap mật độ khung giờ đặt sân
-            </h2>
-            <p className="text-micro text-secondary">
-              Phân bố lượt đặt theo thứ trong tuần và khung giờ (5h-22h).
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-h2 font-bold text-primary">
+                Heatmap mật độ khung giờ đặt sân
+              </h2>
+              <p className="text-micro text-secondary">
+                Phân bố lượt đặt theo thứ trong tuần và khung giờ (5h-22h).
+              </p>
+            </div>
+            <select
+              aria-label="Lọc môn cho Heatmap"
+              value={sportType}
+              onChange={(e) => setSportType(e.target.value as SportType | '')}
+              className="h-11 rounded-md border border-outline bg-surface px-2.5 text-micro font-bold text-primary"
+            >
+              <option value="">Tất cả loại sân</option>
+              {SPORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </div>
           {heatmapQuery.isLoading ? (
             <Skeleton className="h-64 w-full" rounded="lg" />

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as echarts from 'echarts'
 import { formatSlotCategory, formatVnd } from '@/lib/format'
 import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
@@ -68,39 +68,44 @@ function useEChart(
   option: echarts.EChartsCoreOption | null,
   onPointClick?: (params: EChartClickParams) => void,
 ) {
-  const containerRef = useRef<HTMLDivElement>(null)
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
   const onClickRef = useRef(onPointClick)
+  const optionRef = useRef(option)
 
   useEffect(() => {
     onClickRef.current = onPointClick
   }, [onPointClick])
 
   useEffect(() => {
-    const el = containerRef.current
-    if (!el) return
-    const chart = echarts.init(el)
+    optionRef.current = option
+    if (chartRef.current && option) {
+      chartRef.current.setOption(option, true)
+    }
+  }, [option])
+
+  useEffect(() => {
+    if (!containerEl) return
+    const chart = echarts.init(containerEl)
     chartRef.current = chart
+    if (optionRef.current) {
+      chart.setOption(optionRef.current, true)
+    }
     chart.on('click', (params: unknown) => {
       if (params && typeof params === 'object') {
         onClickRef.current?.(params as EChartClickParams)
       }
     })
     const observer = new ResizeObserver(() => chart.resize())
-    observer.observe(el)
+    observer.observe(containerEl)
     return () => {
       observer.disconnect()
       chart.dispose()
       chartRef.current = null
     }
-  }, [])
+  }, [containerEl])
 
-  useEffect(() => {
-    if (!chartRef.current || !option) return
-    chartRef.current.setOption(option, true)
-  }, [option])
-
-  return containerRef
+  return setContainerEl
 }
 
 function formatCompactVnd(value: number): string {
@@ -338,7 +343,8 @@ export function BookingHeatmapEChart({
   const option: echarts.EChartsCoreOption = {
     animation: false,
     tooltip: {
-      position: 'top',
+      appendToBody: true,
+      extraCssText: 'z-index: 1300;',
       formatter: (rawParams: unknown) => {
         const tuple = (rawParams as { data?: unknown })?.data
         if (!Array.isArray(tuple)) return ''
