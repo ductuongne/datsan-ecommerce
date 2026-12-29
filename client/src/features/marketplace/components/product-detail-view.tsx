@@ -13,6 +13,7 @@ import { trackEvent } from '@/lib/tracking'
 import { useMe } from '@/features/identity/hooks/use-auth'
 import { ReviewSection } from '@/features/engage-promo/components/review-section'
 import { SupportChatButton } from '@/features/engage-promo/components/support-chat-button'
+import { ShareButton } from '@/features/engage-promo/components/share-button'
 import { useAddToCart } from '../hooks/use-cart'
 import { BUSINESS_TYPE_LABELS } from '../schemas/shop.schema'
 import { getProductBySlug } from '../services/product.service'
@@ -249,11 +250,18 @@ export function ProductDetailView({ slug }: { slug: string }) {
                   </div>
                 </div>
 
-                <SupportChatButton
-                  chatType="SHOP_SUPPORT"
-                  shopId={product.shopId}
-                  label="Chat với Shop"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <ShareButton
+                    path={`/shop/product/${product.slug}`}
+                    campaign={`share_sp_${product.slug}`}
+                    content="product_detail"
+                  />
+                  <SupportChatButton
+                    chatType="SHOP_SUPPORT"
+                    shopId={product.shopId}
+                    label="Chat với Shop"
+                  />
+                </div>
               </div>
             ) : null}
           </div>

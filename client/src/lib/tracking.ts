@@ -30,14 +30,78 @@ export interface TrackEventPayload {
   deviceType?: TrackingDeviceType
 }
 
+interface QueuedTrackItem {
+  payload: TrackEventPayload
+  utm: UtmAttribution
+  utmContent?: string
+}
+
+interface QueuedGa4Item {
+  eventName: string
+  params: Record<string, string>
+}
+
 const SESSION_STORAGE_KEY = 'datsan_analytics_sid'
 const UTM_STORAGE_KEY = 'datsan_analytics_utm'
+const UTM_CONTENT_STORAGE_KEY = 'datsan_analytics_utm_content'
+
+const MAX_UTM_SOURCE_LEN = 100
+const MAX_UTM_MEDIUM_LEN = 100
+const MAX_UTM_CAMPAIGN_LEN = 150
+const MAX_PAGE_URL_LEN = 500
+const MAX_QUEUE_SIZE = 20
+
+const GA4_ALLOWED_QUERY_PARAMS = new Set([
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'sportType',
+  'district',
+  'province',
+])
+
+const GA4_EXCLUDED_PATH_PREFIXES = ['/admin', '/partner', '/tai-khoan', '/login', '/register']
+
+declare global {
+  interface Window {
+    dataLayer?: unknown[]
+    gtag?: (...args: unknown[]) => void
+  }
+}
 
 let inMemorySessionId: string | null = null
 let inMemoryUtm: UtmAttribution = {}
+let inMemoryUtmContent: string | undefined
 let analyticsTrackingEnabled = true
 let analyticsConsentResolved = false
-const pendingTrackQueue: TrackEventPayload[] = []
+let ga4Ready = false
+const pendingTrackQueue: QueuedTrackItem[] = []
+const pendingGa4Queue: QueuedGa4Item[] = []
+
+function clipUtmValue(raw: string | null | undefined, maxLen: number): string | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed) return undefined
+  return trimmed.slice(0, maxLen)
+}
+
+function clearStoredTrackingIdentifiers(): void {
+  inMemorySessionId = null
+  inMemoryUtm = {}
+  inMemoryUtmContent = undefined
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(SESSION_STORAGE_KEY)
+    window.sessionStorage.removeItem(UTM_STORAGE_KEY)
+    window.sessionStorage.removeItem(UTM_CONTENT_STORAGE_KEY)
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function hasAnyUtm(utm: UtmAttribution): boolean {
+  return Boolean(utm.utmSource || utm.utmMedium || utm.utmCampaign)
+}
 
 export function setAnalyticsTrackingEnabled(
   enabled: boolean,
@@ -48,11 +112,28 @@ export function setAnalyticsTrackingEnabled(
   analyticsConsentResolved = true
   if (!enabled) {
     pendingTrackQueue.length = 0
+    pendingGa4Queue.length = 0
+    ga4Ready = false
+    clearStoredTrackingIdentifiers()
     return
   }
-  while (pendingTrackQueue.length > 0) {
-    const queued = pendingTrackQueue.shift()
-    if (queued) void sendTrackEventNow(queued)
+  const items = pendingTrackQueue.splice(0, pendingTrackQueue.length)
+  for (const item of items) {
+    void sendTrackEventNow(item.payload, item.utm, item.utmContent)
+  }
+}
+
+export function markGa4Ready(ready: boolean): void {
+  ga4Ready = ready
+  if (!ready) {
+    pendingGa4Queue.length = 0
+    return
+  }
+  if (typeof window === 'undefined' || !analyticsTrackingEnabled) return
+  if (typeof window.gtag !== 'function') return
+  const items = pendingGa4Queue.splice(0, pendingGa4Queue.length)
+  for (const item of items) {
+    window.gtag('event', item.eventName, item.params)
   }
 }
 
@@ -94,19 +175,28 @@ export function getAnalyticsSessionId(): string {
   return generated
 }
 
-export function setReferralUtmAttribution(referralCode: string): UtmAttribution {
+export function setReferralUtmAttribution(
+  referralCode: string,
+  keepUtmContent?: string,
+): UtmAttribution {
   const existing = getUtmAttribution()
-  if (existing.utmSource) return existing
-  const normalized = referralCode.trim().toUpperCase()
+  if (hasAnyUtm(existing)) return existing
+  const normalized = clipUtmValue(referralCode.toUpperCase(), MAX_UTM_CAMPAIGN_LEN)
   if (!normalized) return existing
   inMemoryUtm = {
     utmSource: 'referral',
     utmMedium: 'referral',
     utmCampaign: normalized,
   }
+  inMemoryUtmContent = clipUtmValue(keepUtmContent, MAX_UTM_CAMPAIGN_LEN)
   if (typeof window !== 'undefined') {
     try {
       window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(inMemoryUtm))
+      if (inMemoryUtmContent) {
+        window.sessionStorage.setItem(UTM_CONTENT_STORAGE_KEY, inMemoryUtmContent)
+      } else {
+        window.sessionStorage.removeItem(UTM_CONTENT_STORAGE_KEY)
+      }
     } catch {
       // Ignore storage access errors
     }
@@ -115,30 +205,67 @@ export function setReferralUtmAttribution(referralCode: string): UtmAttribution 
 }
 
 export function captureUtmParams(searchParams: URLSearchParams): UtmAttribution {
-  const utmSource = searchParams.get('utm_source') || undefined
-  const utmMedium = searchParams.get('utm_medium') || undefined
-  const utmCampaign = searchParams.get('utm_campaign') || undefined
+  const utmSource = clipUtmValue(searchParams.get('utm_source'), MAX_UTM_SOURCE_LEN)
+  const utmMedium = clipUtmValue(searchParams.get('utm_medium'), MAX_UTM_MEDIUM_LEN)
+  const utmCampaign = clipUtmValue(searchParams.get('utm_campaign'), MAX_UTM_CAMPAIGN_LEN)
+  const utmContent = clipUtmValue(searchParams.get('utm_content'), MAX_UTM_CAMPAIGN_LEN)
 
   if (utmSource || utmMedium || utmCampaign) {
     inMemoryUtm = { utmSource, utmMedium, utmCampaign }
+    inMemoryUtmContent = utmContent
     if (typeof window !== 'undefined') {
       try {
         window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(inMemoryUtm))
+        if (utmContent) {
+          window.sessionStorage.setItem(UTM_CONTENT_STORAGE_KEY, utmContent)
+        } else {
+          window.sessionStorage.removeItem(UTM_CONTENT_STORAGE_KEY)
+        }
       } catch {
         // Ignore storage access errors
       }
     }
-  } else {
-    const refCode = searchParams.get('ref')?.trim()
-    if (refCode) {
-      return setReferralUtmAttribution(refCode)
+    return getUtmAttribution()
+  }
+
+  const refCode = searchParams.get('ref')?.trim()
+  if (refCode) {
+    return setReferralUtmAttribution(refCode, utmContent)
+  }
+
+  if (utmContent) {
+    inMemoryUtmContent = utmContent
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(UTM_CONTENT_STORAGE_KEY, utmContent)
+      } catch {
+        // Ignore storage access errors
+      }
     }
   }
   return getUtmAttribution()
 }
 
+export function getUtmContent(): string | undefined {
+  if (inMemoryUtmContent) return inMemoryUtmContent
+  if (typeof window === 'undefined') return undefined
+  try {
+    const raw = clipUtmValue(
+      window.sessionStorage.getItem(UTM_CONTENT_STORAGE_KEY),
+      MAX_UTM_CAMPAIGN_LEN,
+    )
+    if (raw) {
+      inMemoryUtmContent = raw
+      return raw
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return undefined
+}
+
 export function getUtmAttribution(): UtmAttribution {
-  if (inMemoryUtm.utmSource || inMemoryUtm.utmMedium || inMemoryUtm.utmCampaign) {
+  if (hasAnyUtm(inMemoryUtm)) {
     return inMemoryUtm
   }
   if (typeof window === 'undefined') return inMemoryUtm
@@ -147,8 +274,12 @@ export function getUtmAttribution(): UtmAttribution {
     const raw = window.sessionStorage.getItem(UTM_STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as UtmAttribution
-      inMemoryUtm = parsed
-      return parsed
+      inMemoryUtm = {
+        utmSource: clipUtmValue(parsed.utmSource, MAX_UTM_SOURCE_LEN),
+        utmMedium: clipUtmValue(parsed.utmMedium, MAX_UTM_MEDIUM_LEN),
+        utmCampaign: clipUtmValue(parsed.utmCampaign, MAX_UTM_CAMPAIGN_LEN),
+      }
+      return inMemoryUtm
     }
   } catch {
     // Ignore storage access errors
@@ -156,10 +287,82 @@ export function getUtmAttribution(): UtmAttribution {
   return inMemoryUtm
 }
 
-async function sendTrackEventNow(payload: TrackEventPayload): Promise<void> {
+function sanitizeGa4PagePath(rawUrl: string): string | null {
+  const hashClean = rawUrl.split('#')[0] ?? ''
+  const [rawPath = '/', rawQuery = ''] = hashClean.split('?')
+  const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
+  if (GA4_EXCLUDED_PATH_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+    return null
+  }
+  if (!rawQuery) {
+    return path.slice(0, MAX_PAGE_URL_LEN)
+  }
+  const sourceParams = new URLSearchParams(rawQuery)
+  const safeParams = new URLSearchParams()
+  for (const [key, value] of sourceParams.entries()) {
+    if (GA4_ALLOWED_QUERY_PARAMS.has(key)) {
+      safeParams.set(key, value.slice(0, MAX_UTM_CAMPAIGN_LEN))
+    }
+  }
+  const safeQuery = safeParams.toString()
+  return (safeQuery ? `${path}?${safeQuery}` : path).slice(0, MAX_PAGE_URL_LEN)
+}
+
+const GA4_EVENT_NAME_MAP: Partial<Record<TrackingEventType, string>> = {
+  PAGE_VIEW: 'page_view',
+  SEARCH_VENUE: 'search',
+  VIEW_VENUE: 'view_item',
+  VIEW_PRODUCT: 'view_item',
+  ADD_TO_CART: 'add_to_cart',
+  BEGIN_CHECKOUT: 'begin_checkout',
+}
+
+export function sendGa4Event(
+  payload: TrackEventPayload,
+  utmSnapshot?: UtmAttribution,
+  utmContentSnapshot?: string,
+): void {
   if (typeof window === 'undefined' || !analyticsTrackingEnabled) return
+  const gaEventName = GA4_EVENT_NAME_MAP[payload.eventType]
+  if (!gaEventName) return
+  const safePagePath = sanitizeGa4PagePath(payload.pageUrl)
+  if (!safePagePath) return
+
+  const utm = utmSnapshot ?? getUtmAttribution()
+  const utmContent = utmContentSnapshot ?? getUtmContent()
+  const params: Record<string, string> = {
+    page_path: safePagePath,
+    ...(payload.targetEntityType ? { item_category: payload.targetEntityType } : {}),
+    ...(payload.targetEntityId ? { item_id: String(payload.targetEntityId) } : {}),
+    ...(utm.utmSource ? { campaign_source: utm.utmSource } : {}),
+    ...(utm.utmMedium ? { campaign_medium: utm.utmMedium } : {}),
+    ...(utm.utmCampaign ? { campaign_name: utm.utmCampaign } : {}),
+    ...(utmContent ? { campaign_content: utmContent } : {}),
+  }
+
+  if (ga4Ready && typeof window.gtag === 'function') {
+    window.gtag('event', gaEventName, params)
+    return
+  }
+  if (pendingGa4Queue.length < MAX_QUEUE_SIZE) {
+    pendingGa4Queue.push({ eventName: gaEventName, params })
+  }
+}
+
+async function sendTrackEventNow(
+  payload: TrackEventPayload,
+  utmSnapshot?: UtmAttribution,
+  utmContentSnapshot?: string,
+): Promise<void> {
+  if (typeof window === 'undefined' || !analyticsTrackingEnabled) return
+  const rawUtm = utmSnapshot ?? getUtmAttribution()
+  const utm: UtmAttribution = {
+    utmSource: clipUtmValue(rawUtm.utmSource, MAX_UTM_SOURCE_LEN),
+    utmMedium: clipUtmValue(rawUtm.utmMedium, MAX_UTM_MEDIUM_LEN),
+    utmCampaign: clipUtmValue(rawUtm.utmCampaign, MAX_UTM_CAMPAIGN_LEN),
+  }
+  sendGa4Event(payload, utm, utmContentSnapshot)
   try {
-    const utm = getUtmAttribution()
     await apiFetch('/seo-analytics/analytics/events', {
       method: 'POST',
       body: {
@@ -167,7 +370,7 @@ async function sendTrackEventNow(payload: TrackEventPayload): Promise<void> {
         deviceType: payload.deviceType ?? detectDeviceType(),
         ...utm,
         ...payload,
-        pageUrl: payload.pageUrl.slice(0, 500),
+        pageUrl: payload.pageUrl.slice(0, MAX_PAGE_URL_LEN),
       },
     })
   } catch {
@@ -178,7 +381,13 @@ async function sendTrackEventNow(payload: TrackEventPayload): Promise<void> {
 export async function trackEvent(payload: TrackEventPayload): Promise<void> {
   if (typeof window === 'undefined') return
   if (!analyticsConsentResolved) {
-    if (pendingTrackQueue.length < 10) pendingTrackQueue.push(payload)
+    if (pendingTrackQueue.length < MAX_QUEUE_SIZE) {
+      pendingTrackQueue.push({
+        payload,
+        utm: { ...getUtmAttribution() },
+        utmContent: getUtmContent(),
+      })
+    }
     return
   }
   if (!analyticsTrackingEnabled) return

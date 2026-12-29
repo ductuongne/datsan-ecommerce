@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, ShieldCheck, Users } from 'lucide-react'
@@ -6,7 +7,42 @@ import {
   HomeLiveSections,
   HomeQuickSearchBar,
 } from '@/features/booking-o2o/components/home-live-sections'
+import { SPORT_LABELS } from '@/features/booking-o2o/schemas/booking.schema'
+import { getServerApiBaseUrl } from '@/lib/api'
 import { formatVnd } from '@/lib/format'
+import { SITE_URL, toVietnameseSlug } from '@/lib/seo'
+import type { SitemapFullResponse } from '@/types/analytics'
+import type { CategoryItem } from '@/types/shop'
+
+const API_BASE = getServerApiBaseUrl()
+
+export const metadata: Metadata = {
+  alternates: { canonical: SITE_URL },
+}
+
+async function fetchSeoHubLinks(): Promise<{
+  landingPages: SitemapFullResponse['landingPages']
+  categories: CategoryItem[]
+}> {
+  try {
+    const [sitemapRes, catRes] = await Promise.all([
+      fetch(`${API_BASE}/seo-analytics/articles/sitemap/full`, { next: { revalidate: 600 } }),
+      fetch(`${API_BASE}/marketplace/categories?tree=true`, { next: { revalidate: 600 } }),
+    ])
+    const sitemapJson = sitemapRes.ok
+      ? ((await sitemapRes.json()) as { data?: SitemapFullResponse })
+      : null
+    const catJson = catRes.ok ? ((await catRes.json()) as { data?: CategoryItem[] }) : null
+    const landingPages = (sitemapJson?.data?.landingPages ?? [])
+      .filter((lp) => lp.venueCount >= 2 || Boolean(lp.hasArticle))
+      .sort((a, b) => b.venueCount - a.venueCount)
+      .slice(0, 12)
+    const categories = (catJson?.data ?? []).filter((c) => c.isVisible).slice(0, 10)
+    return { landingPages, categories }
+  } catch {
+    return { landingPages: [], categories: [] }
+  }
+}
 
 const SPORT_QUICK_LINKS = [
   { value: 'FOOTBALL', label: 'Bóng đá', note: 'Sân 5, 7, 11 người' },
@@ -17,7 +53,8 @@ const SPORT_QUICK_LINKS = [
   { value: 'VOLLEYBALL', label: 'Bóng chuyền', note: 'Trong nhà & bãi cát' },
 ] as const
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { landingPages, categories } = await fetchSeoHubLinks()
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-6 lg:py-8">
       <section className="overflow-hidden rounded-lg bg-primary text-on-brand">
@@ -93,7 +130,7 @@ export default function HomePage() {
           <h2 className="text-h2 font-bold text-primary">Khám phá theo bộ môn</h2>
           <Link
             href="/san"
-            className="inline-flex items-center gap-1 text-label font-bold text-booking hover:underline"
+            className="inline-flex h-11 items-center gap-1 text-label font-bold text-booking hover:underline"
           >
             <span>Mở bản đồ sân</span>
             <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
@@ -116,6 +153,62 @@ export default function HomePage() {
       </section>
 
       <HomeLiveSections />
+
+      {landingPages.length > 0 || categories.length > 0 ? (
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {landingPages.length > 0 ? (
+            <div className="flex flex-col gap-3 rounded-lg bg-surface p-6 lg:col-span-7">
+              <div>
+                <h2 className="text-h2 font-bold text-primary">Đặt sân phổ biến theo khu vực</h2>
+                <p className="mt-1 text-micro text-secondary">
+                  Truy cập nhanh bảng giá, lịch trống và ưu đãi giờ thấp điểm tại từng quận, huyện.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {landingPages.map((lp) => {
+                  const href =
+                    lp.canonicalPath ||
+                    `/san/khu-vuc/${toVietnameseSlug(lp.district)}/${lp.sportType.toLowerCase()}`
+                  return (
+                    <Link
+                      key={`${lp.province}-${lp.district}-${lp.sportType}`}
+                      href={href}
+                      className="inline-flex h-11 items-center gap-1.5 rounded-md bg-surface-subtle px-3 text-micro font-bold text-primary hover:bg-booking-soft hover:text-booking"
+                    >
+                      <span>
+                        {SPORT_LABELS[lp.sportType] ?? lp.sportType} {lp.district}
+                      </span>
+                      <span className="font-mono text-secondary tabular-nums">({lp.venueCount})</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {categories.length > 0 ? (
+            <div className="flex flex-col gap-3 rounded-lg bg-surface p-6 lg:col-span-5">
+              <div>
+                <h2 className="text-h2 font-bold text-primary">Danh mục dụng cụ thể thao</h2>
+                <p className="mt-1 text-micro text-secondary">
+                  Khám phá sản phẩm chính hãng theo từng nhóm môn thi đấu.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {categories.map((cat) => (
+                  <Link
+                    key={cat.id}
+                    href={`/shop/${cat.slug}`}
+                    className="inline-flex h-11 items-center rounded-md bg-surface-subtle px-3 text-micro font-bold text-primary hover:bg-shop-soft hover:text-shop"
+                  >
+                    {cat.name}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="grid grid-cols-1 items-center gap-6 rounded-lg bg-surface p-6 md:grid-cols-12 lg:p-8">
         <div className="flex flex-col gap-2 md:col-span-8">
