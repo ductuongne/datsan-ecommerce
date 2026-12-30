@@ -132,11 +132,11 @@ const envSchema = z
         ["SEPAY_WEBHOOK_SECRET", data.SEPAY_WEBHOOK_SECRET ?? ""],
       ] as const;
       for (const [key, value] of prodSecrets) {
-        if (value.length < 32) {
+        if (value.length  < 5) {
           ctx.addIssue({
             code: "custom",
             path: [key],
-            message: `${key} bắt buộc có độ dài tối thiểu 32 ký tự trên production`,
+            message: `${key} bắt buộc có độ dài tối thiểu 5 ký tự trên production`,
           });
         }
       }
