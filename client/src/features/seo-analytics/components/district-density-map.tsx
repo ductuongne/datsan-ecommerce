@@ -38,10 +38,10 @@ const REVENUE_TIERS: readonly RevenueTier[] = [
     max: 2_000_000,
     label: 'Dưới 2 triệu',
     shortLabel: '< 2tr',
-    fill: '#A7F3D0',
-    border: '#059669',
-    text: '#064E3B',
-    halo: 'rgba(16, 185, 129, 0.22)',
+    fill: '#86EFAC',
+    border: '#16A34A',
+    text: '#14532D',
+    halo: 'rgba(34, 197, 94, 0.22)',
     dotSize: 16,
   },
   {
@@ -50,10 +50,10 @@ const REVENUE_TIERS: readonly RevenueTier[] = [
     max: 10_000_000,
     label: '2 triệu - dưới 10 triệu',
     shortLabel: '2tr - <10tr',
-    fill: '#34D399',
+    fill: '#22C55E',
     border: '#FFFFFF',
-    text: '#064E3B',
-    halo: 'rgba(52, 211, 153, 0.28)',
+    text: '#052E16',
+    halo: 'rgba(34, 197, 94, 0.30)',
     dotSize: 19,
   },
   {
@@ -62,10 +62,10 @@ const REVENUE_TIERS: readonly RevenueTier[] = [
     max: 30_000_000,
     label: '10 triệu - dưới 30 triệu',
     shortLabel: '10tr - <30tr',
-    fill: '#059669',
+    fill: '#FACC15',
     border: '#FFFFFF',
-    text: '#FFFFFF',
-    halo: 'rgba(5, 150, 105, 0.28)',
+    text: '#422006',
+    halo: 'rgba(250, 204, 21, 0.36)',
     dotSize: 22,
   },
   {
@@ -74,10 +74,10 @@ const REVENUE_TIERS: readonly RevenueTier[] = [
     max: 80_000_000,
     label: '30 triệu - dưới 80 triệu',
     shortLabel: '30tr - <80tr',
-    fill: '#065F46',
+    fill: '#F97316',
     border: '#FFFFFF',
     text: '#FFFFFF',
-    halo: 'rgba(6, 95, 70, 0.30)',
+    halo: 'rgba(249, 115, 22, 0.40)',
     dotSize: 25,
   },
   {
@@ -86,16 +86,16 @@ const REVENUE_TIERS: readonly RevenueTier[] = [
     max: null,
     label: 'Từ 80 triệu trở lên',
     shortLabel: '≥ 80tr',
-    fill: '#022C22',
+    fill: '#DC2626',
     border: '#FFFFFF',
     text: '#FFFFFF',
-    halo: 'rgba(2, 44, 34, 0.34)',
+    halo: 'rgba(220, 38, 38, 0.44)',
     dotSize: 28,
   },
 ] as const
 
-const SELECTED_RING_COLOR = '#EA580C'
-const SELECTED_HALO = 'rgba(234, 88, 12, 0.35)'
+const SELECTED_RING_COLOR = '#0F172A'
+const SELECTED_HALO = 'rgba(15, 23, 42, 0.35)'
 
 function getRevenueTier(revenue: number): RevenueTier {
   for (let i = REVENUE_TIERS.length - 1; i >= 0; i -= 1) {
@@ -499,10 +499,10 @@ export function DistrictDensityMap({
       <div className="flex flex-col gap-4 rounded-lg bg-surface-subtle p-4 text-micro">
         <div className="flex flex-wrap items-center justify-between gap-2 text-secondary">
           <span>
-            Độ đậm màu thể hiện mức doanh thu · Bấm vòng tròn có số để phóng to tách khu vực (
+            Màu sắc thể hiện mức doanh thu (xanh lá → vàng → cam → đỏ) · Bấm vòng tròn có số để phóng to tách khu vực (
             <strong className="font-bold text-primary tabular-nums">{geoPoints.length}</strong> khu vực)
           </span>
-          <span className="inline-flex items-center gap-1.5 text-label font-bold text-shop">
+          <span className="inline-flex items-center gap-1.5 text-label font-bold text-primary">
             <span
               className="inline-block h-3.5 w-3.5 rounded-full border-2"
               style={{ borderColor: SELECTED_RING_COLOR, background: '#FFFFFF' }}
