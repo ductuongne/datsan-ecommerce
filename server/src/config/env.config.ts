@@ -101,12 +101,12 @@ const envSchema = z
           message: "Bắt buộc cấu hình QR_HMAC_SECRET riêng trên production",
         });
       }
-      if (!data.SEPAY_WEBHOOK_SECRET || data.SEPAY_WEBHOOK_SECRET.length < 16) {
+      if (!data.SEPAY_WEBHOOK_SECRET || data.SEPAY_WEBHOOK_SECRET.length < 4) {
         ctx.addIssue({
           code: "custom",
           path: ["SEPAY_WEBHOOK_SECRET"],
           message:
-            "Bắt buộc cấu hình SEPAY_WEBHOOK_SECRET (>= 16 ký tự) trên production",
+            "Bắt buộc cấu hình SEPAY_WEBHOOK_SECRET (>= 4 ký tự) trên production",
         });
       }
       if (!data.SEPAY_ACCOUNT_NUMBER || !data.SEPAY_BANK_CODE) {
