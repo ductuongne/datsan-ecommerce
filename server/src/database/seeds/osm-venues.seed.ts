@@ -125,8 +125,6 @@ export async function seedOsmVenues(
     const sport = rec.sportType as SportType
     const cfg = SPORT_PRICING_CONFIG[sport]
     const courtTotal = (i % 3) + 2 // 2 to 4 courts per venue
-    const rating = (4.2 + ((i * 7) % 8) * 0.1).toFixed(2)
-    const reviewCount = 3 + ((i * 5) % 35)
 
     const courtsData = Array.from({ length: courtTotal }, (_, cIdx) => {
       const priceOffset = BigInt((cIdx % 2) * 10_000)
@@ -168,8 +166,8 @@ export async function seedOsmVenues(
       amenities: rec.amenities,
       imageUrls: [buildImageUrl(cfg.imageFile)],
       commissionRate: 10.0,
-      averageRating: rating,
-      reviewCount,
+      averageRating: 0,
+      reviewCount: 0,
       seoMetadata: {
         metaTitle: `${rec.name} - Đặt sân ${normalizedProvince}`,
         metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${normalizedProvince}.`,

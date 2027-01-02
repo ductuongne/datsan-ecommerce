@@ -149,8 +149,6 @@ export async function seedMergedVenues(
       closeTime = timeOfDay(23, 0)
     }
 
-    const rating = (4.2 + ((i * 7) % 8) * 0.1).toFixed(2)
-    const reviewCount = 3 + ((i * 5) % 35)
     const imageUrl = resolveMergedVenueImageUrl(rec.imageUrl, rec.courts[0]?.sportType)
 
     const courtsData = rec.courts.map((c, cIdx) => {
@@ -194,8 +192,8 @@ export async function seedMergedVenues(
       amenities: rec.amenities,
       imageUrls: [imageUrl],
       commissionRate: 10.0,
-      averageRating: rating,
-      reviewCount,
+      averageRating: 0,
+      reviewCount: 0,
       seoMetadata: {
         metaTitle: `${rec.name} - Đặt sân ${normalizedProvince}`,
         metaDescription: `Đặt sân trực tuyến tại ${rec.name}, ${normalizedDistrict}, ${normalizedProvince}.`,

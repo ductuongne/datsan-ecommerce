@@ -168,8 +168,8 @@ export async function seedPublicProducts(
       description: item.description,
       thumbnailUrl: item.thumbnailUrl.slice(0, 500),
       imageUrls: item.imageUrls,
-      averageRating: item.rating,
-      reviewCount: Math.max(0, item.reviewCount),
+      averageRating: 0,
+      reviewCount: 0,
       seoMetadata: {
         metaTitle: item.name.slice(0, 160),
         metaDescription: item.description.slice(0, 320),

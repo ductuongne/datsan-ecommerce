@@ -34,6 +34,13 @@ import { generateQrCheckinToken } from '@/common/helpers/qr.helper'
 import { hashPassword } from '@/modules/identity/auth/helpers/password'
 import { calculateReturnRefundAmount } from '@/modules/marketplace/return/return-refund.helper'
 import {
+  buildCoverageProductReviews,
+  buildCoverageVenueReviews,
+  buildRatingSyncTargets,
+  pickReviewComment,
+  type SeedReviewRow,
+} from './review-seed.helper'
+import {
   SEED_PASSWORD,
   buildImageUrl,
   calculateCommission,
@@ -141,32 +148,6 @@ const FRAUD_ATTACKER_IPS = [
   '185.220.101.42',
   '91.240.118.17',
   '103.75.182.64',
-] as const
-
-const VENUE_REVIEW_COMMENTS_GOOD = [
-  'Mặt sân đẹp, đèn LED sáng rõ, giữ chỗ qua VietQR rất tiện.',
-  'Nhân viên nhiệt tình, sân sạch sẽ, có nước lạnh tại quầy.',
-  'Đặt sân giờ cao điểm nhanh gọn, không bị trùng lịch.',
-  'Bãi đỗ xe rộng, phòng thay đồ thoáng, sẽ quay lại thường xuyên.',
-  'Chất lượng sân vượt mong đợi so với mức giá.',
-] as const
-
-const VENUE_REVIEW_COMMENTS_MID = [
-  'Sân ổn nhưng giờ tối hơi đông, cần đặt sớm hơn.',
-  'Đèn ổn, nước uống giá hợp lý, gửi xe hơi chật vào cuối tuần.',
-  'Mặt sân tạm ổn, mong sân bảo dưỡng thêm lưới.',
-] as const
-
-const VENUE_REVIEW_COMMENTS_BAD = [
-  'Sân có vài chỗ đọng nước nhỏ sau cơn mưa.',
-  'Chờ nhận sân hơi lâu so với giờ hẹn.',
-] as const
-
-const PRODUCT_REVIEW_COMMENTS_GOOD = [
-  'Hàng chính hãng, đóng gói cẩn thận, giao nhanh đúng hẹn.',
-  'Chất lượng tốt, dùng rất êm và bền trong các trận cuối tuần.',
-  'Đúng mô tả, giá hợp lý, shop tư vấn nhiệt tình.',
-  'Nước uống ướp lạnh giao tại sân rất tiện lợi.',
 ] as const
 
 function pickUtmMeta(rng: Prng) {
@@ -1521,7 +1502,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
 
   await prisma.paymentTransaction.createMany({ data: paymentTxBuffer })
 
-  // 8. Reviews (80 records: 50 venue reviews + 30 product reviews)
+  // 8. Reviews (linked booking/order reviews + full product & active venue coverage)
   const completedBookings = createdBookings.filter(
     (b) => b.status === BookingStatus.COMPLETED || b.status === BookingStatus.CHECKED_IN,
   )
@@ -1536,19 +1517,7 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       })),
     )
 
-  const reviewsBuffer: Array<{
-    userId: number
-    venueId?: number | null
-    bookingId?: number | null
-    productId?: number | null
-    orderItemId?: number | null
-    rating: number
-    content: string
-    courtName?: string | null
-    partnerReply?: string | null
-    isHidden: boolean
-    createdAt: Date
-  }> = []
+  const reviewsBuffer: SeedReviewRow[] = []
 
   const venueReviewCount = Math.min(50, completedBookings.length)
   for (let i = 0; i < venueReviewCount; i++) {
@@ -1560,18 +1529,12 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       { value: 2, weight: 5 },
       { value: 1, weight: 3 },
     ])
-    const content =
-      rating >= 4
-        ? pickOne(rng, VENUE_REVIEW_COMMENTS_GOOD)
-        : rating === 3
-          ? pickOne(rng, VENUE_REVIEW_COMMENTS_MID)
-          : pickOne(rng, VENUE_REVIEW_COMMENTS_BAD)
     reviewsBuffer.push({
       userId: bk.userId,
       venueId: bk.venueId,
       bookingId: bk.id,
       rating,
-      content,
+      content: pickReviewComment('venue', rating, rng),
       courtName: bk.courtName,
       partnerReply: rng() < 0.45 ? 'Cảm ơn bạn đã đặt sân và đánh giá! Hẹn gặp lại bạn ở trận tiếp theo.' : null,
       isHidden: i === 48 || i === 49,
@@ -1594,19 +1557,82 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       productId: oi.productId,
       orderItemId: oi.orderItemId,
       rating,
-      content: pickOne(rng, PRODUCT_REVIEW_COMMENTS_GOOD),
+      content: pickReviewComment('product', rating, rng),
       partnerReply: rng() < 0.4 ? 'Cảm ơn bạn đã ủng hộ cửa hàng DatSanVN!' : null,
       isHidden: i === 29,
       createdAt: new Date(oi.createdAt.getTime() + 48 * 60 * 60_000),
     })
   }
 
+  const [existingVenueReviews, existingProductReviews, visibleProductsForReview] =
+    await Promise.all([
+      prisma.review.groupBy({
+        by: ['venueId'],
+        where: { venueId: { not: null }, isHidden: false },
+        _count: { _all: true },
+      }),
+      prisma.review.groupBy({
+        by: ['productId'],
+        where: { productId: { not: null }, isHidden: false },
+        _count: { _all: true },
+      }),
+      prisma.product.findMany({
+        where: { status: { not: ProductStatus.HIDDEN } },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+      }),
+    ])
+
+  const visibleCountByVenueId = new Map<number, number>(
+    existingVenueReviews.map((r) => [r.venueId!, r._count._all]),
+  )
+  const visibleCountByProductId = new Map<number, number>(
+    existingProductReviews.map((r) => [r.productId!, r._count._all]),
+  )
+  for (const rev of reviewsBuffer) {
+    if (rev.isHidden) continue
+    if (rev.venueId != null) {
+      visibleCountByVenueId.set(rev.venueId, (visibleCountByVenueId.get(rev.venueId) ?? 0) + 1)
+    }
+    if (rev.productId != null) {
+      visibleCountByProductId.set(
+        rev.productId,
+        (visibleCountByProductId.get(rev.productId) ?? 0) + 1,
+      )
+    }
+  }
+
+  const customerIds = customerPool.map((u) => u.id)
+  reviewsBuffer.push(
+    ...buildCoverageProductReviews({
+      productIds: visibleProductsForReview.map((p) => p.id),
+      existingVisibleCountByProductId: visibleCountByProductId,
+      customerIds,
+      minVisiblePerProduct: 2,
+      maxVisiblePerProduct: 4,
+      baseDate,
+      rng,
+    }),
+    ...buildCoverageVenueReviews({
+      venues: activeVenues.map((v) => ({
+        id: v.id,
+        courtNames: v.courts.map((c) => c.name),
+      })),
+      existingVisibleCountByVenueId: visibleCountByVenueId,
+      customerIds,
+      minVisiblePerVenue: 1,
+      maxVisiblePerVenue: 3,
+      baseDate,
+      rng,
+    }),
+  )
+
   if (reviewsBuffer.length > 0) {
     await prisma.review.createMany({ data: reviewsBuffer })
   }
 
   // Recompute averageRating & reviewCount for EVERY Venue and Product from visible reviews
-  const [venueStats, productStats, allProdIds] = await Promise.all([
+  const [venueStats, productStats, allVenueIds, allProdIds] = await Promise.all([
     prisma.review.groupBy({
       by: ['venueId'],
       where: { venueId: { not: null }, isHidden: false },
@@ -1619,37 +1645,40 @@ export async function seedHistory(prisma: SeedDbClient): Promise<void> {
       _avg: { rating: true },
       _count: { _all: true },
     }),
+    prisma.venue.findMany({ select: { id: true } }),
     prisma.product.findMany({ select: { id: true } }),
   ])
 
   const venueStatMap = new Map(
-    venueStats.map((s) => [s.venueId!, { avg: Number((s._avg.rating ?? 0).toFixed(2)), count: s._count._all }]),
+    venueStats.map((s) => [s.venueId!, { avg: s._avg.rating ?? 0, count: s._count._all }]),
   )
   await runInBatches(
-    activeVenues.filter((v) => venueStatMap.has(v.id)),
+    buildRatingSyncTargets(
+      allVenueIds.map((v) => v.id),
+      venueStatMap,
+    ),
     15,
-    (v) => {
-      const st = venueStatMap.get(v.id)!
-      return prisma.venue.update({
-        where: { id: v.id },
-        data: { averageRating: st.avg, reviewCount: st.count },
-      })
-    },
+    (target) =>
+      prisma.venue.update({
+        where: { id: target.id },
+        data: { averageRating: target.averageRating, reviewCount: target.reviewCount },
+      }),
   )
 
   const productStatMap = new Map(
-    productStats.map((s) => [s.productId!, { avg: Number((s._avg.rating ?? 0).toFixed(2)), count: s._count._all }]),
+    productStats.map((s) => [s.productId!, { avg: s._avg.rating ?? 0, count: s._count._all }]),
   )
   await runInBatches(
-    allProdIds.filter((p) => productStatMap.has(p.id)),
+    buildRatingSyncTargets(
+      allProdIds.map((p) => p.id),
+      productStatMap,
+    ),
     15,
-    (p) => {
-      const st = productStatMap.get(p.id)!
-      return prisma.product.update({
-        where: { id: p.id },
-        data: { averageRating: st.avg, reviewCount: st.count },
-      })
-    },
+    (target) =>
+      prisma.product.update({
+        where: { id: target.id },
+        data: { averageRating: target.averageRating, reviewCount: target.reviewCount },
+      }),
   )
 
   // 9. Extra SEO Articles (10 articles covering 8+ districts & all 6 sports)
